@@ -20,7 +20,9 @@ D594–D598).
 
 Reads (each once per call): the exchange and wallet accounts, the open movements, the open
 groups and their legs, the links on them, the movements sharing their hashes, the undone
-groups' events and the prices of their days.
+groups' events and the prices of their days (from 12 Dec 2026 with the `fallback_days` days
+before each, §7.52, D655: a day without its closing price yet takes the latest one of the week
+before, booked only if its worth × `fallback_margin` is below the limit; never spot).
 """
 
 import dataclasses
@@ -28,7 +30,7 @@ import logging
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -320,15 +322,31 @@ def _shared(entry: _Entry, holders: dict[str, set[tuple]]) -> bool:
 
 class _Prices:
     """The prices of the entries' days, read once: the asset's row of that day, else its
-    `priced_as` asset's (D180 (3)), never a spot read (D291), as rules.lots reads them."""
+    `priced_as` asset's (D180 (3)), never a spot read (D291), as rules.lots reads them; and
+    (§7.52, D655) the latest such row of the `fallback_days` days before, for a day whose
+    version in force has a fallback. One read of the price table: the entries' days and, for
+    those, the days of their windows (never a range spanning the years between entries)."""
 
     def __init__(self, conn: Connection, entries: Sequence[_Entry]) -> None:
         t, p = asset_table.c, price_table.c
         assets = {leg.asset_id for e in entries for leg in e.legs if leg.eur_amount is None}
         self._twin: dict[UUID, UUID] = {}
         self._rows: dict[tuple[UUID, date], list[PricePoint]] = defaultdict(list)
+        self._window: dict[date, int] = {}
         if not assets:
             return
+        tiny = rule.tiny_rule()
+        for e in entries:
+            if e.day not in self._window:
+                version = tiny.on(e.day)
+                self._window[e.day] = (
+                    version.fallback_days if version and version.fallback_days else 0
+                )
+        days = {
+            day - timedelta(days=back)
+            for day, window in self._window.items()
+            for back in range(window + 1)
+        }
         self._twin = {
             r.id: r.priced_as_asset_id
             for r in conn.execute(
@@ -337,7 +355,6 @@ class _Prices:
                 )
             ).all()
         }
-        days = {e.day for e in entries}
         for r in conn.execute(
             select(p.asset_id, p.on, p.price_eur, p.source, p.fetched_at).where(
                 p.asset_id.in_(assets | set(self._twin.values())),
@@ -364,6 +381,38 @@ class _Prices:
         )
         return point.price_eur if point is not None and point.on == day else None
 
+    def before(self, asset_id: UUID, day: date) -> PricePoint | None:
+        """D655: the latest closing row of the asset (else its `priced_as` asset's) from 1 to
+        the window's days before `day`, by rules.valuation's precedence; None without a window
+        (the version in force has no fallback) or a row. Never spot: the read excludes it and
+        no `today` is passed (D291)."""
+        window = self._window.get(day, 0)
+        if window == 0:
+            return None
+        twin = self._twin.get(asset_id)
+        back = [day - timedelta(days=k) for k in range(1, window + 1)]
+        own = [pt for d in back for pt in self._rows.get((asset_id, d), [])]
+        priced_as = (
+            [pt for d in back for pt in self._rows.get((twin, d), [])] if twin is not None else []
+        )
+        return valuation.price_on(own, day - timedelta(days=1), priced_as=priced_as)
+
+
+def _tiny_leg(leg: _Leg, day: date, prices: _Prices) -> rule.TinyLeg:
+    """The leg as the rule reads it: its own EUR amount, else its day's price, else (D655) the
+    latest closing price before the day; the rule decides which one counts."""
+    if leg.eur_amount is not None:
+        return rule.TinyLeg(units=leg.quantity, eur=leg.eur_amount)
+    price = prices.of_day(leg.asset_id, day)
+    if price is not None:
+        return rule.TinyLeg(units=leg.quantity, price=price)
+    earlier = prices.before(leg.asset_id, day)
+    return rule.TinyLeg(
+        units=leg.quantity,
+        fallback_price=None if earlier is None else earlier.price_eur,
+        fallback_on=None if earlier is None else earlier.on,
+    )
+
 
 def _plan(conn: Connection, account_ids: list[UUID]) -> TinyPlan:
     if not account_ids:
@@ -379,16 +428,7 @@ def _plan(conn: Connection, account_ids: list[UUID]) -> TinyPlan:
         own = {leg.movement_id for leg in entry.legs}
         if own & linked or _shared(entry, holders):
             continue
-        legs = [
-            rule.TinyLeg(
-                units=leg.quantity,
-                price=None
-                if leg.eur_amount is not None
-                else prices.of_day(leg.asset_id, entry.day),
-                eur=leg.eur_amount,
-            )
-            for leg in entry.legs
-        ]
+        legs = [_tiny_leg(leg, entry.day, prices) for leg in entry.legs]
         kind = rule.booked_as(legs, entry.day)
         if kind is not None:
             plan.bookings.append(

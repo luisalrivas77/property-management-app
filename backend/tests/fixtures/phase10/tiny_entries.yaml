@@ -9,9 +9,16 @@
 # comparison); booked only when every leg is priced, all legs go the same way and the worth is
 # below `below_eur` of the rule version in force on the day (`from` ≤ day, the latest such).
 # Otherwise null: the person is asked as before.
+# Phase 10 §7.52, D655: a leg whose day has no closing price may carry `fallback` (the latest
+# closing price of the asset or its priced_as asset before the day, never a spot read: its
+# `price` and its `day`). It is read only when the version in force has `fallback_days` and
+# `fallback_margin`, the leg has neither `eur` nor `price`, and its `day` is 1 to `fallback_days`
+# days before the day; then the entry is booked only if its whole worth × `fallback_margin` is
+# below `below_eur`. A day's own price always wins over the fallback.
 # Invented coins and figures (never the household's). A case without `rule` reads the shipped
 # rule data (src/hausbuch/rules/tiny_entries.yaml: from 2009-01-03, below 0.01 €, incoming
-# cashback_reward, outgoing fee).
+# cashback_reward, outgoing fee; from 2026-12-12 the same plus fallback_days 7 and
+# fallback_margin 10).
 # tests/rules/test_phase10_tiny_entries.py replays the rule on the same inputs.
 
 cases:
@@ -128,3 +135,96 @@ cases:
         - {from: "2027-01-01", below_eur: "0.05", incoming: cashback_reward, outgoing: fee}
     legs: [{units: "0.0003", price: "100"}]
     expect: null
+
+  # --- §7.52, D655: an entry of today whose day has no closing price yet -------------------
+
+  # Only a spot row today (never read) and yesterday's close: 0.0000003 × 120 € = 0.000036 €,
+  # × 10 = 0.00036 € is below a cent: booked at once.
+  - name: today_with_yesterdays_close
+    day: "2026-12-12"
+    legs: [{units: "0.0000003", price: null, fallback: {price: "120", day: "2026-12-11"}}]
+    expect: cashback_reward
+
+  - name: today_going_out_with_yesterdays_close
+    day: "2026-12-12"
+    legs: [{units: "-0.0000003", price: null, fallback: {price: "120", day: "2026-12-11"}}]
+    expect: fee
+
+  # 0.00002 × 100 € = 0.002 €, under a cent, but × 10 = 0.02 € is not: asked until its day's
+  # close arrives.
+  - name: fallback_worth_times_margin_not_below
+    day: "2026-12-12"
+    legs: [{units: "0.00002", price: null, fallback: {price: "100", day: "2026-12-11"}}]
+    expect: null
+
+  # 0.001 € × 10 = exactly one cent: not below, asked.
+  - name: fallback_margin_exactly_one_cent
+    day: "2026-12-12"
+    legs: [{units: "0.00001", price: null, fallback: {price: "100", day: "2026-12-11"}}]
+    expect: null
+
+  # A close seven days before is read; eight days before is not.
+  - name: fallback_seven_days_old
+    day: "2026-12-12"
+    legs: [{units: "0.0000003", price: null, fallback: {price: "120", day: "2026-12-05"}}]
+    expect: cashback_reward
+
+  - name: fallback_eight_days_old
+    day: "2026-12-12"
+    legs: [{units: "0.0000003", price: null, fallback: {price: "120", day: "2026-12-04"}}]
+    expect: null
+
+  # Before the version of 2026-12-12 there is no fallback: asked as before.
+  - name: before_the_fallback_version
+    day: "2026-12-11"
+    legs: [{units: "0.0000003", price: null, fallback: {price: "120", day: "2026-12-10"}}]
+    expect: null
+
+  # The day's own close wins and needs no margin: 0.0001 × 50 € = 0.005 € is booked (× 10
+  # would not be, nor would the fallback's 0.1 €).
+  - name: day_close_wins_over_the_fallback
+    day: "2026-12-12"
+    legs: [{units: "0.0001", price: "50", fallback: {price: "1000", day: "2026-12-11"}}]
+    expect: cashback_reward
+
+  # The day's close says two cents; the fallback's tiny price is never read: asked.
+  - name: day_close_not_below_despite_the_fallback
+    day: "2026-12-12"
+    legs: [{units: "0.0001", price: "200", fallback: {price: "1", day: "2026-12-11"}}]
+    expect: null
+
+  # One leg on the fallback puts the margin on the whole worth: 0.004 € + 0.0001 € = 0.0041 €,
+  # × 10 = 0.041 €: asked.
+  - name: one_leg_on_the_fallback_margin_on_the_whole
+    day: "2026-12-12"
+    legs:
+      - {units: "0.4", price: "0.01"}
+      - {units: "0.1", price: null, fallback: {price: "0.001", day: "2026-12-11"}}
+    expect: null
+
+  # The movement's own EUR amount wins over both prices and needs no margin.
+  - name: own_eur_amount_wins_over_the_fallback
+    day: "2026-12-12"
+    legs: [{units: "0.001", price: null, eur: "0.004", fallback: {price: "1", day: "2026-12-11"}}]
+    expect: cashback_reward
+
+  # No price of the day and none within the week: asked.
+  - name: today_unpriced
+    day: "2026-12-12"
+    legs: [{units: "0.0000003", price: null}]
+    expect: null
+
+  # An inline rule's version with a fallback: read from its own day (versioned data).
+  - name: an_inline_version_with_a_fallback
+    day: "2027-02-01"
+    rule:
+      versions:
+        - {from: "2009-01-03", below_eur: "0.01", incoming: cashback_reward, outgoing: fee}
+        - from: "2027-01-01"
+          below_eur: "0.01"
+          incoming: cashback_reward
+          outgoing: fee
+          fallback_days: 3
+          fallback_margin: "2"
+    legs: [{units: "0.004", price: null, fallback: {price: "1", day: "2027-01-29"}}]
+    expect: cashback_reward

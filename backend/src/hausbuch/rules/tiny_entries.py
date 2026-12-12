@@ -6,6 +6,11 @@ proposed legs other than its fee) is booked by code when its worth is below the 
 rule version in force on its day: coming in as `incoming`, going out as `outgoing`. Pure: the
 caller (services.tiny_entries) picks the entries and finds each leg's price of its Berlin day
 the way the lots do (rules.lots: that day's stored row, never a spot read).
+
+§7.52, D655: a version with `fallback_days` and `fallback_margin` also values a leg whose day
+has no price at the latest closing price before it (the caller's `fallback`, never spot), if
+that price is 1 to `fallback_days` days old; an entry with such a leg is booked only when its
+worth × `fallback_margin` is below the limit. The day's own price always wins.
 """
 
 from collections.abc import Sequence
@@ -30,6 +35,15 @@ class TinyVersion(Schema):
     below_eur: Decimal = Field(gt=0)
     incoming: MovementKind
     outgoing: MovementKind
+    # §7.52, D655: both or neither; a version without them has no fallback.
+    fallback_days: int | None = Field(default=None, ge=1)
+    fallback_margin: Decimal | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def _fallback_pair(self) -> "TinyVersion":
+        if (self.fallback_days is None) != (self.fallback_margin is None):
+            raise ValueError("fallback_days and fallback_margin come together")
+        return self
 
 
 class TinyRule(Schema):
@@ -55,11 +69,15 @@ class TinyRule(Schema):
 class TinyLeg:
     """One leg as the rule reads it: signed units (in > 0), the EUR price of one unit on the
     movement's Berlin day (None: no stored price of that day) and the EUR amount the movement
-    carries (None: none; it wins over the price, as the lots' cost does)."""
+    carries (None: none; it wins over the price, as the lots' cost does). `fallback_price` and
+    `fallback_on` (D655): the latest closing price before the day and its day (None: none),
+    read only when the leg has neither of the others and the version in force allows it."""
 
     units: Decimal
     price: Decimal | None = None
     eur: Decimal | None = None
+    fallback_price: Decimal | None = None
+    fallback_on: date | None = None
 
 
 def parse(text: str) -> TinyRule:
@@ -72,12 +90,26 @@ def tiny_rule() -> TinyRule:
     return parse((files("hausbuch.rules") / "tiny_entries.yaml").read_text(encoding="utf-8"))
 
 
-def _worth(leg: TinyLeg) -> Decimal | None:
-    if leg.eur is not None:
-        return abs(leg.eur)
-    if leg.price is None or leg.price < 0:
+def _fallback(leg: TinyLeg, day: date, version: TinyVersion) -> Decimal | None:
+    """D655: the leg's fallback price when the version allows one and it is 1 to
+    `fallback_days` days before `day`; else None."""
+    if version.fallback_days is None or leg.fallback_price is None or leg.fallback_on is None:
         return None
-    return abs(leg.units) * leg.price
+    if not 1 <= (day - leg.fallback_on).days <= version.fallback_days:
+        return None
+    return leg.fallback_price
+
+
+def _worth(leg: TinyLeg, day: date, version: TinyVersion) -> tuple[Decimal, bool] | None:
+    """(the leg's worth, whether it needed the fallback), or None when it has none."""
+    if leg.eur is not None:
+        return abs(leg.eur), False
+    if leg.price is not None:
+        return (abs(leg.units) * leg.price, False) if leg.price >= 0 else None
+    price = _fallback(leg, day, version)
+    if price is None or price < 0:
+        return None
+    return abs(leg.units) * price, True
 
 
 def booked_as(
@@ -85,7 +117,7 @@ def booked_as(
 ) -> MovementKind | None:
     """The kind code books the entry as, or None when a person is asked: no leg, a leg
     without its worth, legs going both ways, a zero leg, no version in force, or a worth not
-    below the limit."""
+    below the limit (D655: times `fallback_margin` when a leg needed the fallback)."""
     version = (rule or tiny_rule()).on(day)
     if version is None or not legs:
         return None
@@ -98,11 +130,17 @@ def booked_as(
     with localcontext() as exact:
         exact.prec = _PRECISION
         total = Decimal(0)
+        fallback = False
         for leg in legs:
-            worth = _worth(leg)
-            if worth is None:
+            found = _worth(leg, day, version)
+            if found is None:
                 return None
-            total += worth
+            total += found[0]
+            fallback = fallback or found[1]
+        if fallback:
+            if version.fallback_margin is None:  # never: the pair is validated together
+                return None
+            total *= version.fallback_margin
         return kind if total < version.below_eur else None
 
 

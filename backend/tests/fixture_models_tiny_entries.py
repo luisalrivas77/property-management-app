@@ -20,6 +20,16 @@ class VersionIn(Schema):
     below_eur: Decimal = Field(gt=0)
     incoming: MovementKind
     outgoing: MovementKind
+    # Phase 10 §7.52, D655: both or neither. The latest closing price of up to `fallback_days`
+    # days before the entry's day, when its day has none; booked only if worth × margin < limit.
+    fallback_days: int | None = Field(default=None, ge=1)
+    fallback_margin: Decimal | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def _fallback_pair(self) -> VersionIn:
+        if (self.fallback_days is None) != (self.fallback_margin is None):
+            raise ValueError("fallback_days and fallback_margin come together")
+        return self
 
 
 class RuleIn(Schema):
@@ -33,10 +43,18 @@ class RuleIn(Schema):
         return self
 
 
+class FallbackIn(Schema):
+    """Phase 10 §7.52, D655: the latest closing price before the entry's day (never spot)."""
+
+    price: Decimal = Field(ge=0)  # EUR per unit
+    day: date  # the price's day (`on` is a boolean in YAML 1.1)
+
+
 class LegIn(Schema):
     units: Decimal  # signed: positive in, negative out
     price: Decimal | None = Field(default=None, ge=0)  # EUR per unit on the day; None: none
     eur: Decimal | None = None  # the movement's own EUR amount (signed); wins over the price
+    fallback: FallbackIn | None = None  # D655: read only when the day has no price
 
 
 class TinyCase(Schema):

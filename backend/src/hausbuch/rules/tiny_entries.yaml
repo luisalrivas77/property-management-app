@@ -5,6 +5,13 @@
 # is booked as `incoming` („Bonus oder Prämie“), going out as `outgoing` („Gebühr“). Without a
 # price of its day it is asked as before (never guessed).
 #
+# From 12 Dec 2026 (§7.52, D655): a day whose closing price is not stored yet (a day's close is
+# fetched the next morning; a spot row is never read) takes the latest closing price of the
+# asset or its priced_as asset from 1 to `fallback_days` days before; the entry is then booked
+# only when its worth × `fallback_margin` is still below `below_eur`. The day's own closing
+# price, once there, always wins. A version without the two fields has no fallback, so the
+# entries before 12 Dec 2026 keep the rule of 2009.
+#
 # Rule data (principle 5), versioned by day: a new limit is a new version with its own `from`,
 # never an edit of an old one. The version in force on a movement's day is the latest whose
 # `from` is not after it. The first version starts with Bitcoin's first block, so it covers
@@ -14,3 +21,9 @@ versions:
     below_eur: "0.01"
     incoming: cashback_reward
     outgoing: fee
+  - from: "2026-12-12"
+    below_eur: "0.01"
+    incoming: cashback_reward
+    outgoing: fee
+    fallback_days: 7
+    fallback_margin: "10"
