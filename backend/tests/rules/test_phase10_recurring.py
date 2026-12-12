@@ -517,3 +517,15 @@ def test_an_abo_on_the_changed_text_makes_no_second_series():
     view = recurring(lines, today=case.today, history_start=case.history_start, payees=abo)
     assert [(s.key, s.source) for s in view.series] == [("ANTHROPIC CLAUDE SUB", SeriesSource.CODE)]
     assert phase10.fixture_id("CLD_10") in series_held(lines, [], {}, case.today, abo)
+
+
+def test_a_joined_series_is_never_keyed_by_a_piece_of_a_card_code():
+    """D652: „PCAR5G9J MUSIKBOX …“ reads as the payee PCAR in rules.matching; joined to
+    „MUSIKBOX …“, the series keeps the merchant's key."""
+    days = [date(2026, m, 6) for m in range(1, 12)]
+    rows = _monthly("MB", "MUSIKBOX STREAMING", days[:6], "-9.99")
+    rows += _monthly("MC", "PCAR5G9J MUSIKBOX STREAMING 4 Dock Road", days[6:], "-9.99")
+    view = recurring(
+        phase10.spending_lines(rows, "piece"), today=date(2026, 11, 20), history_start=None
+    )
+    assert [(s.key, s.payments) for s in view.series] == [("MUSIKBOX STREAMING", 11)]

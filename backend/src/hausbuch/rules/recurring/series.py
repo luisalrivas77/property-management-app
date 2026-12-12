@@ -21,7 +21,9 @@ services.health.rule_version() does not change with it.
   learned rules. A joined group's series is found on all its lines; a group of today's
   grouping none of whose lines that series holds keeps its own series (two subscriptions of
   one merchant at clearly different amounts, D296's band keeping them apart), so the keys of
-  one joined group's series are always different texts. A series' label is its newest
+  one joined group's series are always different texts. A text joined only by dropping its
+  card code never keys a series that holds another text (_series_key: the key stays the
+  merchant's, never „PCAR“ of „PCAR5G9J ALDI …“). A series' label is its newest
   payment's, a service's merchant cut before its PayPal number, and of the texts that are the
   same letters the one with the fewest words („Microsoft Payments“, not „Microso ft
   Payments“). The AI's and the `mark` series below read the same joined groups, so a person's
@@ -112,7 +114,7 @@ from uuid import UUID
 
 from hausbuch.rules.budget.budget import is_spending
 from hausbuch.rules.health.one_offs import KindJudged, counts
-from hausbuch.rules.matching import Payee, payee, payee_words, same_words
+from hausbuch.rules.matching import BRAND_WORD_MIN, Payee, payee, payee_words, same_words
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.health import GroupPayment
 from hausbuch.schemas.recurring import (
@@ -355,25 +357,41 @@ def _squeezed(text: str) -> str:
 
 
 @lru_cache(maxsize=4096)
-def _spelling_keys(name: str | None, purpose: str | None) -> tuple[str, str | None]:
+def _spelling_keys(name: str | None, purpose: str | None) -> tuple[str, tuple[str, ...] | None]:
     """D652: what one text of a payee is joined on, its letters without spaces (a word split by
-    a line wrap the same), and the same after a leading card reference code (a token of eight
-    upper-case letters and digits, „BDXBFXTP“, which rules.matching drops only with two
-    digits), or None."""
+    a line wrap the same), and the payee's words after a leading card reference code (a token
+    of eight upper-case letters and digits, „BDXBFXTP“, which rules.matching drops only with
+    two digits), or None."""
     found = _payee(name, purpose)
     shown = _merchant_shown(found)
     key = _squeezed(shown) if shown is not None else "".join(found.words)
-    other: str | None = None
+    other: tuple[str, ...] | None = None
     first, _, rest = (name or "").strip().partition(" ")
     if rest and _CARD_CODE.fullmatch(first):
-        other = "".join(_payee(rest, purpose).words) or None
+        other = _payee(rest, purpose).words or None
     return key, other
+
+
+def _code_text(
+    other: tuple[str, ...], owner: Mapping[str, int], texts: Mapping[tuple[str, ...], int]
+) -> int | None:
+    """The group of the text a code-led text is once its code is dropped (D652): the same
+    letters, else a text whose words start it (two words or more, or one of BRAND_WORD_MIN
+    letters, as rules.matching's strong prefix: an address after the merchant)."""
+    if "".join(other) in owner:
+        return owner["".join(other)]
+    for n in range(len(other), 0, -1):
+        start = other[:n]
+        if (n >= 2 or len(start[0]) >= BRAND_WORD_MIN) and start in texts:
+            return texts[start]
+    return None
 
 
 def series_groups(lines: Iterable[SpendingLine]) -> list[list[list[SpendingLine]]]:
     """payee_groups joined further by D652 (see the module): each joined group as the groups
     of payee_groups it holds, in their order. Two groups are joined when a text of one has the
-    letters of a text of the other, or does once its leading card reference code is dropped."""
+    letters of a text of the other, or does once its leading card reference code is dropped,
+    or then starts with the other's words."""
     groups = payee_groups(lines)
     parent = list(range(len(groups)))
 
@@ -389,19 +407,22 @@ def series_groups(lines: Iterable[SpendingLine]) -> list[list[list[SpendingLine]
             parent[max(a, b)] = min(a, b)
 
     owner: dict[str, int] = {}
-    codes: list[tuple[int, str]] = []
+    texts: dict[tuple[str, ...], int] = {}
+    codes: list[tuple[int, tuple[str, ...]]] = []
     for i, group in enumerate(groups):
-        for li in group:
-            key, other = _spelling_keys(li.payee, li.purpose)
+        for name, purpose in {(li.payee, li.purpose) for li in group}:
+            key, other = _spelling_keys(name, purpose)
             if key in owner:
                 join(i, owner[key])
             else:
                 owner[key] = i
+            texts.setdefault(_payee(name, purpose).words, i)
             if other is not None:
                 codes.append((i, other))
     for i, other in codes:
-        if other in owner:
-            join(i, owner[other])
+        j = _code_text(other, owner, texts)
+        if j is not None:
+            join(i, j)
     out: dict[int, list[list[SpendingLine]]] = {}
     for i, group in enumerate(groups):
         out.setdefault(root(i), []).append(group)
@@ -411,6 +432,26 @@ def series_groups(lines: Iterable[SpendingLine]) -> list[list[list[SpendingLine]
 def _key(lines: Sequence[SpendingLine]) -> str:
     keys = {" ".join(_payee(li.payee, li.purpose).words) for li in lines}
     return min((k for k in keys if k), key=lambda k: (len(k), k))
+
+
+def _series_key(lines: Sequence[SpendingLine]) -> str:
+    """A code series' key, _key of its payments, without a text the series holds only by
+    dropping its leading card code (D652: „PCAR5G9J MUSIKBOX …“, which rules.matching reads as
+    PCAR, or „BDXBFXTP ANTHROPIC* …“), unless every payment's is one: a joined series keeps
+    its merchant's key, never a piece of a card code."""
+    owner = {_spelling_keys(li.payee, li.purpose)[0]: 0 for li in lines}
+    texts = {_payee(li.payee, li.purpose).words: 0 for li in lines}
+
+    def code_led(line: SpendingLine) -> bool:
+        other = _spelling_keys(line.payee, line.purpose)[1]
+        return (
+            other is not None
+            and other != _payee(line.payee, line.purpose).words
+            and _code_text(other, owner, texts) is not None
+        )
+
+    plain = [li for li in lines if not code_led(li)]
+    return _key(plain or lines)
 
 
 def _label(line: SpendingLine) -> str:
@@ -523,13 +564,21 @@ def _switch(group: Sequence[SpendingLine], kept: Sequence[SpendingLine]) -> Spen
     return yearly[0] if len(yearly) == 1 else None
 
 
-def find(lines: Iterable[SpendingLine], today: date) -> list[Found]:
+Groups = list[list[list[SpendingLine]]]
+
+
+def _counted_groups(lines: Iterable[SpendingLine]) -> Groups:
+    return series_groups(li for li in lines if counted(li))
+
+
+def find(lines: Iterable[SpendingLine], today: date, groups: Groups | None = None) -> list[Found]:
     """Every series in the lines, the left-out ones included (one-off candidates are never
-    a series' payment, whatever its state)."""
+    a series' payment, whatever its state); `groups` the lines' _counted_groups when the caller
+    has them."""
     out: list[Found] = []
-    for groups in series_groups(li for li in lines if counted(li)):
-        if len(groups) == 1:
-            found = _found(groups[0], today)
+    for joined_groups in _counted_groups(lines) if groups is None else groups:
+        if len(joined_groups) == 1:
+            found = _found(joined_groups[0], today)
             if found is not None:
                 out.append(found)
             continue
@@ -537,7 +586,7 @@ def find(lines: Iterable[SpendingLine], today: date) -> list[Found]:
         # none of whose lines it holds (another subscription of the merchant)
         joined = _found(
             sorted(
-                (li for g in groups for li in g),
+                (li for g in joined_groups for li in g),
                 key=lambda li: (li.booked_on, str(li.allocation_id)),
             ),
             today,
@@ -546,7 +595,7 @@ def find(lines: Iterable[SpendingLine], today: date) -> list[Found]:
         if joined is not None:
             out.append(joined)
             held = {li.allocation_id for li in joined.lines}
-        for group in groups:
+        for group in joined_groups:
             if any(li.allocation_id in held for li in group):
                 continue
             found = _found(group, today)
@@ -565,7 +614,7 @@ def _found(group: Sequence[SpendingLine], today: date) -> Found | None:
         paid = _switch(group, kept) if rhythm is MONTHLY else None
         if paid is not None:
             return Found(
-                key=_key(kept),
+                key=_series_key(kept),
                 label=_series_label(kept),
                 rhythm=YEARLY,
                 lines=(*kept, paid),
@@ -577,7 +626,7 @@ def _found(group: Sequence[SpendingLine], today: date) -> Found | None:
             )
         change = _price_change(kept, rhythm)
         return Found(
-            key=_key(kept),
+            key=_series_key(kept),
             label=_series_label(kept),
             rhythm=rhythm,
             lines=tuple(kept),
@@ -780,6 +829,7 @@ def ai_found(
     today: date,
     answers: Answers | None = None,
     payees: Sequence[PayeeAnswer] = (),
+    groups: Groups | None = None,
 ) -> list[Found]:
     """The AI's series and the `mark` series of a person's „Abo“ (see the module), every state,
     before their answers; `answers` (newest_series_marks) only for „Ja, ein Abo“, `payees` the
@@ -795,12 +845,12 @@ def ai_found(
     out: list[Found] = []
     # D652: one payee as the code's series read it, so a person's „Abo“ on the changed text of a
     # payee whose code series stands makes no second series
-    for groups in series_groups(li for li in lines if counted(li)):
+    for joined in _counted_groups(lines) if groups is None else groups:
         group = (
-            groups[0]
-            if len(groups) == 1
+            joined[0]
+            if len(joined) == 1
             else sorted(
-                (li for g in groups for li in g),
+                (li for g in joined for li in g),
                 key=lambda li: (li.booked_on, str(li.allocation_id)),
             )
         )
@@ -878,11 +928,12 @@ def held_by(
     Abo“; every payment a person's „Abo“ covers (§7.35 (a)) unless its `mark` series was
     answered „Kein Abo“ or „Abo beendet“ after it (D461); `mark` before `ai` before `code`."""
     lines = list(lines)
-    found = find(lines, today)
+    groups = _counted_groups(lines)
+    found = find(lines, today, groups)
     answers = newest_series_marks(marks)
     out = {li.allocation_id: SeriesSource.CODE for f in found for li in f.lines}
     hidden: set[UUID] = set()
-    for f in ai_found(lines, judged, found, today, answers, payees):
+    for f in ai_found(lines, judged, found, today, answers, payees, groups):
         ids = {li.allocation_id for li in f.lines}
         if _answer(f, answers) in HIDING_ANSWERS:
             if f.source is SeriesSource.MARK:
@@ -976,8 +1027,9 @@ def recurring(
     answers = newest_series_marks(marks)
     shown: list[RecurringSeries] = []
     hidden: list[RecurringSeries] = []
-    code = find(lines, today)
-    for found in [*code, *ai_found(lines, judged or {}, code, today, answers, payees)]:
+    groups = _counted_groups(lines)
+    code = find(lines, today, groups)
+    for found in [*code, *ai_found(lines, judged or {}, code, today, answers, payees, groups)]:
         if not found.listed:
             continue
         row = _shown(found, reached, with_lines=with_lines, one_offs=one_offs)
