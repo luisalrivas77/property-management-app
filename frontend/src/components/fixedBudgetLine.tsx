@@ -2,7 +2,7 @@
 // 6, 7, 10, 20): „Feste Zahlungen“ with each fixed payment, its interval and price change, the
 // ended ones folded under „Beendet (N)“ with „Doch nicht beendet“; „Variabel“, the rest; the
 // month's categories as bars against their budget amounts; „Budget gegen Ziel“. Every euro figure
-// is the server's (GET /household-budget's `fixed`, `fixed_shown`, `variable_shown`, `fixed_rest`; GET
+// is the server's (GET /household-budget's `fixed`, `fixed_now_shown`, `fixed_shown`, `variable_shown`, `fixed_rest`; GET
 // /household-budget/fixed's `judgement`, `checks`); nothing here adds money (D269). The answers on
 // a fixed payment are the recurring card's (D296): POST /household/recurring-marks.
 //
@@ -78,6 +78,7 @@ export function FixedPaymentsCard({
   inBudget,
   onChanged,
   link,
+  span = "",
 }: {
   line: BudgetLine;
   tone: Tone;
@@ -86,6 +87,8 @@ export function FixedPaymentsCard({
   onChanged: () => void;
   /** Opens a fixed payment's own panel (frames 8, 9, 11) under its `ABO_PREFIX` id. */
   link?: (id: string) => DetailLinkProps;
+  /** The window's months („Jan.–Nov.“) for the mean's chip (§7.51 1). */
+  span?: string;
 }) {
   const t = useT(fixedBudget);
   const r = useT(recurringText);
@@ -222,10 +225,17 @@ export function FixedPaymentsCard({
   return (
     <Card variant="top" tone="muted" label={t.fixedTitle}>
       <CardHead icon="↻">{t.fixedTitle}</CardHead>
+      {/* §7.51 1 (D651): what the rows cost a month now, their sum served (`fixed_now_shown`);
+          the window's mean (`fixed_shown`, the budget's own figure) as one chip beside it */}
       <BigFigure>
-        <span data-testid="fixed-total">{f.money(line.fixed_shown ?? line.fixed_monthly)}</span>
+        <span data-testid="fixed-total">{f.money(line.fixed_now_shown ?? line.fixed_shown ?? line.fixed_monthly)}</span>
       </BigFigure>
       <span className="k-chips">
+        {line.fixed_shown != null ? (
+          <Chip nb>
+            <span data-testid="fixed-mean">{t.fixedMean(span, f.money(line.fixed_shown))}</span>
+          </Chip>
+        ) : null}
         <Chip nb>{t.payments(rows.length)}</Chip>
         {asked > 0 ? <Chip tone="warn">{t.toCheck(asked)}</Chip> : null}
         {inBudget ? <Chip nb>{t.fixedInBudget}</Chip> : null}

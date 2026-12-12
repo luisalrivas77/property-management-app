@@ -126,11 +126,13 @@ export function FixedPayments({ line, onChanged }: { line: BudgetLine; onChanged
   return (
     <div className="stack recurring-panel">
       <section className="stack" aria-label={m.fixedTitle}>
-        {/* The fixed payments' sum beside their title, as „Schwankend“ shows its own (§7.13 (b) 4). */}
+        {/* The fixed payments' sum beside their title, as „Schwankend“ shows its own (§7.13 (b) 4):
+            §7.51 1 (D651) the rows' monthly amounts now (`fixed_now`); the sum line below keeps
+            the window's means, the budget's arithmetic (D269). */}
         <div className="recurring-total">
           <h3>{m.fixedTitle}</h3>
           <strong className="money" data-testid="fixed-total">
-            {f.money(line.fixed_monthly ?? "0.00")}
+            {f.money(line.fixed_now ?? line.fixed_monthly ?? "0.00")}
           </strong>
         </div>
         {error != null ? <ErrorNotice error={error} /> : null}

@@ -336,6 +336,8 @@ function budget(withOneOff: boolean, fixed: ReturnType<typeof fixedOf> | null = 
             codes: [code("hh_ins_liability_contents", "need", "16.00")],
             fixed: fixed.need,
             fixed_monthly: "16.00",
+            fixed_now: "16.00",
+            fixed_now_shown: "16.00",
             variable: "2424.00",
           }
         : { key: "need", monthly: "2440.00", total: "7320.00", share: "0.4692", codes: [] },
@@ -348,6 +350,8 @@ function budget(withOneOff: boolean, fixed: ReturnType<typeof fixedOf> | null = 
             codes: [code("hh_streaming", "want", "15.99"), code("hh_sport", "want", "39.90"), code("hh_news", "want", "9.99")],
             fixed: fixed.want,
             fixed_monthly: "65.88",
+            fixed_now: "65.88",
+            fixed_now_shown: "65.88",
             variable: "1234.12",
           }
         : { key: "want", monthly: "1300.00", total: "3900.00", share: "0.2500", codes: [] },

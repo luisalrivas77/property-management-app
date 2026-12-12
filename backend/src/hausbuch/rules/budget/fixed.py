@@ -159,6 +159,7 @@ def with_fixed(
                 window_ids=window_ids,
             )
             rest = fixed_rest(budget_line.codes, split.fixed, split.variable)
+            now = sum((f.monthly for f in split.fixed), ZERO)
             budget_line = budget_line.model_copy(
                 update={
                     "fixed": split.fixed,
@@ -167,6 +168,9 @@ def with_fixed(
                     "fixed_rest": rest,
                     "fixed_shown": budget_line.monthly - split.variable + rest,
                     "variable_shown": split.variable - rest,
+                    # §7.51 1 (D651): the card's number, the sum of its rows
+                    "fixed_now": now,
+                    "fixed_now_shown": now + rest,
                 }
             )
         lines.append(budget_line)

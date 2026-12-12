@@ -155,6 +155,8 @@ const de = {
   // §7.18 (b): the subscriptions' rest without a series counts in the fixed part
   moreSubscriptions: "Weitere Abos & Verträge",
   moreSubscriptionsSub: "Ø im Monat · fest, bis ihr kündigt",
+  // §7.51 1 (D651): the card's number is what the rows cost now; the window's mean beside it
+  fixedMean: (span: string, amount: string) => (span ? `Ø ${span} ${amount}` : `Ø ${amount}`),
 };
 
 const en: Translation<typeof de> = {
@@ -290,6 +292,7 @@ const en: Translation<typeof de> = {
   keptSub: (label) => `${label}: your budget cuts it, you want to keep it`,
   moreSubscriptions: "Other subscriptions & contracts",
   moreSubscriptionsSub: "avg a month · fixed until you cancel",
+  fixedMean: (span, amount) => (span ? `avg ${span} ${amount}` : `avg ${amount}`),
 };
 
 export const fixedBudget = defineMessages({ de, en });
