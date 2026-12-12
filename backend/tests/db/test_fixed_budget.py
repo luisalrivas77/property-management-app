@@ -599,3 +599,64 @@ def test_an_own_budget_short_of_the_goal_is_replaced_by_the_proposal(app_engine,
         c.key: c.amount for c in proposal.categories if c.amount > 0 or c.usual > 0
     }
     assert w.query(goal_service.goal, TODAY).word is GoalWord.ON_TRACK
+
+
+def test_the_month_by_code_and_the_groups_judgement(app_engine, fresh_workspaces):
+    """§7.50 1 (D648): the category panel's month. GET /household-budget's `month_codes` place
+    the running month's spending as `month_groups` does (a payment marked one-off left out), so
+    each group's codes add up to its amount; GET /household-budget/fixed's `judgement_groups`
+    sum the judgement per class and group, and their `spent` is the group's amount. April 2027
+    so far (INVENTED): the market 100 EUR, a bakery 25 EUR, the restaurant 300 EUR and a cake
+    of 60 EUR at a bakery, marked one-off."""
+    from hausbuch.schemas.budget import BudgetLineKey as L
+    from hausbuch.schemas.household import HouseholdGroup
+    from hausbuch.schemas.recurring import OneOffMarkRequest, SpendingMarkAnswer
+    from hausbuch.services import spending_marks
+
+    w = World(app_engine, fresh_workspaces[0], now=NOW)
+    _, private = _projected(w, groceries=True)
+    for month, amount, name in BAKERIES:
+        _book(w, private.line(date(2027, month, 12), amount, name=name), amount, C.HH_BAKERY)
+    _series(w)
+    _follow(w, None, goal=_goal("100000.00"))
+    _save_budget(w, hh_groceries="30.00", hh_dining="0.00")
+    for day, amount, name, code in (
+        (2, "-100.00", "Markt Muster", C.HH_GROCERIES),
+        (3, "-25.00", "Bäcker A", C.HH_BAKERY),
+        (4, "-300.00", "Trattoria Muster", C.HH_RESTAURANT),
+    ):
+        _book(w, private.line(date(2027, 4, day), amount, name=name), amount, code)
+    line = private.line(date(2027, 4, 5), "-60.00", name="Bäcker Fest")
+    (cake,) = _book(w, line, "-60.00", C.HH_BAKERY)
+    w.cmd(
+        spending_marks.record_one_off,
+        OneOffMarkRequest(allocation_id=cake.id, answer=SpendingMarkAnswer.ONE_OFF),
+        TODAY,
+    )
+
+    running = w.query(budget.household_budget, TODAY).running
+    assert running is not None and running.month == "2027-04"
+    assert running.month_groups is not None and running.month_codes is not None
+    codes = {(c.key, c.category): c.amount for c in running.month_codes}
+    # the cake's 60 EUR marked one-off is not in the bakery's code, as it is not in its group
+    assert codes[(L.NEED, C.HH_BAKERY)] == EUR("25.00")
+    assert codes[(L.NEED, C.HH_GROCERIES)] == EUR("100.00")
+    groups = {(g.key, g.group): g.amount for g in running.month_groups}
+    assert groups[(L.NEED, HouseholdGroup.GROCERIES)] == EUR("125.00")
+    for (key, group), amount in groups.items():
+        parts = [c.amount for c in running.month_codes if (c.key, c.group) == (key, group)]
+        assert sum(parts, EUR("0.00")) == amount
+    # each group's codes largest first
+    grocery = [c.category for c in running.month_codes if c.group is HouseholdGroup.GROCERIES]
+    assert grocery == [C.HH_GROCERIES, C.HH_BAKERY]
+
+    fixed = _read(w)
+    assert fixed.judgement_groups is not None
+    judged = {(j.budget_class.value, j.group): j for j in fixed.judgement_groups}
+    groceries = judged[("need", HouseholdGroup.GROCERIES)]
+    assert (groceries.budget, groceries.spent) == (EUR("130.00"), EUR("125.00"))
+    assert groceries.left == EUR("5.00")
+    # the chips' spent is the head's amount, group by group
+    for (key, group), amount in groups.items():
+        row = judged.get((key.value, group))
+        assert row is not None and row.spent == amount, (key, group)

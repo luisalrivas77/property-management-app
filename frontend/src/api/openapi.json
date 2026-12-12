@@ -18837,6 +18837,42 @@
         "title": "BudgetJudgement",
         "description": "§7.15 (g), D326: one category's month against its saved amount: `budget` = its amount +\nthe saved fixed payments booked on its codes; `spent` = the month's regular spending of its\ncodes (one-offs left out); `left` = budget − spent („noch frei“, negative when over);\n`over` = spent − budget when above it, else None."
       },
+      "BudgetJudgementGroup": {
+        "properties": {
+          "budget_class": {
+            "$ref": "#/components/schemas/BudgetClass"
+          },
+          "group": {
+            "$ref": "#/components/schemas/HouseholdGroup"
+          },
+          "budget": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Budget"
+          },
+          "spent": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Spent"
+          },
+          "left": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Left"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "budget_class",
+          "group",
+          "budget",
+          "spent",
+          "left"
+        ],
+        "title": "BudgetJudgementGroup",
+        "description": "Phase 10 §7.50 1 (D648): a spending group's month against the saved budget on one class,\nthe category panel's chips „von X €“ and „Y € übrig“ / „Y € drüber“: the judgement rows\n(BudgetJudgement) of that class and group summed, so the browser adds no euros. `left` =\nbudget − spent, negative when over."
+      },
       "BudgetJudgementWord": {
         "type": "string",
         "enum": [
@@ -19724,6 +19760,20 @@
             ],
             "title": "Month Groups"
           },
+          "month_codes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BudgetRunningCode"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month Codes"
+          },
           "forecast": {
             "anyOf": [
               {
@@ -19746,6 +19796,34 @@
         ],
         "title": "BudgetRunning",
         "description": "The month running today against the household's needs and wants targets (phase 10\n§7.14, mockup 33k „Monatsbudget <Monat> … übrig“; the definition mockup 33a's panel gives):\nthe budget is the window's mean income × (needs target + wants target), to the cent\nhalf-up; Notwendiges and Wünsche are the running month's spending on those lines so far,\nplaced as the Budget places them (rules.budget.budget.placed); `left` = budget − need −\nwant, negative when more was spent. Read only, stored nowhere."
+      },
+      "BudgetRunningCode": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/BudgetLineKey"
+          },
+          "group": {
+            "$ref": "#/components/schemas/HouseholdGroup"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AllocationCategory"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "group",
+          "category",
+          "amount"
+        ],
+        "title": "BudgetRunningCode",
+        "description": "Phase 10 §7.50 1 (D648): one spending category (allocation code) of Notwendiges or\nWünsche in the budget's month, set by services.budget, read only: `amount` = the month's\nspending of the code on that line, placed as `month_groups` places it (the same\nrules.budget.budget.placed call, payments marked one-off left out), so a group's codes add\nup to its BudgetRunningGroup `amount`. A code netting to 0.00 is kept, as placed keeps it."
       },
       "BudgetRunningGroup": {
         "properties": {
@@ -28448,6 +28526,20 @@
               }
             ],
             "title": "Judgement"
+          },
+          "judgement_groups": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BudgetJudgementGroup"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Judgement Groups"
           },
           "triggers": {
             "items": {

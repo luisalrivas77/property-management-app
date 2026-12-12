@@ -7420,6 +7420,23 @@ export interface components {
             over?: string | null;
         };
         /**
+         * BudgetJudgementGroup
+         * @description Phase 10 §7.50 1 (D648): a spending group's month against the saved budget on one class,
+         *     the category panel's chips „von X €“ and „Y € übrig“ / „Y € drüber“: the judgement rows
+         *     (BudgetJudgement) of that class and group summed, so the browser adds no euros. `left` =
+         *     budget − spent, negative when over.
+         */
+        BudgetJudgementGroup: {
+            budget_class: components["schemas"]["BudgetClass"];
+            group: components["schemas"]["HouseholdGroup"];
+            /** Budget */
+            budget: string;
+            /** Spent */
+            spent: string;
+            /** Left */
+            left: string;
+        };
+        /**
          * BudgetJudgementWord
          * @enum {string}
          */
@@ -7738,7 +7755,24 @@ export interface components {
             want_budget?: string | null;
             /** Month Groups */
             month_groups?: components["schemas"]["BudgetRunningGroup"][] | null;
+            /** Month Codes */
+            month_codes?: components["schemas"]["BudgetRunningCode"][] | null;
             forecast?: components["schemas"]["BudgetForecast"] | null;
+        };
+        /**
+         * BudgetRunningCode
+         * @description Phase 10 §7.50 1 (D648): one spending category (allocation code) of Notwendiges or
+         *     Wünsche in the budget's month, set by services.budget, read only: `amount` = the month's
+         *     spending of the code on that line, placed as `month_groups` places it (the same
+         *     rules.budget.budget.placed call, payments marked one-off left out), so a group's codes add
+         *     up to its BudgetRunningGroup `amount`. A code netting to 0.00 is kept, as placed keeps it.
+         */
+        BudgetRunningCode: {
+            key: components["schemas"]["BudgetLineKey"];
+            group: components["schemas"]["HouseholdGroup"];
+            category: components["schemas"]["AllocationCategory"];
+            /** Amount */
+            amount: string;
         };
         /**
          * BudgetRunningGroup
@@ -11142,6 +11176,8 @@ export interface components {
             checks?: components["schemas"]["BudgetCheck"][];
             /** Judgement */
             judgement?: components["schemas"]["BudgetJudgement"][] | null;
+            /** Judgement Groups */
+            judgement_groups?: components["schemas"]["BudgetJudgementGroup"][] | null;
             /** Triggers */
             triggers?: components["schemas"]["BudgetTrigger"][];
             /** Fingerprint */

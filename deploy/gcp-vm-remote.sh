@@ -63,6 +63,7 @@ case "${1:-}" in
         login
         docker pull -q "$REPO/api:$commit"
         docker pull -q "$REPO/web:$commit"
+        docker logout "https://$REGISTRY" > /dev/null
         echo "migrating with api:$commit"
         docker run --rm --network "$(network)" -e HAUSBUCH_ADMIN_DATABASE_URL \
             "$REPO/api:$commit" hausbuch-migrate
@@ -83,6 +84,7 @@ case "${1:-}" in
         read_owner
         login
         docker pull -q "$REPO/api:$commit" > /dev/null
+        docker logout "https://$REGISTRY" > /dev/null
         docker run --rm --network "$(network)" -e HAUSBUCH_ADMIN_DATABASE_URL \
             "$REPO/api:$commit" "$@"
         ;;

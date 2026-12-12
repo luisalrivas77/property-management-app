@@ -157,6 +157,9 @@ const de = {
   soFarSuffix: "· bisher",
   runningSuffix: "· läuft",
   closedSuffix: "· abgeschlossen",
+  // §7.50 2 (D649): a month that has ended but is not closed yet (D231)
+  openSuffix: "· noch nicht abgeschlossen",
+  notCountedYet: "Zählt noch nicht in den Schnitt.",
   againstMeanChip: (difference: string) => `${difference} gegen Ø`,
   budgetCard: (month: string) => `Budget im ${month}`,
   barLeftBefore: "noch ",
@@ -384,6 +387,8 @@ const en: Translation<typeof de> = {
   soFarSuffix: "· so far",
   runningSuffix: "· running",
   closedSuffix: "· closed",
+  openSuffix: "· not closed yet",
+  notCountedYet: "Not in the average yet.",
   againstMeanChip: (difference) => `${difference} vs. Ø`,
   budgetCard: (month) => `Budget for ${month}`,
   barLeftBefore: "",

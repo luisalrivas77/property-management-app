@@ -97,3 +97,46 @@ def test_a_stale_proposal_is_refused_409(app_engine, auth_a, person, client_a): 
     saved = client_a.post(FIXED, json={"amounts": amounts, "proposal_fingerprint": mark})
     assert saved.status_code == 201, saved.text
     assert saved.json()["budget_view"]["proposal_fingerprint"] == mark
+
+
+def test_the_category_panels_month_over_http(app_engine, auth_a, person, client_a):  # noqa: F811
+    """§7.50 1 (D648): with a saved budget, GET /household-budget serves the running month by
+    code (`running.month_codes`, adding up to `month_groups` per group) and GET
+    /household-budget/fixed the judgement per class and group (`judgement_groups`), whose
+    spent is the group's amount. A meal of 35 EUR on the month's first day (INVENTED)."""
+    from datetime import date
+
+    from api_support import ok
+    from db.test_services_recurring import _booked
+
+    from hausbuch.schemas.allocation import AllocationCategory as C
+
+    world, private = _household(app_engine, auth_a.workspace_id)
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    meal = private.line(date(today.year, today.month, 1), "-35.00", name="Trattoria Neu")
+    _booked(world, meal, "-35.00", C.HH_RESTAURANT)
+    assert client_a.post(SCENARIOS, json={"name": "Basis", "is_default": True}).status_code == 201
+    proposal = ok(client_a.get(FIXED))["proposal"]
+    amounts = {c["key"]: c["amount"] for c in proposal["categories"]}
+    assert client_a.post(FIXED, json={"amounts": amounts}).status_code == 201
+
+    running = ok(client_a.get("/api/household-budget"))["running"]
+    assert running["month"] == today.strftime("%Y-%m")
+    codes = running["month_codes"]
+    assert {"key": "want", "group": "dining", "category": "hh_restaurant", "amount": "35.00"} in (
+        codes
+    )
+    for group in running["month_groups"]:
+        parts = [
+            Decimal(c["amount"])
+            for c in codes
+            if (c["key"], c["group"]) == (group["key"], group["group"])
+        ]
+        assert sum(parts, Decimal("0.00")) == Decimal(group["amount"])
+
+    judged = {
+        (j["budget_class"], j["group"]): j for j in ok(client_a.get(FIXED))["judgement_groups"]
+    }
+    dining = judged[("want", "dining")]
+    assert dining["spent"] == "35.00"
+    assert Decimal(dining["left"]) == Decimal(dining["budget"]) - Decimal("35.00")

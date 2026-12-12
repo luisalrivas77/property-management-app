@@ -135,7 +135,10 @@ STATEMENT_FOLLOW_UNREADABLE = "statement.follow_unreadable"
 # Codes that come from the file itself (D34): no anchor or declaration can clear them.
 _FILE_ERRORS = frozenset({rules.REPORT_UNBALANCED, rules.CHAIN_BREAK})
 _BERLIN = ZoneInfo("Europe/Berlin")
-_IMPORT_COLUMNS = [c for c in import_table.c if c.name != "ai_call_id"]
+# Stored, not served: the AI call and (phase 10 §7.50 3, D650) the stated period end, which
+# only coverage reads (services.health).
+_NOT_SERVED = frozenset({"ai_call_id", "period_end"})
+_IMPORT_COLUMNS = [c for c in import_table.c if c.name not in _NOT_SERVED]
 # Computed on read (transaction_select), not columns of the transaction table.
 # returned_with (D162 amended (7)) is filled by list_transactions from the transfer links.
 _COMPUTED_TRANSACTION_FIELDS = frozenset(
@@ -235,6 +238,7 @@ def import_statement(
             declared_closing=statement.closing_balance,
             balance_source=(BalanceSource.FILE if from_file else BalanceSource.NONE).value,
             status=ImportStatus.IMPORTED.value,
+            period_end=statement.period_end,
             created_at=ctx.now,
             updated_at=ctx.now,
         )
@@ -2096,7 +2100,7 @@ def _stored_lines(
 
 def _to_import(row: Row) -> StatementImport:
     return StatementImport.model_validate(
-        {k: v for k, v in row._mapping.items() if k != "ai_call_id"}
+        {k: v for k, v in row._mapping.items() if k not in _NOT_SERVED}
     )
 
 

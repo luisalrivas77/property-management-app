@@ -231,6 +231,42 @@ def test_judgement_on_under_or_over() -> None:
     assert got[C.HH_TAXI].over == Decimal("12.00")
 
 
+def test_judgement_groups_sum_the_rows_per_class_and_group() -> None:
+    """§7.50 1 (D648): the category panel's chips are the server's sums of the judgement rows
+    of one class and group; a row without a class (Ohne Kategorie) is in no group."""
+    from hausbuch.schemas.budget import BudgetJudgement
+    from hausbuch.schemas.household import HouseholdGroup as G
+
+    def row(key, group, cls, budget, spent):
+        left = Decimal(budget) - Decimal(spent)
+        return BudgetJudgement(
+            key=key,
+            group=group,
+            budget_class=cls,
+            budget=Decimal(budget),
+            spent=Decimal(spent),
+            left=left,
+            word=BudgetJudgementWord.OVER if left < 0 else BudgetJudgementWord.ON_OR_UNDER,
+            over=-left if left < 0 else None,
+        )
+
+    rows = [
+        row(C.HH_TAXI, G.MOBILITY, BudgetClass.WANT, "20.00", "12.00"),
+        row(C.HH_FUEL, G.MOBILITY, BudgetClass.WANT, "50.00", "90.00"),
+        row(C.HH_PUBLIC_TRANSPORT, G.MOBILITY, BudgetClass.NEED, "49.00", "49.00"),
+        row(C.UNCATEGORIZED, G.OTHER, None, "0.00", "7.00"),
+    ]
+    got = {(g.budget_class, g.group): g for g in FB.judge_groups(rows)}
+    assert set(got) == {(BudgetClass.NEED, G.MOBILITY), (BudgetClass.WANT, G.MOBILITY)}
+    want = got[(BudgetClass.WANT, G.MOBILITY)]
+    assert (want.budget, want.spent, want.left) == (
+        Decimal("70.00"),
+        Decimal("102.00"),
+        Decimal("-32.00"),
+    )
+    assert got[(BudgetClass.NEED, G.MOBILITY)].left == Decimal("0.00")
+
+
 def test_saved_budget_reads_back_and_stays_out_of_an_old_dump() -> None:
     assert "budget" not in HouseholdLevers().model_dump(mode="json")
     levers = HouseholdLevers.model_validate({"budget": IDENTITY.cases[0].budget})
