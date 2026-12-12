@@ -10,7 +10,8 @@ Queued by POST /crypto/refresh (services.crypto_refresh) for one workspace:
    (services.chain.sync.sync_wallets, phase 7 D182: the same cursor, so only new
    transactions are read; each address its own run and `wallet_sync` row, a failed address
    recorded there), one after another as every wallet sync reads them, then its coin
-   transfers relinked once (relink_after_sync);
+   transfers relinked once (relink_after_sync), and an open exchange withdrawal queues the
+   wallets' follow-up (jobs.sync_wallets.follow_after_sync, phase 10 §7.53, D656);
 3. then a current price for the coins held only since step 2 (a coin first received, a token
    first priced through its coin), none asked when there is none.
 
@@ -62,7 +63,7 @@ from hausbuch.services.prices.spot import SpotResult, refresh_prices
 
 from .document_read import JobDeps
 from .sell_marks import record_sell_marks
-from .sync_wallets import SYNC_WALLETS_LOCK
+from .sync_wallets import SYNC_WALLETS_LOCK, follow_after_sync
 
 REFRESH_CRYPTO_TASK = "refresh_crypto"
 REFRESH_CRYPTO_LOCK = SYNC_WALLETS_LOCK
@@ -159,6 +160,7 @@ def _read_wallets(deps: JobDeps, workspace_id: UUID, result: RefreshResult) -> N
     except Exception as exc:  # noqa: BLE001 - class name only; the reads stand
         fields = {"event": "crypto_refresh_relink_failed", "exc_type": type(exc).__name__}
         logger.error("the coin transfers were not relinked", extra={"fields": fields})
+    follow_after_sync(deps.engine, workspace_id, deps.clock())  # §7.53: never raises
 
 
 def run_refresh_crypto(

@@ -92,10 +92,12 @@ from .statement_periods import run_fill_statement_periods
 from .sync_wallets import (
     SYNC_WALLET_TASK,
     SYNC_WALLETS_CRON,
+    SYNC_WALLETS_FOLLOW_TASK,
     SYNC_WALLETS_LOCK,
     SYNC_WALLETS_RETRY_TASK,
     SYNC_WALLETS_TASK,
     run_sync_wallet,
+    run_sync_wallets_follow,
 )
 from .tax_export import run_tax_export
 
@@ -380,6 +382,13 @@ def sync_wallet(context: JobContext, *, workspace_id: str, account_id: str) -> N
     run_sync_wallet(deps, workspace_id=UUID(workspace_id), account_id=UUID(account_id))
 
 
+def sync_wallets_follow(context: JobContext, *, workspace_id: str) -> None:
+    """Phase 10 §7.53, D656: the workspace's wallets read again 30 minutes after an exchange
+    withdrawal was still open; queued again while one stays open and under 6 hours old."""
+    deps: JobDeps = context.additional_context[DEPS_KEY]
+    run_sync_wallets_follow(deps, workspace_id=UUID(workspace_id))
+
+
 def refresh_crypto(context: JobContext, *, workspace_id: str) -> None:
     """Phase 10 D291, „Jetzt aktualisieren“: the household's wallets read again, then a
     current price for every held coin."""
@@ -482,6 +491,12 @@ def register_tasks(app: procrastinate.App) -> procrastinate.App:
     )
     app.periodic(cron=SYNC_WALLETS_CRON, periodic_id=SYNC_WALLETS_TASK)(wallets)
     app.task(name=SYNC_WALLET_TASK, pass_context=True, lock=SYNC_WALLETS_LOCK)(sync_wallet)
+    # No retry: the next sync's relink or import asks again. No queueing lock (enqueue_follow
+    # says why: the stalled-job sweep's retry could stick on it). The wallets' lock, below the
+    # retry's priority (FOLLOW_PRIORITY), so a waiting follow-up holds back no other wallet job.
+    app.task(name=SYNC_WALLETS_FOLLOW_TASK, pass_context=True, lock=SYNC_WALLETS_LOCK)(
+        sync_wallets_follow
+    )
     # No retry: the household presses again. The wallet syncs' lock (D291).
     app.task(name=REFRESH_CRYPTO_TASK, pass_context=True, lock=REFRESH_CRYPTO_LOCK)(refresh_crypto)
     # No retry for either: a failed download stores nothing and the next day's run asks again
