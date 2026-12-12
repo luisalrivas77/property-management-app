@@ -7,9 +7,16 @@ goes through Scaleway Transactional Email (`HAUSBUCH_TEM_*`), so the Scaleway ac
 
 ## What runs where
 
-- **Project** `hausbuch-bots-prod-2026`, **VM** `hausbuch-eu` (europe-west1-b, e2-micro:
-  2 shared vCPUs, 1 GB RAM, 2 GB swap, 20 GB disk). `hausbuch.rcubed.fr` points at its
-  address.
+- **Project** `hausbuch-bots-prod-2026`, **VM** `hausbuch-eu` (europe-west1-b, **e2-small**:
+  2 shared vCPUs, 2 GB RAM, 2 GB swap, 20 GB pd-standard disk). `hausbuch.rcubed.fr` points
+  at its reserved address `hausbuch-eu-ip` (35.206.165.83), so a stop/start keeps it.
+- **Memory (12 Dec 2026):** the VM was set up as an e2-micro (1 GB). After that day's deploy the
+  kernel had moved about 220 MB of the API's memory to swap on the slow standard disk; requests
+  took 10–50 s (even GET /api/auth/members 13 s), with IO pressure „full“ at 27 %. Luis chose
+  both fixes: `vm.swappiness=10` in `/etc/sysctl.d/99-swap.conf` (it said 20; a file named
+  earlier is overridden by it) and the resize to e2-small (about 7 € a month more; stop,
+  `set-machine-type`, start: 90 s). Afterwards no swap in use, about 1 GB available, the
+  slowest cold request 1.5 s. Watch `free -m` and `/proc/pressure/io` after deploys.
 - **On the VM**, `/opt/hausbuch/docker-compose.yml`, four containers:
   - `hausbuch-db`: postgres:16-alpine, data in `/opt/hausbuch/pgdata`, no host port. Roles:
     `hausbuch_owner` (schema owner, migrations), `hausbuch_app` (the API; no superuser, no
