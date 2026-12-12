@@ -663,6 +663,7 @@ def import_export(
     )
     _relink_after_import(ctx, account_id)
     _read_wallets_after(ctx, new)
+    _follow_withdrawals(ctx)
     return ExchangeUpload(
         movement_import=_to_import(imported),
         withdrawals_open=len(_open_withdrawals(_current(ctx.conn, account_id))),
@@ -777,6 +778,16 @@ def _read_wallets_after(ctx: CommandContext, new: Sequence[ExchangeMovement]) ->
     queue_refresh(ctx)
 
 
+def _follow_withdrawals(ctx: CommandContext) -> None:
+    """Phase 10 §7.53, D656: a coin withdrawal still open (no transfer link yet, under 6 hours
+    old) queues the wallets' follow-up 30 minutes later, once per workspace, in the import's
+    transaction (jobs.sync_wallets.enqueue_follow: a savepoint, so a follow-up already
+    waiting never fails the import)."""
+    from hausbuch.jobs.sync_wallets import enqueue_follow  # the jobs import the services
+
+    enqueue_follow(ctx.conn, ctx.workspace_id, ctx.now)
+
+
 def _zone_fields(kind: ExportKind, offset: timedelta | None) -> dict:
     """D178 amended (4): the zone fields of a Binance file's event (none on BISON's or
     Kraken's, whose exports are UTC)."""
@@ -854,6 +865,7 @@ def _complete_withdrawals(
 
     chain_transfers.relink(ctx)
     queue_deposit_lookups(ctx)  # D181 (c) amended: a hash completed on a balance-only chain
+    _follow_withdrawals(ctx)
     return ExchangeUpload(
         withdrawals_completed=len(found),
         withdrawals_open=still_open,
