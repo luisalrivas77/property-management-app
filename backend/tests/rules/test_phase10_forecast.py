@@ -278,6 +278,43 @@ def test_the_forecast_rides_on_the_running_month() -> None:
         BudgetRunning.model_validate({**with_plan, "forecast": got.model_dump()})
 
 
+def test_the_month_codes_add_up_to_their_groups() -> None:
+    """§7.50 1 (D648): BudgetRunning.month_codes per (key, group) add up to the group's
+    month_groups amount; a code naming a group the month does not hold is refused."""
+    now = [(C.HH_RENT, "-1000.00"), (C.HH_RESTAURANT, "-50.00")]
+    _, h, view = _case(now)
+    _, lines = phase10.household(
+        phase10.MonthInput(
+            month="2027-06", private=[phase10.Booking(category=c, amount=D(a)) for c, a in now]
+        ),
+        "fc",
+    )
+    running = B.running_month(view, h, lines, {})
+    assert running is not None
+    base = running.model_dump()
+    groups = [
+        {"key": "need", "group": "housing", "amount": "1000.00", "mean": "0.00",
+         "difference": "1000.00"},
+        {"key": "want", "group": "dining", "amount": "50.00", "mean": "0.00",
+         "difference": "50.00"},
+    ]  # fmt: skip
+    codes = [
+        {"key": "need", "group": "housing", "category": "hh_rent", "amount": "1000.00"},
+        {"key": "want", "group": "dining", "category": "hh_restaurant", "amount": "50.00"},
+    ]
+    ok = BudgetRunning.model_validate({**base, "month_groups": groups, "month_codes": codes})
+    assert ok.month_codes is not None and len(ok.month_codes) == 2
+    short = [codes[0], {**codes[1], "amount": "40.00"}]
+    with pytest.raises(ValueError):
+        BudgetRunning.model_validate({**base, "month_groups": groups, "month_codes": short})
+    stray = [*codes, {"key": "want", "group": "health", "category": "hh_pharmacy",
+                      "amount": "0.00"}]  # fmt: skip
+    with pytest.raises(ValueError):
+        BudgetRunning.model_validate({**base, "month_groups": groups, "month_codes": stray})
+    with pytest.raises(ValueError):  # codes without their groups
+        BudgetRunning.model_validate({**base, "month_codes": codes})
+
+
 BUDGET_FILES = ("budget_partition", "budget_overrides", "budget_marks", "one_off_switches")
 FIXTURE_RUNS = [
     (n, c, i)

@@ -57,6 +57,7 @@ from hausbuch.schemas.budget import (
     BudgetCheckKey,
     BudgetIdentity,
     BudgetJudgement,
+    BudgetJudgementGroup,
     BudgetJudgementWord,
     BudgetKeepCover,
     BudgetProposal,
@@ -933,6 +934,26 @@ def judge(
             )
         )
     return out
+
+
+def judge_groups(rows: Sequence[BudgetJudgement]) -> list[BudgetJudgementGroup]:
+    """§7.50 1 (D648): the judgement's rows summed per class and spending group, for the
+    category panel's chips; a row without a class (Ohne Kategorie) is in no group of Notwendiges
+    or Wünsche. Ordered by class, then group."""
+    sums: dict[tuple[BudgetClass, HouseholdGroup], tuple[Decimal, Decimal]] = {}
+    for row in rows:
+        if row.budget_class is None:
+            continue
+        have, used = sums.get((row.budget_class, row.group), (ZERO, ZERO))
+        sums[(row.budget_class, row.group)] = (have + row.budget, used + row.spent)
+    return [
+        BudgetJudgementGroup(
+            budget_class=cls, group=group, budget=have, spent=used, left=have - used
+        )
+        for (cls, group), (have, used) in sorted(
+            sums.items(), key=lambda kv: (kv[0][0].value, kv[0][1].value)
+        )
+    ]
 
 
 # --- „Budget prüfen“ (D325) ----------------------------------------------------------------

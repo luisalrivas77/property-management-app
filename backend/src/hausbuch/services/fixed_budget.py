@@ -339,6 +339,7 @@ def _view(r: BudgetReads, today: date, shown: str, inputs: PlanInputs) -> FixedB
             if line is not BudgetLineKey.ONE_OFF:
                 spent[code] = spent.get(code, ZERO) + amount
         update["judgement"] = FB.judge(saved, spent, overrides, r.codes)
+        update["judgement_groups"] = FB.judge_groups(update["judgement"])
         found = _triggers(r, saved)
         mark = FB.fingerprint(found)
         update |= {
