@@ -159,6 +159,7 @@ def parse_card_pages(pages: list[str]) -> CardParse:
         closing_balance=summary["closing"],
         lines=statement_lines,
         warnings=warnings,
+        period_end=None if period is None else period[1],
     )
     return CardParse(statement, _balance_error(summary, totals, statement_lines))
 

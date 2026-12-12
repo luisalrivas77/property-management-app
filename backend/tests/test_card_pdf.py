@@ -8,6 +8,7 @@ bytes path through pypdf and the format sniff are replayed too, not only the tex
 
 import io
 import re
+from datetime import date
 from uuid import uuid4
 
 import fixture_models_phase6 as phase6
@@ -198,3 +199,25 @@ def test_an_interest_line_is_booked_by_code():
 )
 def test_other_lines_are_not_interest(overrides):
     assert card_rules.interest_fee_set(_tx(**overrides)) is None
+
+
+def _case(case_id: str) -> phase6.CardCase:
+    return next(c for c in CARD.cases if c.id == case_id)
+
+
+def test_the_statement_returns_its_stated_period_end():
+    """Phase 10 §7.50 3 (D650): „Zeitraum: 15.01.2026 - 14.02.2026“ gives its last day; the
+    last booking (9 Feb) lies before it. The fixture file is unchanged."""
+    statement = card_pdf.parse_card_pages(CARD.pages("plain_month")).statement
+    assert statement.period_end == date(2026, 2, 14)
+    assert max(line.booking_date for line in statement.lines) == date(2026, 2, 9)
+    from_bytes = parse_statement(case_bytes(_case("plain_month")), "application/pdf").statement
+    assert from_bytes.period_end == date(2026, 2, 14)
+
+
+def test_a_statement_stating_no_period_has_no_period_end():
+    pages = [
+        "\n".join(line for line in page.splitlines() if not line.startswith("Zeitraum:"))
+        for page in CARD.pages("plain_month")
+    ]
+    assert card_pdf.parse_card_pages(pages).statement.period_end is None

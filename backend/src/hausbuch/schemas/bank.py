@@ -224,6 +224,9 @@ class ParsedStatement(Schema):
     account_ref: str | None = None
     card_last4: str | None = Field(default=None, pattern=r"^[0-9]{4}$")
     payment_iban: str | None = None
+    # Phase 10 §7.50 3 (D650): the last day of the period the file states (the card
+    # statement's „Zeitraum“); None when it states none, and for every other format for now.
+    period_end: date | None = None
 
 
 class BankSource(Protocol):
