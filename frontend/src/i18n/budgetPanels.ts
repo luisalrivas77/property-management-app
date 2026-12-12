@@ -20,6 +20,10 @@ const de = {
   perMonthOf: (income: string) => `im Monat · von Ø ${income} Einkommen`,
   shareTarget: (share: string, upTo: boolean, target: string) => `${share} · Ziel ${upTo ? "bis" : "ab"} ${target}`,
   shareOnly: (share: string) => share,
+  // §7.51 4 (D654): a budget part's row, what was spent on average beside it; a row outside the sum
+  meanShareTarget: (mean: string, share: string, upTo: boolean, target: string) =>
+    `Ø ${mean} · ${share} · Ziel ${upTo ? "bis" : "ab"} ${target}`,
+  outsideBudget: (sub: string) => (sub ? `${sub} · nicht im Budget` : "nicht im Budget"),
   whatCountsOneOff: "Was als einmalig zählt",
   howCalculated: "So ist euer Budget gerechnet",
   meanIncome: (span: string) => `Ø-Einkommen ${span}`,
@@ -121,6 +125,8 @@ const en: Translation<typeof de> = {
   perMonthOf: (income) => `a month · of Ø ${income} income`,
   shareTarget: (share, upTo, target) => `${share} · target ${upTo ? "up to" : "from"} ${target}`,
   shareOnly: (share) => share,
+  meanShareTarget: (mean, share, upTo, target) => `avg ${mean} · ${share} · target ${upTo ? "up to" : "from"} ${target}`,
+  outsideBudget: (sub) => (sub ? `${sub} · not in the budget` : "not in the budget"),
   whatCountsOneOff: "What counts as one-off",
   howCalculated: "How your budget is calculated",
   meanIncome: (span) => `Ø income ${span}`,

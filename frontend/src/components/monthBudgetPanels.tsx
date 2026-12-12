@@ -510,6 +510,11 @@ function TargetBudgetPanel({
     figures && toCents(figures.one_off_year ?? "0") !== 0n
       ? figures.one_off_year
       : null;
+  // §7.51 4 (D654): the targets' budget in its two parts, when the server sends them
+  const split =
+    running != null &&
+    running.need_budget != null &&
+    running.want_budget != null;
   // Frame 12 draws the one-offs once, as „Einmaliges <Jahr>“: the window's one-off mean is no
   // row of its own beside it (it shows only when the year has none, a one-off of last year).
   const rows = (view.lines ?? [])
@@ -520,7 +525,7 @@ function TargetBudgetPanel({
     .map((line) => {
       const status = markStatus(line);
       const share = line.share != null ? p.wholePercent(line.share) : null;
-      const sub =
+      const shareSub =
         share != null && line.target != null
           ? b.shareTarget(
               share,
@@ -530,6 +535,27 @@ function TargetBudgetPanel({
           : share != null
             ? b.shareOnly(share)
             : undefined;
+      // §7.51 4 (D654): with the targets' budget, Notwendiges and Wünsche show their part of it
+      // (the server's need_budget + want_budget = budget, the head), the mean spent beside it;
+      // every other row stands outside that sum and says so. Without the parts, as before.
+      const part = !split
+        ? null
+        : line.key === "need"
+          ? running.need_budget
+          : line.key === "want"
+            ? running.want_budget
+            : null;
+      const sub =
+        part != null && line.target != null && share != null
+          ? b.meanShareTarget(
+              money(kf, line.monthly),
+              share,
+              true,
+              p.percentValue(line.target),
+            )
+          : split && part == null
+            ? b.outsideBudget(shareSub ?? "")
+            : shareSub;
       return (
         <CategoryRow
           key={line.key}
@@ -538,7 +564,7 @@ function TargetBudgetPanel({
           label={lineName(b, line.key)}
           sub={sub}
           chip={status ? <Dot status={status} /> : undefined}
-          figure={money(kf, line.monthly)}
+          figure={part != null ? kf.euro(part) : money(kf, line.monthly)}
           link={line.key === "uncategorized" ? undefined : classLink(line.key)}
         />
       );
