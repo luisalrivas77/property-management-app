@@ -984,14 +984,19 @@ function GroupPanel({
         ) : null}
       </PanelHead>
       <PanelBody>
-        <Card label={b.subcategories(short)}>
-          <CardHead>{b.subcategories(short)}</CardHead>
-          {codes.length > 0 ? (
+        {/* „nichts ausgegeben“ only when the group's amount says so; an answer without the
+            month's codes (none served) shows no card rather than a wrong sentence. */}
+        {codes.length > 0 ? (
+          <Card label={b.subcategories(short)}>
+            <CardHead>{b.subcategories(short)}</CardHead>
             <MonthSubcategories month={month} codes={codes} tone={tone} />
-          ) : (
+          </Card>
+        ) : spent == null || toCents(spent) === 0n ? (
+          <Card label={b.subcategories(short)}>
+            <CardHead>{b.subcategories(short)}</CardHead>
             <OneLine>{b.nothingInGroup(short)}</OneLine>
-          )}
-        </Card>
+          </Card>
+        ) : null}
         {meanCard}
       </PanelBody>
     </>
