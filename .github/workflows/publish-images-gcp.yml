@@ -1,0 +1,103 @@
+name: publish-images-gcp
+
+# Builds both deploy images and pushes them to Google Artifact Registry, for the Google VM the
+# app runs on since 12 Dec 2026 (deploy/gcp-vm.md). Started by hand ("Run workflow" or
+# `gh workflow run publish-images-gcp.yml --ref main`), on main only.
+#
+# No stored secret: GitHub's OIDC token is exchanged for a short-lived Google token through the
+# workload identity pool `github` (provider `hausbuch-repo`, which accepts only this repository's
+# main branch) as the service account github-images, which may only write to the `hausbuch`
+# repository. The repository variables GCP_WIF_PROVIDER and GCP_IMAGES_SA name them.
+#
+# Tags are the commit (12 characters) and are never overwritten, so a rollback is exact:
+#   europe-west1-docker.pkg.dev/hausbuch-bots-prod-2026/hausbuch/api:<commit>
+#   europe-west1-docker.pkg.dev/hausbuch-bots-prod-2026/hausbuch/web:<commit>
+# The web image forwards /api to http://api:8080, the API container on the VM's compose network
+# (HAUSBUCH_API_URL is baked in at build time, deploy/web.Dockerfile).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-images-gcp
+  cancel-in-progress: false
+
+env:
+  REGISTRY: europe-west1-docker.pkg.dev
+  REPO: europe-west1-docker.pkg.dev/hausbuch-bots-prod-2026/hausbuch
+  API_URL: http://api:8080
+
+jobs:
+  publish:
+    # Only code that is on main (and so passed CI) reaches the registry.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Commit tag
+        id: plan
+        run: echo "commit=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_IMAGES_SA }}
+          token_format: access_token
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+
+      - name: Refuse to overwrite an existing tag
+        env:
+          COMMIT: ${{ steps.plan.outputs.commit }}
+        run: |
+          set -euo pipefail
+          for ref in "$REPO/api:$COMMIT" "$REPO/web:$COMMIT"; do
+            if docker manifest inspect "$ref" > /dev/null 2>&1; then
+              echo "$ref already exists; nothing was pushed." >&2
+              exit 1
+            fi
+          done
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build and push the API image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/api.Dockerfile
+          platforms: linux/amd64
+          tags: ${{ env.REPO }}/api:${{ steps.plan.outputs.commit }}
+          push: true
+          cache-from: type=gha,scope=api
+
+      - name: Build and push the web image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/web.Dockerfile
+          platforms: linux/amd64
+          build-args: HAUSBUCH_API_URL=${{ env.API_URL }}
+          tags: ${{ env.REPO }}/web:${{ steps.plan.outputs.commit }}
+          push: true
+          cache-from: type=gha,scope=web
+
+      - name: Summary
+        env:
+          COMMIT: ${{ steps.plan.outputs.commit }}
+        run: |
+          {
+            echo "### Pushed to Artifact Registry"
+            echo "- API: \`$REPO/api:$COMMIT\`"
+            echo "- Web: \`$REPO/web:$COMMIT\` (forwards /api to $API_URL)"
+            echo
+            echo "Deploy with \`deploy/gcp-deploy.sh $COMMIT\` (deploy/gcp-vm.md)."
+          } >> "$GITHUB_STEP_SUMMARY"
