@@ -37,6 +37,7 @@ import {
   Footnotes,
   LinkRow,
   MainCard,
+  NoteLine,
   PanelBody,
   PanelHead,
   PanelNote,
@@ -393,6 +394,18 @@ export function MonthBudgetCard({
   const figures = state.differences?.figures;
   const b = state.budget;
   const title = m.budgetCard(short);
+  // §7.50 2 (D649): a month that has ended is „abgeschlossen“ only once D231 closes it (GET
+  // /health/months' `closed`); until then „noch nicht abgeschlossen“ and its first to-do's action
+  // as a link. While the month's health read is pending, no suffix rather than a guess.
+  const open = !state.running && state.view != null && !state.view.closed.closed;
+  const suffix = state.running
+    ? m.runningSuffix
+    : state.view == null
+      ? undefined
+      : open
+        ? m.openSuffix
+        : m.closedSuffix;
+  const holding = open ? (state.view?.closed.todos?.[0] ?? null) : null;
   const spending = figures?.spending ?? state.view?.household.regular_spending;
   const spendingFigure = <BigFigure>{spending != null ? kf.euro(spending) : "–"}</BigFigure>;
   const usual =
@@ -580,9 +593,14 @@ export function MonthBudgetCard({
 
   return (
     <Card variant="top" tone="cn" label={title} className={className}>
-      <CardHead icon="B" suffix={state.running ? m.runningSuffix : m.closedSuffix} link={links.head}>
+      <CardHead icon="B" suffix={suffix} link={links.head}>
         {title}
       </CardHead>
+      {holding ? (
+        <NoteLine link={{ href: holding.href }} linkLabel={`${holding.action} ›`}>
+          {m.notCountedYet}
+        </NoteLine>
+      ) : null}
       {top}
       {/* 33a v16 frame 1: the month's one-offs are no rows here any more; „Einmaliges im <Monat>“
           (monthOneOffs.tsx) lists them payment by payment and opens the same one-offs' panel. */}

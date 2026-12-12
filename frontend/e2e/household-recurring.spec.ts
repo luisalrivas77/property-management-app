@@ -29,6 +29,8 @@ type HouseholdPlan = components["schemas"]["HouseholdPlan"];
 type BudgetView = components["schemas"]["BudgetView"];
 type BudgetFixedPayment = components["schemas"]["BudgetFixedPayment"];
 type BudgetCode = components["schemas"]["BudgetCode"];
+type FixedBudgetView = components["schemas"]["FixedBudgetView"];
+type CategoryPayment = components["schemas"]["CategoryPayment"];
 
 // The KI panel beside the plan reads its explanation: served as the app's template with no text,
 // so these tests never read a real explanation of a mocked plan.
@@ -626,4 +628,169 @@ test("the AI's subscription: „KI: Abo“ in Wünsche, its panel, „Kein Abo�
   expect(posted[1]).toEqual({ key: "videodienst-beispiel", interval: "monthly", answer: "shown" });
   await expect(panel.getByTestId("not-subscriptions")).toHaveCount(0);
   await expect(panel.getByRole("link", { name: /Videodienst Beispiel/ })).toContainText("KI: Abo");
+});
+
+// --- §7.50 (D648, D649): a category's panel on the month shown; a past month not closed yet --------
+
+const SHORT_MONTHS = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sep.", "Okt.", "Nov.", "Dez."];
+
+/** „Dez.“ for "2026-12", as the kit's format writes a month. */
+function shortOf(month: string): string {
+  return SHORT_MONTHS[Number(month.slice(5, 7)) - 1] ?? month;
+}
+
+/** The running month's block as the server serves it with §7.50's `month_codes`: Abos und
+ * Verträge spent 60 € (streaming 20 €, sport 40 €), Essen gehen nothing. */
+function withRunning(view: BudgetView): BudgetView {
+  const month = monthsBack(0);
+  return {
+    ...view,
+    targets: { needs_max: "50.0", wants_max: "30.0" },
+    running: {
+      month,
+      budget: "4160.00",
+      need: "0.00",
+      want: "60.00",
+      left: "4100.00",
+      month_groups: [{ key: "want", group: "subscriptions", amount: "60.00", mean: "65.88", difference: "-5.88" }],
+      month_codes: [
+        { key: "want", group: "subscriptions", category: "hh_sport", amount: "40.00" },
+        { key: "want", group: "subscriptions", category: "hh_streaming", amount: "20.00" },
+      ],
+    },
+  };
+}
+
+/** GET /household-budget/fixed with a saved budget for the running month: the group's judgement
+ * summed by the server (`judgement_groups`). */
+function savedFixed(): FixedBudgetView {
+  const month = monthsBack(0);
+  return {
+    as_of: `${month}-05`,
+    month,
+    saved: { amounts: {}, fixed: [], from_month: month, total: "3000.00" },
+    judgement: [],
+    judgement_groups: [{ budget_class: "want", group: "subscriptions", budget: "75.00", spent: "60.00", left: "15.00" }],
+  };
+}
+
+function monthPayment(category: AllocationCategory, day: string, payee: string, amount: string): CategoryPayment {
+  paymentSeq += 1;
+  const id = `00000000-0000-4000-8000-${String(paymentSeq).padStart(12, "0")}`;
+  return {
+    allocation_id: id,
+    transaction_id: id,
+    account_id: ACCOUNT,
+    account_label: "Girokonto",
+    booked_on: `${monthsBack(0)}-${day}`,
+    payee,
+    purpose: "",
+    category,
+    amount,
+    one_off: false,
+  };
+}
+
+async function monthPanelApi(page: Page) {
+  const all = recurringSeries();
+  await recurringApi(page, all);
+  await budgetApi(page, false, fixedOf(all));
+  await serve(page, "/api/household-budget", () => withRunning(budget(false, fixedOf(all))));
+  await serve(page, "/api/household-budget/fixed", () => savedFixed());
+  await serve(page, "/api/household/month-lines", (url) => ({
+    month: url.searchParams.get("month") ?? monthsBack(0),
+    lines: [
+      {
+        month: monthsBack(0),
+        category: "hh_sport",
+        group: "subscriptions",
+        total: "-40.00",
+        regular: "-40.00",
+        payments: [monthPayment("hh_sport", "03", "Fitnessstudio Muster", "-40.00")],
+      },
+    ],
+  }));
+}
+
+test("§7.50 D648: a category of Wünsche opens on the month: what was spent, the budget's chips, the month's subcategories, then the mean", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await monthPanelApi(page);
+  const month = monthsBack(0);
+  await page.goto("/household#d-budget-want.subscriptions");
+  const panel = detail(page, "Abos und Verträge");
+  await expect(panel.getByText(`Wünsche · ${shortOf(month)} ${month.slice(0, 4)}`)).toBeVisible();
+  await expect(panel.getByText(`Ausgegeben im ${shortOf(month)}`)).toBeVisible();
+  await expect(panel.getByText("60 €", { exact: true }).first()).toBeVisible();
+  await expect(panel.getByText("von 75 €")).toBeVisible();
+  await expect(panel.getByText("15 € übrig")).toBeVisible();
+  // the month's subcategories with the server's amounts, the first open with its payment
+  const sport = panel.getByRole("button", { name: /Sport/ });
+  await expect(sport).toContainText("40 €");
+  await expect(sport).toHaveAttribute("aria-expanded", "true");
+  await expect(panel.getByText("Fitnessstudio Muster")).toBeVisible();
+  await expect(panel.getByRole("button", { name: /Streaming/ })).toContainText("20 €");
+  // below, the mean over the window, its subcategories folded
+  await expect(panel.getByText(`Ø ${shortOf(WINDOW[0] ?? "")}–${shortOf(WINDOW[2] ?? "")}`)).toBeVisible();
+  await expect(panel.getByText("Unterkategorien (3) ▾")).toBeVisible();
+});
+
+test("§7.50 D648: a category with nothing spent in the month says so", async ({ page, signedIn }) => {
+  void signedIn;
+  await monthPanelApi(page);
+  const month = monthsBack(0);
+  await page.goto("/household#d-budget-want.dining");
+  const panel = detail(page, "Essen gehen & bestellen");
+  await expect(panel.getByText(`Ausgegeben im ${shortOf(month)}`)).toBeVisible();
+  await expect(panel.getByText(`Im ${shortOf(month)} nichts in dieser Kategorie ausgegeben.`)).toBeVisible();
+  await expect(panel.getByText("übrig")).toHaveCount(0); // no judgement for the group: no chips
+});
+
+test("§7.50 D649: a past month not closed yet says so and links its first to-do; a closed month stays „abgeschlossen“", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await budgetApi(page, false);
+  const open = monthsBack(1);
+  await serve(page, "/api/health/months", (url) => {
+    const from = url.searchParams.get("from") ?? "";
+    const to = url.searchParams.get("to") ?? "";
+    return [...WINDOW, open, monthsBack(0)]
+      .filter((month) => month >= from && month <= to)
+      .map((month): HealthMonthView =>
+        month === open
+          ? {
+              month,
+              household: householdMonth(month),
+              closed: {
+                month,
+                closed: false,
+                reasons: [{ code: "account_not_covered", account_id: ACCOUNT }],
+                todos: [
+                  {
+                    code: "account_not_covered",
+                    text: "Die Abrechnung der Kreditkarte reicht bis zum 18.",
+                    action: "Kreditkartenabrechnung hochladen",
+                    href: "/accounts",
+                  },
+                ],
+              },
+            }
+          : monthView(month, WINDOW.includes(month)),
+      );
+  });
+  await page.goto(`/household?monat=${open}`);
+  const card = page.getByRole("region", { name: `Budget im ${shortOf(open)}` });
+  await expect(card).toContainText("· noch nicht abgeschlossen");
+  await expect(card).toContainText("Zählt noch nicht in den Schnitt.");
+  await expect(card.getByRole("link", { name: "Kreditkartenabrechnung hochladen ›" })).toHaveAttribute("href", "/accounts");
+
+  const closed = WINDOW[2] ?? "";
+  await page.goto(`/household?monat=${closed}`);
+  const before = page.getByRole("region", { name: `Budget im ${shortOf(closed)}` });
+  await expect(before).toContainText("· abgeschlossen");
+  await expect(before).not.toContainText("noch nicht abgeschlossen");
 });

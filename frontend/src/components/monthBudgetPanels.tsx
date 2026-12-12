@@ -11,6 +11,7 @@
 
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 
+import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import { toCents } from "@/components/cashflow";
 import {
@@ -61,6 +62,7 @@ import {
   Chip,
   ControlRow,
   Dot,
+  Fold,
   Footnotes,
   OneLine,
   PanelBody,
@@ -95,6 +97,7 @@ type BudgetReference = components["schemas"]["BudgetReference"];
 type BudgetFixedPayment = components["schemas"]["BudgetFixedPayment"];
 type AllocationCategory = components["schemas"]["AllocationCategory"];
 type CategoryPayment = components["schemas"]["CategoryPayment"];
+type BudgetRunningCode = components["schemas"]["BudgetRunningCode"];
 type Messages = (typeof budgetPanels)["de"];
 
 /** The budget's panel ids of `#d-monatsbudget-<id>` that open „Euer Budget“ (frame 12); `puffer`
@@ -102,6 +105,8 @@ type Messages = (typeof budgetPanels)["de"];
 const BUDGET_IDS = ["offen", "rest"];
 /** „Kategorien verschieben“ under `#d-budget-<id>`, from Notwendiges, Wünsche or the budget. */
 const MOVE_PREFIX = "verschieben";
+/** A list of more than five rows shows four and folds the rest (mockups README rule 10). */
+const FOLD_AFTER = 5;
 
 type LineKey = "need" | "want";
 
@@ -270,7 +275,13 @@ export function MonthBudgetPanels({
         <SavingPanel view={view} state={state} details={details} />
       ) : null}
       {kind.frame === "group" ? (
-        <GroupPanel lineKey={kind.key} group={kind.group} view={view} />
+        <GroupPanel
+          lineKey={kind.key}
+          group={kind.group}
+          view={view}
+          state={state}
+          fixed={fixed}
+        />
       ) : null}
       {kind.frame === "move" ? (
         <MovePanel
@@ -865,16 +876,201 @@ function EndedQuestion({
   );
 }
 
-// --- Frame 14: a category of Notwendiges or Wünsche, its subcategories over the window ---
+// --- Frame 14: a category of Notwendiges or Wünsche, the month shown and its mean ---
 
+/** §7.50 1 (D648): a category's panel opens on the month shown: „Ausgegeben im <Mon.>“ with the
+ * group's amount (`running.month_groups`), with a saved fixed budget for the month running today
+ * the chips of its judgement summed by the server (`judgement_groups`); then the month's
+ * subcategories (`running.month_codes`) with their payments (GET /household/month-lines, read
+ * once for the month), the first open; then „Ø <span>“ with the window's mean and the
+ * subcategories' means, folded. Without a running block (no targets, no saved budget) only the
+ * mean, as before. */
 function GroupPanel({
   lineKey,
   group,
   view,
+  state,
+  fixed,
 }: {
   lineKey: LineKey;
   group: string;
   view: BudgetView;
+  state: MonthState;
+  fixed?: FixedBudgetView;
+}) {
+  const b = useT(budgetPanels);
+  const p = usePlanFormat();
+  const { kf } = useMonthWords(state);
+  const span = useSpan(view);
+  const line = lineOf(view, lineKey);
+  const running = view.running ?? null;
+  const mean = (line?.group_means ?? []).find((g) => g.group === group);
+  const tone = groupTone(group);
+  const month = running?.month ?? state.month;
+  const short = kf.shortMonth(month);
+  const spent = running
+    ? ((running.month_groups ?? []).find(
+        (g) => g.key === lineKey && g.group === group,
+      )?.amount ?? null)
+    : null;
+  const codes = (running?.month_codes ?? []).filter(
+    (c) => c.key === lineKey && c.group === group && toCents(c.amount) !== 0n,
+  );
+  // As Notwendiges and Wünsche (frames 13, 15): the saved budget's chips for the month running
+  // today only; the server sums the group's judgement rows (never added here).
+  const inBudget = state.running && savedApplies(fixed, state.month);
+  const judged = inBudget
+    ? (fixed?.judgement_groups ?? []).find(
+        (j) => j.budget_class === lineKey && j.group === group,
+      )
+    : undefined;
+  const fill =
+    judged && toCents(judged.budget) > 0n
+      ? Number(judged.spent) / Number(judged.budget)
+      : 0;
+  const meanCard = (
+    <GroupMeanCard
+      lineKey={lineKey}
+      group={group}
+      view={view}
+      folded={running != null}
+    />
+  );
+  if (!running) {
+    return (
+      <>
+        <PanelHead
+          eyebrow={b.eyebrowMean(lineName(b, lineKey), span)}
+          tone={tone}
+          number={mean ? money(kf, mean.monthly) : undefined}
+          chips={
+            mean?.share != null ? (
+              <Chip nb>{b.ofIncome(p.wholePercent(mean.share))}</Chip>
+            ) : undefined
+          }
+        />
+        <PanelBody>{meanCard}</PanelBody>
+      </>
+    );
+  }
+  return (
+    <>
+      <PanelHead
+        eyebrow={b.eyebrowMonth(
+          lineName(b, lineKey),
+          `${short} ${month.slice(0, 4)}`,
+        )}
+        tone={tone}
+        icon={letter(groupLabel(group))}
+        label={b.spentIn(short)}
+        number={money(kf, spent ?? "0.00")}
+        chips={
+          judged ? (
+            <>
+              <Chip nb>{b.ofBudget(kf.euro(judged.budget))}</Chip>
+              {negative(judged.left) ? (
+                <Chip nb tone="warn">
+                  {b.over(kf.euro(unsigned(judged.left)))}
+                </Chip>
+              ) : (
+                <Chip nb>{b.leftOver(kf.euro(judged.left))}</Chip>
+              )}
+            </>
+          ) : undefined
+        }
+      >
+        {judged ? (
+          <Bar tone={tone} fill={fill} over={negative(judged.left)} />
+        ) : null}
+      </PanelHead>
+      <PanelBody>
+        <Card label={b.subcategories(short)}>
+          <CardHead>{b.subcategories(short)}</CardHead>
+          {codes.length > 0 ? (
+            <MonthSubcategories month={month} codes={codes} tone={tone} />
+          ) : (
+            <OneLine>{b.nothingInGroup(short)}</OneLine>
+          )}
+        </Card>
+        {meanCard}
+      </PanelBody>
+    </>
+  );
+}
+
+/** The month's subcategories of a group, each with its amount (the server's `month_codes`) and
+ * the month's payments under it, the first open; the month's lines read once for all of them;
+ * more than five fold behind „Alle N ▾“. */
+function MonthSubcategories({
+  month,
+  codes,
+  tone,
+}: {
+  month: string;
+  codes: BudgetRunningCode[];
+  tone: Tone;
+}) {
+  const b = useT(budgetPanels);
+  const kf = useKitFormat();
+  const load = useCallback(
+    () =>
+      ok(
+        api.GET("/api/household/month-lines", { params: { query: { month } } }),
+      ),
+    [month],
+  );
+  const lines = useLoad(load);
+  const row = (code: BudgetRunningCode, index: number) => (
+    <SubCategory
+      key={code.category}
+      label={categoryLabel(code.category)}
+      figure={money(kf, code.amount)}
+      defaultOpen={index === 0}
+    >
+      {lines.data === undefined ? (
+        lines.error != null ? (
+          <ErrorNotice error={lines.error} />
+        ) : (
+          <LoadingLine />
+        )
+      ) : (
+        <Payments
+          payments={
+            (lines.data.lines ?? []).find((l) => l.category === code.category)
+              ?.payments ?? []
+          }
+          tone={tone}
+          none={b.noPaymentsMonth}
+        />
+      )}
+    </SubCategory>
+  );
+  if (codes.length <= FOLD_AFTER) return <>{codes.map(row)}</>;
+  const shown = FOLD_AFTER - 1;
+  return (
+    <Fold
+      openLabel={b.allSubcategories(codes.length)}
+      closeLabel={b.fewer}
+      more={codes.slice(shown).map((c, i) => row(c, i + shown))}
+    >
+      {codes.slice(0, shown).map(row)}
+    </Fold>
+  );
+}
+
+/** „Ø <span>“: the group's mean over the window and its subcategories' means, each opening its
+ * payments in the window's months (what the panel showed before §7.50); `folded` (under the
+ * month) puts the subcategories behind „Unterkategorien (N) ▾“. */
+function GroupMeanCard({
+  lineKey,
+  group,
+  view,
+  folded,
+}: {
+  lineKey: LineKey;
+  group: string;
+  view: BudgetView;
+  folded: boolean;
 }) {
   const b = useT(budgetPanels);
   const p = usePlanFormat();
@@ -887,43 +1083,44 @@ function GroupPanel({
   );
   const tone = groupTone(group);
   const months = view.window.months ?? [];
+  const rows = codes.map((code, index) => (
+    <SubCategory
+      key={code.category}
+      label={categoryLabel(code.category)}
+      figure={money(kf, code.monthly)}
+      count={b.meanPerMonth}
+      defaultOpen={!folded && index === 0}
+    >
+      <WindowPayments months={months} category={code.category} tone={tone} />
+    </SubCategory>
+  ));
+  if (!folded) {
+    return (
+      <Card label={b.subcategories(span)}>
+        <CardHead>{b.subcategories(span)}</CardHead>
+        {codes.length > 0 ? rows : <OneLine>{b.noPayments}</OneLine>}
+      </Card>
+    );
+  }
   return (
-    <>
-      <PanelHead
-        eyebrow={b.eyebrowMean(lineName(b, lineKey), span)}
-        tone={tone}
-        number={mean ? money(kf, mean.monthly) : undefined}
-        chips={
-          mean?.share != null ? (
-            <Chip nb>{b.ofIncome(p.wholePercent(mean.share))}</Chip>
-          ) : undefined
-        }
-      />
-      <PanelBody>
-        <Card label={b.subcategories(span)}>
-          <CardHead>{b.subcategories(span)}</CardHead>
-          {codes.length > 0 ? (
-            codes.map((code, index) => (
-              <SubCategory
-                key={code.category}
-                label={categoryLabel(code.category)}
-                figure={money(kf, code.monthly)}
-                count={b.meanPerMonth}
-                defaultOpen={index === 0}
-              >
-                <WindowPayments
-                  months={months}
-                  category={code.category}
-                  tone={tone}
-                />
-              </SubCategory>
-            ))
-          ) : (
-            <OneLine>{b.noPayments}</OneLine>
-          )}
-        </Card>
-      </PanelBody>
-    </>
+    <Card label={b.meanCard(span)}>
+      <CardHead icon="Ø">{b.meanCard(span)}</CardHead>
+      <BigFigure>{mean ? money(kf, mean.monthly) : kf.euro("0.00")}</BigFigure>
+      {mean?.share != null ? (
+        <span className="k-chips">
+          <Chip nb>{b.ofIncome(p.wholePercent(mean.share))}</Chip>
+        </span>
+      ) : null}
+      {codes.length > 0 ? (
+        <Fold
+          openLabel={b.subcategoriesOpen(codes.length)}
+          closeLabel={b.fewer}
+          more={rows}
+        >
+          {null}
+        </Fold>
+      ) : null}
+    </Card>
   );
 }
 
@@ -939,7 +1136,6 @@ function WindowPayments({
   tone: Tone;
 }) {
   const b = useT(budgetPanels);
-  const kf = useKitFormat();
   const key = months.join(",");
   const load = useCallback(async () => {
     const read = await Promise.all(
@@ -957,10 +1153,26 @@ function WindowPayments({
     ) : (
       <LoadingLine />
     );
-  const payments: CategoryPayment[] = [...state.data].sort((a, z) =>
+  return <Payments payments={state.data} tone={tone} none={b.noPayments} />;
+}
+
+/** Payment rows, oldest first: the day, the payee, „Einmalig“ for a payment marked one-off (it
+ * stays out of its code's amount), the amount; `none` when there is none. */
+function Payments({
+  payments: given,
+  tone,
+  none,
+}: {
+  payments: CategoryPayment[];
+  tone: Tone;
+  none: string;
+}) {
+  const b = useT(budgetPanels);
+  const kf = useKitFormat();
+  const payments = [...given].sort((a, z) =>
     a.booked_on < z.booked_on ? -1 : a.booked_on > z.booked_on ? 1 : 0,
   );
-  if (payments.length === 0) return <p className="k-one">{b.noPayments}</p>;
+  if (payments.length === 0) return <p className="k-one">{none}</p>;
   return (
     <>
       {payments.map((payment) => (
