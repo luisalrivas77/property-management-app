@@ -125,6 +125,55 @@ def test_asked_as_before(run, read, fresh_workspaces, world):
     assert _current(read, ws, deposit) == ("cashback_reward", "proposed")
 
 
+# --- §7.52, D655: an entry of today, before its day's closing price is fetched ---------------
+
+TODAY_AT = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)  # Berlin day 12 Dec 2026
+TODAY = date(2026, 12, 12)
+
+
+def _today(ctx, units, *, rows):
+    """An exchange's proposed SOL credit of today; `rows`: (days before today, price, source)."""
+    account = _account(ctx, AccountKind.EXCHANGE, "Testbörse")
+    sol = _coin(ctx, "SOL", "Solana")
+    moved = _movement(
+        ctx, account, sol, units, TODAY_AT, kind="cashback_reward", status="proposed", source="csv"
+    )
+    for back, price, source in rows:
+        _price(ctx, sol, date.fromordinal(TODAY.toordinal() - back), price, source=source)
+    return moved
+
+
+def test_an_entry_of_today_is_booked_at_yesterdays_close(run, read, fresh_workspaces):
+    """Today only a spot row (never read, at a price that would ask) and yesterday's close:
+    0.0000003 × 120 € × 10 is below a cent, booked at once."""
+    ws, _ = fresh_workspaces
+    rows = [(0, "1000000", "spot"), (1, "120", "kraken_daily")]
+    deposit = run(ws, lambda ctx: _today(ctx, "0.0000003", rows=rows))
+    booked = run(ws, tiny_entries.book)
+    assert [(b.entry_id, b.kind.value) for b in booked.bookings] == [(deposit, "cashback_reward")]
+    assert _current(read, ws, deposit) == ("cashback_reward", "confirmed")
+
+
+@pytest.mark.parametrize(
+    "units, rows",
+    [
+        # Worth 0.002 € at yesterday's close: × 10 is two cents, asked until today's close.
+        ("0.00002", [(0, "100", "spot"), (1, "100", "kraken_daily")]),
+        # Yesterday's row is a spot read too: never read, no price at all.
+        ("0.0000003", [(0, "120", "spot"), (1, "120", "spot")]),
+        # The last close is eight days old: outside the week.
+        ("0.0000003", [(0, "120", "spot"), (8, "120", "kraken_daily")]),
+        # Today's close is there: it wins over yesterday's, and says two cents.
+        ("0.0001", [(0, "200", "kraken_daily"), (1, "1", "kraken_daily")]),
+    ],
+)
+def test_an_entry_of_today_asked(run, read, fresh_workspaces, units, rows):
+    ws, _ = fresh_workspaces
+    deposit = run(ws, lambda ctx: _today(ctx, units, rows=rows))
+    assert run(ws, tiny_entries.book).bookings == []
+    assert _current(read, ws, deposit) == ("cashback_reward", "proposed")
+
+
 def test_a_withdrawal_an_own_wallet_received_is_left_to_the_matcher(run, read, fresh_workspaces):
     ws, _ = fresh_workspaces
 
