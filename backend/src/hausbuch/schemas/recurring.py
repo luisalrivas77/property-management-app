@@ -305,3 +305,8 @@ class PaymentOneOff(Schema):
     # categories), or the amount of the scoped „Abo“ in force; None: every payment to the payee.
     payee: str | None = None
     abo_amount: NonNegativeMoney | None = None
+    # Phase 10 §7.55 3, D660 (the payment panel's „Name ändern“, §7.56): the payee group's name
+    # in force (a person's, else the AI's), as GET /household/recurring names its payments;
+    # None without a payee or a name.
+    name: str | None = None
+    name_source: NameSource | None = None

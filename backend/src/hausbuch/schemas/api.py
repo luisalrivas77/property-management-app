@@ -929,6 +929,9 @@ class InboxItem(Schema):
     group_id: UUID | None = None
     # payout_portfolio (phase 10 §7.47 12, D645): the depots to choose from, one button each
     portfolios: list[PortfolioChoice] = Field(default_factory=list)
+    # unmatched (phase 10 §7.57 6, D663): a private line no rule or receipt explains while the AI
+    # may not see private lines; the payment panel then shows no reason line (the list keeps it)
+    ai_off: bool = False
 
 
 class InboxLines(Schema):

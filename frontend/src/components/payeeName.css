@@ -1,0 +1,33 @@
+/* §7.55 3 (D660, frames 17.3, 17.4): the card „Name“ of a payee. */
+.payee-name-value {
+  margin: 4px 0 10px;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.payee-name-value.is-none {
+  font-size: 17px;
+  color: var(--kit-muted);
+}
+.payee-name-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 4px 0 10px;
+}
+.payee-name-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 2px solid var(--kit-accent);
+  border-radius: 12px;
+  font: inherit;
+  font-size: 18px;
+}
+.payee-name-bank {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--kit-muted);
+  overflow-wrap: anywhere;
+}

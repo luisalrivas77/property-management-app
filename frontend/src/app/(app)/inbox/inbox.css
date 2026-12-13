@@ -268,8 +268,32 @@ label.inbox-head-button.busy {
   border: 0;
   background: none;
 }
-.zp-editor .zp-row-compact .allocation-fields {
+.zp-editor .allocation-fields {
+  /* §7.57 1 (D663): one column at any width (it auto-fitted two from about 430 px) */
   grid-template-columns: minmax(0, 1fr);
+}
+/* §7.57 1: a one-line payment has no frame and no „Zeile 1“; a split one shows „Zeile N“ inside
+   its box with „Zeile entfernen“ under it. */
+.zp-editor fieldset.allocation-row.zp-row-open:not(.zp-row-split) {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.zp-editor fieldset.zp-row-split {
+  padding: 12px 14px;
+  border: 1px solid var(--kit-border);
+  border-radius: 12px;
+}
+.zp-editor legend.zp-row-n {
+  float: left;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 800;
+}
+.zp-editor legend.zp-row-n + * {
+  clear: both;
 }
 .zp-editor button.zp-fold {
   align-self: flex-start;
@@ -757,26 +781,39 @@ label.inbox-head-button.busy {
   accent-color: var(--kit-accent);
 }
 /* Frame 9: Abo, Einmalig, Normal as one segmented control, the chosen one filled. */
+/* §7.55 4 (D661, mockup 33a v17 frame 17.6): three separate bordered buttons with a gap, the
+   chosen one tinted with „✓“, no line under them. */
 .zp-kind-seg .k-btns {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
-  padding: 3px;
-  border: 1px solid var(--kit-border);
-  border-radius: 12px;
-  background: var(--kit-surf2);
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 .zp-kind-seg .k-btns > button {
-  min-height: 38px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--kit-text2);
+  min-height: 58px;
+  padding: 6px 8px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.2;
+  white-space: normal;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 .zp-kind-seg .k-btns > button[aria-pressed="true"] {
-  background: var(--kit-accent);
-  color: #fff;
+  background: var(--accent-tint);
+  border: 2px solid var(--accent);
+  color: var(--accent-strong);
+}
+.zp-kind-seg .k-btns > button[aria-pressed="true"]::before {
+  content: "✓ ";
+  /* the mark is decoration: its alt text is empty, so the button is still named „Normal“ */
+  content: "✓ " / "";
+  font-weight: 800;
 }
 
 /* §7.35 „Left-outs“ 6 (D492, frame 1): the magnifier inside „Suchen“, the sparkle on

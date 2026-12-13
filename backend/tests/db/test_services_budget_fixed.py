@@ -74,6 +74,34 @@ def test_fixed_and_variable_add_up_to_each_class(world, private):  # noqa: F811
     assert lines[L.WANT].variable == lines[L.WANT].monthly - Decimal("12.99")
 
 
+def test_variabel_by_group_is_each_groups_mean_less_its_fixed_means(world, private):  # noqa: F811
+    """Phase 10 §7.56 2, D662: „Variabel“'s rows are served, largest first, and add up to the
+    line's variable part; a group holding a fixed payment shows its mean less that payment's."""
+    _household(world, private)
+    lines = _lines(world.query(household_budget, TODAY))
+    for key in (L.NEED, L.WANT):
+        line = lines[key]
+        assert line.variable_groups is not None and line.group_means is not None
+        assert sum((g.monthly for g in line.variable_groups), Decimal("0.00")) == line.variable
+        monthly = [g.monthly for g in line.variable_groups]
+        assert monthly == sorted(monthly, reverse=True)
+        means = {g.group: g.monthly for g in line.group_means}
+        fixed: dict = {}
+        for payment in line.fixed or []:
+            group = next(c.group for c in line.codes if c.category is payment.category)
+            fixed[group] = fixed.get(group, Decimal("0.00")) + payment.mean
+        for g in line.variable_groups:
+            zero = Decimal("0.00")
+            assert g.monthly == means.get(g.group, zero) - fixed.get(g.group, zero)
+    (streaming,) = lines[L.WANT].fixed or []
+    media = next(c.group for c in lines[L.WANT].codes if c.category is streaming.category)
+    shown = {g.group: g.monthly for g in lines[L.WANT].variable_groups or []}
+    mean = {g.group: g.monthly for g in lines[L.WANT].group_means or []}[media]
+    assert shown[media] == mean - Decimal("12.99")
+    for key in lines.keys() - {L.NEED, L.WANT}:
+        assert lines[key].variable_groups is None
+
+
 def test_a_hidden_series_moves_to_the_variable_part(world, private):  # noqa: F811
     _household(world, private)
     before = _lines(world.query(household_budget, TODAY))[L.WANT]

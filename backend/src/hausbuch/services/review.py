@@ -1236,9 +1236,10 @@ def _allocation_items(conn: Connection) -> list[InboxItem]:
         rows = current.get(line.id)
         private = line.purpose == AccountPurpose.PRIVATE.value
         if not rows:
+            ai_off = line.id not in failed and private and not private_ai
             if line.id in failed:
                 reasoning = TEXTS("ai_failed")
-            elif private and not private_ai:
+            elif ai_off:
                 reasoning = TEXTS("private_no_ai")  # routing.ai_disabled (D168)
             else:
                 reasoning = TEXTS("unmatched")
@@ -1247,6 +1248,7 @@ def _allocation_items(conn: Connection) -> list[InboxItem]:
                     kind=InboxItemKind.UNMATCHED,
                     created_at=line.created_at,
                     reasoning=reasoning,
+                    ai_off=ai_off,
                     question=TEXTS("unmatched.question"),
                     transaction_id=line.id,
                     account_id=line.account_id if private else None,

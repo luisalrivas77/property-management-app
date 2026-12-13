@@ -216,6 +216,24 @@ def test_the_months_spending_lines_carry_the_name(world, private):
     assert by_payee["Markt Beispiel"] is None
 
 
+def test_the_payment_panel_reads_its_payees_name(world, private):
+    """§7.55 3, D660: the payment panel's „So zählt die Zahlung“ read (GET
+    /household/one-off-marks?transaction_id=) carries the payee's name for „Name ändern“."""
+    from hausbuch.services.judgements import payment_one_offs
+
+    _subscriptions(world, private)
+    stream = _series(world, STREAM)
+    line = stream.lines[-1]
+    (part,) = world.query(payment_one_offs, TODAY, line.transaction_id)
+    assert part.payee is not None and (part.name, part.name_source) == (None, None)
+    world.cmd(payee_names.set_name, PayeeNameSet(allocation_id=part.allocation_id, name="Stream"))
+    (named,) = world.query(payment_one_offs, TODAY, line.transaction_id)
+    assert (named.name, named.name_source) == ("Stream", NameSource.PERSON)
+    assert named.model_dump(exclude={"name", "name_source"}) == part.model_dump(
+        exclude={"name", "name_source"}
+    )
+
+
 def _inputs(conn):
     from hausbuch.services.plan_inputs import PlanInputs
 

@@ -17,6 +17,7 @@ import type {
   DocumentExplanation,
   DocumentSubtype,
   DocumentUploadResult,
+  ErrorResponse,
   LinkTarget,
   LinkTargetRef,
   Owner,
@@ -29,6 +30,7 @@ import type {
 } from "@/api/schemas";
 import { formatter, translate, useFormat, useT } from "@/i18n";
 import { common } from "@/i18n/common";
+import { getLocale } from "@/i18n/locale";
 import { linkedDocumentsText } from "@/i18n/linkedDocuments";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
@@ -123,24 +125,17 @@ function isUploadResult(
   return "document" in data;
 }
 
-/** POST /documents as multipart. The generated body type names `file` a string (OpenAPI's
- * `format: binary`); openapi-fetch sends a FormData body as is, so the FormData is passed
- * under that type. Without options the upload is phase 1's: no automatic reading. */
-export async function uploadDocument(
-  file: File,
-  options: UploadOptions = MANUAL_UPLOAD,
-): Promise<Uploaded> {
+function uploadForm(file: File, options: UploadOptions): FormData {
   const form = new FormData();
   form.append("file", file, file.name);
   form.append("source", "upload");
   if (!options.autoRead) form.append("ai", "false");
   if (options.containsTenantData) form.append("contains_tenant_data", "true");
   if (options.proofFor) form.append("proof_for", options.proofFor);
-  const { data, response } = await api.POST("/api/documents", {
-    body: form as unknown as UploadBody,
-  });
-  if (!data) throw new Error("POST /documents answered without a body");
-  const existed = response.status === 200;
+  return form;
+}
+
+function uploadedOf(data: Document | DocumentUploadResult, existed: boolean, options: UploadOptions): Uploaded {
   if (isUploadResult(data)) {
     return {
       document: data.document,
@@ -150,13 +145,67 @@ export async function uploadDocument(
       aiUnavailable: options.autoRead && !data.proposal_id,
     };
   }
-  return {
-    document: data,
-    existed,
-    proposalId: null,
-    proposalStatus: null,
-    aiUnavailable: options.autoRead,
-  };
+  return { document: data, existed, proposalId: null, proposalStatus: null, aiUnavailable: options.autoRead };
+}
+
+/** POST /documents as multipart. The generated body type names `file` a string (OpenAPI's
+ * `format: binary`); openapi-fetch sends a FormData body as is, so the FormData is passed
+ * under that type. Without options the upload is phase 1's: no automatic reading. */
+export async function uploadDocument(
+  file: File,
+  options: UploadOptions = MANUAL_UPLOAD,
+): Promise<Uploaded> {
+  const { data, response } = await api.POST("/api/documents", {
+    body: uploadForm(file, options) as unknown as UploadBody,
+  });
+  if (!data) throw new Error("POST /documents answered without a body");
+  return uploadedOf(data, response.status === 200, options);
+}
+
+/** The same upload with its progress (phase 10 §7.57 5, D663: the payment panel's Beleg row shows
+ * „wird hochgeladen N %“ and „×“ cancels). fetch reports no upload progress, so this one call
+ * goes through XMLHttpRequest, with the API client's headers and its errors: a refusal throws
+ * the ApiError the client would have thrown (the upload limit's 413 included), a cancel an
+ * AbortError. */
+export function uploadDocumentWithProgress(
+  file: File,
+  options: UploadOptions,
+  onProgress: (percent: number) => void,
+  signal: AbortSignal,
+): Promise<Uploaded> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    const requestId = crypto.randomUUID();
+    request.open("POST", "/api/documents");
+    request.setRequestHeader("X-Request-Id", requestId);
+    request.setRequestHeader("Accept-Language", getLocale());
+    request.responseType = "text";
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) onProgress(Math.min(100, Math.floor((event.loaded / event.total) * 100)));
+    };
+    request.onload = () => {
+      let body: unknown = null;
+      try {
+        body = request.responseText ? JSON.parse(request.responseText) : null;
+      } catch {
+        body = null;
+      }
+      if (request.status >= 200 && request.status < 300 && body !== null) {
+        resolve(uploadedOf(body as Document | DocumentUploadResult, request.status === 200, options));
+        return;
+      }
+      const error = body !== null && typeof body === "object" && "error" in body ? (body as ErrorResponse) : null;
+      reject(new ApiError(request.status, error, request.getResponseHeader("X-Request-Id") ?? requestId));
+    };
+    request.onerror = () => reject(new TypeError("Failed to fetch"));
+    request.onabort = () => reject(new DOMException("The upload was cancelled.", "AbortError"));
+    if (signal.aborted) {
+      reject(new DOMException("The upload was cancelled.", "AbortError"));
+      return;
+    }
+    signal.addEventListener("abort", () => request.abort(), { once: true });
+    request.send(uploadForm(file, options));
+  });
 }
 
 /** Every upload box takes any document (Luis, 14 Nov 2026: "I don't want to need to go somewhere

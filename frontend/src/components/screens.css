@@ -1164,6 +1164,8 @@ fieldset.allocation-same-amount legend {
 }
 
 fieldset.allocation-row {
+  /* a fieldset is min-content wide by default: a long receipt name pushed the panel sideways */
+  min-width: 0;
   margin: 0;
   padding: 8px 14px 12px;
   background: var(--bg);

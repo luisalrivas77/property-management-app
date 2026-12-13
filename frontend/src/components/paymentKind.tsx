@@ -26,6 +26,7 @@ import { zuPruefen } from "@/i18n/zuPruefen";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { ALLOCATION_CATEGORY } from "./labels";
+import { PayeeNameCard } from "./payeeName";
 import { usePlanFormat } from "./planFormat";
 import { useLoad } from "./useLoad";
 import { ZpIcon } from "./zuPruefenIcons";
@@ -132,22 +133,34 @@ function label(z: Texts, kind: PaymentKind): string {
   return kind === "abo" ? z.abo : kind === "one_off" ? z.oneOff : z.normal;
 }
 
+/** Abo selected: what it covers (D457's scope). */
+function aboLine(z: Texts, f: ReturnType<typeof usePlanFormat>, part: PaymentOneOff): string {
+  const payee = part.payee ?? null;
+  if (part.decision.abo === "ai") return z.aboFromAi;
+  if (payee === null) return z.aboNoPayee;
+  return part.abo_amount != null ? z.aboScope(payee, f.money(part.abo_amount)) : z.aboPayee(payee);
+}
+
 function Choice({
   selected,
   offered,
   busy,
+  title,
   onPick,
 }: {
   selected: PaymentKind;
   offered: (kind: PaymentKind) => boolean;
   busy: boolean;
+  /** Why the app counts it so (the reason or the Abo's scope), on the group. */
+  title?: string;
   onPick: (kind: PaymentKind) => void;
 }) {
   const z = useT(zuPruefen);
-  // Frame 9: drawn as one segmented control (inbox.css `.zp-kind-seg`); still buttons with
-  // aria-pressed, as the e2e and screen readers know them.
+  // §7.55 4 (D661, frame 17.6): three separate bordered buttons with a gap, the chosen one tinted
+  // with „✓“ (inbox.css `.zp-kind-seg`); still buttons with aria-pressed, as the e2e and screen
+  // readers know them.
   return (
-    <div className="zp-kind-seg">
+    <div className="zp-kind-seg" title={title}>
       <Buttons>
         {KINDS.map((kind) => (
           <Button
@@ -194,7 +207,6 @@ export function PaymentKindCard({
       <Card variant="top" tone="cs" label={z.kindTitle} className="zp-card">
         <CardHead icon={<ZpIcon name="swap" />}>{z.kindTitle}</CardHead>
         <Choice selected={held} offered={() => true} busy={false} onPick={onHold} />
-        <p className="muted zp-line">{z.heldUntilConfirm}</p>
       </Card>
     );
   }
@@ -215,24 +227,30 @@ export function PaymentKindCard({
   }
 
   const several = parts.length > 1;
+  // §7.55 3, D660: the payee's name, once for the payment (its parts share the payee's words)
+  const named = parts.find((part) => part.payee != null);
   return (
     <>
+      {named?.payee != null ? (
+        <PayeeNameCard
+          key={`name-${named.allocation_id}`}
+          name={named.name}
+          source={named.name_source}
+          bankText={named.payee}
+          target={{ allocation_id: named.allocation_id }}
+          onSaved={() => {
+            state.reload();
+            onChanged?.();
+          }}
+        />
+      ) : null}
       {error != null ? <ErrorNotice error={error} /> : null}
       {parts.map((part) => {
         const selected = kindOf(part);
         const undo = undoFor(part);
-        const payee = part.payee ?? null;
-        // Abo selected: what it covers (D457's scope); else why the app counts it so.
-        const line =
-          selected !== "abo"
-            ? reason(m, part)
-            : part.decision.abo === "ai"
-              ? z.aboFromAi
-              : payee === null
-                ? z.aboNoPayee
-                : part.abo_amount != null
-                  ? z.aboScope(payee, f.money(part.abo_amount))
-                  : z.aboPayee(payee);
+        // §7.55 4 (D661, frame 17.6): no line under the three buttons; why the app counts it so
+        // stays in the buttons' title, read aloud and shown on hover.
+        const line = selected === "abo" ? aboLine(z, f, part) : reason(m, part);
         return (
           <Card key={part.allocation_id} variant="top" tone="cs" label={z.kindTitle} className="zp-card">
             <CardHead icon={<ZpIcon name="swap" />} aside={chip(z, part)}>
@@ -245,10 +263,10 @@ export function PaymentKindCard({
                 selected={selected}
                 offered={(kind) => writeFor(part, kind) !== null}
                 busy={busy}
+                title={line}
                 onPick={(kind) => void write(part, writeFor(part, kind))}
               />
             </div>
-            <p className="muted zp-line">{line}</p>
             {undo !== null ? (
               <button type="button" className="link" disabled={busy} onClick={() => void write(part, undo)}>
                 {z.autoAgain}

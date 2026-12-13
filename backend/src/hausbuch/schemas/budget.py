@@ -158,6 +158,18 @@ class BudgetGroup(Schema):
     share: Ratio | None = None
 
 
+class BudgetVariableGroup(Schema):
+    """Phase 10 §7.56 2, D662: one spending group's variable mean on a need or want line, for
+    „Variabel“'s rows, read only: `monthly` = the group's window mean (BudgetGroup.monthly) less
+    the means of the line's fixed payments whose code is in the group, so the groups add up to
+    the line's `variable` (served so the screen subtracts nothing, D269). Negative only when a
+    series counted more in the group than the group's codes hold (its older payments under
+    another code)."""
+
+    group: HouseholdGroup
+    monthly: Money
+
+
 class BudgetLine(Schema):
     key: BudgetLineKey
     monthly: Money  # the window's monthly mean, apportioned so the lines add up to E's mean
@@ -200,6 +212,9 @@ class BudgetLine(Schema):
     # (BudgetNamedFixed), largest monthly first as `fixed`; set exactly when `fixed` is, by
     # services.budget
     fixed_named: list[BudgetNamedFixed] | None = None
+    # Phase 10 §7.56 2, D662, need and want only: „Variabel“ by group (BudgetVariableGroup),
+    # largest first; set exactly when `fixed` and `group_means` are, by services.budget
+    variable_groups: list[BudgetVariableGroup] | None = None
 
     @model_validator(mode="after")
     def _codes(self) -> Self:
@@ -228,6 +243,11 @@ class BudgetLine(Schema):
                 raise ValueError(f"{self.key}: fixed + variable must add up to the line's")
             if sum((f.mean for f in self.fixed), Decimal("0.00")) != self.fixed_monthly:
                 raise ValueError(f"{self.key}: fixed_monthly is the fixed means' sum")
+        if self.variable_groups is not None and (
+            self.variable is None
+            or sum((g.monthly for g in self.variable_groups), Decimal("0.00")) != self.variable
+        ):
+            raise ValueError(f"{self.key}: the variable groups add up to `variable`")
         if self.fixed_now is not None or self.fixed_now_shown is not None:
             if self.fixed is None or self.fixed_now is None or self.fixed_now_shown is None:
                 raise ValueError("fixed_now and fixed_now_shown come with fixed")

@@ -31,6 +31,7 @@ type BudgetFixedPayment = components["schemas"]["BudgetFixedPayment"];
 type BudgetCode = components["schemas"]["BudgetCode"];
 type FixedBudgetView = components["schemas"]["FixedBudgetView"];
 type CategoryPayment = components["schemas"]["CategoryPayment"];
+type BudgetJudgement = components["schemas"]["BudgetJudgement"];
 
 // The KI panel beside the plan reads its explanation: served as the app's template with no text,
 // so these tests never read a real explanation of a mocked plan.
@@ -573,7 +574,8 @@ test("§7.51 D651: „Feste Zahlungen“ shows what its rows cost a month now, t
   const panel = detail(page, "Wünsche");
   await expect(panel.getByTestId("fixed-total")).toHaveText(/^70,88\s€$/);
   await expect(panel.getByTestId("fixed-mean")).toHaveText(/^Ø .+ 44,28\s€$/);
-  await expect(panel.getByText("Weitere Abos & Verträge")).toBeVisible();
+  // §7.55 2 (D659): no generic „Weitere Abos & Verträge“ row any more, whatever `fixed_rest` says
+  await expect(panel.getByText("Weitere Abos & Verträge")).toHaveCount(0);
 });
 
 test("no question without the server's split, and no recurring card on Haushalt › Monat", async ({ page, signedIn }) => {
@@ -634,9 +636,11 @@ test("the AI's subscription: „KI: Abo“ in Wünsche, its panel, „Kein Abo�
     return budget(false, hidden ? fixed : { ...fixed, want: [...fixed.want, aiRow] });
   });
 
-  // frame 7: the AI's series never folds and carries „erst 1 Zahlung“ and „KI: Abo“
+  // frame 7: the AI's series carries „erst 1 Zahlung“ and „KI: Abo“; since §7.56 (D662) the card
+  // shows its three biggest rows, so the fourth sits behind „Alle 4 Zahlungen ▾“
   await page.goto("/household#d-budget-want");
   const panel = detail(page, "Wünsche");
+  await panel.getByText("Alle 4 Zahlungen ▾").click();
   const row = panel.getByRole("link", { name: /Videodienst Beispiel/ });
   await expect(row).toContainText("erst 1 Zahlung");
   await expect(row).toContainText("KI: Abo");
@@ -646,7 +650,7 @@ test("the AI's subscription: „KI: Abo“ in Wünsche, its panel, „Kein Abo�
   const abo = detail(page, "Videodienst Beispiel");
   await expect(abo.getByText("Von der KI als Abo erkannt")).toBeVisible();
   await expect(abo.getByText("Streamingdienst, Monatsbetrag")).toBeVisible();
-  await abo.getByRole("button", { name: "Kein Abo", exact: true }).click();
+  await abo.getByRole("button", { name: "Kein Abo oder Vertrag", exact: true }).click();
   await expect.poll(() => posted.length).toBe(1);
   expect(posted[0]).toEqual({ key: "videodienst-beispiel", interval: "monthly", answer: "hidden" });
   // the panel steps back by itself once the mark is written (onDone, a history step): wait for
@@ -663,7 +667,221 @@ test("the AI's subscription: „KI: Abo“ in Wünsche, its panel, „Kein Abo�
   await expect.poll(() => posted.length).toBe(2);
   expect(posted[1]).toEqual({ key: "videodienst-beispiel", interval: "monthly", answer: "shown" });
   await expect(panel.getByTestId("not-subscriptions")).toHaveCount(0);
+  await panel.getByText("Alle 4 Zahlungen ▾").click();
   await expect(panel.getByRole("link", { name: /Videodienst Beispiel/ })).toContainText("KI: Abo");
+});
+
+// --- §7.56 (D662) and §7.55 3 (D660): three rows per card, names, Variabel by group ------------
+
+/** Wünsche with five fixed payments under four names (the extra DAZN charge joins its row), the
+ * AI's name on the smallest (folded), Variabel by group and the month against a saved budget. */
+function namedApi() {
+  const all = [
+    ...recurringSeries(),
+    series("G0A3LMSE ANTHROPIC CLAUDE SUB", "monthly", "hh_software", monthly(1, 10, () => "5.00"), {
+      name: "Claude",
+      name_source: "ai",
+      yearly_total: "60.00",
+    }),
+    series("DAZN EXTRA", "monthly", "hh_streaming", monthly(9, 10, () => "4.99"), { yearly_total: "59.88" }),
+  ];
+  const fixed = fixedOf(all);
+  const keyOf = (label: string) => all.find((x) => x.label === label)?.sources?.[0] ?? "";
+  const extra = (label: string, monthlyAmount: string, category: AllocationCategory, more: Partial<BudgetFixedPayment> = {}): BudgetFixedPayment => ({
+    key: keyOf(label),
+    label,
+    category,
+    interval: "monthly",
+    state: "active",
+    monthly: monthlyAmount,
+    mean: monthlyAmount,
+    ...more,
+  });
+  fixed.want = [
+    ...fixed.want.map((row) => (row.label === "Streamingdienst Beispiel" ? { ...row, name: "DAZN", name_source: "person" as const } : row)),
+    extra("G0A3LMSE ANTHROPIC CLAUDE SUB", "5.00", "hh_software", { name: "Claude", name_source: "ai" }),
+    extra("DAZN EXTRA", "4.99", "hh_streaming", { name: "DAZN", name_source: "person" }),
+  ];
+  const view = withRunning(budget(false, fixed));
+  view.lines = (view.lines ?? []).map((line) =>
+    line.key === "want"
+      ? {
+          ...line,
+          codes: [...(line.codes ?? []), { category: "hh_software", group: "digital", budget_class: "want", default_class: "want", overridden: false, monthly: "0.00", total: "0.00" }],
+          fixed_monthly: "75.87",
+          fixed_now: "75.87",
+          fixed_now_shown: "75.87",
+          variable: "1224.13",
+          variable_shown: "1224.13",
+          fixed_named: [
+            { name: "Fitnessstudio Muster", name_source: null, keys: [keyOf("Fitnessstudio Muster")], monthly: "39.90", mean: "39.90" },
+            { name: "DAZN", name_source: "person", keys: [keyOf("Streamingdienst Beispiel"), keyOf("DAZN EXTRA")], monthly: "20.98", mean: "20.98" },
+            { name: "Zeitschrift Muster", name_source: null, keys: [keyOf("Zeitschrift Muster")], monthly: "9.99", mean: "9.99" },
+            { name: "Claude", name_source: "ai", keys: [keyOf("G0A3LMSE ANTHROPIC CLAUDE SUB")], monthly: "5.00", mean: "5.00" },
+          ],
+          variable_groups: [
+            { group: "dining", monthly: "600.00" },
+            { group: "online_shopping", monthly: "300.00" },
+            { group: "travel", monthly: "200.00" },
+            { group: "media", monthly: "124.13" },
+          ],
+        }
+      : line,
+  );
+  const month = monthsBack(0);
+  view.running = {
+    ...(view.running ?? { month, budget: "0.00", need: "0.00", want: "0.00", left: "0.00" }),
+    month_groups: [...(view.running?.month_groups ?? []), { key: "want", group: "dining", amount: "64.40", mean: "600.00", difference: "-535.60" }],
+    month_codes: [...(view.running?.month_codes ?? []), { key: "want", group: "dining", category: "hh_restaurant", amount: "64.40" }],
+  };
+  const judged = (key: AllocationCategory, group: BudgetJudgement["group"], budgetAmount: string, spent: string, left: string): BudgetJudgement => ({
+    key,
+    group,
+    budget_class: "want",
+    budget: budgetAmount,
+    spent,
+    left,
+    word: left.startsWith("-") ? "over" : "on_or_under",
+  });
+  const saved = savedFixed();
+  saved.judgement = [
+    judged("hh_online_shopping", "online_shopping", "160.00", "184.30", "-24.30"),
+    judged("hh_restaurant", "dining", "150.00", "64.40", "85.60"),
+    judged("hh_streaming", "media", "40.00", "65.00", "-25.00"),
+    judged("hh_travel", "travel", "355.00", "142.00", "213.00"),
+    judged("hh_software", "digital", "10.00", "26.00", "-16.00"),
+  ];
+  return { all, view, saved };
+}
+
+async function namedPanelApi(page: Page) {
+  const { all, view, saved } = namedApi();
+  const { posted } = await recurringApi(page, all);
+  await budgetApi(page, false);
+  await serve(page, "/api/household-budget", () => view);
+  await serve(page, "/api/household-budget/fixed", () => saved);
+  await serve(page, "/api/household/month-lines", (url) => ({
+    month: url.searchParams.get("month") ?? monthsBack(0),
+    lines: [
+      {
+        month: monthsBack(0),
+        category: "hh_restaurant",
+        group: "dining",
+        total: "-64.40",
+        regular: "-64.40",
+        payments: [
+          { ...monthPayment("hh_restaurant", "02", "CAFE LINDENHOF SAGT DANKE", "-14.20"), name: "Café Lindenhof", name_source: "ai" },
+          monthPayment("hh_restaurant", "11", "Pizzeria Da Marco", "-38.50"),
+          monthPayment("hh_restaurant", "07", "Burgerhaus Mitte", "-11.70"),
+        ],
+      },
+    ],
+  }));
+  const names: unknown[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/household/payee-names",
+    (route: Route) => {
+      const body = route.request().postDataJSON() as { key?: string; name: string };
+      names.push(body);
+      return route.fulfill({ status: 201, json: { key: body.key ?? "", name: body.name, name_source: "person" } });
+    },
+  );
+  return { posted, names, all };
+}
+
+test("§7.56: each card shows its three biggest rows, the rest folded with a chip for what needs a look (33a v17 frame 17.1)", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await namedPanelApi(page);
+  await page.goto("/household#d-budget-want");
+  const panel = detail(page, "Wünsche");
+
+  // Feste Zahlungen: one row per name (DAZN with its extra), the three biggest; the AI-named
+  // Claude folded, counted by „1 KI-Name“
+  const fixedCard = panel.getByRole("region", { name: "Feste Zahlungen" });
+  await expect(fixedCard.getByRole("link")).toHaveCount(3);
+  await expect(fixedCard.getByRole("link").nth(0)).toContainText("Fitnessstudio Muster");
+  await expect(fixedCard.getByRole("link").nth(0)).toContainText("Name?");
+  const dazn = fixedCard.getByRole("link", { name: /DAZN/ });
+  await expect(dazn).toContainText("1 Extra");
+  await expect(dazn).toContainText(/20,98\s€/);
+  await expect(fixedCard.getByText("1 KI-Name")).toBeVisible();
+  await expect(fixedCard.getByRole("link", { name: /Claude/ })).toHaveCount(0);
+  await fixedCard.getByText("Alle 4 Zahlungen ▾").click();
+  await expect(fixedCard.getByRole("link", { name: /Claude/ })).toContainText("KI-Name");
+
+  // Variabel: its groups (the server's variable means), three shown, the fourth folded
+  const variable = panel.getByRole("region", { name: "Variabel" });
+  await expect(variable.getByText("4 Gruppen", { exact: true })).toBeVisible();
+  await expect(variable.getByRole("link")).toHaveCount(3);
+  await expect(variable.getByRole("link").nth(0)).toContainText(/Essen gehen.*600,00\s€/s);
+  await expect(variable.getByText("Alle 4 Gruppen ▾")).toBeVisible();
+
+  // Diesen Monat gegen Budget: a card of its own with its chips, three bars, „3 drüber“
+  const judged = panel.getByRole("region", { name: "Diesen Monat gegen Budget" });
+  await expect(judged.getByText("alle Ausgaben, fest und variabel")).toBeVisible();
+  await expect(judged.getByText("3 drüber")).toBeVisible();
+  await expect(judged.getByRole("link")).toHaveCount(3);
+  await judged.getByText("Alle 5 Kategorien ▾").click();
+  await expect(judged.getByRole("link")).toHaveCount(5);
+  await expect(panel.getByText("Weitere Abos & Verträge")).toHaveCount(0);
+});
+
+test("§7.56 2: a Variabel group opens on top its payments of the month by name, newest first (33a v17 frame 17.2)", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await namedPanelApi(page);
+  const month = monthsBack(0);
+  await page.goto("/household#d-budget-want");
+  await detail(page, "Wünsche").getByRole("region", { name: "Variabel" }).getByRole("link", { name: /Essen gehen/ }).click();
+  const group = detail(page, "Essen gehen & bestellen");
+  await expect(group.getByText(`Variabel · ${shortOf(month)} ${month.slice(0, 4)}`)).toBeVisible();
+  const list = group.getByRole("region", { name: `Zahlungen · ${shortOf(month)}` });
+  await expect(list.getByRole("link")).toHaveCount(3);
+  await expect(list.getByRole("link").nth(0)).toContainText("Pizzeria Da Marco");
+  await expect(list.getByRole("link").nth(2)).toContainText("Café Lindenhof"); // the name, not the bank text
+  // earlier ones below: the window's mean with its subcategories
+  await expect(group.getByText(`Ø ${shortOf(WINDOW[0] ?? "")}–${shortOf(WINDOW[2] ?? "")}`)).toBeVisible();
+  // back to Wünsche
+  await group.getByRole("button", { name: /Wünsche/ }).first().click();
+  await expect(detail(page, "Wünsche")).toBeVisible();
+});
+
+test("§7.55 3: a fixed payment's panel takes the AI's name or a new one, and lists its extra charges (33a v17 frames 17.3–17.5)", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  const { names, all } = await namedPanelApi(page);
+  const claude = all.find((x) => x.label.startsWith("G0A3LMSE"))?.sources?.[0] ?? "";
+  await page.goto(`/household#d-budget-abo-${claude}`);
+  const abo = detail(page, "G0A3LMSE ANTHROPIC CLAUDE SUB");
+  const card = abo.getByRole("region", { name: "Name" });
+  await expect(card.getByTestId("payee-name")).toHaveText("Vorschlag: Claude");
+  await expect(card.getByText("KI-Vorschlag")).toBeVisible();
+  await expect(card.getByText("Auf dem Kontoauszug: G0A3LMSE ANTHROPIC CLAUDE SUB")).toBeVisible();
+  await card.getByRole("button", { name: "Übernehmen" }).click();
+  await expect.poll(() => names.length).toBe(1);
+  expect(names[0]).toEqual({ key: "g0a3lmse-anthropic-claude-sub", name: "Claude" });
+  await card.getByRole("button", { name: "Name ändern" }).click();
+  await card.getByRole("textbox", { name: "Name" }).fill("Anthropic");
+  await card.getByRole("button", { name: "Speichern" }).click();
+  await expect.poll(() => names.length).toBe(2);
+  expect(names[1]).toEqual({ key: "g0a3lmse-anthropic-claude-sub", name: "Anthropic" });
+  await expect(abo.getByRole("button", { name: "Kein Abo oder Vertrag" })).toBeVisible();
+
+  // DAZN's row holds its extra charge: „Weitere Zahlungen“ in the first payment's panel
+  const dazn = all.find((x) => x.label === "Streamingdienst Beispiel")?.sources?.[0] ?? "";
+  await page.goto("about:blank");
+  await page.goto(`/household#d-budget-abo-${dazn}`);
+  const daznPanel = detail(page, "Streamingdienst Beispiel");
+  const more = daznPanel.getByRole("region", { name: "Weitere Zahlungen" });
+  await expect(more).toContainText("DAZN EXTRA");
+  await expect(more).toContainText(/4,99\s€/);
 });
 
 // --- §7.50 (D648, D649): a category's panel on the month shown; a past month not closed yet --------

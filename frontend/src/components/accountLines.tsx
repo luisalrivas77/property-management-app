@@ -27,7 +27,7 @@ import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
 import { Card, CardHead, Chip, Fold, LinkRow, RowList } from "@/components/kit";
 import { formatSharePercent, todayIso } from "@/components/format";
 import { ALLOCATION_CATEGORY } from "@/components/labels";
-import { OneOffMark } from "@/components/oneOffMark";
+import { applyHeldKind, PaymentKindCard, type PaymentKind } from "@/components/paymentKind";
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { LOCALE_TAG, useFormat, useLocale, useT, type Formatter } from "@/i18n";
@@ -35,6 +35,7 @@ import { accountCards } from "@/i18n/accountCards";
 import { accounts as catalogue } from "@/i18n/accounts";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { notifyInboxChanged } from "@/lib/inboxCount";
+import { zuPruefen } from "@/i18n/zuPruefen";
 
 import "./accountScreens.css";
 
@@ -132,7 +133,7 @@ async function loadLines(accountId: string, importId: string | null, from: strin
   ]);
   const asked = new Map<string, { reasoning: string | null; question: string | null }>();
   for (const item of items) {
-    if (item.transaction_id) asked.set(item.transaction_id, { reasoning: item.reasoning ?? null, question: item.question ?? null });
+    if (item.transaction_id) asked.set(item.transaction_id, { reasoning: item.ai_off ? null : (item.reasoning ?? null), question: item.question ?? null });
   }
   return { lines, asked, owners, allAccounts };
 }
@@ -457,6 +458,13 @@ function LinePanel({
   // Each save of the booking reads the payment's one-off parts again: a new category can make a
   // part markable or take its button away (phase 10 §7.12 (b)).
   const [saves, setSaves] = useState(0);
+  // §7.55 4 (D661): „So zählt die Zahlung“ as in Zu prüfen; a payment not confirmed yet holds the
+  // choice and writes it after „Bestätigen“ (applyHeldKind), as the inbox page does.
+  const z = useT(zuPruefen);
+  const [held, setHeld] = useState<PaymentKind>("normal");
+  const [kindError, setKindError] = useState<unknown>(null);
+  const [kindLost, setKindLost] = useState(false);
+  const privatePayment = account.purpose !== "rental" && line.amount.startsWith("-");
   const meta = <p className="muted">{t.linePanelMeta(dayHeading(line.booking_date), account.label)}</p>;
   const facts = (
     <dl className="line-facts">
@@ -525,21 +533,49 @@ function LinePanel({
           {meta}
           {line.returned_with ? <p className="muted">{t.returnedText(f.date(line.returned_with.booking_date))}</p> : null}
           {/* Zu prüfen's payment panel as built (§7.35, D463–D469: the stacked facts, the cards,
-              the rule card), as mockup 35b draws a booking's panel; the one-off mark stays
-              Konten's own (§7.12), „So zählt die Zahlung“ is Zu prüfen's. */}
+              the rule card), as mockup 35b draws a booking's panel; since §7.55 4 (D661, frame
+              17.6k) with „So zählt die Zahlung“ in place of the plain one-off mark. */}
           <AllocationPanel
             key={line.id}
             transactionId={line.id}
             reasoning={asked?.reasoning}
             question={asked?.question}
             inbox
+            kindSlot={
+              /* Only a private payment can be one-off; the server names its parts (D307) and lists
+                 none for a rental line. Read again after each save: a new category can make a part
+                 markable or take it away (§7.12 (b)). */
+              account.purpose === "rental" ? null : (
+                <PaymentKindCard
+                  key={`kind-${line.id}-${saves}`}
+                  transactionId={line.id}
+                  privatePayment={privatePayment}
+                  held={held}
+                  onHold={setHeld}
+                  onChanged={onSaved}
+                />
+              )
+            }
             onSaved={() => {
-              setSaves((n) => n + 1);
-              onSaved();
+              const kind = held;
+              setHeld("normal");
+              setKindError(null);
+              setKindLost(false);
+              const written =
+                kind === "normal"
+                  ? Promise.resolve()
+                  : applyHeldKind(line.id, kind).then(
+                      (taken) => setKindLost(!taken),
+                      (caught: unknown) => setKindError(caught),
+                    );
+              void written.then(() => {
+                setSaves((n) => n + 1);
+                onSaved();
+              });
             }}
           />
-          {/* Only a private payment can be one-off; the server names its parts (D307). */}
-          {account.purpose === "rental" ? null : <OneOffMark key={`${line.id}-${saves}`} transactionId={line.id} />}
+          {kindLost ? <p className="muted">{z.heldNotSaved}</p> : null}
+          <ErrorNotice error={kindError} />
         </div>
       );
   }

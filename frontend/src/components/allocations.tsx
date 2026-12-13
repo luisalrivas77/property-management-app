@@ -107,7 +107,6 @@
 //   here.
 // - Phase 3 (§11 "Inputs"): under a confirmed line, its repairs and renovation rows get their
 //   tax questions (components/taxInputs.tsx), in their own form beside this one.
-import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
@@ -116,15 +115,17 @@ import { type Formatter, localized, useFormat, useT } from "@/i18n";
 import { allocationsText } from "@/i18n/allocations";
 import { common } from "@/i18n/common";
 import { inbox as inboxText } from "@/i18n/inbox";
+import { paymentSheets } from "@/i18n/paymentSheets";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { zuPruefen } from "@/i18n/zuPruefen";
 
-import { DocumentPicker } from "./documents";
 import { loadDirectory, partyNames, type Directory } from "./entities";
 import { collector, Field, FormBanner, useFormErrors, type FieldMessages } from "./form";
 import { decimalInput, toSignedMoneyString } from "./input";
-import { ALLOCATION_CATEGORY, ALLOCATION_METHOD, categoryGroups } from "./labels";
-import { Card, CardHead, Chip, PanelHead, type Tone } from "./kit";
+import { ALLOCATION_CATEGORY, ALLOCATION_METHOD } from "./labels";
+import { PAYMENT, useRecordLink } from "./RecordPanels";
+import { Card, CardHead, Chip, PanelHead, Toggle, type Tone } from "./kit";
+import { CategoryField, PeriodRow, PropertyRow, ReceiptRow } from "./paymentSheets";
 import { AllocationTaxInputs } from "./taxInputs";
 import { ZpIcon, type ZpIconName } from "./zuPruefenIcons";
 import { Loading } from "./ui";
@@ -423,6 +424,8 @@ function AllocationEditor({
   const confirmed = current.length > 0 && current[0]?.status === "confirmed";
   const shownReasoning = (proposed ? current[0]?.reasoning : null) ?? reasoning ?? null;
   const shownQuestion = (proposed ? current[0]?.question : null) ?? question ?? null;
+  // §7.57 3 (D663): the receipts the proposal named (a document match), offered as „KI-Vorschläge“.
+  const proposedDocuments = proposed ? [...new Set(current.flatMap((part) => (part.document_id ? [part.document_id] : [])))] : [];
 
   const [rows, setRows] = useState<Row[]>(() => initialRows(view, directory, account));
   // §7.48 (D646): the depot chooser, opened by „Aus eigenem Depot ausgezahlt“
@@ -830,9 +833,12 @@ function AllocationEditor({
             key={row.key}
             row={row}
             index={index}
+            split={rows.length > 1}
             directory={directory}
             account={account}
-            canRemove={rows.length > 1}
+            bookingDate={line.booking_date}
+            aiCategory={proposed && current[0]?.method === "llm" ? (current[index]?.category ?? null) : null}
+            suggestedDocuments={proposedDocuments}
             details={details}
             errors={(field) => form.of(rowKey(index, field))}
             onChange={(patch) => update(row.key, patch)}
@@ -1355,12 +1361,19 @@ function FieldErrors({ messages }: { messages: string[] }) {
 
 // --- one row ---------------------------------------------------------------------------------
 
+function cx(...names: (string | false | null | undefined)[]): string {
+  return names.filter(Boolean).join(" ");
+}
+
 function RowFields({
   row,
   index,
+  split,
   directory,
   account,
-  canRemove,
+  bookingDate,
+  aiCategory,
+  suggestedDocuments,
   details = true,
   errors,
   onChange,
@@ -1368,9 +1381,16 @@ function RowFields({
 }: {
   row: Row;
   index: number;
+  /** More than one row: „Zeile N“ shows inside the box with „Zeile entfernen“ (§7.57 1). */
+  split: boolean;
   directory: Directory;
   account: Account;
-  canRemove: boolean;
+  /** The line's booking day, for the period sheet's „Wie Buchungstag“. */
+  bookingDate: string;
+  /** The AI's proposed category for this row („KI-Vorschlag“ while unchanged). */
+  aiCategory: AllocationCategory | null;
+  /** Receipts the server proposed for this payment (a document match). */
+  suggestedDocuments: string[];
   /** D485: false while „Weitere Angaben“ is folded: the category alone. */
   details?: boolean;
   errors: (field: (typeof ROW_FIELDS)[number]) => string[];
@@ -1379,6 +1399,7 @@ function RowFields({
 }) {
   const id = `allocation-${row.key}`;
   const t = useT(allocationsText);
+  const sheetText = useT(paymentSheets);
   const f = useFormat();
   const units = directory.units.filter((unit) => unit.property_id === row.propertyId);
   const unitIds = new Set(units.map((unit) => unit.id));
@@ -1390,7 +1411,6 @@ function RowFields({
   // A private line (phase 6 D159) takes the household codes in their groups and names no unit,
   // tenancy or loan; it may name the property (a bill of the flat paid privately).
   const rental = account.purpose === "rental";
-  const groups = categoryGroups(account.purpose, account.kind);
 
   function setProperty(propertyId: string) {
     onChange({ propertyId, unitId: "", tenancyId: "", loanId: "" });
@@ -1401,172 +1421,132 @@ function RowFields({
     onChange(tenancy ? { tenancyId, unitId: tenancy.unit_id } : { tenancyId });
   }
 
+  // §7.57 3 (D663): the fields as rows, label left and value right; „›“ opens a sheet on top.
+  // A rental line keeps its unit, tenancy and loan as rows with their lists (never hidden).
+  function selectRow(field: "unit_id" | "tenancy_id" | "loan_id", label: string, control: ReactNode) {
+    const messages = errors(field);
+    return (
+      <>
+        <label className={messages.length > 0 ? "k-row k-two zp-select field-invalid" : "k-row k-two zp-select"}>
+          <span className="k-label">
+            <span>{label}</span>
+          </span>
+          {control}
+        </label>
+        <FieldErrors messages={messages} />
+      </>
+    );
+  }
+
   return (
-    <fieldset className={details ? "allocation-row" : "allocation-row zp-row-compact"}>
-      <legend className={details ? undefined : "visually-hidden"}>{t.row(index + 1)}</legend>
+    <fieldset className={cx("allocation-row", details ? "zp-row-open" : "zp-row-compact", split && "zp-row-split")}>
+      <legend className={split ? "zp-row-n" : "visually-hidden"}>{t.row(index + 1)}</legend>
       <div className="allocation-fields">
-        {details ? (
-        <Field
-          id={`${id}-amount`}
-          label={t.amount}
-          description={t.amountDescription}
-          errors={errors("amount")}
-        >
-          <input
-            type="text"
-            inputMode="decimal"
-            value={row.amount}
-            onChange={(e) => onChange({ amount: e.target.value })}
-            autoComplete="off"
-            required
-          />
-        </Field>
-        ) : null}
-        <Field
+        <CategoryField
           id={`${id}-category`}
-          label={t.category}
-          description={rental ? t.categoryRental : t.categoryPrivate}
+          value={row.category}
+          purpose={account.purpose}
+          kind={account.kind}
+          aiCategory={aiCategory}
           errors={errors("category")}
-        >
-          <select value={row.category} onChange={(e) => onChange({ category: e.target.value as AllocationCategory | "" })} required>
-            <option value="">{t.choose}</option>
-            {groups.map((group) =>
-              group.label === null ? (
-                group.categories.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))
-              ) : (
-                <optgroup key={group.label} label={group.label}>
-                  {group.categories.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </optgroup>
-              ),
-            )}
-          </select>
-        </Field>
-        {details ? (
-        <>
-        <Field
-          id={`${id}-property`}
-          label={t.property}
-          description={t.propertyDescription}
-          errors={errors("property_id")}
-        >
-          <select value={row.propertyId} onChange={(e) => setProperty(e.target.value)}>
-            <option value="">{t.noneFeminine}</option>
-            {directory.properties.map((property) => (
-              <option key={property.id} value={property.id}>
-                {property.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {(rental && units.length > 0) || row.unitId ? (
-          <Field
-            id={`${id}-unit`}
-            label={t.unit}
-            description={t.unitDescription}
-            errors={errors("unit_id")}
-          >
-            <select value={row.unitId} onChange={(e) => onChange({ unitId: e.target.value, tenancyId: "" })}>
-              <option value="">{t.noneFeminine}</option>
-              {units.map((unit) => (
-                <option key={unit.id} value={unit.id}>
-                  {unit.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-        ) : null}
-        {(rental && tenancies.length > 0) || row.tenancyId ? (
-          <Field
-            id={`${id}-tenancy`}
-            label={t.tenancy}
-            description={t.tenancyDescription}
-            errors={errors("tenancy_id")}
-          >
-            <select value={row.tenancyId} onChange={(e) => setTenancy(e.target.value)}>
-              <option value="">{t.noneNeuter}</option>
-              {tenancies.map((tenancy) => (
-                <option key={tenancy.id} value={tenancy.id}>
-                  {t.tenancyOption(unitLabel.get(tenancy.unit_id) ?? "?", partyNames(tenancy, directory.tenants), f.date(tenancy.start_date))}
-                </option>
-              ))}
-            </select>
-          </Field>
-        ) : null}
-        {(rental && loans.length > 0) || row.loanId ? (
-          <Field
-            id={`${id}-loan`}
-            label={t.loan}
-            description={t.loanDescription}
-            errors={errors("loan_id")}
-          >
-            <select value={row.loanId} onChange={(e) => onChange({ loanId: e.target.value })}>
-              <option value="">{t.noneNeuter}</option>
-              {loans.map((loan) => (
-                <option key={loan.id} value={loan.id}>
-                  {loan.lender}
-                  {loan.contract_number ? ` ${loan.contract_number}` : ""}
-                </option>
-              ))}
-            </select>
-          </Field>
-        ) : null}
-        <Field
-          id={`${id}-from`}
-          label={t.periodFrom}
-          description={t.periodFromDescription}
-          errors={errors("service_period_start")}
-        >
-          <input type="date" value={row.periodStart} onChange={(e) => onChange({ periodStart: e.target.value })} />
-        </Field>
-        <Field
-          id={`${id}-to`}
-          label={t.periodTo}
-          description={t.periodToDescription}
-          errors={errors("service_period_end")}
-        >
-          <input type="date" value={row.periodEnd} onChange={(e) => onChange({ periodEnd: e.target.value })} />
-        </Field>
-        </>
-        ) : null}
+          onChange={(category) => onChange({ category })}
+        />
       </div>
       {details ? (
-      <>
-      <label className="inline" htmlFor={`${id}-recurring`}>
-        <input
-          id={`${id}-recurring`}
-          type="checkbox"
-          checked={row.recurring}
-          onChange={(e) => onChange({ recurring: e.target.checked })}
-        />
-        {t.recurring}
-      </label>
-      <Field
-        id={`${id}-document`}
-        label={t.receipt}
-        description={t.receiptDescription}
-        errors={errors("document_id")}
-      >
-        <DocumentPicker value={row.documentId} onChange={(documentId) => onChange({ documentId })} />
-      </Field>
-      {row.documentId ? (
-        <p className="cell-detail">
-          <Link href={`/documents/${row.documentId}`}>{t.openReceipt}</Link>
-        </p>
+        <div className="zp-detail k-rows">
+          <div className={errors("amount").length > 0 ? "k-row k-two zp-amount field-invalid" : "k-row k-two zp-amount"}>
+            <span className="k-label">
+              <span>{sheetText.amount}</span>
+            </span>
+            <input
+              id={`${id}-amount`}
+              type="text"
+              inputMode="decimal"
+              aria-label={t.amount}
+              aria-invalid={errors("amount").length > 0 ? true : undefined}
+              value={row.amount}
+              onChange={(e) => onChange({ amount: e.target.value })}
+              autoComplete="off"
+              required
+            />
+          </div>
+          <FieldErrors messages={errors("amount")} />
+          <PropertyRow value={row.propertyId} properties={directory.properties} onChange={setProperty} />
+          <FieldErrors messages={errors("property_id")} />
+          {(rental && units.length > 0) || row.unitId
+            ? selectRow(
+                "unit_id",
+                t.unit,
+                <select value={row.unitId} aria-label={t.unit} onChange={(e) => onChange({ unitId: e.target.value, tenancyId: "" })}>
+                  <option value="">{t.noneFeminine}</option>
+                  {units.map((unit) => (
+                    <option key={unit.id} value={unit.id}>
+                      {unit.label}
+                    </option>
+                  ))}
+                </select>,
+              )
+            : null}
+          {(rental && tenancies.length > 0) || row.tenancyId
+            ? selectRow(
+                "tenancy_id",
+                t.tenancy,
+                <select value={row.tenancyId} aria-label={t.tenancy} onChange={(e) => setTenancy(e.target.value)}>
+                  <option value="">{t.noneNeuter}</option>
+                  {tenancies.map((tenancy) => (
+                    <option key={tenancy.id} value={tenancy.id}>
+                      {t.tenancyOption(unitLabel.get(tenancy.unit_id) ?? "?", partyNames(tenancy, directory.tenants), f.date(tenancy.start_date))}
+                    </option>
+                  ))}
+                </select>,
+              )
+            : null}
+          {(rental && loans.length > 0) || row.loanId
+            ? selectRow(
+                "loan_id",
+                t.loan,
+                <select value={row.loanId} aria-label={t.loan} onChange={(e) => onChange({ loanId: e.target.value })}>
+                  <option value="">{t.noneNeuter}</option>
+                  {loans.map((loan) => (
+                    <option key={loan.id} value={loan.id}>
+                      {loan.lender}
+                      {loan.contract_number ? ` ${loan.contract_number}` : ""}
+                    </option>
+                  ))}
+                </select>,
+              )
+            : null}
+          <PeriodRow
+            start={row.periodStart}
+            end={row.periodEnd}
+            bookingDate={bookingDate}
+            errors={[...errors("service_period_start"), ...errors("service_period_end")]}
+            onChange={(periodStart, periodEnd) => onChange({ periodStart, periodEnd })}
+          />
+          <div className="k-row k-two">
+            <span className="k-label">
+              <span>
+                {sheetText.recurring}
+                <span className="k-sub">{sheetText.recurringSub}</span>
+              </span>
+            </span>
+            <Toggle on={row.recurring} label={sheetText.recurring} onChange={(recurring) => onChange({ recurring })} />
+          </div>
+          <FieldErrors messages={errors("recurring")} />
+          <ReceiptRow
+            value={row.documentId}
+            suggestions={suggestedDocuments}
+            errors={errors("document_id")}
+            onChange={(documentId) => onChange({ documentId })}
+          />
+        </div>
       ) : null}
-      <div className="row">
-        <button type="button" className="link" onClick={onRemove} disabled={!canRemove}>
-          {t.removeRow}
-        </button>
-      </div>
-      </>
+      {split ? (
+        <div className="row">
+          <button type="button" className="link" onClick={onRemove}>
+            {t.removeRow}
+          </button>
+        </div>
       ) : null}
     </fieldset>
   );
@@ -1579,6 +1559,8 @@ function RebookBlocked({ blockers, payee }: { blockers: RebookBlocker[]; payee: 
   const more = blockers.length - shown.length;
   const t = useT(allocationsText);
   const f = useFormat();
+  // §7.58 (D664): an earlier payment opens on top of this panel, never on Zu prüfen.
+  const recordLink = useRecordLink();
   return (
     <div className="stack">
       <p>{t.blocked(blockers.length, payee)}</p>
@@ -1586,7 +1568,7 @@ function RebookBlocked({ blockers, payee }: { blockers: RebookBlocker[]; payee: 
         {shown.map((blocker) => (
           <li key={blocker.transaction_id}>
             {t.blocker(f.date(blocker.booking_date), f.money(blocker.amount), REBOOK_BLOCK_TEXT[blocker.reason])}{" "}
-            <Link href={`/inbox?umsatz=${blocker.transaction_id}`}>{t.openPayment}</Link>
+            <a {...recordLink(PAYMENT, blocker.transaction_id, payee)}>{t.openPayment}</a>
           </li>
         ))}
       </ul>

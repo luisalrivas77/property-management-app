@@ -204,6 +204,7 @@ def test_a_private_line_waits_for_a_person_while_the_switch_is_off(
     (item,) = world.query(review.inbox)
     assert item.kind is InboxItemKind.UNMATCHED
     assert item.reasoning == NO_AI_TEXT
+    assert item.ai_off  # §7.57 6 (D663): the payment panel leaves the sentence out
     assert item.account_id == private.account_id
 
 

@@ -720,13 +720,24 @@ function ClassCard({ model, cls }: { model: PlayModel; cls: "need" | "want" }) {
   const total = now ? (cls === "need" ? now.need : now.want) : null;
   const was = before ? (cls === "need" ? before.need : before.want) : null;
   const savedBudget = fixed?.saved ?? null;
-  const categories = (fixed?.proposal?.categories ?? []).filter((c) => (cls === "need" ? c.budget_class === "need" : c.budget_class !== "need"));
+  // D658 (§7.55, 6b's note): a budget saved on the retired „Abos & Verträge“ keeps that line and
+  // sends none of the categories it covers; so those are no fields here, and the saved lines the
+  // proposal no longer lists („Sonstige (alt)“) are fields of Wünsche, so no edit is dropped
+  const covered = new Set<string>(savedBudget?.covered ?? []);
+  const proposed = fixed?.proposal?.categories ?? [];
+  const listed = new Set<string>(proposed.map((c) => c.key));
+  const legacy: { key: string; usual: string }[] =
+    cls === "want" ? Object.entries(start.amounts).flatMap(([key, amount]) => (listed.has(key) ? [] : [{ key, usual: amount }])) : [];
+  const categories = [
+    ...proposed.filter((c) => !covered.has(c.key) && (cls === "need" ? c.budget_class === "need" : c.budget_class !== "need")),
+    ...legacy,
+  ];
   const payments = (fixed?.proposal?.fixed ?? []).filter((p) => p.budget_class === cls);
   const rows: ReactNode[] = categories.map((category) => {
     const startValue = start.amounts[category.key] ?? category.usual;
     const value = draft.amounts[category.key] ?? startValue;
     const changed = !sameMoney(value, startValue);
-    const name = model.nameOf(category.key);
+    const name = listed.has(category.key) ? model.nameOf(category.key) : (ALLOCATION_CATEGORY[category.key as keyof typeof ALLOCATION_CATEGORY] ?? category.key);
     const sub = changed
       ? t.insteadShort(kf.euro(startValue))
       : count > 0 && savedBudget

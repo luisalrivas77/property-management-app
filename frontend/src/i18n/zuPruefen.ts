@@ -27,7 +27,7 @@ const de = {
   sectionEyebrow: (section: string) => `Zu prüfen · ${section}`,
   // „So zählt die Zahlung“ (D455)
   kindTitle: "So zählt die Zahlung",
-  abo: "Abo",
+  abo: "Abo oder Vertrag",
   oneOff: "Einmalig",
   normal: "Normal",
   markedByYou: "von euch markiert",
@@ -137,7 +137,7 @@ const en: typeof de = {
   sourceRule: "Rule",
   sectionEyebrow: (section) => `To review · ${section}`,
   kindTitle: "How the payment counts",
-  abo: "Subscription",
+  abo: "Subscription or contract",
   oneOff: "One-off",
   normal: "Normal",
   markedByYou: "marked by you",

@@ -7,6 +7,7 @@ import path from "node:path";
 
 import type { Page, Route } from "@playwright/test";
 
+import { pickCategory } from "./paymentPanel";
 import { apiCall, expect, mainNav, navigateTo, test } from "./support";
 
 const ZIP = path.resolve(import.meta.dirname, "..", "..", "backend", "tests", "fixtures", "phase2", "bank_samples", "camt052.zip");
@@ -112,7 +113,7 @@ test("an unmatched line is split by hand into two rows; Bestätigen waits until 
   const first = panel.getByRole("group", { name: "Zeile 1" });
   await expect(first.getByLabel("Betrag (€)")).toHaveValue("740,18");
   await first.getByLabel("Betrag (€)").fill("600,00");
-  await first.getByLabel("Kategorie").selectOption({ label: "Kaltmiete" });
+  await pickCategory(first, "Kaltmiete");
   await expect(panel.getByText("Rest: 140,18 €")).toBeVisible();
   await expect(confirm).toBeDisabled();
 
@@ -121,7 +122,7 @@ test("an unmatched line is split by hand into two rows; Bestätigen waits until 
   const second = panel.getByRole("group", { name: "Zeile 2" });
   await expect(second.getByLabel("Betrag (€)")).toHaveValue("140,18");
   await second.getByLabel("Betrag (€)").fill("140,17");
-  await second.getByLabel("Kategorie").selectOption({ label: "Nebenkostenvorauszahlung" });
+  await pickCategory(second, "Nebenkostenvorauszahlung");
   await expect(panel.getByText("Rest: 0,01 €")).toBeVisible();
   await expect(confirm).toBeDisabled();
   await second.getByLabel("Betrag (€)").fill("140,18");
@@ -213,14 +214,14 @@ test("a line without an IBAN offers no rule box, only a purpose pattern", async 
       });
     },
   );
-  const category = panel.getByRole("group", { name: "Zeile 1" }).getByLabel("Kategorie");
+  const category = panel.getByRole("group", { name: "Zeile 1" });
   const reason = panel.getByText("Die Zahlung nennt keinen Empfänger", { exact: false });
   await expect(reason).toBeVisible();
-  await category.selectOption({ label: "Kontoführung und Bankgebühren" });
+  await pickCategory(category, "Kontoführung und Bankgebühren");
   await expect(reason).toHaveCount(0);
   await expect(panel.locator(".zp-starts")).toContainText("„Verwendungszweck …“");
   await expect(panel.getByLabel("Künftig immer so zuordnen")).toBeEnabled();
-  await category.selectOption({ label: "Sonstige Einnahme" });
+  await pickCategory(category, "Sonstige Einnahme");
   await expect(panel.locator(".zp-starts")).toHaveCount(0);
   await expect(panel.getByLabel("Künftig immer so zuordnen")).toBeDisabled();
   await expect(reason).toBeVisible();
@@ -229,7 +230,7 @@ test("a line without an IBAN offers no rule box, only a purpose pattern", async 
   const pattern = panel.getByLabel("Muster im Verwendungszweck (optional)");
   await expect(pattern).toBeVisible();
 
-  await panel.getByRole("group", { name: "Zeile 1" }).getByLabel("Kategorie").selectOption({ label: "Sonstige Einnahme" });
+  await pickCategory(panel.getByRole("group", { name: "Zeile 1" }), "Sonstige Einnahme");
   await expect(panel.getByText("Rest: 0,00 €")).toBeVisible();
 
   // A pattern that does not compile is refused, and nothing is written.
@@ -255,19 +256,19 @@ test("the rule box follows the category until it is touched: on for bank fees, o
   const panel = page.getByRole("complementary", { name: "Partei H" });
   await expect(panel.getByRole("heading", { name: /Partei H/ })).toBeVisible();
   const learn = panel.getByLabel("Künftig immer so zuordnen");
-  const category = panel.getByRole("group", { name: "Zeile 1" }).getByLabel("Kategorie");
+  const category = panel.getByRole("group", { name: "Zeile 1" });
 
   await expect(learn).toBeChecked();
-  await category.selectOption({ label: "Kontoführung und Bankgebühren" });
+  await pickCategory(category, "Kontoführung und Bankgebühren");
   await expect(learn).toBeChecked();
   // Repairs never auto-confirm, so one answer must not silently become a standing rule.
-  await category.selectOption({ label: "Erhaltungsaufwand (Reparatur)" });
+  await pickCategory(category, "Erhaltungsaufwand (Reparatur)");
   await expect(learn).not.toBeChecked();
 
   // Once ticked by hand, the choice sticks whatever the category.
   await learn.check();
-  await category.selectOption({ label: "Kontoführung und Bankgebühren" });
-  await category.selectOption({ label: "Erhaltungsaufwand (Reparatur)" });
+  await pickCategory(category, "Kontoführung und Bankgebühren");
+  await pickCategory(category, "Erhaltungsaufwand (Reparatur)");
   await expect(learn).toBeChecked();
 });
 
@@ -285,7 +286,7 @@ test("a payer with other waiting amounts picks the rule's amount or the whole pa
   const confirm = panel.getByRole("button", { name: "Bestätigen" });
   const learn = panel.getByLabel("Künftig immer so zuordnen");
 
-  await panel.getByRole("group", { name: "Zeile 1" }).getByLabel("Kategorie").selectOption({ label: "Kontoführung und Bankgebühren" });
+  await pickCategory(panel.getByRole("group", { name: "Zeile 1" }), "Kontoführung und Bankgebühren");
   await expect(learn).toBeChecked();
   // §7.35 frame 5: the rule's two ticks, the amount one „empfohlen“, the whole payee's naming
   // the other amounts that wait.

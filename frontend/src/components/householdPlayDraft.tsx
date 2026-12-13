@@ -210,8 +210,11 @@ export function savedBody(start: PlayStart): PlayDraftBody {
 
 /** The draft with every category field and fixed want at the proposal (D322, §7.17 (d)). */
 export function withProposal(draft: PlayDraft, fixed: FixedBudgetView | null): PlayDraft {
+  // D658: on a budget saved on the retired „Abos & Verträge“ the categories its line covers stay
+  // with that line (they are not in the budget a save writes), so the proposal skips them
+  const covered = new Set<string>(fixed?.saved?.covered ?? []);
   const amounts: Record<string, string> = {};
-  for (const category of fixed?.proposal?.categories ?? []) amounts[category.key] = category.amount;
+  for (const category of fixed?.proposal?.categories ?? []) if (!covered.has(category.key)) amounts[category.key] = category.amount;
   const cancelled: Record<string, boolean> = {};
   for (const payment of fixed?.proposal?.fixed ?? []) if (payment.budget_class === "want") cancelled[payment.key] = payment.cancelled ?? false;
   return { ...draft, amounts, cancelled };
@@ -221,7 +224,10 @@ export function withProposal(draft: PlayDraft, fixed: FixedBudgetView | null): P
 export function atProposal(draft: PlayDraft, start: PlayStart, fixed: FixedBudgetView | null): boolean {
   const proposal = fixed?.proposal;
   if (!proposal) return true;
-  const amountsMatch = (proposal.categories ?? []).every((c) => sameMoney(draft.amounts[c.key] ?? start.amounts[c.key], c.amount));
+  const covered = new Set<string>(fixed?.saved?.covered ?? []);
+  const amountsMatch = (proposal.categories ?? [])
+    .filter((c) => !covered.has(c.key))
+    .every((c) => sameMoney(draft.amounts[c.key] ?? start.amounts[c.key], c.amount));
   const fixedMatch = (proposal.fixed ?? [])
     .filter((f) => f.budget_class === "want")
     .every((f) => (draft.cancelled[f.key] ?? start.cancelled[f.key] ?? false) === (f.cancelled ?? false));

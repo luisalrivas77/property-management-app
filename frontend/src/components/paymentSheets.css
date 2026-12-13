@@ -1,0 +1,781 @@
+/* The payment panel's fields as rows and their sheets (phase 10 §7.57, D663; mockup 33a v17
+   frames 17.6z, 17.7, 17.8 a–f; components/paymentSheets.tsx). The classes are the mockup's. */
+
+/* --- the category field (17.6z) --- */
+.pk-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.pk-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 12px;
+  text-align: left;
+  background: var(--surface);
+  color: var(--kit-text);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  font: inherit;
+  cursor: pointer;
+}
+.field-invalid .pk-field {
+  border-color: var(--danger, #b3261e);
+}
+.pk-fic {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--kit-res);
+  color: var(--kit-accent);
+}
+.pk-ft {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.25;
+}
+.pk-ft b {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--kit-text);
+}
+.pk-ft > span:not(.pk-fr) {
+  font-size: 13px;
+  color: var(--kit-muted);
+  font-weight: 500;
+}
+.pk-fr {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pk-arr {
+  flex: 0 0 auto;
+  font-size: 24px;
+  line-height: 1;
+  color: var(--kit-muted);
+  padding-left: 2px;
+}
+
+/* --- „Weitere Angaben“ as rows (17.6z) --- */
+.zp-detail {
+  margin-top: 12px;
+  background: var(--kit-surf);
+  border: 1px solid var(--kit-border);
+  border-radius: 12px;
+  padding: 0 14px;
+}
+.zp-detail button.k-row {
+  width: 100%;
+  min-height: 48px;
+  padding-left: 0;
+  padding-right: 0;
+  background: none;
+  border-width: 1px 0 0;
+  border-style: solid;
+  border-color: var(--kit-divider);
+  border-radius: 0;
+  font: inherit;
+  color: var(--kit-text);
+  text-align: left;
+  cursor: pointer;
+}
+.zp-detail button.k-row:first-child {
+  border-top: 0;
+}
+.k-row .k-fig.k-quiet {
+  font-weight: 600;
+  color: var(--kit-muted);
+}
+.zp-detail .zp-amount input {
+  width: 9.5em;
+  min-height: 38px;
+  text-align: right;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.zp-detail .zp-select select {
+  max-width: 14em;
+  min-height: 38px;
+}
+.zp-detail .field-errors {
+  margin: 0 0 8px;
+}
+.pk-rl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.zp-up {
+  margin: -4px 0 6px;
+}
+.zp-up button.link {
+  min-height: 36px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* --- the Beleg row: uploading, then the file (17.8 d–e) --- */
+.bl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--kit-divider);
+}
+.bl-lab {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--kit-text);
+}
+.bl-file {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.bl-t {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.3;
+}
+.bl-t .mt {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--kit-text);
+}
+.bl-t > span:not(.mt) {
+  font-size: 13px;
+  color: var(--kit-muted);
+  font-weight: 500;
+}
+.bl-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--kit-surf2);
+  overflow: hidden;
+  margin-top: 3px;
+}
+.bl-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--kit-accent);
+  transition: width 0.2s;
+}
+.bl-x {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--kit-border);
+  background: var(--surface);
+  color: var(--kit-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.bl-act {
+  display: flex;
+  gap: 20px;
+}
+.bl-act .link {
+  min-height: 32px;
+  padding: 0;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* A long file name on one line, cut in the middle. */
+.mt {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.mt-s {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mt-e {
+  flex: none;
+  white-space: nowrap;
+}
+.ft {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  background: var(--kit-res);
+  color: var(--kit-accent);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
+/* --- the sheet (17.7, 17.8): a bottom sheet over the panel; on a computer at the panel's side --- */
+dialog.pk-dialog {
+  position: fixed;
+  inset: auto 0 0 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 92dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+@media (min-width: 900px) {
+  dialog.pk-dialog {
+    inset: auto 0 0 auto;
+    width: min(100vw, 520px);
+  }
+}
+dialog.pk-dialog::backdrop {
+  background: rgba(23, 32, 28, 0.35);
+}
+.pk-sheet {
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  color: var(--kit-text);
+  border-radius: 22px 22px 0 0;
+  padding: 8px 14px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 -6px 24px rgba(23, 32, 28, 0.18);
+}
+.pk-grab {
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border-strong);
+  margin: 2px auto 4px;
+  flex: 0 0 auto;
+}
+.pk-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 36px;
+}
+.pk-top .detail-back,
+.pk-top .detail-close {
+  position: static;
+  margin: 0;
+}
+.pk-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--kit-text);
+  min-width: 0;
+}
+.pk-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--kit-surf2);
+  color: var(--kit-muted);
+}
+.pk-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--kit-text);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+.pk-lab {
+  margin: 2px 0 -4px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--kit-muted);
+}
+.pk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.pk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 19px;
+  border: 1px solid var(--kit-border);
+  background: var(--surface);
+  color: var(--kit-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pk-chip.on,
+.pk-opt.on {
+  background: var(--kit-res);
+  border-color: var(--kit-accent);
+  color: var(--kit-accent);
+}
+.pk-chk {
+  flex: 0 0 auto;
+  color: var(--kit-accent);
+  font-weight: 800;
+}
+.pk-g {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pk-g .k-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pk-n {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--kit-muted);
+  background: var(--kit-surf2);
+  border-radius: 10px;
+  padding: 1px 8px;
+}
+.pk-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.pk-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--kit-border);
+  background: var(--surface);
+  color: var(--kit-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.pk-opt.on {
+  font-weight: 800;
+}
+/* the sheet scrolls; its cards keep their height (an open group was squeezed by the flex column) */
+.pk-sheet > * {
+  flex-shrink: 0;
+}
+.pk-fold {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  padding: 8px 14px;
+  color: var(--kit-text);
+}
+.pk-fold .k-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+.pk-fn {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--kit-muted);
+}
+.pk-fn span {
+  margin-left: 4px;
+}
+
+/* the lists of the sheets: Immobilie, Beleg */
+.pl {
+  border: 1px solid var(--kit-border);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 0 14px;
+  display: flex;
+  flex-direction: column;
+}
+.pl > * + * {
+  border-top: 1px solid var(--kit-divider);
+}
+.im,
+.dr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 0;
+  width: 100%;
+  background: none;
+  border-width: 0;
+  border-radius: 0;
+  font: inherit;
+  color: var(--kit-text);
+  text-align: left;
+  cursor: pointer;
+}
+.pl > .im + .im,
+.pl > .dr + .dr,
+.pl > .dr + .pk-all2 {
+  border-top: 1px solid var(--kit-divider);
+}
+.im .ft {
+  width: 36px;
+  height: 36px;
+}
+.im-t,
+.dr-t {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.25;
+}
+.im-t b {
+  font-size: 16px;
+  font-weight: 800;
+}
+.im-t span,
+.dr-t > span:not(.mt):not(.k-chip) {
+  font-size: 13px;
+  color: var(--kit-muted);
+  font-weight: 500;
+}
+.dr-t .mt {
+  font-size: 15px;
+  font-weight: 800;
+}
+.dr-t .k-chip {
+  align-self: flex-start;
+}
+.rd {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+}
+.rd.on {
+  background: var(--kit-accent);
+  border-color: var(--kit-accent);
+}
+.up {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 2px dashed var(--kit-accent);
+  border-radius: 14px;
+  background: var(--kit-res);
+  color: var(--kit-text);
+  font: inherit;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.up-ic {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--kit-accent);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.up-t {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  min-width: 0;
+}
+.up-t b {
+  font-size: 16px;
+  font-weight: 800;
+}
+.up-t span {
+  font-size: 13px;
+  color: var(--kit-muted);
+  font-weight: 500;
+}
+.pk-all2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border-width: 0;
+  border-radius: 0;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--kit-text);
+  cursor: pointer;
+}
+.pk-all2 span:last-child {
+  color: var(--kit-muted);
+  font-size: 20px;
+  font-weight: 800;
+}
+
+/* --- Zeitraum (17.8b) --- */
+.fd2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.fd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  min-width: 0;
+}
+.fd.on {
+  border: 2px solid var(--kit-accent);
+  padding: 8px 11px;
+}
+.fd small {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--kit-muted);
+}
+.fd input {
+  min-width: 0;
+  width: 100%;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--kit-text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+}
+.cal {
+  border: 1px solid var(--kit-border);
+  border-radius: 12px;
+  padding: 10px 8px 8px;
+  background: var(--surface);
+}
+.cal-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 6px;
+}
+.cal-h b {
+  font-size: 15px;
+  font-weight: 800;
+}
+.cal-step {
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--kit-muted);
+  font-weight: 800;
+  cursor: pointer;
+}
+.cal-g {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+.cal-g i {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--kit-muted);
+  text-align: center;
+  padding: 4px 0;
+}
+.cal-d {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--kit-text);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.cal-d.in {
+  background: var(--kit-res);
+  color: var(--kit-accent);
+  font-weight: 700;
+}
+.cal-d.rs {
+  border-radius: 20px 0 0 20px;
+}
+.cal-d.re {
+  border-radius: 0 20px 20px 0;
+}
+.cal-d.rs.re {
+  border-radius: 20px;
+}
+.cal-d u {
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--kit-accent);
+  color: #fff;
+  font-weight: 800;
+}
+
+/* --- the preview (17.8f) --- */
+.pv {
+  background: var(--kit-surf2);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  height: 320px;
+}
+.pv iframe,
+.pv img {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 4px;
+  background: #fff;
+  object-fit: contain;
+}
+.pk-title .mt {
+  font-size: 17px;
+}
+.pk-wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The app's buttons turn accent-green on hover (globals.css); these keep their own look. */
+.pk-dialog button.pk-opt:not(:disabled):hover,
+.pk-dialog button.pk-chip:not(:disabled):hover,
+.pk-dialog button.bl-x:not(:disabled):hover {
+  background: var(--kit-surf2);
+  border-color: var(--kit-border);
+  color: var(--kit-text);
+}
+.pk-dialog button.pk-opt.on:not(:disabled):hover,
+.pk-dialog button.pk-chip.on:not(:disabled):hover {
+  background: var(--kit-res);
+  border-color: var(--kit-accent);
+  color: var(--kit-accent);
+}
+.pk-dialog button.im:not(:disabled):hover,
+.pk-dialog button.dr:not(:disabled):hover,
+.pk-dialog button.pk-all2:not(:disabled):hover,
+.pk-dialog button.cal-step:not(:disabled):hover,
+.zp-detail button.k-row:not(:disabled):hover {
+  background: none;
+  color: var(--kit-text);
+}
+.zp-detail button.k-row:not(:disabled):hover {
+  border-color: var(--kit-divider);
+}
+.pk-dialog button.cal-d:not(:disabled):hover {
+  background: var(--kit-surf2);
+  color: var(--kit-text);
+}
+.pk-dialog button.cal-d.in:not(:disabled):hover {
+  background: var(--kit-res);
+  color: var(--kit-accent);
+}
+.pk-dialog button.pk-fold:not(:disabled):hover {
+  background: var(--kit-surf);
+  color: var(--kit-text);
+}
+.pk-dialog button.up:not(:disabled):hover {
+  background: var(--kit-res);
+  border-color: var(--kit-accent);
+  color: var(--kit-text);
+}
+button.pk-field:not(:disabled):hover {
+  background: var(--surface);
+  border-color: var(--kit-accent);
+  color: var(--kit-text);
+}
+.zp-detail .bl-x:not(:disabled):hover {
+  background: var(--kit-surf2);
+  border-color: var(--kit-border);
+  color: var(--kit-text);
+}
