@@ -12,20 +12,20 @@ NAME_BATCH groups per call, at most NAME_LIMIT a run, in the groups' order:
   run for the workspace, queued once per workspace while it waits (jobs.enqueue
   .enqueue_names_due). All name runs share NAME_LOCK, so one runs at a time.
 
-The gate is the judge job's (D168, D253): `settings.ai_enabled`, a model client for the
-workspace, and services.workspace_settings.private_ai_allowed (the switch ai_private_accounts
-and two members' consent): every household spending line is on a private account. Read at the
-start and again before each call; closed, nothing is sent. Each call is Haiku
-(ai/requests.name_request), no second tier, no retry. Its ai_call row (job `name`, no document,
-no transaction) stores in `output` the groups asked as SHA-256 prefixes of their keys (never the
-payee's words) and how many were named, so a group is asked once: an answered call, a refused
-one (refusal or max_tokens stop, unparsable) and a failure that is not retryable all count as
-asked; a retryable failure or the spend limit ends the run and its groups are asked again by
-the next run. Each name the model gives (1 to 60 characters once trimmed) is stored as a
-payee_name row with source `ai` and the call (services.payee_names.store_ai), with the event
-household.payee_named, in the call's transaction. A person's name always wins on read
-(rules.recurring.names), so a suggestion never replaces it. No log line carries a bank value,
-a model answer or an exception message: only counts and class names.
+The gate is the judge job's (D168, D253): `settings.ai_enabled`, a model client for the workspace,
+and services.workspace_settings.private_ai_allowed (the switch ai_private_accounts and two members'
+consent): every household spending line is on a private account. Read at the start and again before
+each call; closed, nothing is sent. Each call is Haiku (ai/requests.name_request), no second tier,
+no retry. Its ai_call row (job `name`, no document, no transaction) stores in `output` the groups
+asked as SHA-256 prefixes of their keys (never the payee's words) and how many were named; its
+`raw_text` keeps the model's answer, as every ai_call does: the suggested names, never the request's
+bank texts. A group is asked once: an answered call, a refused one (refusal or max_tokens stop,
+unparsable) and a failure that is not retryable all count as asked; a retryable failure or the spend
+limit ends the run and its groups are asked again by the next run. Each name the model gives (1 to
+60 characters once trimmed) is stored as a payee_name row with source `ai` and the call
+(services.payee_names.store_ai), with the event household.payee_named, in the call's transaction. A
+person's name always wins on read (rules.recurring.names), so a suggestion never replaces it. No log
+line carries a bank value, a model answer or an exception message: only counts and class names.
 """
 
 import hashlib

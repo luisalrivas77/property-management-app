@@ -214,8 +214,9 @@ def test_the_retired_subscriptions_code_is_re_proposed_in_any_group(
 ):
     """Phase 10 D658 (§7.55 1): a line confirmed in the retired hh_subscriptions is taken by
     `household-resort --category hh_subscriptions` and proposed in a finer code of any group
-    (Software & KI, Streaming: each its group's named code, so no catch-all of its own); the
-    confirmed row stays until a person confirms the proposal (append-only)."""
+    (Software & KI, Streaming: each its group's named code, so no catch-all of its own); as in
+    migration 0036's re-sort, the confirmed row is superseded when the proposal is written (a
+    new row, never an overwrite: append-only), and the line waits in Zu prüfen for a person."""
     _consent_both(world)
     software = private.line(date(2026, 10, 4), "-20.00", name="KI Abo Beispiel", purpose="Karte")
     stream = private.line(date(2026, 10, 5), "-9.99", name="Film Abo Beispiel", purpose="Karte")
