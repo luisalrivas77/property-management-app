@@ -339,11 +339,12 @@ def judge_spending_daily(context: JobContext, *, timestamp: int) -> None:
     run_judge_daily(deps)
 
 
-def name_payees(context: JobContext, *, workspace_id: str) -> None:
+def name_payees(context: JobContext, *, workspace_id: str, rename_ai: str = "false") -> None:
     """Phase 10 §7.55 3, D660: queued when a household spending line is confirmed, or by
-    `hausbuch payee-names`; the workspace's payees without a name (jobs.payee_names)."""
+    `hausbuch payee-names`; the workspace's payees without a name (jobs.payee_names).
+    `rename_ai` "true" (D670, `--rename-ai`) asks the AI-named payees again too."""
     deps: JobDeps = context.additional_context[DEPS_KEY]
-    run_names(deps, workspace_id=UUID(workspace_id))
+    run_names(deps, workspace_id=UUID(workspace_id), rename_ai=rename_ai == "true")
 
 
 def name_payees_daily(context: JobContext, *, timestamp: int) -> None:

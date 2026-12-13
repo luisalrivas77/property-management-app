@@ -19,10 +19,18 @@ each call; closed, nothing is sent. Each call is Haiku (ai/requests.name_request
 no retry. Its ai_call row (job `name`, no document, no transaction) stores in `output` the groups
 asked as SHA-256 prefixes of their keys (never the payee's words) and how many were named; its
 `raw_text` keeps the model's answer, as every ai_call does: the suggested names, never the request's
-bank texts. A group is asked once: an answered call, a refused one (refusal or max_tokens stop,
-unparsable) and a failure that is not retryable all count as asked; a retryable failure or the spend
-limit ends the run and its groups are asked again by the next run. Each name the model gives (1 to
-60 characters once trimmed) is stored as a payee_name row with source `ai` and the call
+bank texts. A group is asked once per prompt: an answered call, a refused one (refusal or
+max_tokens stop, unparsable) and a failure that is not retryable all count as asked; a retryable
+failure or the spend limit ends the run and its groups are asked again by the next run. Asked
+means asked with the current name prompt (the call's `prompt_version`, D670): a changed prompt
+asks the groups without a name again once, and `hausbuch payee-names --rename-ai` queues a run
+that also asks the groups whose name in force is the AI's (`rename_ai`); their new name is a new
+row, the newest AI row counts, a person's name still wins, and a group the model now answers
+null for keeps its AI name. The names' purpose is written in the app language set or switched
+to last by a member (`name_language`, German by default); a call keeps that language in `output`,
+and a group asked in the other language counts as not asked (D670).
+Each name the model gives (1 to 60 characters once trimmed; the prompt asks for at most 40,
+„Marke · Zweck“, D670) is stored as a payee_name row with source `ai` and the call
 (services.payee_names.store_ai), with the event household.payee_named, in the call's transaction. A
 person's name always wins on read (rules.recurring.names), so a suggestion never replaces it. No log
 line carries a bank value, a model answer or an exception message: only counts and class names.
@@ -38,12 +46,14 @@ from uuid import UUID
 from pydantic import ValidationError
 from sqlalchemy import Connection, select
 
+from hausbuch import i18n
 from hausbuch.ai.client import ModelCallError
 from hausbuch.ai.provenance import record_ai_call
-from hausbuch.ai.requests import name_request
+from hausbuch.ai.requests import load_prompt, name_request
 from hausbuch.auth.lookup import provisioned_workspace_ids
 from hausbuch.db.session import workspace_transaction
 from hausbuch.db.tables import ai_call as ai_call_table
+from hausbuch.db.tables import member_locale as locale_table
 from hausbuch.rules.recurring.names import Names
 from hausbuch.rules.recurring.series import PayeeGroup, payee_group_list
 from hausbuch.schemas.ai import AiJob
@@ -85,26 +95,61 @@ def asked_mark(key: str) -> str:
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
 
 
-def _asked(conn: Connection) -> set[str]:
+def name_prompt_version() -> str:
+    """The name prompt's version (its SHA-256 prefix), as every name call records it."""
+    return load_prompt("name_payees").version
+
+
+def name_language(conn: Connection) -> i18n.Locale:
+    """The language the names are written in (D670): the member_locale row (migration 0058)
+    changed last, German without one. A row is written when a member is first seen and when
+    they switch language, not on every request, so this is the language set or switched to
+    most recently, which is the last used one unless two members keep different ones."""
+    c = locale_table.c
+    query = select(c.locale).order_by(c.updated_at.desc()).limit(1)
+    locale = conn.execute(query).scalar()
+    return i18n.EN if locale == i18n.EN else i18n.DE
+
+
+def _asked(conn: Connection, language: str) -> set[str]:
+    """The groups asked with the current name prompt in `language` (D670): a call of an
+    earlier prompt version, or in the other language, no longer counts, so a changed prompt
+    or language asks its groups again once. A call recorded before D670 names no language:
+    German."""
     c = ai_call_table.c
     out: set[str] = set()
-    for (output,) in conn.execute(select(c.output).where(c.job == AiJob.NAME.value)):
-        if isinstance(output, dict):
+    query = select(c.output).where(
+        c.job == AiJob.NAME.value, c.prompt_version == name_prompt_version()
+    )
+    for (output,) in conn.execute(query):
+        if isinstance(output, dict) and output.get("language", i18n.DE) == language:
             out.update(str(m) for m in output.get("asked", ()))
     return out
 
 
-def due_groups(conn: Connection, today: date, limit: int = NAME_LIMIT) -> list[PayeeGroup]:
-    """The payee groups without a name in force and not asked before, at most `limit`."""
+def due_groups(
+    conn: Connection,
+    today: date,
+    limit: int = NAME_LIMIT,
+    *,
+    rename_ai: bool = False,
+    language: str | None = None,
+) -> list[PayeeGroup]:
+    """The payee groups without a name in force (with `rename_ai` also those whose name in
+    force is the AI's, D670) and not asked with the current prompt in the names' language
+    (`name_language` unless given), at most `limit`."""
     groups = payee_group_list(spending_lines(conn, today))
-    asked = _asked(conn)
+    asked = _asked(conn, name_language(conn) if language is None else language)
     names = Names(groups, payee_names.name_rows(conn))
-    return [g for g in names.unnamed() if asked_mark(g.key) not in asked][:limit]
+    due = names.unnamed(ai_too=rename_ai)
+    return [g for g in due if asked_mark(g.key) not in asked][:limit]
 
 
-def name_input(groups: Sequence[PayeeGroup]) -> dict:
-    """The data one call sends: each group numbered from 1, its texts and its code."""
+def name_input(groups: Sequence[PayeeGroup], language: str = i18n.DE) -> dict:
+    """The data one call sends: the language the names' purpose is written in (D670), and
+    each group numbered from 1, its texts and its code."""
     return {
+        "language": language,
         "payees": [
             {
                 "id": i,
@@ -115,7 +160,7 @@ def name_input(groups: Sequence[PayeeGroup]) -> dict:
                 ],
             }
             for i, g in enumerate(groups, start=1)
-        ]
+        ],
     }
 
 
@@ -139,8 +184,11 @@ def _allowed(deps: JobDeps, workspace_id: UUID) -> bool:
         return private_ai_allowed(conn)
 
 
-def run_names(deps: JobDeps, *, workspace_id: UUID, limit: int = NAME_LIMIT) -> NameResult:
-    """One run for one workspace (see the module); never raises for one batch's failure."""
+def run_names(
+    deps: JobDeps, *, workspace_id: UUID, limit: int = NAME_LIMIT, rename_ai: bool = False
+) -> NameResult:
+    """One run for one workspace (see the module); never raises for one batch's failure.
+    `rename_ai` asks the AI-named groups again too (D670, `hausbuch payee-names --rename-ai`)."""
     result = NameResult()
     today = deps.clock().astimezone(LOCAL_TIME_ZONE).date()
     with workspace_transaction(deps.engine, workspace_id) as conn:
@@ -149,7 +197,8 @@ def run_names(deps: JobDeps, *, workspace_id: UUID, limit: int = NAME_LIMIT) -> 
             return result
         if not private_ai_allowed(conn):
             return result
-        due = due_groups(conn, today, limit)
+        language = name_language(conn)
+        due = due_groups(conn, today, limit, rename_ai=rename_ai, language=language)
     client = deps.model_client
     for start in range(0, len(due), NAME_BATCH):
         batch = due[start : start + NAME_BATCH]
@@ -157,9 +206,9 @@ def run_names(deps: JobDeps, *, workspace_id: UUID, limit: int = NAME_LIMIT) -> 
             result.stopped = True
             break
         # prepared once: the provider's model and body, sent and recorded (D667)
-        request = client.prepare(name_request(deps.settings, name_input(batch)))
+        request = client.prepare(name_request(deps.settings, name_input(batch, language)))
         result.asked += len(batch)
-        asked = {"asked": [asked_mark(g.key) for g in batch]}
+        asked = {"asked": [asked_mark(g.key) for g in batch], "language": language}
         try:
             response = client.send(request)
         except ModelCallError as failure:
@@ -171,7 +220,7 @@ def run_names(deps: JobDeps, *, workspace_id: UUID, limit: int = NAME_LIMIT) -> 
                     request=request,
                     failure=failure,
                     # a retryable failure's groups are asked again by the next run
-                    output={"asked": []} if retry else asked,
+                    output={"asked": [], "language": language} if retry else asked,
                 )
             result.failed += len(batch)
             if retry:

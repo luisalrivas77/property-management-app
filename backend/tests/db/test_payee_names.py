@@ -302,3 +302,169 @@ def test_on_gemini_the_name_job_records_the_body_it_sent(world, private, app_eng
     assert rows[0].error_code is not None and rows[1].error_code is None
     # the region is the answer's, as on Claude: a failure has none
     assert (rows[0].inference_geo, rows[1].inference_geo) == (None, "eu")
+
+
+OLD_PROMPT = "0123456789abcdef"  # the version an earlier name prompt recorded
+
+
+@pytest.fixture
+def old_prompt(monkeypatch):
+    """Name calls recorded as an earlier prompt's (D670) while the fixture's `on` is True."""
+    from hausbuch.jobs import payee_names as job
+
+    state = {"on": True}
+    real = job.name_request
+
+    def request(settings, data):
+        made = real(settings, data)
+        return dataclasses.replace(made, prompt_version=OLD_PROMPT) if state["on"] else made
+
+    monkeypatch.setattr(job, "name_request", request)
+    return state
+
+
+def _names_of(world: World, source: str) -> list[str]:
+    def read(conn):
+        n = name_table.c
+        query = select(n.name).where(n.source == source).order_by(n.set_at)
+        return list(conn.execute(query).scalars())
+
+    return world.query(read)
+
+
+def test_an_earlier_prompts_marks_do_not_block_the_current_prompts_run(
+    world, private, app_engine, tmp_path, old_prompt
+):
+    """D670: a group is asked once per name prompt; an earlier prompt's refused call no longer
+    counts as asked, so the changed prompt asks it again once."""
+    _subscriptions(world, private)
+    _consent(world)
+    refused = run_names(
+        _deps(app_engine, tmp_path, FakeModelClient([text_response("kein JSON")])),
+        workspace_id=world.ws,
+    )
+    assert refused.refused == refused.asked > 0
+
+    old_prompt["on"] = False
+    client = FakeModelClient([_names_answer(*[f"Neu {i}" for i in range(refused.asked)])])
+    current = run_names(_deps(app_engine, tmp_path, client), workspace_id=world.ws)
+    assert (current.asked, current.named) == (refused.asked, refused.asked)
+    assert (
+        run_names(_deps(app_engine, tmp_path, FakeModelClient()), workspace_id=world.ws).asked == 0
+    )
+
+
+def test_rename_ai_asks_the_ai_named_payees_again_never_a_persons(
+    world, private, app_engine, tmp_path, old_prompt
+):
+    """D670 (`hausbuch payee-names --rename-ai`): the groups whose name in force is the AI's
+    are asked again with the current prompt; the new name is a new row (the old one stays),
+    the newest AI row counts; a person's name (typed or confirmed) is never asked again."""
+    _subscriptions(world, private)
+    _consent(world)
+    due = len(world.query(lambda c: payee_names.payee_names(_inputs(c), TODAY).unnamed()))
+    old = [f"Alt {i}" for i in range(1, due + 1)]
+    first = run_names(
+        _deps(app_engine, tmp_path, FakeModelClient([_names_answer(*old)])),
+        workspace_id=world.ws,
+    )
+    assert first.named == first.asked == due > 1
+    old_prompt["on"] = False
+    # a plain run asks no named payee, whatever the prompt
+    plain = run_names(_deps(app_engine, tmp_path, FakeModelClient()), workspace_id=world.ws)
+    assert plain.asked == 0
+
+    cloud = _series(world, CLOUD)
+    assert cloud.name_source is NameSource.AI
+    world.cmd(payee_names.set_name, PayeeNameSet(key=cloud.key, name=cloud.name))  # confirmed
+    new = [f"Neu {i} · Filme & Serien" for i in range(1, due)]
+    client = FakeModelClient([_names_answer(*new)])
+    renamed = run_names(_deps(app_engine, tmp_path, client), workspace_id=world.ws, rename_ai=True)
+    assert (renamed.asked, renamed.named) == (due - 1, due - 1)
+    (request,) = client.requests
+    sent = request.content[0]["text"]
+    assert STREAM in sent and CLOUD not in sent
+
+    stream = _series(world, STREAM)
+    assert stream.name in new and stream.name_source is NameSource.AI
+    assert _series(world, CLOUD).name_source is NameSource.PERSON
+    # append-only: the earlier suggestion stays, the new one is a new row with its event
+    assert _names_of(world, "ai") == old + new
+    events = world.query(
+        lambda c: c.execute(
+            select(event_table.c.id).where(event_table.c.type == "household.payee_named")
+        ).all()
+    )
+    assert len(events) == due + 1 + (due - 1)  # suggestions, a confirmation, new suggestions
+
+    # once per prompt: a second rename run sends nothing
+    twice = FakeModelClient()
+    again = run_names(_deps(app_engine, tmp_path, twice), workspace_id=world.ws, rename_ai=True)
+    assert again.asked == 0 and twice.requests == []
+
+
+def test_a_rename_run_is_queued_beside_a_waiting_plain_run_once(world, private):
+    from hausbuch.jobs.enqueue import enqueue_names_due
+
+    def queue(rename: bool) -> bool:
+        with world.engine.begin() as conn:
+            return enqueue_names_due(conn, workspace_id=world.ws, rename_ai=rename)
+
+    assert queue(False) and not queue(False)
+    assert queue(True) and not queue(True)
+    with world.engine.begin() as conn:
+        args = conn.execute(
+            text("SELECT args FROM procrastinate_jobs WHERE task_name = :t ORDER BY id"),
+            {"t": NAME_TASK},
+        ).scalars()
+        assert [a.get("rename_ai") for a in args] == [None, "true"]
+
+
+def test_names_are_asked_in_the_language_a_member_switched_to_last(
+    world, private, app_engine, tmp_path
+):
+    """D670 (Luis, 14 Dec 2026): the purpose is written in the app's language, the language
+    a member set or switched to last (member_locale), German without one; a group asked in the
+    other language counts as not asked."""
+    import uuid
+
+    from hausbuch.jobs.payee_names import name_language
+
+    _subscriptions(world, private)
+    _consent(world)
+    assert world.query(name_language) == "de"
+    german = FakeModelClient([text_response("kein JSON")])
+    first = run_names(_deps(app_engine, tmp_path, german), workspace_id=world.ws)
+    assert first.refused == first.asked > 0
+    assert json.loads(_fenced_json(german.requests[0]))["language"] == "de"
+
+    with world.engine.begin() as conn:
+        conn.execute(text("SELECT set_config('app.workspace_id', :w, true)"), {"w": str(world.ws)})
+        for user, locale, minutes in [(0xA, "de", 5), (0xB, "en", 1)]:
+            conn.execute(
+                text(
+                    "INSERT INTO app_user (id, workspace_id, email, display_name)"
+                    " VALUES (:u, :w, :e, 'Mitglied') ON CONFLICT DO NOTHING"
+                ),
+                {"u": uuid.UUID(int=user), "w": world.ws, "e": f"m{user}@example.invalid"},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO member_locale (workspace_id, user_id, locale, updated_at)"
+                    " VALUES (:w, :u, :l, now() - make_interval(mins => :m))"
+                ),
+                {"w": world.ws, "u": uuid.UUID(int=user), "l": locale, "m": minutes},
+            )
+    assert world.query(name_language) == "en"  # B switched last
+    english = FakeModelClient([_names_answer(*["Stream · Movies"] * first.asked)])
+    second = run_names(_deps(app_engine, tmp_path, english), workspace_id=world.ws)
+    assert second.asked == first.asked
+    assert json.loads(_fenced_json(english.requests[0]))["language"] == "en"
+    assert (
+        run_names(_deps(app_engine, tmp_path, FakeModelClient()), workspace_id=world.ws).asked == 0
+    )
+
+
+def _fenced_json(request) -> str:
+    """The JSON between the request's data markers."""
+    return request.content[0]["text"].split("\n", 1)[1].rsplit("\n", 1)[0]

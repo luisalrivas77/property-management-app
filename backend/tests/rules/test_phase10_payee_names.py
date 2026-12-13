@@ -3,6 +3,7 @@ joined payee group (a person's over the AI's, the newest of each), a name found 
 group's payee keys, the groups without one, one row per name on the Budget, and the AI's
 answer read. Pure; invented payees only."""
 
+import json
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
@@ -121,6 +122,7 @@ def test_the_ai_is_sent_the_texts_and_its_names_are_read_trimmed_and_checked():
     groups = _groups()
     sent = name_input(groups)
     assert [p["id"] for p in sent["payees"]] == [1, 2]
+    assert sent["language"] == "de" and name_input(groups, "en")["language"] == "en"
     assert sent["payees"][0]["texts"][0]["counterparty_name"]
     answer = (
         '{"names": [{"id": 1, "name": "  Streamdienst "}, {"id": 2, "name": null},'
@@ -130,3 +132,54 @@ def test_the_ai_is_sent_the_texts_and_its_names_are_read_trimmed_and_checked():
     assert read_names(answer, 2) == {1: "Streamdienst"}
     with pytest.raises(ValueError):
         read_names("kein JSON", 2)
+
+
+def test_a_brand_and_purpose_name_up_to_forty_characters_is_read_and_stored_whole():
+    """D670 (14 Dec 2026): „Marke · Zweck“ names fit what the prompt asks (at most 40) and what
+    the store takes (NAME_MAX, the payee_name CHECK, PayeeNameText: 60)."""
+    from hausbuch.ai.requests import load_prompt
+    from hausbuch.schemas.recurring import PayeeNameSet
+
+    examples = [
+        "eprimo · Strom",
+        "Transdev · Deutschland-Ticket",
+        "Telefónica · Handy & Internet",
+        "Allianz · Haftpflicht",
+        "Stadtwerke München · Strom & Gas",
+        "Vorwerk · Cookidoo-Rezepte",
+        "Netflix",
+    ]
+    forty = "Stadtwerke Musterstadt · Strom & Gas & W"
+    assert len(forty) == 40 and all(len(e) <= 40 for e in examples)
+    body = {"names": [{"id": i, "name": n} for i, n in enumerate([*examples, forty], start=1)]}
+    assert read_names(json.dumps(body), len(examples) + 1) == dict(
+        enumerate([*examples, forty], start=1)
+    )
+    assert NAME_MAX >= 40
+    assert PayeeNameSet(key="A", name=forty).name == forty
+    prompt = load_prompt("name_payees").text
+    assert "at most 40 characters" in prompt and "„eprimo · Strom“" in prompt
+    assert "at most 30" not in prompt
+
+
+def test_asking_again_takes_the_ai_named_groups_never_a_persons():
+    groups = _groups()
+    stream = next(g for g in groups if g.category is C.HH_STREAMING)
+    cloud = next(g for g in groups if g.category is C.HH_CLOUD)
+    ai_only = Names(groups, [_row(stream.key, "Stream KI", NameSource.AI)])
+    assert ai_only.unnamed() == [cloud]
+    assert ai_only.unnamed(ai_too=True) == [stream, cloud]
+    person = Names(
+        groups,
+        [
+            _row(stream.key, "Stream KI", NameSource.AI, 10),
+            _row(cloud.key, "Cloud", NameSource.PERSON),
+        ],
+    )
+    # the AI-named group is asked again, the person-named one never
+    assert person.unnamed(ai_too=True) == [stream]
+    confirmed = Names(
+        groups,
+        [_row(stream.key, "Stream", NameSource.PERSON), _row(stream.key, "KI", NameSource.AI, 5)],
+    )
+    assert confirmed.unnamed(ai_too=True) == [cloud]

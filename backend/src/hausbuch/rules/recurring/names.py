@@ -9,6 +9,8 @@ with it.
 - **Which name counts**: the newest person row of the group, else the newest AI row (a
   person's name always beats a newer AI suggestion); none, and the screens show the series
   label or the payee as before.
+- **Asking again** (D670, 14 Dec 2026): `unnamed(ai_too=True)` adds the groups whose name in
+  force is the AI's, so a changed name prompt can name them again; a person's name never.
 - **One name, one row**: two rows whose names (else labels) are equal with case ignored are
   shown as one (`same_name`); figures are never changed by a name.
 """
@@ -74,15 +76,18 @@ class Names:
         """The name in force for a payment's text (its payee and purpose)."""
         return self.of_key(payee_key(payee, purpose))
 
-    def unnamed(self) -> list[PayeeGroup]:
-        """The groups without a name in force, in the groups' order."""
+    def unnamed(self, *, ai_too: bool = False) -> list[PayeeGroup]:
+        """The groups without a name in force, in the groups' order; with `ai_too` also those
+        whose name in force is the AI's (to ask again, D670), never one a person set or
+        confirmed."""
         seen: set[str] = set()
         out = []
         for group in self._group_of.values():
             if group.key in seen:
                 continue
             seen.add(group.key)
-            if group.key not in self._named:
+            named = self._named.get(group.key)
+            if named is None or (ai_too and named.source is NameSource.AI):
                 out.append(group)
         return out
 
