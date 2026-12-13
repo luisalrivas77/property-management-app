@@ -19,13 +19,12 @@ import { type AnchorHTMLAttributes, lazy, type MouseEvent, type ReactNode, Suspe
 import { useT } from "@/i18n";
 import { recordPanels as messages } from "@/i18n/recordPanels";
 import { closeDetail, detailHref, detailIdOf, openChildDetail, openDetail, useDetailHash } from "@/lib/detailHash";
+import { DOCUMENT, PAYMENT, recordOf, type RecordKind } from "@/lib/recordHref";
 
 import { DetailPanel, type DetailLinkProps, usePanelTitle } from "./DetailPanel";
 import { LoadingLine } from "./ui";
 
-export const PAYMENT = "zahlung";
-export const DOCUMENT = "dokument";
-export type RecordKind = typeof PAYMENT | typeof DOCUMENT;
+export { DOCUMENT, PAYMENT, recordOf, type RecordKind } from "@/lib/recordHref";
 
 // The bodies load only when a record is opened, so no page carries the payment panel's code.
 const PaymentBody = lazy(() => import("./recordPanelBodies").then((m) => ({ default: m.PaymentBody })));
@@ -73,24 +72,6 @@ export function useRecordLink(): (kind: RecordKind, id: string, title?: string) 
       "aria-current": undefined,
     };
   };
-}
-
-/** The record a plain in-app href names, when it is one that opens on top: Zu prüfen's line
- * (`/inbox?umsatz=<id>`) or a document's page (`/documents/<id>`, without an anchor: a link to
- * one of the page's sections stays a page change with the back bar). */
-export function recordOf(href: string): { kind: RecordKind; id: string } | null {
-  let url: URL;
-  try {
-    url = new URL(href, "http://app.invalid");
-  } catch {
-    return null;
-  }
-  if (url.origin !== "http://app.invalid" || url.hash) return null;
-  const line = url.pathname === "/inbox" ? url.searchParams.get("umsatz") : null;
-  if (line) return { kind: PAYMENT, id: line };
-  const document = /^\/documents\/([0-9A-Za-z-]+)$/.exec(url.pathname)?.[1];
-  if (document && document !== "new" && !url.search) return { kind: DOCUMENT, id: document };
-  return null;
 }
 
 /** A link that opens a payment or a document on top when its href names one (recordOf), and is

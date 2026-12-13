@@ -83,10 +83,11 @@ export function clearTrail(): void {
   if (read().length > 0) write([]);
 }
 
-/** Called on every shown URL: a place reached again leaves the trail. */
-export function settleTrail(): void {
+/** Called on every shown URL (`url`, pathname + search; the address bar's by default): a place
+ * reached again leaves the trail. */
+export function settleTrail(url: string = here()): void {
   const list = read();
-  const next = settle(list, here(), Date.now());
+  const next = settle(list, url, Date.now());
   if (next !== list) write(next);
 }
 
@@ -110,8 +111,8 @@ export function originAt(target: URL): Origin | null {
   return top && top.url === target.pathname + target.search ? top : null;
 }
 
-function snapshot(): string {
-  const top = barOrigin(read(), here());
+function snapshotAt(url: string): string {
+  const top = barOrigin(read(), url);
   return top ? JSON.stringify(top) : "";
 }
 
@@ -124,10 +125,11 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** The place the bar leads back to, or null. A component that re-renders on every URL (the
- * bar, under usePathname and useSearchParams) reads it afresh each time. */
-export function useBackOrigin(): Origin | null {
-  const raw = useSyncExternalStore(subscribe, snapshot, () => "");
+/** The place the bar leads back to while `url` (pathname + search) is shown, or null. The bar
+ * passes the router's URL: on a client navigation the new page renders before the address bar
+ * changes, so window.location there still names the place just left. */
+export function useBackOrigin(url?: string): Origin | null {
+  const raw = useSyncExternalStore(subscribe, () => snapshotAt(url ?? here()), () => "");
   return raw ? (JSON.parse(raw) as Origin) : null;
 }
 
@@ -146,9 +148,9 @@ export function returnTo(origin: Origin, go: (url: string) => void): void {
 
 /** After a return's navigation: open the kept panels again and scroll to the kept place once
  * the page has grown tall enough (its data loads after the navigation), for up to 4 s. */
-export function finishReturn(): void {
+export function finishReturn(url: string = here()): void {
   const origin = pending;
-  if (!origin || here() !== origin.url) return;
+  if (!origin || url !== origin.url) return;
   pending = null;
   restoreDetailStack(origin.stack, origin.titles);
   if (origin.scrollY <= 0) return;

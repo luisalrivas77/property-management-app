@@ -272,7 +272,7 @@ test("an Einnahme ohne Zuordnung is booked as rent from its to-do", async ({ pag
   await expect(panel).toContainText(`Punkt ${Number(at) + 1} von ${of}`);
   await rows.first().click();
   await expect(panel).toContainText(`Punkt ${at} von ${of}`);
-  await expect(panel.getByRole("link", { name: "Zahlung öffnen" })).toHaveAttribute("href", `/inbox?umsatz=${transactionId}`);
+  await expect(panel.getByRole("link", { name: "Zahlung öffnen" })).toHaveAttribute("href", `#d-zahlung-${transactionId}`);
   await panel.getByRole("button", { name: "Als Miete buchen" }).click();
   const dialog = page.getByRole("dialog", { name: "Einnahme als Miete buchen" });
   await expect(dialog).toContainText("28.09.2026");
@@ -446,7 +446,7 @@ test("one deposit line is split to three tenancies from the to-do", async ({ pag
   await expect(proven).toContainText("Nachgewiesen durch die Zahlung auf dem Konto");
   await expect(proven.getByRole("link", { name: "Bankumsatz vom 28.09.2026 · 200,00 €" })).toHaveAttribute(
     "href",
-    `/inbox?umsatz=${transactionId}`,
+    `#d-zahlung-${transactionId}`,
   );
 
   const stored = await apiCall<{ allocations: { category: string; tenancy_id: string | null; status: string }[] }>(

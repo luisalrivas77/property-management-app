@@ -51,15 +51,16 @@ function Bar() {
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams().toString();
-  const origin = useBackOrigin();
+  const url = search ? `${pathname}?${search}` : pathname;
+  const origin = useBackOrigin(url);
   const go = useCallback((url: string) => router.push(url, { scroll: false }), [router]);
   useJumpListener(go);
 
   // Every shown URL: a place reached again leaves the trail; a return opens its panels again.
   useEffect(() => {
-    settleTrail();
-    finishReturn();
-  }, [pathname, search]);
+    settleTrail(url);
+    finishReturn(url);
+  }, [url]);
 
   if (!origin) return null;
   return (
