@@ -70,11 +70,16 @@ export const settingsForms = defineMessages({
     providerGemini: "Gemini über Google Cloud",
     providerText: "Gemini wird in der EU verarbeitet und aus dem Google-Cloud-Guthaben bezahlt. Es gilt immer nur ein Anbieter.",
     tenantDocuments: "Mieterdokumente von der KI lesen lassen",
-    tenantDocumentsText:
+    // §7.59 (Luis, 13 Dec 2026): the consent stays when the provider changes; the text names the chosen one.
+    tenantDocumentsText: (gemini: boolean) =>
       "Mietverträge, Übergabeprotokolle, Kautionsnachweise und Briefe von Mietern enthalten personenbezogene Daten. " +
-      "Eingeschaltet, werden sie zum Auslesen an Anthropic (Claude API) gesendet und in den USA verarbeitet " +
-      "(Auftragsverarbeitungsvertrag mit EU-Standardvertragsklauseln; kein Training, Löschung binnen 30 Tagen). " +
-      "Nur einschalten, wenn eure Datenschutzhinweise an die Mieter Anthropic nennen. " +
+      (gemini
+        ? "Eingeschaltet, werden sie zum Auslesen an Google (Gemini über Google Cloud, Vertex AI) gesendet und in der EU verarbeitet " +
+          "(Google-Cloud-Bedingungen zur Datenverarbeitung; kein Training). " +
+          "Nur einschalten, wenn eure Datenschutzhinweise an die Mieter Google nennen. "
+        : "Eingeschaltet, werden sie zum Auslesen an Anthropic (Claude API) gesendet und in den USA verarbeitet " +
+          "(Auftragsverarbeitungsvertrag mit EU-Standardvertragsklauseln; kein Training, Löschung binnen 30 Tagen). " +
+          "Nur einschalten, wenn eure Datenschutzhinweise an die Mieter Anthropic nennen. ") +
       "Jederzeit wieder ausschaltbar; gelesene Dokumente bleiben gelesen.",
     autoAccept: "KI-Zuordnungen automatisch bestätigen",
     autoAcceptText:
@@ -82,10 +87,11 @@ export const settingsForms = defineMessages({
       "Hausgeld, Überweisungen zwischen eigenen Konten und aufgeteilte Beträge legt sie trotzdem immer zur Prüfung vor. " +
       "Empfohlen erst ab dem zweiten importierten Monat.",
     privateAccounts: "Private Konten mit KI zuordnen",
-    privateAccountsText:
+    privateAccountsText: (gemini: boolean) =>
       "Die KI schlägt für Umsätze privater Konten eine Haushaltskategorie vor, wenn keine Regel sie erklärt. " +
       "Gesendet werden nur Name der Gegenseite, Verwendungszweck, Betrag, Datum, die letzten vier Stellen der IBAN und die " +
-      "Kontoart; verarbeitet bei Anthropic in den USA. Wer es einschaltet, stimmt für den Haushalt zu; ein anderes Mitglied " +
+      (gemini ? "Kontoart; verarbeitet bei Google in der EU." : "Kontoart; verarbeitet bei Anthropic in den USA.") +
+      " Wer es einschaltet, stimmt für den Haushalt zu; ein anderes Mitglied " +
       "kann seine Zustimmung dazusetzen. Ausgeschaltet kommen solche Umsätze mit allen Haushaltskategorien zur Auswahl " +
       "unter „Zu prüfen“.",
     privateActive: "Eingeschaltet: die KI ordnet private Umsätze zu.",
@@ -262,11 +268,15 @@ export const settingsForms = defineMessages({
     providerGemini: "Gemini via Google Cloud",
     providerText: "Gemini is processed in the EU and paid from the Google Cloud credits. Only one provider is used at a time.",
     tenantDocuments: "Let the AI read tenant documents",
-    tenantDocumentsText:
+    tenantDocumentsText: (gemini: boolean) =>
       "Leases, handover reports, Kaution (rent deposit) proofs and letters from tenants hold personal data. " +
-      "Switched on, they are sent to Anthropic (Claude API) to be read and processed in the USA " +
-      "(data processing agreement with the EU standard contractual clauses; no training, deleted within 30 days). " +
-      "Only switch it on if your privacy notice to the tenants names Anthropic. " +
+      (gemini
+        ? "Switched on, they are sent to Google (Gemini via Google Cloud, Vertex AI) to be read and processed in the EU " +
+          "(Google Cloud data processing terms; no training). " +
+          "Only switch it on if your privacy notice to the tenants names Google. "
+        : "Switched on, they are sent to Anthropic (Claude API) to be read and processed in the USA " +
+          "(data processing agreement with the EU standard contractual clauses; no training, deleted within 30 days). " +
+          "Only switch it on if your privacy notice to the tenants names Anthropic. ") +
       "You can switch it off again at any time; documents already read stay read.",
     autoAccept: "Confirm AI categorisations automatically",
     autoAcceptText:
@@ -274,10 +284,11 @@ export const settingsForms = defineMessages({
       "(monthly payment to the owners' association), transfers between your own accounts and split amounts are still always " +
       "put to you for review. Recommended only from the second imported month.",
     privateAccounts: "Categorise private accounts with AI",
-    privateAccountsText:
+    privateAccountsText: (gemini: boolean) =>
       "The AI suggests a household category for transactions on private accounts when no rule explains them. Only the " +
       "counterparty's name, the payment reference, the amount, the date, the last four digits of the IBAN and the kind of " +
-      "account are sent; processed at Anthropic in the USA. Whoever switches it on consents for the household; another " +
+      (gemini ? "account are sent; processed at Google in the EU." : "account are sent; processed at Anthropic in the USA.") +
+      " Whoever switches it on consents for the household; another " +
       "member can add their consent. While it is off, such transactions come up under “To review” with every household " +
       "category to choose from.",
     privateActive: "On: the AI categorises private transactions.",

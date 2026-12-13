@@ -451,6 +451,7 @@ parked.
 | D664 | **No tap leaves its section without a way back** (§7.58 1): a record opens on top; a page change shows „‹ Zurück zu …“ restoring the place and the open panel; uploads in place. |
 | D665 | **The jump list is the contract** (§7.58 2): `docs/design/jump-inventory.md`, 239 rows as agreed 13 Dec 2026; records without a panel use the back bar, their panels parked. |
 | D666 | **One AI provider at a time, chosen per workspace** (§7.59 1): Claude or Gemini on Vertex AI, no automatic switching; provenance names provider, model and region. |
+| D669 | 13 Dec 2026 | The two AI consents (tenant documents, private accounts) stay when the provider changes; their text names the chosen provider (Anthropic, USA; or Google, EU). Luis declined a re-consent on switching (13 Dec 2026). | §7.59 |
 | D667 | **Gemini on Vertex AI in europe-west1, the VM's own identity, a $10 spend cap** (§7.59 2–3): tiers chosen by the eval, extraction quotes checked in code, a job failing every tier reported to Luis. |
 | D668 | **A bar on every page when the AI keeps failing** (§7.59 4): reason best effort, clears at the next success, stored per workspace (`ai_health`). |
 

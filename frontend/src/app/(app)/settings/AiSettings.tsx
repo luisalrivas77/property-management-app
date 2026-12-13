@@ -85,7 +85,7 @@ export function AiSettings({
             </Panel>
             {(
               [
-                { setting: "ai_tenant_documents", letter: "M", label: t.tenantDocuments, text: t.tenantDocumentsText },
+                { setting: "ai_tenant_documents", letter: "M", label: t.tenantDocuments, text: t.tenantDocumentsText(current.ai_provider === "gemini_vertex") },
                 { setting: "auto_accept_llm", letter: "A", label: t.autoAccept, text: t.autoAcceptText },
               ] as const
             ).map(({ setting, letter, label, text }) => (
@@ -152,7 +152,7 @@ function PrivateAccounts({
       title={t.privateAccounts}
       aside={<Toggle on={on} label={t.privateAccounts} tone="kb" disabled={busy} onChange={onSwitch} />}
     >
-      <p className="st-text">{t.privateAccountsText}</p>
+      <p className="st-text">{t.privateAccountsText(settings.ai_provider === "gemini_vertex")}</p>
       {on ? (
         <div className="st-items">
           {enrolled.map((member) => {

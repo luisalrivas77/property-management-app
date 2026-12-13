@@ -16,14 +16,14 @@ workspace would silently go back to Claude). It lifts FORCE RLS for the check, s
 has no workspace set, and restores it.
 
 Revision ID: 0075_workspace_ai_provider
-Revises: 0073_ai_health
+Revises: 0074_payee_name
 Create Date: 2026-12-13
 """
 
 from alembic import op
 
 revision = "0075_workspace_ai_provider"
-down_revision = "0073_ai_health"
+down_revision = "0074_payee_name"
 branch_labels = None
 depends_on = None
 
