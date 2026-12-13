@@ -420,11 +420,11 @@ def test_a_rename_run_is_queued_beside_a_waiting_plain_run_once(world, private):
         assert [a.get("rename_ai") for a in args] == [None, "true"]
 
 
-def test_names_are_asked_in_the_language_of_the_member_who_used_the_app_last(
+def test_names_are_asked_in_the_language_a_member_switched_to_last(
     world, private, app_engine, tmp_path
 ):
     """D670 (Luis, 14 Dec 2026): the purpose is written in the app's language, the language
-    of the member who used it last (member_locale), German without one; a group asked in the
+    a member set or switched to last (member_locale), German without one; a group asked in the
     other language counts as not asked."""
     import uuid
 
@@ -455,7 +455,7 @@ def test_names_are_asked_in_the_language_of_the_member_who_used_the_app_last(
                 ),
                 {"w": world.ws, "u": uuid.UUID(int=user), "l": locale, "m": minutes},
             )
-    assert world.query(name_language) == "en"  # B used the app last
+    assert world.query(name_language) == "en"  # B switched last
     english = FakeModelClient([_names_answer(*["Stream · Movies"] * first.asked)])
     second = run_names(_deps(app_engine, tmp_path, english), workspace_id=world.ws)
     assert second.asked == first.asked

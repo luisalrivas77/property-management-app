@@ -26,8 +26,8 @@ means asked with the current name prompt (the call's `prompt_version`, D670): a 
 asks the groups without a name again once, and `hausbuch payee-names --rename-ai` queues a run
 that also asks the groups whose name in force is the AI's (`rename_ai`); their new name is a new
 row, the newest AI row counts, a person's name still wins, and a group the model now answers
-null for keeps its AI name. The names' purpose is written in the app's language of the member
-who used it last (`name_language`, German by default); a call keeps that language in `output`,
+null for keeps its AI name. The names' purpose is written in the app language set or switched
+to last by a member (`name_language`, German by default); a call keeps that language in `output`,
 and a group asked in the other language counts as not asked (D670).
 Each name the model gives (1 to 60 characters once trimmed; the prompt asks for at most 40,
 „Marke · Zweck“, D670) is stored as a payee_name row with source `ai` and the call
@@ -101,8 +101,10 @@ def name_prompt_version() -> str:
 
 
 def name_language(conn: Connection) -> i18n.Locale:
-    """The language the names are written in (D670): the app's language of the workspace's
-    member who used it last (member_locale, migration 0058), German without one."""
+    """The language the names are written in (D670): the member_locale row (migration 0058)
+    changed last, German without one. A row is written when a member is first seen and when
+    they switch language, not on every request, so this is the language set or switched to
+    most recently, which is the last used one unless two members keep different ones."""
     c = locale_table.c
     query = select(c.locale).order_by(c.updated_at.desc()).limit(1)
     locale = conn.execute(query).scalar()
@@ -158,7 +160,7 @@ def name_input(groups: Sequence[PayeeGroup], language: str = i18n.DE) -> dict:
                 ],
             }
             for i, g in enumerate(groups, start=1)
-        ]
+        ],
     }
 
 

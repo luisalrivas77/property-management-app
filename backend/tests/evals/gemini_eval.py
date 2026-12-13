@@ -231,13 +231,14 @@ def make_client(settings) -> GeminiVertexClient:
 
 # The name job (phase 10 §7.55 3) has no eval set; the probe sends it one synthetic payee.
 PROBE_PAYEES = {
+    "language": "de",
     "payees": [
         {
             "id": 1,
             "category": "hh_groceries",
             "texts": [{"counterparty_name": "MUSTERMARKT FIL 0815", "purpose": "Kartenzahlung"}],
         }
-    ]
+    ],
 }
 
 
