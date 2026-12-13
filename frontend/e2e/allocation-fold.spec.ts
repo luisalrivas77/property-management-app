@@ -313,6 +313,13 @@ test("§7.57 5: a receipt uploads in the row with its progress, „×“ cancels
   await receipt.getByRole("button", { name: "Öffnen" }).click();
   const preview = page.getByRole("dialog", { name: name });
   await expect(preview.getByRole("link", { name: "Herunterladen" })).toBeVisible();
+  // the PDF opens inline in the sheet: the frame asks the original inline and the API serves it so
+  // (headless Chromium has no PDF viewer, so the frame itself shows blank here)
+  const src = (await preview.locator("iframe").getAttribute("src")) ?? "";
+  expect(src).toMatch(/\/original\?disposition=inline$/);
+  const original = await page.request.get(src);
+  expect(original.status()).toBe(200);
+  expect(original.headers()["content-disposition"]).toMatch(/^inline/);
   await preview.getByRole("button", { name: "Zahlung" }).click();
   await expect(preview).toHaveCount(0);
   await expect(panel).toBeVisible(); // never a page change
