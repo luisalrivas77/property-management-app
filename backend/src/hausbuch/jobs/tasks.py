@@ -34,6 +34,8 @@ from .enqueue import (
     JUDGE_TASK,
     MATCH_IMPORT_TASK,
     MATCH_TRANSACTION_TASK,
+    NAME_LOCK,
+    NAME_TASK,
     REMATCH_TASK,
     REMATCH_WAITING_TASK,
     REPAIR_SOLANA_LAMPORTS_TASK,
@@ -86,6 +88,7 @@ from .morning import (
     run_warm_step,
 )
 from .notify import NOTIFY_CRON, NOTIFY_LOCK, NOTIFY_TASK, run_send_reminders
+from .payee_names import NAME_DAILY_CRON, NAME_DAILY_TASK, run_names, run_names_daily
 from .refresh_crypto import REFRESH_CRYPTO_LOCK, REFRESH_CRYPTO_TASK, run_refresh_crypto
 from .scrub import SCRUB_CRON, SCRUB_TASK, run_scrub_proposals
 from .statement_periods import run_fill_statement_periods
@@ -336,6 +339,20 @@ def judge_spending_daily(context: JobContext, *, timestamp: int) -> None:
     run_judge_daily(deps)
 
 
+def name_payees(context: JobContext, *, workspace_id: str) -> None:
+    """Phase 10 §7.55 3, D660: queued when a household spending line is confirmed, or by
+    `hausbuch payee-names`; the workspace's payees without a name (jobs.payee_names)."""
+    deps: JobDeps = context.additional_context[DEPS_KEY]
+    run_names(deps, workspace_id=UUID(workspace_id))
+
+
+def name_payees_daily(context: JobContext, *, timestamp: int) -> None:
+    """Phase 10 §7.55 3, D660, daily at 08:50: the payees without a name, at most 200 per
+    workspace (jobs.payee_names)."""
+    deps: JobDeps = context.additional_context[DEPS_KEY]
+    run_names_daily(deps)
+
+
 def health_daily(context: JobContext, *, timestamp: int) -> None:
     """Phase 9 §11.5: a health_snapshot for every closed month with a month-end run and no
     snapshot yet, per workspace. Queued after month_end; 08:30 the clock's fallback."""
@@ -479,6 +496,10 @@ def register_tasks(app: procrastinate.App) -> procrastinate.App:
     app.periodic(cron=JUDGE_DAILY_CRON, periodic_id=JUDGE_DAILY_TASK)(judge)
     app.task(name=JUDGE_TASK, pass_context=True, lock=JUDGE_LOCK)(judge_spending)
     app.task(name=JUDGE_DUE_TASK, pass_context=True, lock=JUDGE_LOCK)(judge_spending_due)
+    # D660, the same way: a payee not named today is asked by the next day's run
+    names = app.task(name=NAME_DAILY_TASK, pass_context=True, lock=NAME_LOCK)(name_payees_daily)
+    app.periodic(cron=NAME_DAILY_CRON, periodic_id=NAME_DAILY_TASK)(names)
+    app.task(name=NAME_TASK, pass_context=True, lock=NAME_LOCK)(name_payees)
     warm = app.task(name=WARM_TASK, pass_context=True, lock=WARM_LOCK)(warm_kept_answers)
     app.periodic(cron=WARM_CRON, periodic_id=WARM_TASK)(warm)
     app.task(name=WARM_NOW_TASK, pass_context=True, lock=WARM_LOCK)(warm_kept_answers_now)

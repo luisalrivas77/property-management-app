@@ -138,6 +138,10 @@ def household_budget(
         one_off_ids=one_off_ids,
         window_ids=frozenset(line.allocation_id for r in window_reads for line in r.private.lines),
     )
+    from .payee_names import named_fixed, payee_names  # it reads services.recurring
+
+    # Phase 10 §7.55 3, D660: the fixed payments' names, display only (no figure moves)
+    view = named_fixed(view, found.series, payee_names(inputs, today))
     view = _with_saving_destinations(_with_group_means(view), inputs, win.months)
     # Phase 10 §7.15 (g), D326: from the month a saved fixed budget applies, the month's budget
     # is its Σ (needs: its need amounts and need fixed payments), percent targets or not.

@@ -469,6 +469,63 @@ def joined_payees(texts: Sequence[tuple[str | None, str | None]]) -> list[int | 
     return out
 
 
+def payee_key(name: str | None, purpose: str | None) -> str | None:
+    """A text's payee key (rules.matching.payee_key's words, upper case), None for a text
+    without one: what a series' key and a member of a PayeeGroup are made of."""
+    return " ".join(_payee(name, purpose).words) or None
+
+
+@dataclass(frozen=True)
+class PayeeGroup:
+    """Phase 10 §7.55 3, D660: one joined payee group of D652 as a name is stored on it. `key`
+    the group's key (its series key over all its lines, the merchant's words); `members` every
+    payee key of its texts (a series' key is one of them, so a series finds its group; a name
+    stored under a key that is a member names the group, so a key that changes with a new
+    text keeps its name); `label` its newest payment's label; `texts` its distinct bank texts
+    (payee, purpose), newest first, at most TEXTS_SHOWN, and `category` its newest payment's
+    code, for the AI's suggestion."""
+
+    key: str
+    members: frozenset[str]
+    label: str
+    texts: tuple[tuple[str | None, str | None], ...]
+    category: AllocationCategory
+
+
+TEXTS_SHOWN = 3
+
+
+def payee_group_list(
+    lines: Iterable[SpendingLine], groups: "Groups | None" = None
+) -> list[PayeeGroup]:
+    """The joined payee groups of the counted lines (D652, as the series read them), in the
+    order series_groups gives them; `groups` the lines' _counted_groups when the caller has
+    them."""
+    out = []
+    for joined in _counted_groups(lines) if groups is None else groups:
+        held = sorted(
+            (li for g in joined for li in g), key=lambda li: (li.booked_on, str(li.allocation_id))
+        )
+        texts: list[tuple[str | None, str | None]] = []
+        for line in reversed(held):
+            text = (line.payee, line.purpose)
+            if text not in texts:
+                texts.append(text)
+            if len(texts) == TEXTS_SHOWN:
+                break
+        members = frozenset(k for li in held if (k := payee_key(li.payee, li.purpose)))
+        out.append(
+            PayeeGroup(
+                key=_series_key(held),
+                members=members,
+                label=_series_label(held),
+                texts=tuple(texts),
+                category=held[-1].category,
+            )
+        )
+    return out
+
+
 def _key(lines: Sequence[SpendingLine]) -> str:
     keys = {" ".join(_payee(li.payee, li.purpose).words) for li in lines}
     return min((k for k in keys if k), key=lambda k: (len(k), k))

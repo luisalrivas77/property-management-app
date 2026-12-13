@@ -783,10 +783,23 @@ class DifferenceWords(StrEnum):
     LESS = "less"  # „<Betrag> weniger als üblich“
 
 
+class NameSource(StrEnum):
+    """payee_name.source (phase 10 §7.55 3, D660, migration 0074): who named a payee group, a
+    member (`person`) or the AI's suggestion (`ai`, chip „KI-Name“ until confirmed)."""
+
+    PERSON = "person"
+    AI = "ai"
+
+
+# D660: a payee's name, short (the AI suggests a brand name)
+PayeeNameText = Annotated[str, Field(min_length=1, max_length=60)]
+
+
 class GroupPayment(Schema):
     """One confirmed allocation of a private line behind a group's month, `amount` signed as
     the group's spending (money out positive, a refund negative), so a group's payments add
-    up to its month."""
+    up to its month. `name`, `name_source` (phase 10 §7.55 3, D660): its payee group's name,
+    a member's or the AI's; None while the group has none (the screen shows `payee`)."""
 
     allocation_id: UUID
     transaction_id: UUID
@@ -797,6 +810,8 @@ class GroupPayment(Schema):
     purpose: str = ""
     category: AllocationCategory
     amount: Money
+    name: str | None = None
+    name_source: NameSource | None = None
 
 
 class GroupDifference(Schema):

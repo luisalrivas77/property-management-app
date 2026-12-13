@@ -67,7 +67,7 @@ from hausbuch.schemas.allocation import LlmMatchOutput
 from hausbuch.schemas.common import Schema
 from hausbuch.schemas.enums import AccountPurpose, DocumentSubtype, DocumentType, ExtractionKind
 from hausbuch.schemas.extraction import EXTRACTION_MODELS, ValueKind, asked_fields, value_kind
-from hausbuch.schemas.judgement import SpendingJudgementOutput
+from hausbuch.schemas.judgement import PayeeNamesOutput, SpendingJudgementOutput
 from hausbuch.settings import Settings
 
 from .client import ModelRequest
@@ -86,6 +86,8 @@ EXTRACT_RETRY_TIMEOUT_S = 360.0
 MATCH_MAX_TOKENS = 4000  # thinking counts against max_tokens (D50)
 MATCH_EFFORT = "low"
 EXPLAIN_MAX_TOKENS = 400
+# phase 10 §7.55 3, D660: a batch of NAME_BATCH payees, about 15 tokens per answer
+NAME_MAX_TOKENS = 800
 # Phase 9: four paragraphs of up to 500 characters in JSON are about 800 tokens; thinking is
 # off, so this is room, not a budget the model spends before answering.
 EXPLAIN_PLAN_MAX_TOKENS = 2000
@@ -350,6 +352,34 @@ def judge_request(settings: Settings, data: dict[str, Any]) -> ModelRequest:
         thinking={"type": "disabled"},
         effort="low",
         output_schema=judge_schema(),
+    )
+
+
+@cache
+def names_schema() -> dict:
+    """The name job's output schema without the code's docstrings (as judge_schema)."""
+    schema = PayeeNamesOutput.model_json_schema()
+    for part in [schema, *schema.get("$defs", {}).values()]:
+        part.pop("description", None)
+    return anthropic.transform_schema(schema)
+
+
+def name_request(settings: Settings, data: dict[str, Any]) -> ModelRequest:
+    """One name call for a batch of payees (phase 10 §7.55 3, D660): Haiku, no retry on the
+    harder model."""
+    prompt = load_prompt("name_payees")
+    return ModelRequest(
+        job=AiJob.NAME,
+        model=settings.ai_model_classify,
+        prompt_version=prompt.version,
+        system=prompt.text,
+        content=[{"type": "text", "text": fenced(data)}],
+        max_tokens=NAME_MAX_TOKENS,
+        inference_geo=settings.ai_inference_geo,
+        # Valid for Haiku 5.5 only; Sonnet/Opus 5.5 refuse it with a 400 (D50).
+        thinking={"type": "disabled"},
+        effort="low",
+        output_schema=names_schema(),
     )
 
 

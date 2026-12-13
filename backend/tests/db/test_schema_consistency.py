@@ -23,6 +23,7 @@ from hausbuch.schemas.chain import (
     GroupStatus,
     WalletSyncStatus,
 )
+from hausbuch.schemas.health import NameSource
 from hausbuch.schemas.household import (
     AssetKind,
     HoldingSource,
@@ -142,6 +143,8 @@ COLUMNS: dict[tuple[str, str], type[StrEnum]] = {
     ("budget_keep", "answer"): BudgetKeepAnswer,
     ("spending_judgement", "kind"): SpendingJudgementKind,
     ("spending_judgement", "interval"): RecurringInterval,
+    # Phase 10 §7.55 3, D660 (0074)
+    ("payee_name", "source"): NameSource,
 }
 
 

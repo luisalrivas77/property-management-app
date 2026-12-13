@@ -3115,6 +3115,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/household/payee-names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Household Payee Name */
+        post: operations["household_payee_name_api_household_payee_names_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/household/recurring-marks": {
         parameters: {
             query?: never;
@@ -7272,6 +7289,9 @@ export interface components {
             change?: string | null;
             /** Since */
             since?: string | null;
+            /** Name */
+            name?: string | null;
+            name_source?: components["schemas"]["NameSource"] | null;
         };
         /**
          * BudgetForecast
@@ -7577,6 +7597,8 @@ export interface components {
             fixed_now_shown?: string | null;
             /** Group Means */
             group_means?: components["schemas"]["BudgetGroup"][] | null;
+            /** Fixed Named */
+            fixed_named?: components["schemas"]["BudgetNamedFixed"][] | null;
         };
         /**
          * BudgetLineChange
@@ -7656,6 +7678,25 @@ export interface components {
             uncategorized: string;
             /** Saving */
             saving: string;
+        };
+        /**
+         * BudgetNamedFixed
+         * @description Phase 10 §7.55 3, D660: the fixed payments of one name shown as one row, for display
+         *     only: `name` the rows' name (or label) as the first row has it, `name_source` its source
+         *     (None for a label), `keys` the rows' keys in `fixed`'s order, `monthly` and `mean` their
+         *     sums (served so the screen sums nothing, D269). Two rows are one name when their names
+         *     (else labels) are equal with case ignored.
+         */
+        BudgetNamedFixed: {
+            /** Name */
+            name: string;
+            name_source?: components["schemas"]["NameSource"] | null;
+            /** Keys */
+            keys: string[];
+            /** Monthly */
+            monthly: string;
+            /** Mean */
+            mean: string;
         };
         /**
          * BudgetProposal
@@ -8258,6 +8299,9 @@ export interface components {
             category: components["schemas"]["AllocationCategory"];
             /** Amount */
             amount: string;
+            /** Name */
+            name?: string | null;
+            name_source?: components["schemas"]["NameSource"] | null;
             /**
              * One Off
              * @default false
@@ -10630,7 +10674,7 @@ export interface components {
          * EventType
          * @enum {string}
          */
-        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.iban_learned" | "account.iban_forgotten" | "account.iban_added" | "account.iban_removed" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_chosen" | "asset.price_source_failed" | "asset.sell_ready" | "asset.sell_unready" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "movement.answer_undone" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "transaction.portfolio_chosen" | "rule.created" | "rule.disabled" | "rule.enabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged" | "household.budget_keep_recorded";
+        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.iban_learned" | "account.iban_forgotten" | "account.iban_added" | "account.iban_removed" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_chosen" | "asset.price_source_failed" | "asset.sell_ready" | "asset.sell_unready" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "movement.answer_undone" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "transaction.portfolio_chosen" | "rule.created" | "rule.disabled" | "rule.enabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged" | "household.budget_keep_recorded" | "household.payee_named";
         /**
          * ExchangeAccountBody
          * @description POST /documents/{id}/exchange-account, „Konto anlegen und einlesen“ for an exchange's
@@ -12713,7 +12757,8 @@ export interface components {
          * GroupPayment
          * @description One confirmed allocation of a private line behind a group's month, `amount` signed as
          *     the group's spending (money out positive, a refund negative), so a group's payments add
-         *     up to its month.
+         *     up to its month. `name`, `name_source` (phase 10 §7.55 3, D660): its payee group's name,
+         *     a member's or the AI's; None while the group has none (the screen shows `payee`).
          */
         GroupPayment: {
             /**
@@ -12748,6 +12793,9 @@ export interface components {
             category: components["schemas"]["AllocationCategory"];
             /** Amount */
             amount: string;
+            /** Name */
+            name?: string | null;
+            name_source?: components["schemas"]["NameSource"] | null;
         };
         /**
          * GroupStatus
@@ -13525,7 +13573,7 @@ export interface components {
          *     others; rules/household/taxonomy.py).
          * @enum {string}
          */
-        HouseholdGroup: "income" | "housing" | "groceries" | "family_child" | "mobility" | "insurance" | "subscriptions" | "leisure_travel" | "health" | "other" | "tax" | "movements" | "depot" | "personal_care" | "clothing" | "dining" | "home" | "electronics" | "online_shopping" | "fees" | "gifts" | "family_transfers" | "telecom" | "work_education" | "sport" | "travel" | "investment" | "refund";
+        HouseholdGroup: "income" | "housing" | "groceries" | "family_child" | "mobility" | "insurance" | "leisure_travel" | "health" | "other" | "tax" | "movements" | "depot" | "personal_care" | "clothing" | "dining" | "home" | "electronics" | "online_shopping" | "fees" | "gifts" | "family_transfers" | "telecom" | "work_education" | "sport" | "travel" | "investment" | "refund" | "media" | "digital";
         /**
          * HouseholdLevers
          * @description `household_scenario.levers` (D248). The defaults are the spec's (§18 Q1).
@@ -15581,6 +15629,13 @@ export interface components {
             count: number;
         };
         /**
+         * NameSource
+         * @description payee_name.source (phase 10 §7.55 3, D660, migration 0074): who named a payee group, a
+         *     member (`person`) or the AI's suggestion (`ai`, chip „KI-Name“ until confirmed).
+         * @enum {string}
+         */
+        NameSource: "person" | "ai";
+        /**
          * NarrowRuleOffer
          * @description Phase 6 D451 (8 Dec 2026): the narrower rule the panel's box names when the payee's
          *     name rule is too broad (rule.too_broad) on a private line: „Künftig immer so zuordnen:
@@ -16684,6 +16739,32 @@ export interface components {
              * @enum {string}
              */
             answer: "payee_regular" | "payee_auto" | "payee_subscription";
+        };
+        /**
+         * PayeeNameRead
+         * @description The name stored: the payee group's key, the name and its source (`person`).
+         */
+        PayeeNameRead: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            name_source: components["schemas"]["NameSource"];
+        };
+        /**
+         * PayeeNameSet
+         * @description POST /household/payee-names (phase 10 §7.55 3, D660): a member names a payee group, or
+         *     confirms the AI's name by sending it. The group by `key` (a series' key, or a payment's
+         *     payee key: any payee key of the group) or by `allocation_id` (one of its payments),
+         *     exactly one of them.
+         */
+        PayeeNameSet: {
+            /** Key */
+            key?: string | null;
+            /** Allocation Id */
+            allocation_id?: string | null;
+            /** Name */
+            name: string;
         };
         /**
          * PayeeRegularPayment
@@ -19105,6 +19186,9 @@ export interface components {
             reason?: string | null;
             /** Not Subscription */
             not_subscription?: boolean | null;
+            /** Name */
+            name?: string | null;
+            name_source?: components["schemas"]["NameSource"] | null;
         };
         /**
          * RecurringState
@@ -30040,6 +30124,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SpendingMarkRecorded"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_payee_name_api_household_payee_names_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayeeNameSet"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayeeNameRead"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

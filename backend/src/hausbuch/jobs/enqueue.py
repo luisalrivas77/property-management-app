@@ -425,3 +425,31 @@ def enqueue_judge_due(conn: Connection, *, workspace_id: UUID) -> None:
     if queued is not None:
         return
     _defer(conn, JUDGE_DUE_TASK, JUDGE_LOCK, workspace_id=str(workspace_id))
+
+
+# --- The name job (phase 10 §7.55 3, D660) ------------------------------------------------------
+#
+# A confirmed household spending line (services.judgements.after_confirmed) queues one run for
+# the workspace's payees without a name, in the caller's transaction, once per workspace while
+# it waits; `hausbuch payee-names` queues one now. One lock with the daily catch-up
+# (jobs.payee_names): one run at a time, so no payee is asked twice at once. Ids only.
+
+NAME_TASK = "name_payees"
+NAME_LOCK = "name:payees"
+
+
+def enqueue_names_due(conn: Connection, *, workspace_id: UUID) -> bool:
+    """Queue `name_payees` for the workspace unless one is already waiting to run (as
+    enqueue_judge_due); True when one was queued."""
+    queued = conn.execute(
+        text(
+            "SELECT 1 FROM procrastinate_jobs WHERE lock = :lock AND task_name = :task"
+            " AND status = 'todo' AND args->>'workspace_id' = :workspace_id"
+            " LIMIT 1 FOR KEY SHARE"
+        ),
+        {"lock": NAME_LOCK, "task": NAME_TASK, "workspace_id": str(workspace_id)},
+    ).first()
+    if queued is not None:
+        return False
+    _defer(conn, NAME_TASK, NAME_LOCK, workspace_id=str(workspace_id))
+    return True

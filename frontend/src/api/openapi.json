@@ -8026,6 +8026,44 @@
         }
       }
     },
+    "/api/household/payee-names": {
+      "post": {
+        "summary": "Household Payee Name",
+        "operationId": "household_payee_name_api_household_payee_names_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayeeNameSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayeeNameRead"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/household/recurring-marks": {
       "post": {
         "summary": "Household Recurring Mark",
@@ -18427,6 +18465,29 @@
               }
             ],
             "title": "Since"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NameSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -19284,6 +19345,20 @@
               }
             ],
             "title": "Group Means"
+          },
+          "fixed_named": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BudgetNamedFixed"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Named"
           }
         },
         "additionalProperties": false,
@@ -19491,6 +19566,53 @@
         ],
         "title": "BudgetMonth",
         "description": "One window month's partition, exact sums (D273 per month): the lines add up to E, the\none-offs beside them (D308)."
+      },
+      "BudgetNamedFixed": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "name_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NameSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "keys": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Keys"
+          },
+          "monthly": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly"
+          },
+          "mean": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Mean"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "keys",
+          "monthly",
+          "mean"
+        ],
+        "title": "BudgetNamedFixed",
+        "description": "Phase 10 §7.55 3, D660: the fixed payments of one name shown as one row, for display\nonly: `name` the rows' name (or label) as the first row has it, `name_source` its source\n(None for a label), `keys` the rows' keys in `fixed`'s order, `monthly` and `mean` their\nsums (served so the screen sums nothing, D269). Two rows are one name when their names\n(else labels) are equal with case ignored."
       },
       "BudgetProposal": {
         "properties": {
@@ -21055,6 +21177,27 @@
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Amount"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NameSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "one_off": {
             "type": "boolean",
@@ -27144,7 +27287,8 @@
           "plan.explanation_stored",
           "household.mark_recorded",
           "household.spending_judged",
-          "household.budget_keep_recorded"
+          "household.budget_keep_recorded",
+          "household.payee_named"
         ],
         "title": "EventType"
       },
@@ -32744,6 +32888,27 @@
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Amount"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NameSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -32758,7 +32923,7 @@
           "amount"
         ],
         "title": "GroupPayment",
-        "description": "One confirmed allocation of a private line behind a group's month, `amount` signed as\nthe group's spending (money out positive, a refund negative), so a group's payments add\nup to its month."
+        "description": "One confirmed allocation of a private line behind a group's month, `amount` signed as\nthe group's spending (money out positive, a refund negative), so a group's payments add\nup to its month. `name`, `name_source` (phase 10 §7.55 3, D660): its payee group's name,\na member's or the AI's; None while the group has none (the screen shows `payee`)."
       },
       "GroupStatus": {
         "type": "string",
@@ -35059,7 +35224,6 @@
           "family_child",
           "mobility",
           "insurance",
-          "subscriptions",
           "leisure_travel",
           "health",
           "other",
@@ -35080,7 +35244,9 @@
           "sport",
           "travel",
           "investment",
-          "refund"
+          "refund",
+          "media",
+          "digital"
         ],
         "title": "HouseholdGroup",
         "description": "The group a household code is shown under (mockup 10's spending groups and the\nothers; rules/household/taxonomy.py)."
@@ -40386,6 +40552,15 @@
         "title": "NameCategoryCount",
         "description": "How many earlier lines of the payee are confirmed under one category (phase 6 D160)."
       },
+      "NameSource": {
+        "type": "string",
+        "enum": [
+          "person",
+          "ai"
+        ],
+        "title": "NameSource",
+        "description": "payee_name.source (phase 10 §7.55 3, D660, migration 0074): who named a payee group, a\nmember (`person`) or the AI's suggestion (`ai`, chip „KI-Name“ until confirmed)."
+      },
       "NarrowRuleOffer": {
         "properties": {
           "payee": {
@@ -42910,6 +43085,76 @@
         ],
         "title": "PayeeMarkRequest",
         "description": "POST /household/payee-marks (§7.18 (g)): „Doch normal zählen“ (`payee_regular`) or\n„wieder automatisch erkennen“ (`payee_auto`) on a payment, or „Abo“ (`payee_subscription`,\n§7.35 (a), D456); the server reads the payee key and the scope (D457, D458) from the\nallocation, the client never sends them."
+      },
+      "PayeeNameRead": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "name_source": {
+            "$ref": "#/components/schemas/NameSource"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "name_source"
+        ],
+        "title": "PayeeNameRead",
+        "description": "The name stored: the payee group's key, the name and its source (`person`)."
+      },
+      "PayeeNameSet": {
+        "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "allocation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allocation Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "PayeeNameSet",
+        "description": "POST /household/payee-names (phase 10 §7.55 3, D660): a member names a payee group, or\nconfirms the AI's name by sending it. The group by `key` (a series' key, or a payment's\npayee key: any payee key of the group) or by `allocation_id` (one of its payments),\nexactly one of them."
       },
       "PayeeRegularPayment": {
         "properties": {
@@ -49311,6 +49556,29 @@
               }
             ],
             "title": "Not Subscription"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NameSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,

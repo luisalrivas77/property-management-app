@@ -712,7 +712,7 @@ test("„Anders als sonst“ follows the chosen month, names each group's differ
             { category: "hh_restaurant", group: "dining", amount: "180.00", mean: "25.00", difference: "155.00", words: "more" },
             { category: "hh_fuel", group: "mobility", amount: "20.00", mean: "100.00", difference: "-80.00", words: "less" },
             { category: "hh_supermarket", group: "groceries", amount: "384.00", mean: "300.00", difference: "84.00", words: "more" },
-            { category: "hh_streaming", group: "subscriptions", amount: "40.00", mean: "15.00", difference: "25.00", words: "more" },
+            { category: "hh_streaming", group: "media", amount: "40.00", mean: "15.00", difference: "25.00", words: "more" },
           ]
         : [],
     // 33a v12 frame 1: the card's rows are the spending groups that hold a named difference.
@@ -728,7 +728,7 @@ test("„Anders als sonst“ follows the chosen month, names each group's differ
               { group: "dining", amount: "180.00", mean: "25.00", difference: "155.00", named: true },
               { group: "mobility", amount: "20.00", mean: "100.00", difference: "-80.00", named: true },
               { group: "groceries", amount: "384.00", mean: "300.00", difference: "84.00", named: true },
-              { group: "subscriptions", amount: "40.00", mean: "15.00", difference: "25.00", named: true },
+              { group: "media", amount: "40.00", mean: "15.00", difference: "25.00", named: true },
             ]
           : [],
     },

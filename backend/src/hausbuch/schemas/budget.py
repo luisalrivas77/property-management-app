@@ -23,7 +23,7 @@ from pydantic import Field, model_validator
 from .allocation import AllocationCategory
 from .common import _STRING_ONLY, Money, NonNegativeMoney, Schema, _string_schema
 from .enums import AccountKind
-from .health import HealthTodo, Window, YearMonth
+from .health import HealthTodo, NameSource, PayeeNameText, Window, YearMonth
 from .household import BudgetClass, HouseholdGroup
 from .household import SavingsRate as Ratio  # signed, four places
 from .recurring import RecurringInterval, RecurringState
@@ -125,6 +125,24 @@ class BudgetFixedPayment(Schema):
     mean: Money
     change: Money | None = None
     since: YearMonth | None = None
+    # Phase 10 §7.55 3, D660: its payee group's name, a member's or the AI's; None while it has
+    # none (the screen shows `label`)
+    name: PayeeNameText | None = None
+    name_source: NameSource | None = None
+
+
+class BudgetNamedFixed(Schema):
+    """Phase 10 §7.55 3, D660: the fixed payments of one name shown as one row, for display
+    only: `name` the rows' name (or label) as the first row has it, `name_source` its source
+    (None for a label), `keys` the rows' keys in `fixed`'s order, `monthly` and `mean` their
+    sums (served so the screen sums nothing, D269). Two rows are one name when their names
+    (else labels) are equal with case ignored."""
+
+    name: str
+    name_source: NameSource | None = None
+    keys: list[UUID] = Field(min_length=1)
+    monthly: NonNegativeMoney
+    mean: Money
 
 
 class BudgetGroup(Schema):
@@ -178,6 +196,10 @@ class BudgetLine(Schema):
     # Mockup 33a frame 14, need, want and the one-offs only, set by services.budget: the line's
     # codes by spending group, largest mean first (BudgetGroup). None on saving.
     group_means: list[BudgetGroup] | None = None
+    # Phase 10 §7.55 3, D660, need and want only: `fixed` with the rows of one name as one row
+    # (BudgetNamedFixed), largest monthly first as `fixed`; set exactly when `fixed` is, by
+    # services.budget
+    fixed_named: list[BudgetNamedFixed] | None = None
 
     @model_validator(mode="after")
     def _codes(self) -> Self:

@@ -10,6 +10,7 @@ Nov 2026).
 Also `hausbuch relink-chain` (phase 7 D184, step 5), `hausbuch survey-solana` (phase 7,
 17 Nov 2026), `hausbuch repair-solana-lamports` (phase 7 D186 (2) amended 18 Nov 2026),
 `hausbuch fill-statement-periods` (phase 10 D650, 12 Dec 2026),
+`hausbuch payee-names` (phase 10 D660, 13 Dec 2026: one run of the AI's payee names queued now),
 `hausbuch carry-ibans` (phase 6 §19 (b″), D439, 8 Dec 2026: the IBANs of the CSV lines skipped
 over DKB PDF lines, re-derived from the stored files where the app runs),
 `hausbuch health-check` (phase 9 D259 amended 17 Nov 2026), `hausbuch recapture-months`
@@ -1676,6 +1677,40 @@ def fill_statement_periods(args: argparse.Namespace, environ: Mapping[str, str])
     return EXIT_OK
 
 
+# --- payee-names --------------------------------------------------------------------
+
+
+def payee_names(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
+    """Phase 10 §7.55 3, D660: queue one run of the name job for a workspace (the payees
+    already imported get the AI's names without waiting for the daily run); the API
+    container's worker runs it, the model key stays there. --dry-run counts the payees due."""
+    from hausbuch.db.session import workspace_transaction
+    from hausbuch.jobs.enqueue import enqueue_names_due
+    from hausbuch.jobs.payee_names import NAME_LIMIT, due_groups
+    from hausbuch.services.documents import LOCAL_TIME_ZONE
+
+    engine = owner_engine(environ)
+    try:
+        with workspace_transaction(engine, args.workspace) as conn:
+            today = datetime.now(LOCAL_TIME_ZONE).date()
+            due = len(due_groups(conn, today, limit=10**6))
+            queued = False if args.dry_run else enqueue_names_due(conn, workspace_id=args.workspace)
+    except SQLAlchemyError as exc:
+        detail = type(getattr(exc, "orig", None) or exc).__name__
+        raise CliError(
+            f"could not reach the database ({detail}); check HAUSBUCH_ADMIN_DATABASE_URL and "
+            "that the database accepts this computer's address"
+        ) from None
+    finally:
+        engine.dispose()
+    print(f"{due} payee(s) without a name and not asked yet ({NAME_LIMIT} per run)")
+    if args.dry_run:
+        print("would queue one name run")
+    else:
+        print("queued one name run" if queued else "a name run is already waiting")
+    return 0
+
+
 # --- household-resort -----------------------------------------------------------------
 
 
@@ -1849,6 +1884,14 @@ def _parser() -> argparse.ArgumentParser:
     waiting.add_argument("--workspace", type=UUID, required=True, help="the workspace id")
     waiting.add_argument("--dry-run", action="store_true", help="count only, queue nothing")
     waiting.set_defaults(command=rematch_waiting, command_name="rematch-waiting")
+
+    names = commands.add_parser(
+        "payee-names",
+        help="queue one run of the AI's payee names for the payees without one (phase 10 D660)",
+    )
+    names.add_argument("--workspace", type=UUID, required=True, help="the workspace id")
+    names.add_argument("--dry-run", action="store_true", help="count only, queue nothing")
+    names.set_defaults(command=payee_names, command_name="payee-names")
 
     carry = commands.add_parser(
         "carry-ibans",
