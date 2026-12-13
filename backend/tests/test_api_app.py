@@ -127,6 +127,7 @@ def test_every_router_is_included_under_api(engine, tmp_path, monkeypatch):
         "inbound_mail",
         "reminders",
         "workspace",
+        "ai_health",  # phase 10 §7.59 4, D668: /ai/health
         "auth",
     ]
     for module in ROUTE_MODULES:
