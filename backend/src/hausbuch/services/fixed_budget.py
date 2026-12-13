@@ -27,7 +27,7 @@ rules/budget/fixed_budget.py; this module reads their inputs and writes the leve
   fixed wants cancelled whole as the proposal cancels them (D322 amended), so the two agree.
 """
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
@@ -38,7 +38,6 @@ from sqlalchemy import Connection
 from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.budget.budget import class_of, month_codes, placed
 from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_INVALID
-from hausbuch.rules.household.taxonomy import fallback_of
 from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.levers import add_months
 from hausbuch.rules.recurring.series import joined_payees
@@ -355,7 +354,7 @@ def _view(r: BudgetReads, today: date, shown: str, inputs: PlanInputs) -> FixedB
         as_of=today,
         scenario_id=None if r.row is None else r.row.id,
         month=shown,
-        saved=None if saved is None else _saved_read(saved, levers),
+        saved=None if saved is None else _saved_read(saved, levers, _covered(r, saved)),
     )
     if r.income is None or r.proposal is None or r.first is None:
         return out
@@ -564,9 +563,29 @@ def counted(r: BudgetReads, saved: SavedBudget) -> SavedBudget:
     return saved.model_copy(update={"amounts": {**unlined, **saved.amounts}})
 
 
-def _saved_read(saved: SavedBudget, levers: HouseholdLevers) -> SavedBudgetRead:
+def _covered(r: BudgetReads, saved: SavedBudget) -> list[C]:
+    """Phase 10 D658 (decision B on the review of 6b): the proposal's categories a legacy line
+    of `saved` (hh_subscriptions) covers, ordered by key; empty for a budget on today's keys."""
+    retired = FB.retired_in(saved.amounts)
+    if not retired or r.proposal is None:
+        return []
+    overrides = r.levers.budget_class_overrides
+    return sorted(
+        (
+            c.key
+            for c in r.proposal.categories
+            if FB.category_of(c.key, overrides, r.codes, retired) is not c.key
+        ),
+        key=lambda c: c.value,
+    )
+
+
+def _saved_read(
+    saved: SavedBudget, levers: HouseholdLevers, covered: list[C] | None = None
+) -> SavedBudgetRead:
     overrides = levers.budget_class_overrides
     return SavedBudgetRead(
+        covered=covered or [],
         amounts=saved.amounts,
         fixed=[
             BudgetProposalFixed(
@@ -593,6 +612,27 @@ def _refused(message: str) -> RuleViolationError:
     return RuleViolationError([HOUSEHOLD_SCENARIO_BUDGET_INVALID], message)
 
 
+def legacy_keys(saved: SavedBudget | None, amounts: Iterable[C]) -> frozenset[C]:
+    """Phase 10 D658 (decision B on the review of 6b): the retired keys (hh_subscriptions) a
+    write may keep: those the amounts hold that the saved budget in force holds too. A budget
+    saved before D658 is written on its own keys (Durchspielen's draft, „Als Budget
+    übernehmen“), never with today's keys beside its old line; it moves to today's keys only
+    when a save sends today's (the proposal's, „Budget prüfen“)."""
+    if saved is None:
+        return frozenset()
+    return FB.retired_in(amounts) & FB.retired_in(saved.amounts)
+
+
+def budget_categories_wrong(
+    amounts: Iterable[C], r: BudgetReads, retired: Collection[C] = ()
+) -> list[str]:
+    """The keys of `amounts` that are no budget category (`retired`: the legacy keys kept)."""
+    overrides = r.levers.budget_class_overrides
+    return sorted(
+        c.value for c in amounts if FB.category_of(c, overrides, r.codes, retired) is not c
+    )
+
+
 def saved_from(
     r: BudgetReads,
     amounts: Mapping[C, Decimal],
@@ -604,10 +644,16 @@ def saved_from(
     their expected monthly amount (those in `cancelled` marked cancelled, D322 amended), the
     income and the planned saving of the day saved. A category with variable spending the
     amounts leave out (a fixed payment listed under it or not) is given its usual month, the
-    variable part's (review 3 Dec 2026: never counted at 0)."""
+    variable part's (review 3 Dec 2026: never counted at 0). A legacy line (hh_subscriptions,
+    D658) the amounts hold covers its former codes: today's categories it covers are not added
+    beside it."""
     assert r.income is not None and r.proposal is not None
     filled = dict(amounts)
+    retired = FB.retired_in(amounts)
+    overrides = r.levers.budget_class_overrides
     for c in r.proposal.categories:
+        if retired and FB.category_of(c.key, overrides, r.codes, retired) is not c.key:
+            continue  # on the legacy line
         if c.key not in filled and c.usual > 0:
             filled[c.key] = c.usual
     budget = SavedBudget(
@@ -675,8 +721,7 @@ def save_budget(ctx: CommandContext, data: FixedBudgetSave) -> HouseholdScenario
     mark = data.proposal_fingerprint
     if mark is not None and mark != proposal_mark(r):
         raise BudgetProposalChangedError()
-    overrides = r.levers.budget_class_overrides
-    wrong = sorted(c.value for c in data.amounts if FB.category_of(c, overrides, r.codes) is not c)
+    wrong = budget_categories_wrong(data.amounts, r, legacy_keys(r.levers.budget, data.amounts))
     if wrong:
         raise _refused(f"not a budget category: {', '.join(wrong)}")
     first = month_of(today) if data.from_month is None else data.from_month
@@ -754,7 +799,8 @@ def collisions(
     kept fixed payments. Compared as the line's whole month: the save's amount + the fixed
     payments it keeps on the line, against the changes' implied month (`implied`)."""
     overrides = r.levers.budget_class_overrides
-    kept_on = kept_on_lines(r, cancelled)
+    retired = FB.retired_in(amounts)
+    kept_on = kept_on_lines(r, cancelled, retired)
     keys = FB.line_keys(amounts, (f.category for f in r.fixed), overrides, r.codes)
     on: dict[C, list[SpendingChange]] = {}
     for change in SP.in_play(r.levers.spending_changes, r.codes):
@@ -764,19 +810,22 @@ def collisions(
         if key is not None:
             on.setdefault(key, []).append(change)
     found = []
-    for key, month in implied(r, on, cancelled).items():
+    for key, month in implied(r, on, cancelled, retired).items():
         given = amounts.get(key, ZERO) + kept_on.get(key, ZERO)
         if month != given:
             found.append(BudgetCollision(key=key, budget=given, change=month))
     return found, on, kept_on
 
 
-def kept_on_lines(r: BudgetReads, cancelled: Collection[UUID] = ()) -> dict[C, Decimal]:
-    """Per line, the fixed payments listed on it the budget keeps (not `cancelled`)."""
+def kept_on_lines(
+    r: BudgetReads, cancelled: Collection[UUID] = (), retired: Collection[C] = ()
+) -> dict[C, Decimal]:
+    """Per line, the fixed payments listed on it the budget keeps (not `cancelled`);
+    `retired` a legacy budget's retired lines (FB.retired_in)."""
     overrides = r.levers.budget_class_overrides
     kept_on: dict[C, Decimal] = {}
     for f in r.fixed:
-        line = FB.category_of(f.category, overrides, r.codes)
+        line = FB.category_of(f.category, overrides, r.codes, retired)
         if line is not None and f.key not in cancelled:
             kept_on[line] = kept_on.get(line, ZERO) + f.monthly
     return kept_on
@@ -786,6 +835,7 @@ def implied(
     r: BudgetReads,
     on: Mapping[C, Sequence[SpendingChange]],
     cancelled: Collection[UUID] = (),
+    retired: Collection[C] = (),
 ) -> dict[C, Decimal]:
     """Each line's whole month as its changes plan it (ordered by key), against the fixed
     payments the budget KEEPS (not `cancelled`), as the callers subtract them (review 3 Dec
@@ -794,9 +844,10 @@ def implied(
     kept or cancelled); every other code of the line (a subcategory of a changed fallback
     excepted, its group's change plans it) at its variable window mean + its kept fixed
     payments. To the cent, never below 0. So a cancelled fixed want's saving stays when a
-    change on another code of its line is kept."""
+    change on another code of its line is kept. `retired`: a legacy budget's retired lines
+    (FB.retired_in), each standing for its former codes."""
     overrides = r.levers.budget_class_overrides
-    cats = {c.key: c for c in FB.categories(r.means, r.fixed, overrides, r.codes)}
+    cats = {c.key: c for c in FB.categories(r.means, r.fixed, overrides, r.codes, retired)}
     kept: dict[C, Decimal] = {}
     for f in r.fixed:
         if f.key not in cancelled:
@@ -809,13 +860,17 @@ def implied(
         cat = cats.get(key)
         codes = set(() if cat is None else cat.codes)
         codes |= {
-            f.category for f in r.fixed if FB.category_of(f.category, overrides, r.codes) is key
+            f.category
+            for f in r.fixed
+            if FB.category_of(f.category, overrides, r.codes, retired) is key
         }
         total = sum(
             (FB.fold(SP.mean_of(c, r.means), chs, r.means) for c, chs in changed.items()), ZERO
         )
         for code in codes:
-            if code in changed or fallback_of(code) in changed:
+            # a changed code, or one a changed fallback (or a legacy hh_subscriptions change,
+            # D658: its former codes) plans
+            if any(code in SP.members(c, r.codes) for c in changed):
                 continue
             total += (ZERO if cat is None else cat.variable(code)) + kept.get(code, ZERO)
         out[key] = max(ZERO, total)
@@ -913,13 +968,16 @@ def adopted(r: BudgetReads, today: date) -> tuple[SavedBudget, list[SpendingChan
         # on it (never saved + delta); the fixed wants it cancelled, still listed, stay so
         listed = {f.key for f in r.fixed}
         cancelled = frozenset(f.key for f in saved.fixed if f.cancelled and f.key in listed)
-        kept_on = kept_on_lines(r, cancelled)
+        # D658 (decision B): a budget saved on hh_subscriptions folds the changes onto its own
+        # lines, never onto today's keys beside the legacy line
+        retired = FB.retired_in(saved.amounts)
+        kept_on = kept_on_lines(r, cancelled, retired)
         on: dict[C, list[SpendingChange]] = {}
         for change in folded:
-            key = FB.category_of(change.code, overrides, r.codes) or change.code
+            key = FB.category_of(change.code, overrides, r.codes, retired) or change.code
             on.setdefault(key, []).append(change)
         amounts = dict(saved.amounts)
-        for key, month in implied(r, on, cancelled).items():
+        for key, month in implied(r, on, cancelled, retired).items():
             if month < kept_on.get(key, ZERO):  # as `_resolved`: never below the kept ones
                 raise _refused(
                     f"{key.value}: the change plans less than the fixed payments kept; "

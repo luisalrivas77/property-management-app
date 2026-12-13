@@ -20275,6 +20275,8 @@ export interface components {
             saving_at_save?: string | null;
             /** Total */
             total: string;
+            /** Covered */
+            covered?: components["schemas"]["AllocationCategory"][];
         };
         /**
          * SavedFixedPayment

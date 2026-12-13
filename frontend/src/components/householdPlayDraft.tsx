@@ -112,7 +112,11 @@ export function playStart(
 ): PlayStart {
   const saved = fixed?.saved ?? null;
   const amounts: Record<string, string> = {};
+  // D658: a budget saved on the retired „Abos & Verträge“ keeps that line; the categories it
+  // covers (`covered`) are not sent beside it
+  const covered = new Set<string>(saved?.covered ?? []);
   for (const category of fixed?.proposal?.categories ?? []) {
+    if (covered.has(category.key)) continue;
     amounts[category.key] = saved?.amounts?.[category.key] ?? category.usual;
   }
   // a saved line the proposal no longer lists stays in the budget a save writes

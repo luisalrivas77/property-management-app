@@ -29,7 +29,6 @@ from decimal import Decimal
 
 from sqlalchemy import Connection
 
-from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_INVALID
 from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.levers import add_months, from_investments
@@ -101,8 +100,8 @@ def draft_levers(
         raise _refused("a budget needs three closed months")
     if draft.amounts is None:
         return row, levers, r
-    overrides = levers.budget_class_overrides
-    wrong = sorted(c.value for c in draft.amounts if FB.category_of(c, overrides, r.codes) is not c)
+    # D658 (decision B): a draft of a budget saved on hh_subscriptions keeps that line
+    wrong = F.budget_categories_wrong(draft.amounts, r, F.legacy_keys(base.budget, draft.amounts))
     if wrong:
         raise _refused(f"not a budget category: {', '.join(wrong)}")
     wants = {f.key for f in r.fixed if f.budget_class is BudgetClass.WANT}

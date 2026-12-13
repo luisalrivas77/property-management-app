@@ -971,6 +971,10 @@ class SavedBudgetRead(Schema):
     income_at_save: Money | None = None
     saving_at_save: Money | None = None
     total: Money
+    # Phase 10 D658 (decision B on the review of 6b): the proposal's categories a legacy line of
+    # this budget (hh_subscriptions, saved before D658) covers; a write of this budget
+    # (Durchspielen's draft) sends none of them beside that line. Empty on today's keys.
+    covered: list[AllocationCategory] = Field(default_factory=list)
 
 
 FixedBudgetView.model_rebuild()

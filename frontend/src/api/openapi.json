@@ -52498,6 +52498,13 @@
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Total"
+          },
+          "covered": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationCategory"
+            },
+            "type": "array",
+            "title": "Covered"
           }
         },
         "additionalProperties": false,
