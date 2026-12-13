@@ -7606,6 +7606,8 @@ export interface components {
             group_means?: components["schemas"]["BudgetGroup"][] | null;
             /** Fixed Named */
             fixed_named?: components["schemas"]["BudgetNamedFixed"][] | null;
+            /** Variable Groups */
+            variable_groups?: components["schemas"]["BudgetVariableGroup"][] | null;
         };
         /**
          * BudgetLineChange
@@ -7978,6 +7980,20 @@ export interface components {
          * @enum {string}
          */
         BudgetTriggerKind: "fixed_new" | "fixed_ended" | "fixed_merged" | "fixed_changed" | "income_moved" | "goal_needs_more" | "kept_cut";
+        /**
+         * BudgetVariableGroup
+         * @description Phase 10 §7.56 2, D662: one spending group's variable mean on a need or want line, for
+         *     „Variabel“'s rows, read only: `monthly` = the group's window mean (BudgetGroup.monthly) less
+         *     the means of the line's fixed payments whose code is in the group, so the groups add up to
+         *     the line's `variable` (served so the screen subtracts nothing, D269). Negative only when a
+         *     series counted more in the group than the group's codes hold (its older payments under
+         *     another code).
+         */
+        BudgetVariableGroup: {
+            group: components["schemas"]["HouseholdGroup"];
+            /** Monthly */
+            monthly: string;
+        };
         /**
          * BudgetView
          * @description GET /household-budget?scenario_id= (§6). Below three closed months, `income`, `months`
@@ -16899,6 +16915,9 @@ export interface components {
             payee?: string | null;
             /** Abo Amount */
             abo_amount?: string | null;
+            /** Name */
+            name?: string | null;
+            name_source?: components["schemas"]["NameSource"] | null;
         };
         /**
          * PaymentProofBody

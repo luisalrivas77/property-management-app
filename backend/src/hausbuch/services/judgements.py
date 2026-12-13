@@ -400,6 +400,7 @@ def payment_one_offs(conn: Connection, today: date, transaction_id: UUID) -> lis
     answers = allocation_answers(conn)
     payees = PayeeAnswers(payee_marks(conn))
     broad: bool | None = None  # §7.35 (a), D457: read once, when a part names a payee
+    names = None  # §7.55 3, D660: the payee names, read once, when a part names a payee
     out = []
     for line in lines:
         d = reading.decided.get(line.allocation_id)
@@ -418,6 +419,11 @@ def payment_one_offs(conn: Connection, today: date, transaction_id: UUID) -> lis
                     broad = too_broad(conn, transaction_id)
                 abo_amount = -line.amount if broad else None
         j = d.judgement
+        named = None
+        if label is not None:
+            if names is None:
+                names = _names(conn, today)
+            named = names.of_text(line.payee, line.purpose)
         out.append(
             PaymentOneOff(
                 allocation_id=line.allocation_id,
@@ -434,6 +440,8 @@ def payment_one_offs(conn: Connection, today: date, transaction_id: UUID) -> lis
                 ),
                 payee=label,
                 abo_amount=abo_amount,
+                name=None if named is None else named.name,
+                name_source=None if named is None else named.source,
                 judgement=None
                 if j is None
                 else PaymentJudgement(
@@ -446,6 +454,14 @@ def payment_one_offs(conn: Connection, today: date, transaction_id: UUID) -> lis
             )
         )
     return out
+
+
+def _names(conn: Connection, today: date):  # noqa: ANN202  (rules.recurring.names.Names)
+    """The payee names in force (services.payee_names, kept per the tables' versions)."""
+    from .payee_names import payee_names  # it reads services.recurring, which reads this module
+    from .plan_inputs import PlanInputs
+
+    return payee_names(PlanInputs(conn, today), today)
 
 
 def _payee_label(line: SpendingLine) -> str | None:

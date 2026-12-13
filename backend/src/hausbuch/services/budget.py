@@ -59,6 +59,7 @@ from hausbuch.rules.budget.forecast import forecast
 from hausbuch.rules.budget.references import references
 from hausbuch.rules.errors import HEALTH_RANGE_INVALID
 from hausbuch.rules.health.month import MonthLine
+from hausbuch.rules.plan.spending import group_of
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.budget import (
     BudgetCheckKey,
@@ -68,6 +69,7 @@ from hausbuch.schemas.budget import (
     BudgetRunning,
     BudgetRunningCode,
     BudgetRunningGroup,
+    BudgetVariableGroup,
     BudgetView,
     SavingDestination,
 )
@@ -255,7 +257,21 @@ def _line_groups(line: BudgetLine, income_total: Decimal) -> BudgetLine:
         )
         for group in sorted(monthly, key=lambda g: (-monthly[g], g.value))
     ]
-    return BudgetLine.model_validate({**line.model_dump(), "group_means": groups})
+    variable = None
+    if line.fixed is not None and line.key is not BudgetLineKey.ONE_OFF:
+        # §7.56 2, D662: each group's mean less its fixed payments' means (by the code a
+        # payment carries), so „Variabel“'s rows add up to `variable`
+        left = dict(monthly)
+        for payment in line.fixed:
+            group = group_of(payment.category)
+            left[group] = left.get(group, _ZERO) - payment.mean
+        variable = [
+            BudgetVariableGroup(group=group, monthly=left[group])
+            for group in sorted(left, key=lambda g: (-left[g], g.value))
+        ]
+    return BudgetLine.model_validate(
+        {**line.model_dump(), "group_means": groups, "variable_groups": variable}
+    )
 
 
 def _month_groups(

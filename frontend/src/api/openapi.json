@@ -19368,6 +19368,20 @@
               }
             ],
             "title": "Fixed Named"
+          },
+          "variable_groups": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BudgetVariableGroup"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variable Groups"
           }
         },
         "additionalProperties": false,
@@ -20393,6 +20407,26 @@
         ],
         "title": "BudgetTriggerKind",
         "description": "What makes „Budget prüfen“ show (§7.15 (f), D325)."
+      },
+      "BudgetVariableGroup": {
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/HouseholdGroup"
+          },
+          "monthly": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "group",
+          "monthly"
+        ],
+        "title": "BudgetVariableGroup",
+        "description": "Phase 10 §7.56 2, D662: one spending group's variable mean on a need or want line, for\n„Variabel“'s rows, read only: `monthly` = the group's window mean (BudgetGroup.monthly) less\nthe means of the line's fixed payments whose code is in the group, so the groups add up to\nthe line's `variable` (served so the screen subtracts nothing, D269). Negative only when a\nseries counted more in the group than the group's codes hold (its older payments under\nanother code)."
       },
       "BudgetView": {
         "properties": {
@@ -43396,6 +43430,27 @@
               }
             ],
             "title": "Abo Amount"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NameSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
