@@ -10,7 +10,8 @@ Nov 2026).
 Also `hausbuch relink-chain` (phase 7 D184, step 5), `hausbuch survey-solana` (phase 7,
 17 Nov 2026), `hausbuch repair-solana-lamports` (phase 7 D186 (2) amended 18 Nov 2026),
 `hausbuch fill-statement-periods` (phase 10 D650, 12 Dec 2026),
-`hausbuch payee-names` (phase 10 D660, 13 Dec 2026: one run of the AI's payee names queued now),
+`hausbuch payee-names` (phase 10 D660, 13 Dec 2026: one run of the AI's payee names queued now;
+`--rename-ai`, D670, 14 Dec 2026: the AI-named payees asked again with the current prompt),
 `hausbuch carry-ibans` (phase 6 §19 (b″), D439, 8 Dec 2026: the IBANs of the CSV lines skipped
 over DKB PDF lines, re-derived from the stored files where the app runs),
 `hausbuch health-check` (phase 9 D259 amended 17 Nov 2026), `hausbuch recapture-months`
@@ -1683,7 +1684,9 @@ def fill_statement_periods(args: argparse.Namespace, environ: Mapping[str, str])
 def payee_names(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
     """Phase 10 §7.55 3, D660: queue one run of the name job for a workspace (the payees
     already imported get the AI's names without waiting for the daily run); the API
-    container's worker runs it, the model key stays there. --dry-run counts the payees due."""
+    container's worker runs it, the model key stays there. --dry-run counts the payees due.
+    --rename-ai (D670, 14 Dec 2026) asks the payees whose name in force is the AI's again too,
+    each once per name prompt; a person's name is never asked again."""
     from hausbuch.db.session import workspace_transaction
     from hausbuch.jobs.enqueue import enqueue_names_due
     from hausbuch.jobs.payee_names import NAME_LIMIT, due_groups
@@ -1693,8 +1696,13 @@ def payee_names(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
     try:
         with workspace_transaction(engine, args.workspace) as conn:
             today = datetime.now(LOCAL_TIME_ZONE).date()
-            due = len(due_groups(conn, today, limit=10**6))
-            queued = False if args.dry_run else enqueue_names_due(conn, workspace_id=args.workspace)
+            rename = args.rename_ai
+            due = len(due_groups(conn, today, limit=10**6, rename_ai=rename))
+            queued = (
+                False
+                if args.dry_run
+                else enqueue_names_due(conn, workspace_id=args.workspace, rename_ai=rename)
+            )
     except SQLAlchemyError as exc:
         detail = type(getattr(exc, "orig", None) or exc).__name__
         raise CliError(
@@ -1703,7 +1711,8 @@ def payee_names(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
         ) from None
     finally:
         engine.dispose()
-    print(f"{due} payee(s) without a name and not asked yet ({NAME_LIMIT} per run)")
+    which = "without a name or with the AI's" if args.rename_ai else "without a name"
+    print(f"{due} payee(s) {which}, not asked with the current prompt ({NAME_LIMIT} per run)")
     if args.dry_run:
         print("would queue one name run")
     else:
@@ -1891,6 +1900,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     names.add_argument("--workspace", type=UUID, required=True, help="the workspace id")
     names.add_argument("--dry-run", action="store_true", help="count only, queue nothing")
+    names.add_argument(
+        "--rename-ai",
+        action="store_true",
+        help="ask the payees named by the AI again too, with the current prompt (D670); "
+        "a person's name is never asked again",
+    )
     names.set_defaults(command=payee_names, command_name="payee-names")
 
     carry = commands.add_parser(

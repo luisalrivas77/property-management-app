@@ -438,18 +438,26 @@ NAME_TASK = "name_payees"
 NAME_LOCK = "name:payees"
 
 
-def enqueue_names_due(conn: Connection, *, workspace_id: UUID) -> bool:
-    """Queue `name_payees` for the workspace unless one is already waiting to run (as
-    enqueue_judge_due); True when one was queued."""
+def enqueue_names_due(conn: Connection, *, workspace_id: UUID, rename_ai: bool = False) -> bool:
+    """Queue `name_payees` for the workspace unless one of the same kind is already waiting to
+    run (as enqueue_judge_due); True when one was queued. `rename_ai` (D670, `hausbuch
+    payee-names --rename-ai`) asks the AI-named payees again too; a waiting plain run does not
+    stand in for it."""
+    kind = "rename_ai" if rename_ai else "plain"
     queued = conn.execute(
         text(
             "SELECT 1 FROM procrastinate_jobs WHERE lock = :lock AND task_name = :task"
             " AND status = 'todo' AND args->>'workspace_id' = :workspace_id"
+            " AND (CASE WHEN args->>'rename_ai' = 'true' THEN 'rename_ai' ELSE 'plain' END)"
+            " = :kind"
             " LIMIT 1 FOR KEY SHARE"
         ),
-        {"lock": NAME_LOCK, "task": NAME_TASK, "workspace_id": str(workspace_id)},
+        {"lock": NAME_LOCK, "task": NAME_TASK, "workspace_id": str(workspace_id), "kind": kind},
     ).first()
     if queued is not None:
         return False
-    _defer(conn, NAME_TASK, NAME_LOCK, workspace_id=str(workspace_id))
+    if rename_ai:
+        _defer(conn, NAME_TASK, NAME_LOCK, workspace_id=str(workspace_id), rename_ai="true")
+    else:
+        _defer(conn, NAME_TASK, NAME_LOCK, workspace_id=str(workspace_id))
     return True

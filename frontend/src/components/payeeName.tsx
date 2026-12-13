@@ -91,7 +91,7 @@ export function PayeeNameCard({
             type="text"
             className="payee-name-input"
             value={typed}
-            maxLength={80}
+            maxLength={60}
             autoComplete="off"
             autoFocus
             onKeyDown={onKeyDown}
