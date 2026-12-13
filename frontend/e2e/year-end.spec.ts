@@ -98,7 +98,7 @@ test("in December „Jetzt dran“ lists the unpaid invoice and the coin turning
   const billPanel = await openTodo(page, billRow, BILL_TITLE);
   await expect(billPanel).toContainText("Zur Rechnung von Muster Sanitär GmbH vom 20.11.2026 findet das Hausbuch keine Zahlung.");
   await expect(billPanel).toContainText("bis 31.12.2026 gebucht, zählt sie für 2026, später für 2027");
-  await expect(billPanel.getByRole("link", { name: "Rechnung öffnen" })).toHaveAttribute("href", `/documents/${bill}`);
+  await expect(billPanel.getByRole("link", { name: "Rechnung öffnen" })).toHaveAttribute("href", `#d-dokument-${bill}`);
   await expect(billPanel.getByRole("link", { name: "Zu prüfen öffnen" })).toHaveAttribute("href", "/inbox");
   await shot(page, "02-rechnung-panel");
 

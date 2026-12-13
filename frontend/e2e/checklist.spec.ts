@@ -45,7 +45,7 @@ test("the Unterlagen tab shows a present and a missing item", async ({ page, sig
 
   const contract = page.getByRole("listitem").filter({ hasText: "Grundlage für AfA und Spekulationsfrist" });
   await expect(contract).toContainText("Kaufvertrag: vorhanden");
-  await expect(contract.getByRole("link", { name: "Kaufvertrag · 15.03.2024" })).toHaveAttribute("href", `/documents/${document.id}`);
+  await expect(contract.getByRole("link", { name: "Kaufvertrag · 15.03.2024" })).toHaveAttribute("href", `#d-dokument-${document.id}`);
 
   const grundsteuer = page.getByRole("listitem").filter({ hasText: "Grundsteuerbescheid" });
   await expect(grundsteuer).toContainText("Grundsteuerbescheid: fehlt");
