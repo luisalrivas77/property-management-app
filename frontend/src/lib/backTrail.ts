@@ -105,8 +105,10 @@ export function jumpOf(anchor: HTMLAnchorElement): URL | null {
 }
 
 /** The kept place a link to `target` leads back to (a link to where the bar would go, such as a
- * form's „Abbrechen“), or null. */
+ * form's „Abbrechen“), or null. A link with an anchor names its own spot on that page (a block,
+ * a panel), so it is followed as written. */
 export function originAt(target: URL): Origin | null {
+  if (target.hash) return null;
   const top = barOrigin(read(), here());
   return top && top.url === target.pathname + target.search ? top : null;
 }
