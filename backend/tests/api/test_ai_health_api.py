@@ -56,24 +56,26 @@ def _row(engine, ws):
 
 
 UNREACHABLE = ModelCallError(retryable=True, status=529)
+ERROR = ModelCallError(retryable=False, status=400)
 
 
-def test_three_failures_in_a_row_turn_it_off_and_a_success_clears_it(
+def test_three_terminal_failures_in_a_row_turn_it_off_and_a_success_clears_it(
     client_a, client_b, auth_a, app_engine
 ):
     ws = auth_a.workspace_id
     assert ok(client_a.get("/api/ai/health")) == ON  # no row yet
     _call(app_engine, ws)
     assert _row(app_engine, ws)["failures_in_row"] == 0
-    _call(app_engine, ws, failure=UNREACHABLE)
-    _call(app_engine, ws, failure=UNREACHABLE)
+    _call(app_engine, ws, failure=ERROR)
+    _call(app_engine, ws, failure=UNREACHABLE)  # neither counts nor resets the count
+    _call(app_engine, ws, failure=ERROR)
     assert ok(client_a.get("/api/ai/health")) == ON
-    _call(app_engine, ws, failure=UNREACHABLE)
+    _call(app_engine, ws, failure=ERROR)
     row = _row(app_engine, ws)
-    assert (row["failures_in_row"], row["failure_reason"]) == (3, "unreachable")
+    assert (row["failures_in_row"], row["failure_reason"]) == (3, "error")
     assert row["last_success_at"] < row["failing_since"] <= row["last_failure_at"]
     body = ok(client_a.get("/api/ai/health"))
-    assert (body["off"], body["reason"]) == (True, "unreachable")
+    assert (body["off"], body["reason"]) == (True, "error")
     assert datetime.fromisoformat(body["since"]) == row["failing_since"]
     assert ok(client_b.get("/api/ai/health")) == ON  # the other workspace's own row (none)
 
@@ -81,6 +83,38 @@ def test_three_failures_in_a_row_turn_it_off_and_a_success_clears_it(
     row = _row(app_engine, ws)
     assert (row["failures_in_row"], row["failure_reason"], row["failing_since"]) == (0, None, None)
     assert row["last_failure_at"] is not None  # kept: when it last failed
+    assert ok(client_a.get("/api/ai/health")) == ON
+
+
+def test_retryable_failures_never_count_toward_three(client_a, auth_a, app_engine):
+    """The spec's „three terminal failures in a row“: an unreachable provider lights the bar
+    only through the 30 minutes."""
+    ws = auth_a.workspace_id
+    for _ in range(5):
+        _call(app_engine, ws, failure=UNREACHABLE)
+    row = _row(app_engine, ws)
+    assert (row["failures_in_row"], row["failure_reason"]) == (0, "unreachable")
+    assert row["failing_since"] is not None
+    assert ok(client_a.get("/api/ai/health")) == ON
+
+
+def test_saving_or_deleting_the_ai_key_clears_the_bar(client_a, auth_a, app_engine):
+    ws = auth_a.workspace_id
+    _call(app_engine, ws, failure=ModelCallError(retryable=False, status=401))
+    assert ok(client_a.get("/api/ai/health"))["off"] is True
+    # another key changes nothing
+    ok(client_a.put("/api/app-secrets/etherscan_key", json={"value": "etherscan-typed-1"}))
+    assert ok(client_a.get("/api/ai/health"))["off"] is True
+
+    ok(client_a.put("/api/app-secrets/anthropic_api_key", json={"value": "sk-ant-typed-1"}))
+    assert ok(client_a.get("/api/ai/health")) == ON
+    row = _row(app_engine, ws)
+    assert (row["failures_in_row"], row["failure_reason"], row["failing_since"]) == (0, None, None)
+    assert row["last_failure_at"] is not None  # the times stay
+
+    _call(app_engine, ws, failure=ModelCallError(retryable=False, status=400, limit=True))
+    assert ok(client_a.get("/api/ai/health"))["reason"] == "limit"
+    assert client_a.delete("/api/app-secrets/anthropic_api_key").status_code == 204
     assert ok(client_a.get("/api/ai/health")) == ON
 
 
@@ -99,7 +133,7 @@ def test_one_limit_or_access_answer_turns_it_off(client_a, auth_a, app_engine, f
 
 
 def test_one_other_error_is_counted_but_leaves_it_on(client_a, auth_a, app_engine):
-    _call(app_engine, auth_a.workspace_id, failure=ModelCallError(retryable=False, status=400))
+    _call(app_engine, auth_a.workspace_id, failure=ERROR)
     assert _row(app_engine, auth_a.workspace_id)["failure_reason"] == "error"
     assert ok(client_a.get("/api/ai/health")) == ON
 

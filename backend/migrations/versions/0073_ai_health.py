@@ -6,12 +6,15 @@ Spec: docs/phases/phase-10.md §7.59 4 (13 Dec 2026, Luis's go).
 One row per workspace, replaced in place on every model call's outcome (ai.provenance
 record_ai_call → services.ai_health.record_outcome, one upsert in the call's own transaction):
 a success sets `last_success_at` and clears the streak (`failures_in_row` 0, `failure_reason` and
-`failing_since` NULL); a failure sets `last_failure_at` and the reason read from the error, counts
-`failures_in_row` up and sets `failing_since` when the streak starts. `failing_since` (the first
-failure of the current streak) is beside the spec's four fields so the rule's „no success for 30
-minutes while calls were made“ spans the failing calls themselves, never the time since an old
-success (rules/ai_health.py). The ai_call rows stay the record of each call; this row is a
-running state, so it writes no event and keeps no history.
+`failing_since` NULL); a failure sets `last_failure_at` and the reason read from the error, sets
+`failing_since` when the streak starts, and counts `failures_in_row` up only when it is terminal
+(not retryable: the spec's „three terminal failures in a row“; a retryable failure neither counts
+nor resets it). `failing_since` (the first failure of any kind since the last success) is beside
+the spec's four fields so the rule's „no success for 30 minutes while calls were made“ spans the
+failing calls themselves, never the time since an old success (rules/ai_health.py). Saving or
+deleting the workspace's AI key clears the streak too (services.ai_health.reset). The ai_call
+rows stay the record of each call; this row is a running state, so it writes no event and keeps
+no history.
 
 Outside the data version on purpose, as 0058's `member_locale`: no `mark_data_version` or
 `mark_table_version` trigger, so a model call never makes the household's kept answers be
@@ -45,9 +48,10 @@ CREATE TABLE ai_health (
     failures_in_row  integer NOT NULL DEFAULT 0 CHECK (failures_in_row >= 0),
     failing_since    timestamptz,
     updated_at       timestamptz NOT NULL DEFAULT now(),
-    -- a streak has its reason and its start; no streak has neither
-    CHECK ((failures_in_row = 0) = (failure_reason IS NULL)),
-    CHECK ((failures_in_row = 0) = (failing_since IS NULL))
+    -- a streak has its reason and its start, no streak has neither, and only a streak counts
+    -- terminal failures (failures_in_row: terminal failures since the last success)
+    CHECK ((failing_since IS NULL) = (failure_reason IS NULL)),
+    CHECK (failing_since IS NOT NULL OR failures_in_row = 0)
 );
 COMMENT ON TABLE ai_health IS
     'Phase 10 §7.59 4, D668: the latest model call outcomes of the workspace, for the bar '

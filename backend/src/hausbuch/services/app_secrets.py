@@ -57,6 +57,7 @@ from hausbuch.settings import (
     _is_http_url,
 )
 
+from . import ai_health
 from .allocations import user_id
 from .bank_credentials import NONCE_BYTES, derive_key, seal, unseal
 from .context import CommandContext
@@ -631,6 +632,7 @@ def set_secret(
         ctx.workspace_id,
         AppSecretChanged(name=name),
     )
+    _reset_ai_health(ctx, name)
     return _state(ctx.conn, settings, name)
 
 
@@ -648,7 +650,16 @@ def delete_secret(ctx: CommandContext, name: AppSecretName) -> bool:
         ctx.workspace_id,
         AppSecretChanged(name=name),
     )
+    _reset_ai_health(ctx, name)
     return True
+
+
+def _reset_ai_health(ctx: CommandContext, name: AppSecretName) -> None:
+    """A saved or deleted AI key clears the bar „KI ist aus“ at once (phase 10 §7.59 4,
+    D668): the fix is made, and the next call shows whether it worked. The provider choice
+    (D666, with Gemini) is to reset it the same way."""
+    if name is N.ANTHROPIC_API_KEY:
+        ai_health.reset(ctx.conn)
 
 
 __all__ = [
