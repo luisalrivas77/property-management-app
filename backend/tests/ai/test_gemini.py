@@ -41,6 +41,7 @@ from hausbuch.ai.requests import (
 from hausbuch.evals.reading import eval_settings
 from hausbuch.rules.ai_health import AiFailureReason, failure_reason
 from hausbuch.rules.extraction_parse import parse_lines
+from hausbuch.rules.performance.wirtschaftsplan import printed_passable
 from hausbuch.schemas.ai import AiJob
 from hausbuch.schemas.enums import ExtractionKind
 
@@ -449,8 +450,8 @@ def _answer(entries: list[dict]) -> dict:
     }
 
 
-def _extract(entries: list[dict], kind=ExtractionKind.INVOICE):
-    request = extract_request(SETTINGS, kind, _document(_pdf(PAGES)))
+def _extract(entries: list[dict], kind=ExtractionKind.INVOICE, pages=PAGES):
+    request = extract_request(SETTINGS, kind, _document(_pdf(pages)))
     client, _ = _client((200, _answer(entries)))
     response = client.send(request)
     return request, response, parse_lines(response.blocks, kind)
@@ -493,6 +494,66 @@ def test_the_page_counts_within_the_chunk_and_quotes_forgive_spacing_only():
     assert values["amount_total"].source.page == 2
     assert values["amount_total"].confidence == "high"
     assert values["document_date"].source is None  # one digit differs
+
+
+@pytest.mark.parametrize(
+    ("lines", "quote"),
+    [
+        # a table: the header's „umlagefähig“ one line up from the row's amounts
+        (
+            ["umlagefähig nicht umlagefähig", "Hausgeld monatlich 230,00 120,00"],
+            "umlagefähig Hausgeld monatlich 230,00",
+        ),
+        # the „nicht“ the model's quote left out
+        (["davon nicht umlagefähig 120,00 EUR"], "umlagefähig 120,00 EUR"),
+    ],
+)
+def test_the_citation_is_the_pages_lines_so_a_passable_part_reads_as_printed(lines, quote):
+    """The quote is kept as the page's own whole lines (rules.quote_check.quote_lines), so the
+    Wirtschaftsplan's printed „davon umlagefähig“ reads the document's line, never the model's
+    shortened string, and finds nothing passable here."""
+    amount = quote.split()[-2] if quote.endswith("EUR") else quote.split()[-1]
+    _, _, values = _extract(
+        [{"field": "hausgeld_umlagefaehig_monthly", "value": amount, "page": 1, "quote": quote}],
+        kind=ExtractionKind.WIRTSCHAFTSPLAN,
+        pages=[lines],
+    )
+    value = values["hausgeld_umlagefaehig_monthly"]
+    assert value.source is not None and value.source.quote in ("\n".join(lines), lines[0])
+    assert quote not in value.source.quote.splitlines()
+    assert printed_passable(value) is None
+
+
+def test_a_footnote_mark_read_as_a_digit_is_not_high():
+    """`Kaltmiete² 850,00 EUR` read as 2.850,00: quoted with the mark as a digit it is not
+    found; quoted as printed, the page's line holds no 2850 — never high."""
+    pages = [["Kaltmiete² 850,00 EUR"]]
+    for quote in ("Kaltmiete2 850,00 EUR", "Kaltmiete² 850,00 EUR"):
+        _, _, values = _extract(
+            [{"field": "cold_rent", "value": "2.850,00", "page": 1, "quote": quote}],
+            kind=ExtractionKind.LEASE,
+            pages=pages,
+        )
+        assert values["cold_rent"].confidence != "high", quote
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"candidates": "x"},
+        {"candidates": ["x"]},
+        {"candidates": [{"content": {"parts": ["x"]}, "finishReason": "STOP"}]},
+        {"candidates": [{"content": {"parts": "x"}}]},
+        {"candidates": [{"content": [], "finishReason": "STOP"}]},
+        {"candidates": [{"content": {"parts": []}, "finishReason": ["STOP"]}]},
+        {"candidates": [], "usageMetadata": []},
+    ],
+)
+def test_a_wrongly_shaped_answer_is_sent_again(answer):
+    client, _ = _client((200, answer))
+    with pytest.raises(ModelCallError) as caught:
+        client.send(classify_request(SETTINGS, _document(_pdf([["x"]]))))
+    assert caught.value.retryable and caught.value.status == 200
 
 
 def test_values_outside_the_asked_fields_and_odd_entries_are_dropped():

@@ -47,7 +47,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
-from hausbuch.rules.quote_check import quote_on_page
+from hausbuch.rules.quote_check import quote_lines
 from hausbuch.schemas.ai import AiJob, CitedTextBlock, PageCitation
 from hausbuch.settings import Settings
 
@@ -276,6 +276,31 @@ def to_response(body: Mapping[str, Any], request: ModelRequest, duration_ms: int
     )
 
 
+def well_shaped(answer: Any) -> bool:
+    """Whether a 200 answer has the shape to_response reads (an object; candidates a list of
+    objects, each one's content an object with a list of object parts and a text finish
+    reason; usageMetadata an object). Any other is a broken answer, sent again (retryable)."""
+
+    def optional(value: Any, kind: type) -> bool:
+        return value is None or isinstance(value, kind)
+
+    if not isinstance(answer, dict) or not optional(answer.get("usageMetadata"), dict):
+        return False
+    candidates = answer.get("candidates")
+    if not optional(candidates, list):
+        return False
+    for candidate in candidates or []:
+        if not isinstance(candidate, dict) or not optional(candidate.get("finishReason"), str):
+            return False
+        content = candidate.get("content")
+        if not optional(content, dict):
+            return False
+        parts = (content or {}).get("parts")
+        if not optional(parts, list) or not all(isinstance(p, dict) for p in parts or []):
+            return False
+    return True
+
+
 def _count(usage: Mapping[str, Any], key: str) -> int | None:
     value = usage.get(key)
     return value if isinstance(value, int) and value >= 0 else None
@@ -301,7 +326,8 @@ def document_pages(request: ModelRequest) -> list[str]:
 def quoted_blocks(text: str, fields: Sequence[str], pages: Sequence[str]) -> list[CitedTextBlock]:
     """The JSON answer of the extract request as the blocks of a cited Claude answer (as
     ai.fake.cited_response builds them): per entry an uncited `field: ` block and its value,
-    citing the quote only when the quote is on the page it names. A value's line breaks
+    citing only a quote found on the page it names, and then as the page's own whole lines
+    that hold it (rules.quote_check.quote_lines). A value's line breaks
     become spaces (one line per field). An answer that is no JSON of the schema's shape gives
     no blocks, so the job finds no field and sends it again (ai.unparsable); its text is then
     not stored either."""
@@ -322,15 +348,15 @@ def quoted_blocks(text: str, fields: Sequence[str], pages: Sequence[str]) -> lis
         value = " ".join(str(value).split()) if isinstance(value, (str, int, float)) else ""
         prefix = ("\n" if blocks else "") + f"{key}: "
         quote, page = entry.get("quote"), entry.get("page")
-        if (
-            isinstance(quote, str)
-            and isinstance(page, int)
-            and not isinstance(page, bool)
-            and value
-            and quote_on_page(quote, page, pages)
-        ):
+        found = (
+            quote_lines(quote, page, pages)
+            if isinstance(quote, str) and isinstance(page, int) and not isinstance(page, bool)
+            else None
+        )
+        if value and found:
+            # the page's own lines, never the model's string (rules.quote_check)
             citation = PageCitation(
-                cited_text=quote, start_page_number=page, end_page_number=page + 1
+                cited_text=found, start_page_number=page, end_page_number=page + 1
             )
             blocks.append(CitedTextBlock(text=prefix))
             blocks.append(CitedTextBlock(text=value, citations=[citation]))
@@ -456,7 +482,7 @@ class GeminiVertexClient:
         duration_ms = _elapsed_ms(started)
         if status != 200:
             raise call_error(status, answer, duration_ms)
-        if not isinstance(answer, dict):
+        if not well_shaped(answer):
             raise ModelCallError(retryable=True, status=status, duration_ms=duration_ms)
         return to_response(answer, request, duration_ms)
 
