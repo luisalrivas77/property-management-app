@@ -103,6 +103,8 @@ type Messages = (typeof budgetPanels)["de"];
 /** The budget's panel ids of `#d-monatsbudget-<id>` that open „Euer Budget“ (frame 12); `puffer`
  * leads to Reserve. */
 const BUDGET_IDS = ["offen", "rest"];
+/** A Variabel group's panel under `#d-budget-var-<class>.<group>` (§7.56 2, frame 17.2). */
+const VARIABLE_PREFIX = "var-";
 /** „Kategorien verschieben“ under `#d-budget-<id>`, from Notwendiges, Wünsche or the budget. */
 const MOVE_PREFIX = "verschieben";
 /** A list of more than five rows shows four and folds the rest (mockups README rule 10). */
@@ -115,7 +117,7 @@ export type BudgetPanelKind =
   | { frame: "budget" }
   | { frame: "line"; key: LineKey }
   | { frame: "saving" }
-  | { frame: "group"; key: LineKey; group: string }
+  | { frame: "group"; key: LineKey; group: string; variable?: boolean }
   | { frame: "move"; key: LineKey }
   | { frame: "abo"; key: string }
   | { frame: "goals" };
@@ -138,9 +140,11 @@ export function budgetPanelKind(ids: {
     return { frame: "move", key: "need" };
   if (id === `${MOVE_PREFIX}-want`) return { frame: "move", key: "want" };
   if (id !== null) {
-    const [key, group] = id.split(".");
+    // §7.56 2 (D662, frame 17.2): a Variabel group opens its payments of the month
+    const variable = id.startsWith(VARIABLE_PREFIX);
+    const [key, group] = (variable ? id.slice(VARIABLE_PREFIX.length) : id).split(".");
     if ((key === "need" || key === "want") && group)
-      return { frame: "group", key, group };
+      return variable ? { frame: "group", key, group, variable } : { frame: "group", key, group };
   }
   if (ids.budget !== null && BUDGET_IDS.includes(ids.budget))
     return { frame: "budget" };
@@ -281,6 +285,7 @@ export function MonthBudgetPanels({
           view={view}
           state={state}
           fixed={fixed}
+          variable={kind.variable ?? false}
         />
       ) : null}
       {kind.frame === "move" ? (
@@ -347,9 +352,22 @@ function AboPanel({
   const series = (recurring.data?.series ?? []).find((s) => seriesId(s) === seriesKey);
   const className = lineName(b, found.line);
   const tone = LINE_TONE[found.line] ?? "cw";
+  // §7.55 3 (frame 17.5): the payments the card joins to this row by their name
+  const line = lineOf(view, found.line);
+  const joined = (line?.fixed_named ?? []).find((entry) => entry.keys[0] === seriesKey);
+  const extras = (joined?.keys.slice(1) ?? [])
+    .map((key) => (line?.fixed ?? []).find((p) => p.key === key))
+    .filter((p): p is BudgetFixedPayment => p !== undefined);
   if (series?.source === "ai")
     return (
-      <AiSubscriptionPanel row={found.row} className={className} tone={tone} onDone={onDone} onChanged={onChanged} />
+      <AiSubscriptionPanel
+        row={found.row}
+        className={className}
+        tone={tone}
+        extras={extras}
+        onDone={onDone}
+        onChanged={onChanged}
+      />
     );
   // undefined without a saved budget; null when the saved budget does not hold this payment
   const saved = fixed?.saved ? (fixed.saved.fixed ?? []).find((x) => x.key === seriesKey) ?? null : undefined;
@@ -359,6 +377,7 @@ function AboPanel({
       className={className}
       tone={tone}
       saved={saved}
+      extras={extras}
       onDone={onDone}
       onChanged={onChanged}
     />
@@ -743,9 +762,9 @@ function LinePanel({
             span={span}
           />
         ) : null}
-        {line ? <VariableCard line={line} /> : null}
+        {line ? <VariableCard line={line} link={(group) => classLink(`${VARIABLE_PREFIX}${lineKey}.${group}`)} /> : null}
         {judged.length > 0 && fixed ? (
-          <JudgedCard rows={judged} label={budgetLabelOf(fixed)} link={classLink} />
+          <JudgedCard rows={judged} label={budgetLabelOf(fixed)} link={classLink} tone={tone} />
         ) : running ? (
           <Card label={b.thisMonth}>
             <CardHead aside={<b>{b.againstMean}</b>}>{b.thisMonth}</CardHead>
@@ -918,12 +937,16 @@ function GroupPanel({
   view,
   state,
   fixed,
+  variable = false,
 }: {
   lineKey: LineKey;
   group: string;
   view: BudgetView;
   state: MonthState;
   fixed?: FixedBudgetView;
+  /** §7.56 2 (D662, frame 17.2): opened from „Variabel“: the month's payments by name, newest
+   * first, in place of the subcategories; the window's mean below as before. */
+  variable?: boolean;
 }) {
   const b = useT(budgetPanels);
   const p = usePlanFormat();
@@ -984,7 +1007,7 @@ function GroupPanel({
     <>
       <PanelHead
         eyebrow={b.eyebrowMonth(
-          lineName(b, lineKey),
+          variable ? b.variable : lineName(b, lineKey),
           `${short} ${month.slice(0, 4)}`,
         )}
         tone={tone}
@@ -1013,7 +1036,12 @@ function GroupPanel({
       <PanelBody>
         {/* „nichts ausgegeben“ only when the group's amount says so; an answer without the
             month's codes (none served) shows no card rather than a wrong sentence. */}
-        {codes.length > 0 ? (
+        {variable ? (
+          <Card label={b.paymentsIn(short)}>
+            <CardHead>{b.paymentsIn(short)}</CardHead>
+            <MonthGroupPayments month={month} codes={codes} tone={tone} fixedRows={line?.fixed ?? []} />
+          </Card>
+        ) : codes.length > 0 ? (
           <Card label={b.subcategories(short)}>
             <CardHead>{b.subcategories(short)}</CardHead>
             <MonthSubcategories month={month} codes={codes} tone={tone} />
@@ -1086,6 +1114,66 @@ function MonthSubcategories({
       more={codes.slice(shown).map((c, i) => row(c, i + shown))}
     >
       {codes.slice(0, shown).map(row)}
+    </Fold>
+  );
+}
+
+/** §7.56 2 (D662, frame 17.2): a group's payments of the month, newest first, each by its
+ * payee's name (D660), a fixed payment marked „fest“; the month's lines read once (GET
+ * /household/month-lines, the same read as the subcategories'); more than five fold. */
+function MonthGroupPayments({
+  month,
+  codes,
+  tone,
+  fixedRows,
+}: {
+  month: string;
+  codes: BudgetRunningCode[];
+  tone: Tone;
+  fixedRows: BudgetFixedPayment[];
+}) {
+  const b = useT(budgetPanels);
+  const kf = useKitFormat();
+  const paymentLink = usePaymentLink();
+  const recurring = useLoad(loadRecurring);
+  const load = useCallback(
+    () => ok(api.GET("/api/household/month-lines", { params: { query: { month } } })),
+    [month],
+  );
+  const lines = useLoad(load);
+  if (lines.data === undefined)
+    return lines.error != null ? <ErrorNotice error={lines.error} /> : <LoadingLine />;
+  const inGroup = new Set<string>(codes.map((c) => c.category));
+  const payments = (lines.data.lines ?? [])
+    .filter((l) => inGroup.has(l.category))
+    .flatMap((l) => l.payments ?? [])
+    .sort((a, z) => (a.booked_on < z.booked_on ? 1 : a.booked_on > z.booked_on ? -1 : 0));
+  // the class's fixed payments, by their series' payments (GET /household/recurring, kept)
+  const fixedKeys = new Set(fixedRows.map((row) => row.key));
+  const fixedIds = new Set(
+    (recurring.data?.series ?? [])
+      .filter((series) => fixedKeys.has(seriesId(series)))
+      .flatMap((series) => (series.lines ?? []).map((l) => l.allocation_id)),
+  );
+  if (payments.length === 0) return <p className="k-one">{b.noPaymentsMonth}</p>;
+  const row = (payment: CategoryPayment) => (
+    <PaymentRow
+      key={payment.allocation_id}
+      day={kf.numDay(payment.booked_on)}
+      label={payment.name || payment.payee || payment.purpose || categoryLabel(payment.category)}
+      sub={
+        payment.one_off ? b.oneOffBadge : fixedIds.has(payment.allocation_id) ? b.fixedMark : undefined
+      }
+      tone={tone}
+      figure={kf.euro(unsigned(payment.amount))}
+      link={paymentLink(payment)}
+    />
+  );
+  if (payments.length <= FOLD_AFTER) return <>{payments.map(row)}</>;
+  const shown = FOLD_AFTER - 1;
+  return (
+    <Fold openLabel={b.allPayments(payments.length)} closeLabel={b.fewer} more={payments.slice(shown).map(row)}>
+      {payments.slice(0, shown).map(row)}
     </Fold>
   );
 }
@@ -1213,7 +1301,7 @@ function Payments({
           key={payment.allocation_id}
           day={kf.numDay(payment.booked_on)}
           label={
-            payment.payee || payment.purpose || categoryLabel(payment.category)
+            payment.name || payment.payee || payment.purpose || categoryLabel(payment.category)
           }
           sub={payment.one_off ? b.oneOffBadge : undefined}
           tone={tone}

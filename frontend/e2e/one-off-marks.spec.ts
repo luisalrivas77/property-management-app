@@ -1,16 +1,16 @@
 // A payment's one-off part in its detail panel on Konten › Umsätze (phase 10 §7.12 (b), §7.18
-// (f), (g), (i); mockup 33a v16 frames 15–18). The account and its lines are the real API of a
-// fresh workspace (a private account with the sample camt file); GET /household/one-off-marks and
-// the writes are mocked, since the server's decision depends on months of spending and the AI's
-// judgements. Invented figures only.
+// (f), (g), (i)): since §7.55 4 (D661, mockup 33a v17 frame 17.6k) the card „So zählt die Zahlung“
+// as in Zu prüfen, in place of the plain block of 33a v16 frames 15–18. The account and its lines
+// are the real API of a fresh workspace (a private account with the sample camt file); GET
+// /household/one-off-marks and the writes are mocked, since the server's decision depends on
+// months of spending and the AI's judgements. Invented figures only.
 //
-// - A part the app counts normally says why and offers „Als einmalig markieren“; a person's mark
-//   is undone by „Doch normal zählen“ (`regular`) and „Wieder automatisch erkennen“ (`auto`).
-// - A part the AI made one-off shows „automatisch erkannt“ and its reason; „Doch normal zählen“
-//   writes `payee_regular` and says the payee is no longer marked; „Wieder …“ `payee_auto`.
-// - The size rule's words; an everyday purchase offers nothing; several parts are named.
-// - A payment with no part (income, a transfer, a rental line) shows nothing.
-// - Phone width, light and dark: no sideways scroll.
+// - „Einmalig“ marks a part; „Normal“ (`regular`) and „Wieder automatisch erkennen“ (`auto`) undo
+//   it; a part the AI made one-off: „Normal“ writes `payee_regular`, the undo `payee_auto`.
+// - „Abo oder Vertrag“ marks the payee (`payee_subscription`), what „Ja, ein Abo“ did.
+// - The payee's name: the AI's „Übernehmen“, „Name ändern“ (§7.55 3, D660).
+// - Several parts, each its card; a payment not booked yet holds its answer; phone width, light and dark.
+// - Zu prüfen's card as before.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -65,7 +65,7 @@ async function marks(page: Page, line: Transaction, initial: PaymentOneOff[]): P
       case "regular":
         return { ...part, marked: false, decision: { ...part.decision, one_off: false, step: "mark" } };
       case "payee_regular":
-        return { ...part, marked: false, decision: { ...part.decision, one_off: false, step: "mark", payee_regular: true } };
+        return { ...part, marked: false, decision: { ...part.decision, one_off: false, step: "payee", payee_regular: true } };
       case "payee_subscription": // §7.35 (a): „Abo“, the person's series holds it now
         return { ...part, decision: { ...part.decision, one_off: false, step: "series", abo: "mark" } };
       case "subscription": // „Ja, ein Abo“: the AI's series holds it now
@@ -116,7 +116,12 @@ function linePath(accountId: string, line: Transaction): string {
   return `/accounts/${accountId}?tab=umsaetze&monat=${line.booking_date.slice(0, 7)}#d-umsatz-${line.id}`;
 }
 
-test("„Als einmalig markieren“ marks the payment's part, „Doch normal zählen“ and „Wieder automatisch erkennen“ undo it", async ({
+/** The payment panel on Konten › Umsätze, the side column at this width. */
+function linePanel(page: Page) {
+  return page.getByRole("complementary");
+}
+
+test("Konten's payment panel has „So zählt die Zahlung“: „Einmalig“ marks the part, „Normal“ and „Wieder automatisch erkennen“ undo it (§7.55 4, frame 17.6k)", async ({
   page,
   signedIn,
 }) => {
@@ -125,129 +130,122 @@ test("„Als einmalig markieren“ marks the payment's part, „Doch normal zäh
   const state = await marks(page, line, [part(PART_A, "hh_restaurant", "84.20")]);
 
   await page.goto(linePath(accountId, line));
-  const panel = page.getByRole("complementary");
-  await expect(panel).toContainText("Warum nicht einmalig");
-  await expect(panel).toContainText("zählt normal");
-  const mark = panel.getByRole("button", { name: "Als einmalig markieren", exact: true });
-  await mark.click();
-  await expect(panel).toContainText("Warum einmalig");
-  await expect(panel).toContainText("von euch markiert");
-  expect(state.posted).toEqual([{ allocation_id: PART_A, answer: "one_off" }]);
-
-  await panel.getByRole("button", { name: "Doch normal zählen", exact: true }).click();
-  await expect(panel).toContainText("von euch auf normal gesetzt");
-  await panel.getByRole("button", { name: "Wieder automatisch erkennen", exact: true }).click();
-  await expect(panel).toContainText("zählt normal");
-  expect(state.posted).toEqual([
+  const card = linePanel(page).getByRole("region", { name: "So zählt die Zahlung" });
+  await expect(card.getByRole("button", { name: "Normal", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByRole("button", { name: "Abo oder Vertrag", exact: true })).toBeVisible();
+  // frame 17.6: three separate buttons, no line under them
+  await expect(card.locator("p.zp-line")).toHaveCount(0);
+  await card.getByRole("button", { name: "Einmalig", exact: true }).click();
+  await expect(card.getByRole("button", { name: "Einmalig", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(card).toContainText("von euch markiert");
+  await card.getByRole("button", { name: "Normal", exact: true }).click();
+  await expect(card.getByRole("button", { name: "Normal", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await card.getByRole("button", { name: "Wieder automatisch erkennen", exact: true }).click();
+  await expect.poll(() => state.posted).toEqual([
     { allocation_id: PART_A, answer: "one_off" },
     { allocation_id: PART_A, answer: "regular" },
     { allocation_id: PART_A, answer: "auto" },
   ]);
+  // the plain one-off block of before is gone
+  await expect(linePanel(page).getByRole("button", { name: /einmalig markieren/ })).toHaveCount(0);
 });
 
-test("a part the AI made one-off shows its reason; „Doch normal zählen“ sets its payee to normal", async ({ page, signedIn }) => {
+test("a part the AI made one-off: „Normal“ sets its payee to normal, „Wieder automatisch erkennen“ ends that", async ({ page, signedIn }) => {
   void signedIn;
   const { accountId, line } = await privateLine(page);
   const judgement = { kind: "one_off_purchase", interval: null, reason: "einmalige Anschaffung (Konzertkarten)", counts: true, below_minimum: false } as const;
   const state = await marks(page, line, [part(PART_A, "hh_outings", "180.00", { one_off: true, step: "ai", auto_one_off: true }, { judgement })]);
 
   await page.goto(linePath(accountId, line));
-  const panel = page.getByRole("complementary");
-  await expect(panel).toContainText("automatisch erkannt");
-  await expect(panel).toContainText("Warum einmalig");
-  await expect(panel).toContainText("einmalige Anschaffung (Konzertkarten)");
-  await panel.getByRole("button", { name: "Doch normal zählen", exact: true }).click();
-  await expect(panel.getByRole("status").filter({ hasText: "Für diesen Empfänger" })).toContainText("Für diesen Empfänger markiert die App nichts mehr automatisch.");
-  expect(state.posted).toEqual([{ allocation_id: PART_A, answer: "payee_regular" }]);
-  await panel.getByRole("button", { name: "Wieder automatisch erkennen", exact: true }).click();
-  expect(state.posted[1]).toEqual({ allocation_id: PART_A, answer: "payee_auto" });
+  const card = linePanel(page).getByRole("region", { name: "So zählt die Zahlung" });
+  await expect(card.getByRole("button", { name: "Einmalig", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(card).toContainText("automatisch erkannt");
+  // why the app counts it so stays readable on the buttons (their group's title)
+  await expect(card.locator(".zp-kind-seg")).toHaveAttribute("title", "einmalige Anschaffung (Konzertkarten)");
+  await card.getByRole("button", { name: "Normal", exact: true }).click();
+  await expect.poll(() => state.posted).toEqual([{ allocation_id: PART_A, answer: "payee_regular" }]);
+  await card.getByRole("button", { name: "Wieder automatisch erkennen", exact: true }).click();
+  await expect.poll(() => state.posted[1]).toEqual({ allocation_id: PART_A, answer: "payee_auto" });
 });
 
-test("„Ein Abo?“: an unsure subscription offers „Ja, ein Abo“, which makes it a fixed payment", async ({ page, signedIn }) => {
+test("an unsure subscription on Konten: „Abo oder Vertrag“ marks its payee (what „Ja, ein Abo“ did)", async ({ page, signedIn }) => {
   void signedIn;
   const { accountId, line } = await privateLine(page);
   const judgement = { kind: "subscription", interval: "monthly", reason: "Streamingdienst, Monatsbetrag", counts: false, below_minimum: false } as const;
-  const state = await marks(page, line, [part(PART_A, "hh_streaming", "8.99", {}, { judgement })]);
+  const state = await marks(page, line, [part(PART_A, "hh_streaming", "8.99", {}, { judgement, payee: "Videodienst Beispiel" })]);
 
   await page.goto(linePath(accountId, line));
-  const panel = page.getByRole("complementary");
-  await expect(panel).toContainText("Streamingdienst, Monatsbetrag");
-  await panel.getByRole("button", { name: "Ja, ein Abo", exact: true }).click();
-  await expect(panel).toContainText("feste Zahlung");
-  await expect(panel.getByRole("button", { name: "Ja, ein Abo", exact: true })).toHaveCount(0);
-  expect(state.posted).toEqual([{ allocation_id: PART_A, answer: "subscription" }]);
+  const card = linePanel(page).getByRole("region", { name: "So zählt die Zahlung" });
+  await expect(card).toContainText("noch offen");
+  await card.getByRole("button", { name: "Abo oder Vertrag", exact: true }).click();
+  await expect(card.getByRole("button", { name: "Abo oder Vertrag", exact: true })).toHaveAttribute("aria-pressed", "true");
+  expect(state.posted).toEqual([{ allocation_id: PART_A, answer: "payee_subscription" }]);
 });
 
-test("„Ein Abo?“ on a payment its category decided also offers „Doch normal zählen“, which ends the question", async ({ page, signedIn }) => {
+test("the payment panel names its payee: the AI's name „Übernehmen“, „Name ändern“ (§7.55 3, D660)", async ({ page, signedIn }) => {
   void signedIn;
   const { accountId, line } = await privateLine(page);
-  const judgement = { kind: "subscription", interval: "monthly", reason: "Mobilfunkvertrag, monatlich", counts: false, below_minimum: false } as const;
-  const state = await marks(page, line, [part(PART_A, "hh_mobile_phone", "15.00", { step: "category" }, { judgement })]);
+  await marks(page, line, [part(PART_A, "hh_gaming", "59.99", {}, { payee: "MICROSOFT*XBOX STORE", name: "Xbox Store", name_source: "ai" })]);
+  const names: unknown[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/household/payee-names",
+    (route: Route) => {
+      names.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, json: { key: "k", name: "Xbox", name_source: "person" } });
+    },
+  );
 
   await page.goto(linePath(accountId, line));
-  const panel = page.getByRole("complementary");
-  await expect(panel.getByRole("button", { name: "Ja, ein Abo", exact: true })).toBeVisible();
-  await panel.getByRole("button", { name: "Doch normal zählen", exact: true }).click();
-  await expect.poll(() => state.posted).toEqual([{ allocation_id: PART_A, answer: "regular" }]);
+  const card = linePanel(page).getByRole("region", { name: "Name" });
+  await expect(card.getByTestId("payee-name")).toHaveText("Vorschlag: Xbox Store");
+  await expect(card.getByText("Auf dem Kontoauszug: MICROSOFT*XBOX STORE")).toBeVisible();
+  await card.getByRole("button", { name: "Übernehmen" }).click();
+  await expect.poll(() => names).toEqual([{ allocation_id: PART_A, name: "Xbox Store" }]);
+  await card.getByRole("button", { name: "Name ändern" }).click();
+  await card.getByRole("textbox", { name: "Name" }).fill("Xbox");
+  await card.getByRole("button", { name: "Speichern" }).click();
+  await expect.poll(() => names.length).toBe(2);
+  expect(names[1]).toEqual({ allocation_id: PART_A, name: "Xbox" });
 });
 
-test("a payment the size rule could not compare yet says so", async ({ page, signedIn }) => {
+test("several parts each get their card; a payment not booked yet holds its answer; phone width, light and dark", async ({ page, signedIn }) => {
   void signedIn;
   const { accountId, line } = await privateLine(page);
-  await marks(page, line, [part(PART_A, "hh_electronics", "400.00", { size_checked: false })]);
+  const two = [part(PART_A, "hh_restaurant", "40.00"), part(PART_B, "hh_clothing", "60.00", { one_off: true, step: "mark" }, { marked: true })];
+  const state = await marks(page, line, two);
 
   await page.goto(linePath(accountId, line));
-  const panel = page.getByRole("complementary");
-  await expect(panel).toContainText("noch zu wenige Monate für den Größenvergleich");
-  await expect(panel).not.toContainText("nicht groß genug");
-});
+  const panel = linePanel(page);
+  const cards = panel.getByRole("region", { name: "So zählt die Zahlung" });
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toContainText("Restaurant");
+  await expect(cards.nth(1)).toContainText("Kleidung & Schuhe");
+  await cards.nth(0).getByRole("button", { name: "Einmalig", exact: true }).click();
+  await expect.poll(() => state.posted).toEqual([{ allocation_id: PART_A, answer: "one_off" }]);
 
-test("the size rule, an everyday purchase and several parts; no part shows nothing", async ({ page, signedIn }) => {
-  void signedIn;
-  const { accountId, line } = await privateLine(page);
-  const state = await marks(page, line, [part(PART_A, "hh_dental_optical", "300.00", { one_off: true, step: "size", auto_one_off: true })]);
-
-  await page.goto(linePath(accountId, line));
-  const panel = page.getByRole("complementary");
-  await expect(panel).toContainText("einzelne Rechnung über 250 €, keine feste Reihe");
-  await expect(panel.getByRole("button", { name: "Doch normal zählen", exact: true })).toBeVisible();
-
-  // An everyday purchase is never one-off: it says why and offers nothing.
-  state.parts = [part(PART_A, "hh_supermarket", "98.70", { step: "everyday" })];
-  await page.reload();
-  await expect(panel).toContainText("Alltagseinkauf, zählt nie als einmalig");
-  await expect(panel.getByRole("button", { name: /einmalig markieren|normal zählen/ })).toHaveCount(0);
-
-  // Two parts: each button names its part, and only that part is written.
-  state.parts = [part(PART_A, "hh_restaurant", "40.00"), part(PART_B, "hh_clothing", "60.00", { one_off: true, step: "mark" }, { marked: true })];
-  await page.reload();
-  const first = panel.getByRole("button", { name: "Als einmalig markieren: Restaurant" });
-  await expect(first).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Doch normal zählen: Kleidung & Schuhe" })).toBeVisible();
-  await first.click();
-  await expect(panel.getByRole("button", { name: "Doch normal zählen: Restaurant" })).toBeVisible();
-  expect(state.posted).toEqual([{ allocation_id: PART_A, answer: "one_off" }]);
-
-  // Nothing to decide: no button and no note.
+  // No part yet (the payment is not booked): one card holds the answer until „Bestätigen“, as
+  // in Zu prüfen, and writes nothing.
   state.parts = [];
   await page.reload();
   await expect(panel.getByRole("heading").first()).toBeVisible();
-  await expect(panel.getByRole("button", { name: /einmalig markieren|normal zählen/ })).toHaveCount(0);
+  await expect(panel.getByRole("region", { name: "So zählt die Zahlung" })).toHaveCount(1);
+  await panel.getByRole("region", { name: "So zählt die Zahlung" }).getByRole("button", { name: "Einmalig", exact: true }).click();
+  expect(state.posted).toEqual([{ allocation_id: PART_A, answer: "one_off" }]);
 
   // Phone width, light and dark: the panel fits without a sideways scroll.
-  state.parts = [part(PART_A, "hh_restaurant", "40.00"), part(PART_B, "hh_clothing", "60.00", { one_off: true, step: "mark" }, { marked: true })];
+  state.parts = two;
   await page.setViewportSize({ width: 390, height: 844 });
   const backgrounds: string[] = [];
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto("about:blank");
     await page.goto(linePath(accountId, line));
-    const shown = page.getByRole("button", { name: "Doch normal zählen: Kleidung & Schuhe" });
+    const shown = page.getByRole("region", { name: /So zählt die Zahlung/ }).last();
     await expect(shown).toBeVisible();
     await shown.scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     backgrounds.push(await page.evaluate(() => getComputedStyle(document.body).backgroundColor));
-    await page.screenshot({ path: test.info().outputPath(`one-off-mark-${scheme}.png`) });
+    await page.screenshot({ path: test.info().outputPath(`payment-kind-konten-${scheme}.png`) });
   }
   expect(backgrounds[0]).not.toEqual(backgrounds[1]);
 });
@@ -265,10 +263,11 @@ test("Zu prüfen's „So zählt die Zahlung“: „Abo“ marks the payee, „Wi
   const panel = page.getByRole("complementary", { name: line.counterparty_name ?? line.booking_text ?? "" });
   const card = panel.getByRole("region", { name: "So zählt die Zahlung" });
   await expect(card.getByRole("button", { name: "Normal", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await card.getByRole("button", { name: "Abo", exact: true }).click();
-  await expect(card.getByRole("button", { name: "Abo", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await card.getByRole("button", { name: "Abo oder Vertrag", exact: true }).click();
+  await expect(card.getByRole("button", { name: "Abo oder Vertrag", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(card).toContainText("von euch markiert");
-  await expect(card).toContainText("gilt für alle Zahlungen an Spielwelt GmbH");
+  // §7.55 4 (D661): no line under the buttons; the Abo's scope stays on them as their title
+  await expect(card.locator(".zp-kind-seg")).toHaveAttribute("title", "gilt für alle Zahlungen an Spielwelt GmbH");
   await card.getByRole("button", { name: "Wieder automatisch erkennen", exact: true }).click();
   await expect(card.getByRole("button", { name: "Normal", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(state.posted).toEqual([

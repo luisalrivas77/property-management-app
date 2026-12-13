@@ -49,15 +49,18 @@ import { monthBudget } from "@/i18n/monthBudget";
 import { recurring as recurringText } from "@/i18n/recurring";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
+import { PayeeNameCard } from "./payeeName";
+
 type BudgetLine = components["schemas"]["BudgetLine"];
 type BudgetFixedPayment = components["schemas"]["BudgetFixedPayment"];
+type BudgetNamedFixed = components["schemas"]["BudgetNamedFixed"];
 type BudgetJudgement = components["schemas"]["BudgetJudgement"];
 type BudgetCheck = components["schemas"]["BudgetCheck"];
 type RecurringSeries = components["schemas"]["RecurringSeries"];
 
 const FOLD_AFTER = 5;
-/** Frame 6: four fixed payments, then „Alle 7 Zahlungen ▾“. */
-const FIXED_SHOWN = 4;
+/** §7.56 1 (D662, frame 17.1): each of the class panel's three cards shows its three biggest rows. */
+const SHOWN = 3;
 
 function intervalWord(t: (typeof recurringText)["de"], interval: string): string {
   return interval === "monthly" ? t.monthly : interval === "quarterly" ? t.quarterly : t.yearly;
@@ -135,22 +138,40 @@ export function FixedPaymentsCard({
     }
   }
 
-  const row = (payment: BudgetFixedPayment) => {
+  // §7.55 3, D660: one row per name (`fixed_named`, served with its sums and order); before the
+  // names were served, one row per payment.
+  const named: BudgetNamedFixed[] =
+    line.fixed_named ??
+    rows.map((p) => ({ name: p.label, name_source: null, keys: [p.key], monthly: p.monthly, mean: p.mean }));
+  const byKey = new Map(rows.map((p) => [p.key, p]));
+  const row = (entry: BudgetNamedFixed) => {
+    const payment = byKey.get(entry.keys[0] ?? "");
+    if (payment === undefined) return null;
     const ai = seriesOf(recurring.data?.series, payment.key);
+    const extras = entry.keys.length > 1 ? ` · ${t.extras(entry.keys.length - 1)}` : "";
+    // frame 17.1: the AI's name until a person confirms it („KI-Name“); a payee with no name yet
+    // shows its bank text with „Name?“
+    const nameChip =
+      entry.name_source === "ai" ? (
+        <Chip nb>{t.aiNameChip}</Chip>
+      ) : entry.name_source == null && payment.name == null ? (
+        <Chip tone="warn">{t.noNameChip}</Chip>
+      ) : null;
     if (ai?.source === "ai") {
       // frame 7: „erst 1 Zahlung“ and „KI: Abo“, the AI's reason in its panel (frame 11)
       return (
         <CategoryRow
           key={payment.key}
-          icon={letter(payment.label)}
+          icon={letter(entry.name)}
           tone={tone}
-          label={payment.label}
+          label={entry.name}
           sub={
             <>
-              {t.firstPayments(ai.payments)} <Chip nb>{t.aiSubscription}</Chip>
+              {nameChip} {t.firstPayments(ai.payments)}
+              {extras} <Chip nb>{t.aiSubscription}</Chip>
             </>
           }
-          figure={f.money(payment.monthly)}
+          figure={f.money(entry.monthly)}
           link={link?.(`${ABO_PREFIX}${payment.key}`)}
         />
       );
@@ -161,45 +182,35 @@ export function FixedPaymentsCard({
           ? r.changeDown(f.money(payment.change.replace(/^-/, "")), f.month(payment.since))
           : r.changeUp(f.money(payment.change), f.month(payment.since))
         : null;
+    const words = `${intervalWord(r, payment.interval)}${change ? ` · ${change}` : ""}${extras}`;
     return (
       <CategoryRow
         key={payment.key}
-        icon={letter(payment.label)}
+        icon={letter(entry.name)}
         tone={tone}
-        label={payment.label}
-        sub={change ? `${intervalWord(r, payment.interval)} · ${change}` : intervalWord(r, payment.interval)}
+        label={entry.name}
+        sub={
+          nameChip ? (
+            <>
+              {nameChip} {words}
+            </>
+          ) : (
+            words
+          )
+        }
         chip={payment.state === "maybe_ended" ? <Chip tone="warn">{t.maybeEnded}</Chip> : undefined}
-        figure={f.money(payment.monthly)}
+        figure={f.money(entry.monthly)}
         link={link?.(`${ABO_PREFIX}${payment.key}`)}
       />
     );
   };
-  // §7.18 (b), D330: the Abos & Verträge spending that is no series counts as fixed, one row
-  const rest = line.fixed_rest != null && toCents(line.fixed_rest) !== 0n ? line.fixed_rest : null;
-  const restRow = rest ? (
-    <CategoryRow
-      key="fixed-rest"
-      icon="+"
-      tone={tone}
-      label={t.moreSubscriptions}
-      sub={t.moreSubscriptionsSub}
-      figure={f.money(rest)}
-    />
-  ) : null;
-  // v16: a row that flags something (KI: Abo, Fehlt zuletzt) never folds; the fold takes only
-  // the plain rows past the first FIXED_SHOWN.
-  const flagged = (payment: BudgetFixedPayment) =>
-    payment.state === "maybe_ended" || seriesOf(recurring.data?.series, payment.key)?.source === "ai";
-  const allRows = [...rows.map((p) => ({ el: row(p), flag: flagged(p) })), ...(restRow ? [{ el: restRow, flag: false }] : [])];
-  const shownRows = allRows.map((r) => r.el);
-  let plain = 0;
-  const visible: ReturnType<typeof row>[] = [];
-  const folded: ReturnType<typeof row>[] = [];
-  for (const r of allRows) {
-    if (r.flag || plain < FIXED_SHOWN) visible.push(r.el);
-    else folded.push(r.el);
-    if (!r.flag) plain += 1;
-  }
+  // §7.56 1 (D662, frame 17.1): the three biggest rows, flagged or not (this card no longer keeps
+  // README rule 10's „a flagged row never folds“); the rest behind „Alle N Zahlungen ▾“, and the
+  // folded rows whose AI name is not confirmed counted in a chip on the card.
+  const visible = named.slice(0, SHOWN).map(row);
+  const foldedRows = named.slice(SHOWN);
+  const folded = foldedRows.map(row);
+  const foldedAi = foldedRows.filter((entry) => entry.name_source === "ai").length;
   const undoRow = (s: RecurringSeries, label: string, aria: string) => (
     <CategoryRow
       key={seriesId(s)}
@@ -237,18 +248,19 @@ export function FixedPaymentsCard({
           </Chip>
         ) : null}
         <Chip nb>{t.payments(rows.length)}</Chip>
+        {foldedAi > 0 ? <Chip tone="up">{t.aiNames(foldedAi)}</Chip> : null}
         {asked > 0 ? <Chip tone="warn">{t.toCheck(asked)}</Chip> : null}
         {inBudget ? <Chip nb>{t.fixedInBudget}</Chip> : null}
       </span>
       {error != null ? <ErrorNotice error={error} /> : null}
-      {shownRows.length === 0 ? (
+      {named.length === 0 ? (
         <OneLine>{mb.fixedNone}</OneLine>
-      ) : folded.length > 1 ? (
-        <Fold openLabel={t.allPaymentsFold(shownRows.length)} closeLabel={t.fewer} more={folded}>
+      ) : folded.length > 0 ? (
+        <Fold openLabel={t.allPaymentsFold(named.length)} closeLabel={t.fewer} more={folded}>
           {visible}
         </Fold>
       ) : (
-        shownRows
+        visible
       )}
       {endedRows.length > 0 ? (
         <details className="k-fold">
@@ -282,10 +294,13 @@ export function AiSubscriptionPanel({
   row,
   className,
   tone,
+  extras = [],
   onDone,
   onChanged,
 }: {
   tone: Tone;
+  /** §7.55 3 (frame 17.5): the other payments shown under the same name. */
+  extras?: BudgetFixedPayment[];
   /** The Budget's row (its `monthly` the server's figure); its series read by its key. */
   row: BudgetFixedPayment;
   /** „Notwendiges“ or „Wünsche“: the class whose panel it opened from. */
@@ -334,6 +349,16 @@ export function AiSubscriptionPanel({
         }
       />
       <PanelBody>
+        <PayeeNameCard
+          name={row.name ?? found.name}
+          source={row.name_source ?? found.name_source}
+          bankText={found.label}
+          target={{ key: found.key }}
+          onSaved={() => {
+            recurring.reload();
+            onChanged();
+          }}
+        />
         <Card variant="top" tone="muted" label={t.aiRecognised}>
           <CardHead icon="↻">{t.aiRecognised}</CardHead>
           <OneLine>{found.reason || t.aiNoReason}</OneLine>
@@ -349,6 +374,7 @@ export function AiSubscriptionPanel({
             />
           ))}
         </Card>
+        <ExtraPayments extras={extras} />
         {error != null ? <ErrorNotice error={error} /> : null}
         <Buttons>
           <Button secondary disabled={busy} onClick={() => void notSubscription()}>
@@ -358,6 +384,30 @@ export function AiSubscriptionPanel({
         <PanelNote>{t.notSubscriptionNote}</PanelNote>
       </PanelBody>
     </>
+  );
+}
+
+/** „Weitere Zahlungen“ (§7.55 3, frame 17.5): the payments joined to this row by their name,
+ * each with its bank text and monthly amount (the server's). */
+function ExtraPayments({ extras }: { extras: BudgetFixedPayment[] }) {
+  const t = useT(fixedBudget);
+  const r = useT(recurringText);
+  const f = useFormat();
+  if (extras.length === 0) return null;
+  return (
+    <Card label={t.morePayments}>
+      <CardHead>{t.morePayments}</CardHead>
+      <RowList>
+        {extras.map((extra) => (
+          <FigureRow
+            key={extra.key}
+            label={extra.label}
+            sub={intervalWord(r, extra.interval)}
+            figure={f.money(extra.monthly)}
+          />
+        ))}
+      </RowList>
+    </Card>
   );
 }
 
@@ -384,10 +434,13 @@ export function FixedPaymentPanel({
   className,
   tone,
   saved,
+  extras = [],
   onDone,
   onChanged,
 }: {
   row: BudgetFixedPayment;
+  /** §7.55 3 (frame 17.5): the other payments shown under the same name. */
+  extras?: BudgetFixedPayment[];
   className: string;
   tone: Tone;
   /** The saved budget's line for this payment (GET /household-budget/fixed `saved.fixed`);
@@ -457,6 +510,16 @@ export function FixedPaymentPanel({
         }
       />
       <PanelBody>
+        <PayeeNameCard
+          name={row.name ?? found.name}
+          source={row.name_source ?? found.name_source}
+          bankText={found.label}
+          target={{ key: found.key }}
+          onSaved={() => {
+            recurring.reload();
+            onChanged();
+          }}
+        />
         {asked ? (
           <Card variant="top" tone="warn" label={t.stillRunningAsk}>
             <CardHead icon="?">{t.stillRunningAsk}</CardHead>
@@ -492,6 +555,7 @@ export function FixedPaymentPanel({
             shown.map(debit)
           )}
         </Card>
+        <ExtraPayments extras={extras} />
         {found.before != null && found.since != null ? (
           <Card label={t.price}>
             <CardHead>{t.price}</CardHead>
@@ -522,38 +586,62 @@ export function FixedPaymentPanel({
   );
 }
 
-/** „Variabel“: the class's spending that is no fixed payment, its largest categories named. */
-export function VariableCard({ line }: { line: BudgetLine }) {
+/** „Variabel“ (§7.56 2, D662, frame 17.1): the class's spending that is no fixed payment, its
+ * groups (each group's mean less its fixed payments' means, `variable_groups`, served) biggest
+ * first, three shown and the rest behind „Alle N Gruppen ▾“; a group opens its payments of the
+ * month on top (`link`, frame 17.2). */
+export function VariableCard({ line, link }: { line: BudgetLine; link?: (group: string) => DetailLinkProps }) {
   const t = useT(fixedBudget);
   const f = useFormat();
   if (line.variable == null) return null;
-  // §7.55 2, D659 (reverses D330): a group's spending that is no series is variable, so every
-  // group may be named here.
-  const names = [...(line.group_means ?? [])]
-    .sort((a, z) => {
-      const diff = toCents(z.monthly) - toCents(a.monthly);
-      return diff > 0n ? 1 : diff < 0n ? -1 : 0;
-    })
-    .slice(0, 3)
-    .map((g) => groupLabel(g.group));
+  const groups = (line.variable_groups ?? []).filter((g) => toCents(g.monthly) !== 0n);
+  const row = (g: (typeof groups)[number]) => {
+    const label = groupLabel(g.group);
+    return (
+      <CategoryRow
+        key={g.group}
+        icon={letter(label)}
+        tone={groupTone(g.group)}
+        label={label}
+        sub={t.perMonthMean}
+        figure={f.money(g.monthly)}
+        link={link?.(g.group)}
+      />
+    );
+  };
   return (
     <Card variant="top" tone="muted" label={t.variableTitle}>
       <CardHead icon="~">{t.variableTitle}</CardHead>
       <BigFigure>{f.money(line.variable_shown ?? line.variable)}</BigFigure>
-      {names.length > 0 ? <OneLine>{t.variableSub(names.join(", "))}</OneLine> : null}
+      {groups.length > 0 ? (
+        <span className="k-chips">
+          <Chip nb>{t.groups(groups.length)}</Chip>
+        </span>
+      ) : null}
+      {groups.length > SHOWN ? (
+        <Fold openLabel={t.allGroupsFold(groups.length)} closeLabel={t.fewer} more={groups.slice(SHOWN).map(row)}>
+          {groups.slice(0, SHOWN).map(row)}
+        </Fold>
+      ) : (
+        groups.map(row)
+      )}
     </Card>
   );
 }
 
-/** „Diesen Monat gegen Budget“: the class's categories as bars against their budget amounts. */
+/** „Diesen Monat gegen Budget“ (§7.56 3, D662, frame 17.1): a card of its own, every category of
+ * the class against its budget amount, fixed and variable alike, the three biggest shown and the
+ * rest behind „Alle N Kategorien ▾“; „N drüber“ counts the categories over their amount. */
 export function JudgedCard({
   rows,
   label,
   link,
+  tone,
 }: {
   rows: BudgetJudgement[];
   label: (key: string) => string;
   link: (group: string) => DetailLinkProps;
+  tone?: Tone;
 }) {
   const t = useT(fixedBudget);
   const m = useT(monthText);
@@ -562,9 +650,10 @@ export function JudgedCard({
     const diff = toCents(z.spent) - toCents(a.spent);
     return diff > 0n ? 1 : diff < 0n ? -1 : 0;
   });
+  const over = sorted.filter((j) => negative(j.left)).length;
   const bar = (j: BudgetJudgement) => {
-    const over = negative(j.left);
-    const fill = over ? 1 : toCents(j.budget) > 0n ? Number(j.spent) / Number(j.budget) : 0;
+    const isOver = negative(j.left);
+    const fill = isOver ? 1 : toCents(j.budget) > 0n ? Number(j.spent) / Number(j.budget) : 0;
     return (
       <CategoryBar
         key={j.key}
@@ -572,9 +661,9 @@ export function JudgedCard({
         label={label(j.key)}
         tone={groupTone(j.group)}
         fill={fill}
-        over={over}
+        over={isOver}
         figure={
-          over ? (
+          isOver ? (
             m.overBy(kf.euro(j.left.replace(/^-/, "")))
           ) : (
             <>
@@ -589,12 +678,16 @@ export function JudgedCard({
     );
   };
   return (
-    <Card label={t.thisMonth}>
-      <CardHead aside={<b>{t.againstBudget}</b>}>{t.thisMonth}</CardHead>
+    <Card variant="top" tone={tone ?? "muted"} label={t.thisMonthAgainstBudget}>
+      <CardHead icon="%">{t.thisMonthAgainstBudget}</CardHead>
+      <span className="k-chips">
+        <Chip nb>{t.everything}</Chip>
+        {over > 0 ? <Chip tone="warn">{t.overCount(over)}</Chip> : null}
+      </span>
       <div>
-        {sorted.length > FOLD_AFTER ? (
-          <Fold openLabel={t.allRows(sorted.length)} closeLabel={t.fewer} more={sorted.slice(FOLD_AFTER).map(bar)}>
-            {sorted.slice(0, FOLD_AFTER).map(bar)}
+        {sorted.length > SHOWN ? (
+          <Fold openLabel={t.allCategoriesFold(sorted.length)} closeLabel={t.fewer} more={sorted.slice(SHOWN).map(bar)}>
+            {sorted.slice(0, SHOWN).map(bar)}
           </Fold>
         ) : (
           sorted.map(bar)
