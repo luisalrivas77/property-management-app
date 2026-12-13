@@ -108,10 +108,15 @@ EVENTS_RULE_VERSION = "6e2af54a91e7fa2b3547181c198f74c847e9548061d59559df381bbbc
 # stored figure moves (was EVENTS_RULE_VERSION).
 SPEED_RULE_VERSION = "3315d2480ad9c21436362e383a67d2bde57bf91176fb8ec83072895ae1dd27d6"
 # Moved 13 Dec 2026 by §7.55 (D658): rules/plan/spending's change of the retired hh_subscriptions
-# still covers the codes it stood for (a change stored before plans the same spending), and the
-# code is offered no more under „Neue Ausgabe“; computed on read, no stored figure moves (was
-# SPEED_RULE_VERSION).
-D658_RULE_VERSION = "baa8ee38fc125488302e9c91cf11187305c99c465c939d5fbd860a866ecedbd1"
+# still covers the media and digital codes it stood for, and the code is offered no more under
+# „Neue Ausgabe“ (was SPEED_RULE_VERSION, then baa8ee38...).
+# Moved again 13 Dec 2026 by the review of 6b (decision A): a pair D658 newly put in one group
+# is refused on save only, and the memberships left hh_subscriptions' codes. Computed on read;
+# what moves: a stored change of Streaming, „Software & KI“ or Freizeit's fallback covers its
+# new group, a stored hh_subscriptions change no longer the memberships, and a saved budget
+# without a Freizeit line counts the memberships there (no live row: every stored spending
+# change is on hh_housing, and the saved budget holds a Freizeit line, 13 Dec 2026).
+D658_RULE_VERSION = "72a6f774aa64cc887b733142ac25780d0730b35288db418b1eaecaa55df9675c"
 
 
 def _view(case: phase10.BudgetCase):

@@ -38,6 +38,8 @@ from hausbuch.rules.household.taxonomy import (
     FALLBACK,
     FALLBACK_CODES,
     FORMER_MEMBERS,
+    NEWLY_JOINED,
+    NEWLY_STANDING,
     ONE_OFF,
     RETIRED,
     TAXONOMY,
@@ -181,11 +183,25 @@ def refused_code(
     return None
 
 
-def refused_together(changes: Sequence[SpendingChange]) -> str | None:
+def refused_together(
+    changes: Sequence[SpendingChange],
+    *,
+    on_read: bool = False,
+    among: Sequence[SpendingChange] | None = None,
+) -> str | None:
     """§7.6 (1) across the changes of one scenario: a group's fallback code beside one of its
-    subcategories; two changes of one code whose months overlap."""
+    subcategories; two changes of one code whose months overlap.
+
+    `on_read` (HouseholdLevers' own check, run on every stored row read): only what was refused
+    before D658, so a stored row always loads; a pair D658 newly put in one group (Streaming or
+    „Software & KI“ beside a code of its new group, Freizeit's fallback beside the memberships:
+    NEWLY_STANDING, NEWLY_JOINED) is refused on save only (services.household_scenarios
+    .check_levers, as D307's one-off codes). `among`: on save, only a pair with a change new or
+    altered against the row the save supersedes (SP.typed_now) is refused."""
     for i, a in enumerate(changes):
         for b in changes[i + 1 :]:
+            if among is not None and a not in among and b not in among:
+                continue
             if a.code == b.code:
                 a_end, b_end = a.to_month or "9999-12", b.to_month or "9999-12"
                 if a.from_month <= b_end and b.from_month <= a_end:
@@ -193,8 +209,11 @@ def refused_together(changes: Sequence[SpendingChange]) -> str | None:
                 continue
             for x, y in ((a, b), (b, a)):
                 standing = x.code in FALLBACK_CODES or x.code in FORMER_MEMBERS
-                if standing and y.code in members(x.code, frozenset()):
-                    return f"{x.code.value} stands for its group beside {y.code.value}"
+                if not standing or y.code not in members(x.code, frozenset()):
+                    continue
+                if on_read and (x.code in NEWLY_STANDING or y.code in NEWLY_JOINED):
+                    continue
+                return f"{x.code.value} stands for its group beside {y.code.value}"
     return None
 
 

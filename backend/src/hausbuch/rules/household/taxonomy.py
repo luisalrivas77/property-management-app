@@ -325,8 +325,15 @@ FALLBACK_CODES = frozenset(FALLBACK.values())
 # booking (the household prompt and the picker leave it out), its stored allocations stay
 # (append-only) and are re-sorted like a fallback's (services.household_resort). A lever stored
 # before D658 that names it (a saved budget's line, a spending change) still stands for the
-# codes it stood for then (FORMER_MEMBERS), so no saved figure moves.
+# codes it stood for then and that are still in no other group's reach (FORMER_MEMBERS): the
+# media and digital codes. Not the memberships (coordinator's decision A on the review of 6b,
+# 13 Dec 2026): they belong to Freizeit now, so a stored hh_subscriptions change beside a
+# Freizeit change never counts them twice; a legacy budget's memberships count on Freizeit.
 RETIRED = frozenset({C.HH_SUBSCRIPTIONS})
+# D658: the codes that stand for a group since D658 or joined a group then; a pair of stored
+# spending changes they newly put in one group still loads (refused on save only).
+NEWLY_STANDING = frozenset({C.HH_STREAMING, C.HH_SOFTWARE})
+NEWLY_JOINED = frozenset({C.HH_MEMBERSHIPS})
 FORMER_MEMBERS = MappingProxyType(
     {
         C.HH_SUBSCRIPTIONS: frozenset(
@@ -339,7 +346,6 @@ FORMER_MEMBERS = MappingProxyType(
                 C.HH_CLOUD,
                 C.HH_GAMING,
                 C.HH_NEWS,
-                C.HH_MEMBERSHIPS,
             }
         )
     }

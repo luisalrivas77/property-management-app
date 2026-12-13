@@ -22,7 +22,7 @@ from hausbuch.rules.plan import spending as SP
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.household import BudgetClass
 from hausbuch.schemas.household import HouseholdGroup as G
-from hausbuch.schemas.plan import SavedBudget, SpendingChange
+from hausbuch.schemas.plan import HouseholdLevers, SavedBudget, SpendingChange
 
 D = Decimal
 MEDIA = {C.HH_STREAMING, C.HH_PAY_TV, C.HH_MUSIC_AUDIO, C.HH_GAMING, C.HH_NEWS}
@@ -63,6 +63,8 @@ def test_budget_categories_follow_the_new_groups() -> None:
     # a saved budget's retired line still stands for every code it stood for
     for code in FORMER_MEMBERS[C.HH_SUBSCRIPTIONS]:
         assert FB.category_of(code, o, retired=RETIRED) is C.HH_SUBSCRIPTIONS
+    # but the memberships count on Freizeit now (decision A on the review of 6b)
+    assert FB.category_of(C.HH_MEMBERSHIPS, o, retired=RETIRED) is C.HH_LEISURE_TRAVEL
     # a code moved to the other class kept its own line before D658, and still does
     moved = {C.HH_SOFTWARE: BudgetClass.NEED}
     assert FB.category_of(C.HH_SOFTWARE, moved, retired=RETIRED) is C.HH_SOFTWARE
@@ -85,11 +87,14 @@ MEANS = {
 
 def test_a_budget_saved_with_abos_counts_as_it_did() -> None:
     """D658: a budget saved with one line for „Abos & Verträge“ covers streaming, gaming,
-    software, the old catch-all and the memberships as before; Freizeit, which it holds no
-    line for, counts at its usual month without the memberships (30, as before D658), so the
-    walk's planned spending (Σ + the unlined) does not move."""
+    software and the old catch-all as before. What moves (decision A on the review of 6b): the
+    memberships count on Freizeit now, so a budget with no Freizeit line counts Freizeit's
+    usual month with them (35, 30 before D658) and the walk's planned spending grows by their
+    mean; a budget with a Freizeit line (the live one, 13 Dec 2026) plans the same total."""
     old = _budget({"hh_dining": "100.00", "hh_subscriptions": "40.00"})
-    assert FB.unlined(old, MEANS, {}) == {C.HH_LEISURE_TRAVEL: D("30.00")}
+    assert FB.unlined(old, MEANS, {}) == {C.HH_LEISURE_TRAVEL: D("35.00")}
+    both = _budget({"hh_subscriptions": "40.00", "hh_leisure_travel": "35.00"})
+    assert C.HH_LEISURE_TRAVEL not in FB.unlined(both, MEANS, {})
     assert FB.saved_line_keys(old, {}) == {C.HH_DINING, C.HH_SUBSCRIPTIONS}
     gaming = SpendingChange(code=C.HH_GAMING, monthly=D("0.00"), from_month="2027-02")
     keys = FB.saved_line_keys(old, {})
@@ -109,6 +114,43 @@ def test_a_change_of_the_retired_code_plans_what_it_planned() -> None:
     assert SP.refused_together([old, beside]) is not None  # as before D658
 
 
+def _change(code: C) -> SpendingChange:
+    return SpendingChange(code=code, monthly=D("10.00"), from_month="2027-01")
+
+
+@pytest.mark.parametrize(
+    ("x", "y"),
+    [
+        (C.HH_STREAMING, C.HH_GAMING),
+        (C.HH_SOFTWARE, C.HH_CLOUD),
+        (C.HH_LEISURE_TRAVEL, C.HH_MEMBERSHIPS),
+    ],
+)
+def test_a_pair_d658_put_in_one_group_loads_and_is_refused_on_save(x, y) -> None:
+    """Decision A on the review of 6b: a stored row always loads; the pair is refused on save
+    (check_levers), and only when one of the two is new or altered."""
+    pair = [_change(x), _change(y)]
+    assert SP.refused_together(pair, on_read=True) is None
+    HouseholdLevers(spending_changes=pair)  # loads
+    assert SP.refused_together(pair) == f"{x.value} stands for its group beside {y.value}"
+    assert SP.refused_together(pair, among=[pair[1]]) is not None
+    assert SP.refused_together(pair, among=[]) is None  # carried unaltered
+    # a pair refused before D658 is still refused on read
+    old = [_change(C.HH_SUBSCRIPTIONS), _change(C.HH_GAMING)]
+    assert SP.refused_together(old, on_read=True) is not None
+
+
+def test_a_stored_abos_change_beside_freizeit_counts_the_memberships_once() -> None:
+    """Decision A: the memberships belong to Freizeit; a stored hh_subscriptions change covers
+    the media and digital codes only, so beside a Freizeit change no code is planned twice."""
+    subs, leisure = SP.members(C.HH_SUBSCRIPTIONS), SP.members(C.HH_LEISURE_TRAVEL)
+    assert C.HH_MEMBERSHIPS in leisure and C.HH_MEMBERSHIPS not in subs
+    assert not subs & leisure
+    pair = [_change(C.HH_SUBSCRIPTIONS), _change(C.HH_LEISURE_TRAVEL)]
+    assert SP.refused_together(pair) is None
+    assert SP.refused_together([_change(C.HH_SUBSCRIPTIONS), _change(C.HH_MEMBERSHIPS)]) is None
+
+
 @pytest.mark.parametrize("code", sorted(MEDIA | {C.HH_SOFTWARE, C.HH_CLOUD}, key=str))
 def test_the_former_subscriptions_are_wants_cut_like_any_other(code) -> None:
     """D659: a category of the former Abos & Verträge gives down to ⌈its mean ÷ 2⌉."""
@@ -119,14 +161,15 @@ def test_the_former_subscriptions_are_wants_cut_like_any_other(code) -> None:
 
 
 def test_a_budget_saved_on_the_retired_code_judges_the_former_group_against_it() -> None:
-    """A saved budget's monthly judgement (D326): the month's streaming, software and
-    membership spending counts against the old „Abos & Verträge“ amount, not against 0 in
+    """A saved budget's monthly judgement (D326): the month's streaming and software spending
+    counts against the old „Abos & Verträge“ amount, not against 0 in
     their new groups, until the budget is saved again; a new budget judges each on its own."""
     spent = {C.HH_STREAMING: D("12"), C.HH_SOFTWARE: D("10"), C.HH_MEMBERSHIPS: D("5")}
     old = FB.judge(_budget({C.HH_SUBSCRIPTIONS: "30", C.HH_GROCERIES: "300"}), spent, {})
     assert [(r.key, r.budget, r.spent) for r in old] == [
         (C.HH_GROCERIES, D("300"), D("0")),
-        (C.HH_SUBSCRIPTIONS, D("30"), D("27")),
+        (C.HH_LEISURE_TRAVEL, D("0"), D("5")),  # the memberships: Freizeit's (decision A)
+        (C.HH_SUBSCRIPTIONS, D("30"), D("22")),
     ]
     new = FB.judge(_budget({C.HH_STREAMING: "12", C.HH_GROCERIES: "300"}), spent, {})
     assert {r.key for r in new} == {
