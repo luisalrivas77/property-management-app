@@ -107,7 +107,8 @@ def run_judge(
         if result.asked and not _allowed(deps, workspace_id):
             result.stopped = True
             break
-        request = judge_request(deps.settings, data)
+        # As the workspace's provider is sent it (D666): its model, its body's hash.
+        request = client.prepare(judge_request(deps.settings, data))
         result.asked += 1
         try:
             response = client.send(request)

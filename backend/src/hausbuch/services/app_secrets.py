@@ -39,9 +39,11 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from hausbuch import i18n
 from hausbuch.db.tables import app_secret as secret_table
+from hausbuch.db.tables import workspace as workspace_table
 from hausbuch.rules import errors as E
 from hausbuch.rules.bank_sync import product_id_usable
 from hausbuch.rules.errors import RuleError
+from hausbuch.schemas.ai import AiProvider
 from hausbuch.schemas.api import InboxItem, InboxItemKind
 from hausbuch.schemas.app_secrets import (
     AppSecretGroup,
@@ -398,10 +400,15 @@ def workspace_settings(
 
 
 def ai_available(conn: Connection, settings: Settings) -> bool:
-    """The AI layer is on and the workspace has an Anthropic key that reads (typed, else the
-    container's), so a queued job can call the model."""
+    """The AI layer is on and the workspace's provider can be called, so a queued job can
+    call the model: Claude needs an Anthropic key that reads (typed, else the container's);
+    Gemini on Vertex AI (phase 10 §7.59, D666) needs no key, its credentials are the
+    server's, and a failure there shows in the bar „KI ist aus“ (D668)."""
     if not settings.ai_enabled:
         return False
+    provider = conn.execute(select(workspace_table.c.ai_provider)).scalar_one_or_none()
+    if provider == AiProvider.GEMINI_VERTEX.value:
+        return True
     names = [N.ANTHROPIC_API_KEY]
     return bool(workspace_settings(conn, settings, names, unreadable="unset").anthropic_api_key)
 

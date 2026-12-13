@@ -243,3 +243,55 @@ def test_the_property_addresses_come_from_properties_yaml(tmp_path):
     (tmp_path / "properties.yaml").write_text("properties: [{street: X}]\n", encoding="utf-8")
     with pytest.raises(evals_run.EvalRunError):
         evals_run.load_properties(tmp_path)
+
+
+def test_the_gemini_provider_reads_without_a_claude_key(evals_dir, monkeypatch, capsys):
+    """Phase 10 §7.59 2 (D667): `--provider gemini_vertex` sends the prepared requests to
+    Gemini (here a scripted transport, no network), needs no Anthropic key, and ends with the
+    per-job line to set beside a Claude run; a value whose quote is not on its page is read
+    but not cited."""
+    from hausbuch.ai.gemini import GeminiVertexClient
+
+    def answer(payload) -> dict:
+        part = {"text": payload if isinstance(payload, str) else json.dumps(payload)}
+        return {
+            "candidates": [{"content": {"parts": [part]}, "finishReason": "STOP"}],
+            "modelVersion": "gemini-4-hydrogen",
+        }
+
+    extract = {
+        "fields": [
+            {"field": key, "value": spec if isinstance(spec, str) else spec[0],
+             "page": 0 if isinstance(spec, str) else spec[1],
+             "quote": "" if isinstance(spec, str) else spec[2]}
+            for key, spec in EXTRACT.items()
+        ]
+    }  # fmt: skip
+    answers = [answer(CLASSIFY), answer(extract)]
+    urls: list[str] = []
+
+    def transport(url, body, headers, timeout):
+        urls.append(url)
+        return 200, answers.pop(0)
+
+    def factory(settings):
+        return GeminiVertexClient(settings, transport=transport, tokens=lambda: ("t", "p-1", None))
+
+    monkeypatch.setattr(evals_run, "make_gemini_client", factory)
+    golden = {
+        "kind": "invoice",
+        "fields": {
+            "title": "Notarrechnung Kaufvertrag",
+            "sender": "Notar Dr. Beispiel",
+            "amount_total": "1309.00",
+            "document_date": "2026-02-12",
+        },
+    }
+    _write_golden(evals_dir, golden)
+    env = {"HAUSBUCH_GEMINI_PROJECT": "hausbuch-test-project"}
+    assert _run(evals_dir, "--provider", "gemini_vertex", env=env) == 0
+    out = capsys.readouterr().out
+    assert "live (gemini_vertex/gemini-4-hydrogen)" in out
+    assert "Per job: classify 1 of 1 kinds right; extract 4 of 4 fields match; " in out
+    assert "3 of 4 values read cited" in out  # the date's quote is not on the page
+    assert len(urls) == 2 and all("/projects/hausbuch-test-project/" in u for u in urls)

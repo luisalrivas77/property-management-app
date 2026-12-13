@@ -3,7 +3,11 @@
 
 For each PDF, JPEG or PNG in HAUSBUCH_EVAL_DIR (or --dir), the classify and extract requests
 are built exactly as the document_read job builds them (hausbuch.evals.reading), sent with
-HAUSBUCH_ANTHROPIC_API_KEY (the `hausbuch-evals` key), and parsed the same way. The reading is
+HAUSBUCH_ANTHROPIC_API_KEY (the `hausbuch-evals` key), and parsed the same way. With
+`--provider gemini_vertex` (phase 10 §7.59 2, D667) they go to Gemini on Vertex AI in the EU
+instead, with Google's Application Default Credentials and the HAUSBUCH_GEMINI_* settings
+(the tier models, the project), prepared as the app prepares them; the last line then sets
+the run's per-job scores beside a Claude run of the same directory. The reading is
 compared with `<name>.expected.yaml` beside the document. An optional `properties.yaml` in the
 directory lists the household's property addresses, the ones the job loads from the workspace
 (the general reading keeps only those; PR #135 review):
@@ -42,7 +46,15 @@ from typing import Any, TextIO
 
 import hausbuch
 from hausbuch.ai import documents
-from hausbuch.ai.client import AnthropicModelClient, ModelCallError, ModelClient, ModelResponse
+from hausbuch.ai.client import (
+    ANTHROPIC,
+    GEMINI_VERTEX,
+    AnthropicModelClient,
+    ModelCallError,
+    ModelClient,
+    ModelResponse,
+    tier_model,
+)
 from hausbuch.ai.requests import parse_classification
 from hausbuch.rules.extraction_parse import PropertyAddress, extraction_kind
 from hausbuch.schemas.ai import ExtractedValue
@@ -73,6 +85,12 @@ _ENV_SETTINGS = {
     "HAUSBUCH_AI_INFERENCE_GEO": ("ai_inference_geo", str),
     "HAUSBUCH_AI_MAX_PAGES": ("ai_max_pages", int),
     "HAUSBUCH_AI_TIMEOUT_S": ("ai_timeout_s", int),
+    # Phase 10 §7.59 2 (D667): `--provider gemini_vertex` reads with these, as the app would.
+    "HAUSBUCH_GEMINI_PROJECT": ("gemini_project", str),
+    "HAUSBUCH_GEMINI_LOCATION": ("gemini_location", str),
+    "HAUSBUCH_GEMINI_MODEL_CLASSIFY": ("gemini_model_classify", str),
+    "HAUSBUCH_GEMINI_MODEL_EXTRACT": ("gemini_model_extract", str),
+    "HAUSBUCH_GEMINI_MODEL_HARD": ("gemini_model_hard", str),
 }
 
 MATCH, DIFFERS, MISSING, EXTRA = "match", "differs", "missing", "extra"
@@ -132,7 +150,7 @@ def read_document(
 
 
 def _send(client: ModelClient, request) -> ModelResponse | None:
-    response = client.send(request)
+    response = client.send(client.prepare(request))
     return None if response.stop_reason in _STOPS else response
 
 
@@ -357,7 +375,9 @@ def run(
 
     total, per_kind = Totals(), {}
     errors = without_golden = kind_mismatches = written = 0
-    print(f"Evals: {len(paths)} document(s), live ({settings.ai_model_extract})", file=out)
+    stated = cited = 0  # values read, and those with a page and quote (D15; D667 on Gemini)
+    model = tier_model(client.provider, settings, "extract")
+    print(f"Evals: {len(paths)} document(s), live ({model})", file=out)
     for path in paths:
         print("", file=out)
         golden = golden_path(path)
@@ -375,6 +395,9 @@ def run(
             print(f"{path.name}: not read ({reading.error})", file=out)
             errors += 1
             continue
+        read = [v for v in reading.values.values() if v.value is not None]
+        stated += len(read)
+        cited += sum(1 for v in read if v.source is not None)
         if options.write_expected:
             if golden.exists() and not options.force:
                 note = f"{golden.name} exists (--force to overwrite)"
@@ -416,6 +439,14 @@ def run(
         for kind in sorted(per_kind):
             print(f"  {kind}: {per_kind[kind].line()}", file=out)
     print(f"Total: {total.line()}", file=out)
+    # Phase 10 §7.59 2 (D667): per job, to set each Gemini tier against Claude's run.
+    kinds = total.documents + kind_mismatches
+    print(
+        f"Per job: classify {total.documents} of {kinds} kinds right; extract "
+        f"{total.counts[MATCH]} of {sum(total.counts.values())} fields match; "
+        f"{cited} of {stated} values read cited",
+        file=out,
+    )
     notes = [
         f"{n} {label}"
         for n, label in (
@@ -488,11 +519,19 @@ def make_client(api_key: str, settings: Settings) -> ModelClient:
     return AnthropicModelClient(api_key, timeout_s=settings.ai_timeout_s)
 
 
+def make_gemini_client(settings: Settings) -> ModelClient:
+    """The live Gemini client (phase 10 §7.59 2): Application Default Credentials, no key."""
+    from hausbuch.ai.gemini import GeminiVertexClient
+
+    return GeminiVertexClient(settings)
+
+
 def main(
     args: argparse.Namespace,
     environ: Mapping[str, str] = os.environ,
     *,
     client_factory: Callable[[str, Settings], ModelClient] | None = None,
+    gemini_factory: Callable[[Settings], ModelClient] | None = None,
 ) -> int:
     from hausbuch.cli import CliError
 
@@ -511,6 +550,10 @@ def main(
         )
         check_directory(options.directory)  # before the key: refuse a repo dir first
         settings = settings_from(environ)
+        if getattr(args, "provider", ANTHROPIC) == GEMINI_VERTEX:
+            # No key: Google's Application Default Credentials (gcloud auth
+            # application-default login, or the VM's service account).
+            return run(options, (gemini_factory or make_gemini_client)(settings), settings)
         key = (environ.get("HAUSBUCH_ANTHROPIC_API_KEY") or "").strip()
         if not key:
             raise EvalRunError("HAUSBUCH_ANTHROPIC_API_KEY is not set (use the hausbuch-evals key)")

@@ -209,3 +209,34 @@ are printed).
 
 Before changing a prompt or the model, run it once on the old version and once on the new one:
 a field that turns from `match` into `differs` or `missing` blocks the change.
+
+## Gemini on Vertex AI (phase 10 §7.59 2, D667; live, opt-in, never in CI)
+
+Two runs, both with Google's Application Default Credentials (`gcloud auth
+application-default login` once, as a member of the project; no key):
+
+1. The synthetic set, the judge cases and the honest plan explanations, per job beside the
+   committed Claude recordings (replayed, no Claude call). `--probe` first checks that each
+   tier model answers on the EU endpoint and takes the thinking config:
+
+   ```bash
+   cd backend
+   HAUSBUCH_GEMINI_EVAL=1 HAUSBUCH_GEMINI_PROJECT=hausbuch-bots-prod-2026 \
+       uv run python tests/evals/gemini_eval.py --probe --show
+   ```
+
+   One tier at a time: `HAUSBUCH_GEMINI_MODEL_CLASSIFY=gemini-4-argon
+   HAUSBUCH_GEMINI_MODEL_EXTRACT=gemini-4-argon` (defaults Hydrogen, Hydrogen, Carbon for
+   hard). Nothing is written; the categorize job has no eval set.
+
+2. Luis's real documents against their golden files, the same command as for Claude with
+   `--provider gemini_vertex`; its last line (`Per job: …`) is set beside a Claude run of the
+   same directory:
+
+   ```bash
+   HAUSBUCH_GEMINI_PROJECT=hausbuch-bots-prod-2026 uv run hausbuch evals run --provider gemini_vertex
+   ```
+
+`test_gemini_replay.py` runs in CI: the Gemini route's code (the quote check against each
+synthetic PDF's text layer, the rebuild into cited lines, the scrubs) on scripted answers,
+never the model.

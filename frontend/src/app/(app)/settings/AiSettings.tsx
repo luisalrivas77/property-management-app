@@ -7,6 +7,8 @@
 // Phase 6 D168 adds „Private Konten mit KI zuordnen“: switching it on counts as the switching
 // member's consent, the other member consents by their own click (POST
 // /workspace/settings/ai-consent), and the switch takes effect only once every member consented.
+// Phase 10 §7.59 1 (D666): „Anbieter“, Claude or Gemini über Google Cloud, one at a time; a
+// change is its own workspace.ai_provider_changed event and clears the „KI ist aus“ streak.
 import { useState } from "react";
 
 import { api, ok } from "@/api/client";
@@ -21,7 +23,9 @@ import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { Letter, Panel } from "./parts";
 
-type Setting = "ai_tenant_documents" | "auto_accept_llm" | "ai_private_accounts"; // reminder_emails: ReminderSettings
+type Setting = "ai_tenant_documents" | "auto_accept_llm" | "ai_private_accounts" | "ai_provider"; // reminder_emails: ReminderSettings
+type Provider = WorkspaceSettings["ai_provider"];
+const PROVIDERS: readonly NonNullable<Provider>[] = ["anthropic", "gemini_vertex"];
 
 export function AiSettings({
   settings,
@@ -56,9 +60,32 @@ export function AiSettings({
         <>
           <PanelHead eyebrow={t.eyebrowAi} />
           <PanelBody>
+            <Panel
+              tone="kb"
+              letter="K"
+              title={t.provider}
+              aside={
+                <select
+                  aria-label={t.provider}
+                  value={current.ai_provider ?? "anthropic"}
+                  disabled={busy !== null}
+                  onChange={(e) =>
+                    void save("ai_provider", ok(api.PATCH("/api/workspace/settings", { body: { ai_provider: e.target.value as Provider } })))
+                  }
+                >
+                  {PROVIDERS.map((value) => (
+                    <option key={value} value={value}>
+                      {value === "anthropic" ? t.providerAnthropic : t.providerGemini}
+                    </option>
+                  ))}
+                </select>
+              }
+            >
+              <p className="st-text">{t.providerText}</p>
+            </Panel>
             {(
               [
-                { setting: "ai_tenant_documents", letter: "M", label: t.tenantDocuments, text: t.tenantDocumentsText },
+                { setting: "ai_tenant_documents", letter: "M", label: t.tenantDocuments, text: t.tenantDocumentsText(current.ai_provider === "gemini_vertex") },
                 { setting: "auto_accept_llm", letter: "A", label: t.autoAccept, text: t.autoAcceptText },
               ] as const
             ).map(({ setting, letter, label, text }) => (
@@ -125,7 +152,7 @@ function PrivateAccounts({
       title={t.privateAccounts}
       aside={<Toggle on={on} label={t.privateAccounts} tone="kb" disabled={busy} onChange={onSwitch} />}
     >
-      <p className="st-text">{t.privateAccountsText}</p>
+      <p className="st-text">{t.privateAccountsText(settings.ai_provider === "gemini_vertex")}</p>
       {on ? (
         <div className="st-items">
           {enrolled.map((member) => {

@@ -1,0 +1,27 @@
+{
+ "candidates": [
+  {
+   "content": {
+    "role": "model",
+    "parts": [
+     {
+      "text": ""
+     }
+    ]
+   },
+   "finishReason": "SAFETY",
+   "safetyRatings": [
+    {
+     "category": "HARM_CATEGORY_DANGEROUS_CONTENT",
+     "probability": "HIGH"
+    }
+   ]
+  }
+ ],
+ "usageMetadata": {
+  "promptTokenCount": 900,
+  "candidatesTokenCount": 0
+ },
+ "modelVersion": "gemini-4-hydrogen",
+ "responseId": "resp-safety-1"
+}

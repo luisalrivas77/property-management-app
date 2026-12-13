@@ -138,7 +138,8 @@ def _attempts(deps: JobDeps, workspace_id: UUID, facts: ExplainFacts, out: _Outc
         if attempt > 1 and not _still_allowed(deps, workspace_id):
             out.reason = ExplanationReason.CONSENT_OFF  # switched off while the call was out
             return
-        request = explain_plan_request(deps.settings, facts, rejected_codes=codes)
+        # As the workspace's provider is sent it (D666): its model, its body's hash.
+        request = client.prepare(explain_plan_request(deps.settings, facts, rejected_codes=codes))
         out.prompt_version = request.prompt_version
         try:
             response = client.send(request)

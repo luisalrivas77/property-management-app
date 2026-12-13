@@ -38,7 +38,15 @@ from uuid import UUID
 from sqlalchemy import Connection, Engine, select, update
 
 from hausbuch.ai import documents
-from hausbuch.ai.client import ModelCallError, ModelClient, ModelRequest, ModelResponse
+from hausbuch.ai.client import (
+    ANTHROPIC,
+    ModelCallError,
+    ModelClient,
+    ModelRequest,
+    ModelResponse,
+    Tier,
+    tier_model,
+)
 from hausbuch.ai.per_workspace import WorkspaceModelClients
 from hausbuch.ai.provenance import record_ai_call
 from hausbuch.ai.requests import (
@@ -601,7 +609,7 @@ def _read(
         ok=True,
         values=values,
         extract_id=extract_id,
-        model=settings.ai_model_extract,
+        model=_model(deps, "extract"),
     )
 
 
@@ -797,6 +805,9 @@ def _send(
     tokens and hashes stay: provenance without content). A proposal superseded by a re-run
     is treated the same way; its result is not used (record_read_result is a no-op)."""
     assert deps.model_client is not None
+    # As the workspace's provider is sent it (D666): its model, its body's hash, and on
+    # Gemini the extract asked with pages and quotes (D667).
+    request = deps.model_client.prepare(request)
     try:
         response = deps.model_client.send(request)
     except ModelCallError as error:
@@ -845,6 +856,13 @@ def _still_served(conn, proposal_id: UUID) -> bool:
 # --- 3. the outcome --------------------------------------------------------------------
 
 
+def _model(deps: JobDeps, tier: Tier) -> str:
+    """The model the workspace's provider reads with, as the proposal's events name their
+    actor (`gemini_vertex/…` on Gemini, D666)."""
+    provider = deps.model_client.provider if deps.model_client is not None else ANTHROPIC
+    return tier_model(provider, deps.settings, tier)
+
+
 def _finish(
     deps: JobDeps,
     workspace_id: UUID,
@@ -858,7 +876,7 @@ def _finish(
     model: str | None = None,
 ) -> None:
     """record_read_result: `ok` False is the gate 3 stop (blocked_tenant_data)."""
-    actor = Actor(ActorType.AI, model or deps.settings.ai_model_classify)
+    actor = Actor(ActorType.AI, model or _model(deps, "classify"))
     with workspace_transaction(deps.engine, workspace_id) as conn:
         ctx = new_command(conn, workspace_id, actor, now=deps.clock())
         proposals.record_read_result(

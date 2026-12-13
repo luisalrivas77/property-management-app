@@ -19,6 +19,9 @@ class FakeModelClient:
         self.script = list(script)
         self.requests: list[ModelRequest] = []
 
+    def prepare(self, request: ModelRequest) -> ModelRequest:
+        return request
+
     def send(self, request: ModelRequest) -> ModelResponse:
         self.requests.append(request)
         if not self.script:

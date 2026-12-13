@@ -1,0 +1,7 @@
+{
+ "error": {
+  "code": 403,
+  "message": "Access requires an eligible paid billing account in a supported region.",
+  "status": "PERMISSION_DENIED"
+ }
+}

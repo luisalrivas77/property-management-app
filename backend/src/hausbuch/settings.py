@@ -65,6 +65,13 @@ DEFAULT_AI_INFERENCE_GEO: InferenceGeo = "us"
 DEFAULT_AI_MAX_PAGES = 100  # pages per request; longer PDFs are split (§5.2)
 MAX_AI_PAGES = 600  # the API's limit per request with a 1M context window
 DEFAULT_AI_TIMEOUT_S = 120
+# Phase 10 §7.59 2 (D667): Gemini on Vertex AI, one model per tier until the eval sets them.
+# The EU multi-region endpoint ("eu", aiplatform.eu.rep.googleapis.com) is the one that
+# answered for the Gemini 4 models on 13 Dec 2026; the single regions answered 404.
+DEFAULT_GEMINI_MODEL_CLASSIFY = "gemini-4-hydrogen"
+DEFAULT_GEMINI_MODEL_EXTRACT = "gemini-4-hydrogen"
+DEFAULT_GEMINI_MODEL_HARD = "gemini-4-carbon"
+DEFAULT_GEMINI_LOCATION = "eu"
 
 # Phase 5 (phase-5.md §4.1, §5.2, §6.4).
 DEFAULT_SYNC_APPROVAL_TIMEOUT_S = 300  # D118: wait at most 5 minutes for a pushTAN approval
@@ -84,6 +91,10 @@ _MEDIA_TYPE = re.compile(r"[a-z]+/[a-z0-9.+-]+")
 _LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
 _HOST = re.compile(rf"{_LABEL}(\.{_LABEL})*")
 _REGION = re.compile(r"[a-z]{2}-[a-z]{3}")  # a Scaleway region (fr-par), part of the TEM URL
+# Phase 10 §7.59 2 (D667): parts of the Vertex AI URL, so each is checked before it is used.
+_GEMINI_LOCATION = re.compile(r"eu|europe-[a-z]+[0-9]+")
+_GEMINI_MODEL = re.compile(r"[a-z0-9][a-z0-9.\-]{0,62}")
+_GEMINI_PROJECT = re.compile(r"[a-z][a-z0-9\-]{4,28}[a-z0-9]")
 # Phase 6 D163: a credential slot (schemas.bank_sync.CredentialSlot, migration 0025's CHECK) and
 # the variable suffix it is read from (the slot upper-cased).
 FINTS_PIN_VARIABLE = "HAUSBUCH_FINTS_PIN"
@@ -158,6 +169,15 @@ class Settings:
     ai_inference_geo: InferenceGeo = DEFAULT_AI_INFERENCE_GEO
     ai_max_pages: int = DEFAULT_AI_MAX_PAGES
     ai_timeout_s: int = DEFAULT_AI_TIMEOUT_S
+    # Phase 10 §7.59 2 (D667): Gemini on Vertex AI for a workspace whose provider is
+    # gemini_vertex. No key: the VM's service account (Application Default Credentials); the
+    # project defaults to the credentials' own when unset. EU processing only ("eu" or an
+    # europe-* region).
+    gemini_project: str | None = None
+    gemini_location: str = DEFAULT_GEMINI_LOCATION
+    gemini_model_classify: str = DEFAULT_GEMINI_MODEL_CLASSIFY
+    gemini_model_extract: str = DEFAULT_GEMINI_MODEL_EXTRACT
+    gemini_model_hard: str = DEFAULT_GEMINI_MODEL_HARD
     eval_dir: Path | None = None  # Luis's real eval documents, outside the repo (D29)
     # Phase 5 FinTS sync (D118, D119): container secrets, never a column, payload or log line.
     # fints_pin is the slot `primary` (HAUSBUCH_FINTS_PIN); fints_pins holds every slot's PIN by
@@ -325,6 +345,19 @@ class Settings:
         ):
             if not model or model != model.strip():
                 raise SettingsError(f"{name} must be a model id")
+        if not _GEMINI_LOCATION.fullmatch(self.gemini_location):
+            raise SettingsError(
+                "HAUSBUCH_GEMINI_LOCATION must be eu or a europe-* region (EU processing, D667)"
+            )
+        for name, model in (
+            ("HAUSBUCH_GEMINI_MODEL_CLASSIFY", self.gemini_model_classify),
+            ("HAUSBUCH_GEMINI_MODEL_EXTRACT", self.gemini_model_extract),
+            ("HAUSBUCH_GEMINI_MODEL_HARD", self.gemini_model_hard),
+        ):
+            if not _GEMINI_MODEL.fullmatch(model):
+                raise SettingsError(f"{name} must be a Gemini model id")
+        if self.gemini_project is not None and not _GEMINI_PROJECT.fullmatch(self.gemini_project):
+            raise SettingsError("HAUSBUCH_GEMINI_PROJECT must be a Google Cloud project id")
 
     def _check_relying_party(self) -> None:
         # WebAuthn needs a domain: an IP address is not a valid RP id.
@@ -424,6 +457,14 @@ def load_settings(environ: Mapping[str, str] = os.environ) -> Settings:
         ),  # type: ignore[arg-type]  # checked by Settings
         ai_max_pages=_int(environ, "HAUSBUCH_AI_MAX_PAGES", DEFAULT_AI_MAX_PAGES),
         ai_timeout_s=_int(environ, "HAUSBUCH_AI_TIMEOUT_S", DEFAULT_AI_TIMEOUT_S),
+        gemini_project=_optional(environ, "HAUSBUCH_GEMINI_PROJECT"),
+        gemini_location=_optional(environ, "HAUSBUCH_GEMINI_LOCATION") or DEFAULT_GEMINI_LOCATION,
+        gemini_model_classify=_optional(environ, "HAUSBUCH_GEMINI_MODEL_CLASSIFY")
+        or DEFAULT_GEMINI_MODEL_CLASSIFY,
+        gemini_model_extract=_optional(environ, "HAUSBUCH_GEMINI_MODEL_EXTRACT")
+        or DEFAULT_GEMINI_MODEL_EXTRACT,
+        gemini_model_hard=_optional(environ, "HAUSBUCH_GEMINI_MODEL_HARD")
+        or DEFAULT_GEMINI_MODEL_HARD,
         eval_dir=None if eval_dir is None else Path(eval_dir),
         fints_pin=_optional(environ, FINTS_PIN_VARIABLE),
         fints_pins=_fints_slot_pins(environ),

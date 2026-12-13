@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import Field
 
 from .advice import AdviceMode
+from .ai import AiProvider
 from .common import Record, Schema
 
 
@@ -24,6 +25,8 @@ class Workspace(Schema):
     ai_private_accounts: bool = False
     # Phase 9 (migration 0048, D251): what the plan and its explanation may name.
     advice_mode: AdviceMode = AdviceMode.OWN_USE
+    # Phase 10 §7.59 1 (migration 0075, D666): the one provider the workspace's AI calls go to.
+    ai_provider: AiProvider = AiProvider.ANTHROPIC
 
 
 class AppUser(Record):

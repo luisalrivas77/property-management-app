@@ -1,0 +1,14 @@
+{
+ "error": {
+  "code": 403,
+  "message": "Permission 'aiplatform.endpoints.predict' denied on resource (or it may not exist).",
+  "status": "PERMISSION_DENIED",
+  "details": [
+   {
+    "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+    "reason": "IAM_PERMISSION_DENIED",
+    "domain": "aiplatform.googleapis.com"
+   }
+  ]
+ }
+}

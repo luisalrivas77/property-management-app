@@ -1,0 +1,7 @@
+{
+ "error": {
+  "code": 429,
+  "message": "Quota exceeded for aiplatform.googleapis.com/generate_content_requests_per_minute_per_project_per_base_model with base model: gemini-4-hydrogen.",
+  "status": "RESOURCE_EXHAUSTED"
+ }
+}

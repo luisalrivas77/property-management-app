@@ -1,9 +1,12 @@
 """The model client: one request in, one response out (phase-2.md §5, §11.2).
 
-ModelClient is the seam an EU-hosted route (Claude on AWS Bedrock or Google Vertex, §11.2
-option 2) would implement; this phase has one implementation, AnthropicModelClient, on the
-official `anthropic` SDK. Everything above the client (prompts, gating, parsing, provenance)
-is shared, so swapping the route changes this file only.
+ModelClient is the seam a second provider implements (phase 10 §7.59 1, D666): Claude through
+the official `anthropic` SDK (AnthropicModelClient, here) and Gemini on Vertex AI in the EU
+(ai.gemini.GeminiVertexClient, D667). Everything above the client (prompts, gating, parsing,
+provenance) is shared. The request builders (ai.requests) write a request in the Messages API's
+shape with a tier (classify, extract, hard); the client's `prepare` turns it into the request
+its provider is sent (for Claude: unchanged), before it is sent and recorded, so ai_call holds
+the provider's model and the hash of the body that was really sent.
 
 A request is the Messages API body itself (ModelRequest.body()), so its SHA-256 is what
 ai_call.input_sha256 stores; it is sent with its system prompt marked for prompt caching
@@ -18,16 +21,47 @@ import hashlib
 import json
 import time
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import anthropic
 
-from hausbuch.schemas.ai import AiJob, CitedTextBlock, PageCitation
+from hausbuch.schemas.ai import AiJob, AiProvider, CitedTextBlock, PageCitation
+from hausbuch.settings import Settings
 
 # Error codes this layer produces (the job adds the gate and parse codes). Stable API
 # contract, like rules.errors codes; the frontend maps them to German text.
 API_ERROR = "ai.api_error"  # a 4xx the API will answer the same way again (not 429)
 UNAVAILABLE = "ai.unavailable"  # 429 / 5xx / 529 / network, and the retries ran out
+
+# The providers a workspace can use, one at a time (phase 10 §7.59 1, D666): one ModelClient
+# implementation each and one entry in ai.per_workspace's factory table.
+ANTHROPIC = AiProvider.ANTHROPIC.value
+GEMINI_VERTEX = AiProvider.GEMINI_VERTEX.value  # Vertex AI, EU endpoint (§7.59 2, D667)
+
+# Which of the configured models a request is for: the small one (classify, judge, explain,
+# a household line's first try), the middle one (extract, a rental line's first try, a
+# household line's retry) or the hard one (an ambiguous rental line's retry, D17). Each
+# provider maps it to its own model.
+Tier = Literal["classify", "extract", "hard"]
+
+
+def tier_model(provider: str, settings: Settings, tier: Tier) -> str:
+    """The model `provider` answers `tier` with, as ai_call.model and an event's actor name it:
+    Claude's id as configured (HAUSBUCH_AI_MODEL_*); Gemini's qualified by the provider
+    (`gemini_vertex/gemini-4-hydrogen`, HAUSBUCH_GEMINI_MODEL_*), so a decision says which
+    provider made it (D666). Any other provider (a test's fake client) counts as Claude."""
+    if provider == GEMINI_VERTEX:
+        model = {
+            "classify": settings.gemini_model_classify,
+            "extract": settings.gemini_model_extract,
+            "hard": settings.gemini_model_hard,
+        }[tier]
+        return f"{GEMINI_VERTEX}/{model}"
+    return {
+        "classify": settings.ai_model_classify,
+        "extract": settings.ai_model_extract,
+        "hard": settings.ai_model_hard,
+    }[tier]
 
 
 @dataclass(frozen=True)
@@ -47,10 +81,22 @@ class ModelRequest:
     # A longer wait than the client's for this one request (the extract retry after a
     # max_tokens stop). Transport only: not in body(), so it never changes input_sha256.
     timeout_s: float | None = None
+    # Phase 10 §7.59 (D666, D667). None of these is in Claude's body(), so no Claude request
+    # hash (and no recorded eval) changes: the tier the model was picked for, the extract
+    # request's field keys (the Gemini route asks them as JSON with a page and a quote,
+    # D667), and the provider whose shape body() writes (set by the client's prepare).
+    tier: Tier = "classify"
+    fields: tuple[str, ...] = ()
+    provider: str = ANTHROPIC
 
     def body(self) -> dict[str, Any]:
-        """The request body as the Messages API takes it (keyword arguments of
-        messages.create). Never holds the API key."""
+        """The request body as the provider takes it: for Claude the keyword arguments of
+        messages.create; for Gemini the generateContent body with the model beside it
+        (ai.gemini.request_body). Never holds a key or a token."""
+        if self.provider == GEMINI_VERTEX:
+            from .gemini import request_body  # ai.gemini imports this module
+
+            return request_body(self)
         body: dict[str, Any] = {
             "model": self.model,
             "max_tokens": self.max_tokens,
@@ -127,19 +173,17 @@ class ModelCallError(Exception):
         return UNAVAILABLE if self.retryable else API_ERROR
 
 
-# The providers a workspace can use, one at a time (phase 10 §7.59 1, D666). Each has one
-# ModelClient implementation and one entry in ai.per_workspace's factory table; Gemini on
-# Vertex AI (§7.59 2, D667) is the second, not built yet.
-ANTHROPIC = "anthropic"
-
-
 class ModelClient(Protocol):
     """Sends one request. Implementations do not retry: the job's retry table (§5.1) is the
     only retry policy, so attempts and their provenance rows stay countable. `provider` names
-    the provider the client calls (ANTHROPIC, D666); a failure is a ModelCallError whatever
-    the provider, so the jobs and the AI health (D668) read every provider the same way."""
+    the provider the client calls (ANTHROPIC, GEMINI_VERTEX; D666); a failure is a
+    ModelCallError whatever the provider, so the jobs and the AI health (D668) read every
+    provider the same way. `prepare` turns a request as the builders write it into the one
+    this provider is sent; the jobs send and record the prepared request."""
 
     provider: str
+
+    def prepare(self, request: ModelRequest) -> ModelRequest: ...
 
     def send(self, request: ModelRequest) -> ModelResponse: ...
 
@@ -158,6 +202,10 @@ class AnthropicModelClient:
 
     def __repr__(self) -> str:  # never show the client (it holds the key)
         return "AnthropicModelClient()"
+
+    def prepare(self, request: ModelRequest) -> ModelRequest:
+        """The builders write Claude's shape: sent as it is."""
+        return request
 
     def send(self, request: ModelRequest) -> ModelResponse:
         started = time.monotonic()

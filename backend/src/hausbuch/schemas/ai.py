@@ -31,6 +31,14 @@ class AiJob(StrEnum):
     NAME = "name"
 
 
+class AiProvider(StrEnum):
+    """workspace.ai_provider (migration 0075, phase 10 §7.59 1, D666): the one AI provider the
+    workspace uses. Each has one ModelClient (ai.client.ANTHROPIC, ai.client.GEMINI_VERTEX)."""
+
+    ANTHROPIC = "anthropic"
+    GEMINI_VERTEX = "gemini_vertex"  # Gemini on Vertex AI in the EU (D667)
+
+
 ConfidenceLevel = Literal["high", "medium", "low"]
 InferenceGeo = Literal["us", "global"]  # the only two the first-party API offers (§11.1)
 

@@ -1,0 +1,20 @@
+{
+ "candidates": [
+  {
+   "content": {
+    "role": "model"
+   },
+   "finishReason": "MAX_TOKENS"
+  }
+ ],
+ "usageMetadata": {
+  "promptTokenCount": 12,
+  "thoughtsTokenCount": 20,
+  "totalTokenCount": 32,
+  "trafficType": "ON_DEMAND"
+ },
+ "modelVersion": "gemini-4-hydrogen",
+ "createTime": "2026-12-13T09:41:10.000000Z",
+ "responseId": "resp-max-1",
+ "continuationToken": "Q29udGludWF0aW9uVG9rZW4="
+}

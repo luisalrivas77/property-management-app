@@ -19,6 +19,11 @@ again records the consent afresh.
 Phase 9 D251: `advice_mode` (`own_use` or `generic`, what the household plan and its
 explanation may name) is changed through the same PATCH but is not a switch: it writes its own
 workspace.advice_mode_changed event (from, to), never a settings_changed one.
+
+Phase 10 §7.59 1 (D666, migration 0075): `ai_provider` (`anthropic` or `gemini_vertex`, where
+the workspace's AI calls go) is set the same way, with its own workspace.ai_provider_changed
+event (from, to); a change also clears the AI health's failure streak (services.ai_health
+.reset), so the bar „KI ist aus“ about the old provider goes at once.
 """
 
 from uuid import UUID
@@ -33,15 +38,18 @@ from hausbuch.rules.errors import (
     SETTINGS_CONSENT_SWITCH_OFF,
 )
 from hausbuch.schemas.advice import AdviceMode
+from hausbuch.schemas.ai import AiProvider
 from hausbuch.schemas.api import WorkspaceSettings
 from hausbuch.schemas.events import (
     AdviceModeChanged,
     AiConsentRecorded,
+    AiProviderChanged,
     EventType,
     WorkspaceSetting,
     WorkspaceSettingsChanged,
 )
 
+from . import ai_health
 from .allocations import user_id
 from .context import CommandContext
 from .errors import RuleViolationError
@@ -49,6 +57,7 @@ from .events import append_event
 
 _COLUMNS = [workspace_table.c[s.value] for s in WorkspaceSetting]
 _ADVICE_MODE = workspace_table.c.advice_mode
+_AI_PROVIDER = workspace_table.c.ai_provider
 # The consents the switch needs: the switching member's (D168 as amended 12 Nov 2026; it said
 # both owners, each by their own click, and so could never take effect with one member).
 CONSENTS_NEEDED = 1
@@ -57,7 +66,7 @@ CONSENTS_NEEDED = 1
 def get_settings(conn: Connection) -> WorkspaceSettings:
     """The current workspace's settings (RLS shows only its own row), with the members who
     consented to ai_private_accounts since it was switched on."""
-    row = conn.execute(select(*_COLUMNS, _ADVICE_MODE)).one()
+    row = conn.execute(select(*_COLUMNS, _ADVICE_MODE, _AI_PROVIDER)).one()
     data = row._asdict()
     consents = private_ai_consents(conn) if data["ai_private_accounts"] else []
     return WorkspaceSettings.model_validate(
@@ -151,10 +160,13 @@ def update_settings(
     reminder_emails: bool | None = None,
     ai_private_accounts: bool | None = None,
     advice_mode: AdviceMode | None = None,
+    ai_provider: AiProvider | None = None,
 ) -> WorkspaceSettings:
     """Set the settings passed (None = unchanged); one event naming those that changed.
     Switching ai_private_accounts on records the signed-in member's consent (D168). A changed
-    advice_mode writes its own workspace.advice_mode_changed event (phase 9 D251)."""
+    advice_mode writes its own workspace.advice_mode_changed event (phase 9 D251), a changed
+    ai_provider its own workspace.ai_provider_changed and clears the AI health's streak
+    (phase 10 D666)."""
     requested = {
         WorkspaceSetting.AI_TENANT_DOCUMENTS: ai_tenant_documents,
         WorkspaceSetting.AUTO_ACCEPT_LLM: auto_accept_llm,
@@ -164,7 +176,7 @@ def update_settings(
     if ai_private_accounts:
         _member(ctx)
     current = ctx.conn.execute(
-        select(*_COLUMNS, _ADVICE_MODE)
+        select(*_COLUMNS, _ADVICE_MODE, _AI_PROVIDER)
         .where(workspace_table.c.id == ctx.workspace_id)
         .with_for_update()
     ).one()
@@ -180,6 +192,21 @@ def update_settings(
             ctx.workspace_id,
             AdviceModeChanged(from_mode=AdviceMode(current.advice_mode), to_mode=advice_mode),
         )
+    if ai_provider is not None and current.ai_provider != ai_provider.value:
+        ctx.conn.execute(
+            update(workspace_table)
+            .where(workspace_table.c.id == ctx.workspace_id)
+            .values(ai_provider=ai_provider.value)
+        )
+        append_event(
+            ctx,
+            EventType.WORKSPACE_AI_PROVIDER_CHANGED,
+            ctx.workspace_id,
+            AiProviderChanged(
+                from_provider=AiProvider(current.ai_provider), to_provider=ai_provider
+            ),
+        )
+        ai_health.reset(ctx.conn)  # the bar was about the provider left behind
     changes = {
         setting: value
         for setting, value in requested.items()

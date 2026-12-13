@@ -19,6 +19,7 @@ OFF = {
     "reminder_emails": False,
     "reminder_emails_available": False,
     "advice_mode": "own_use",  # phase 9 D251: not a switch, the default mode
+    "ai_provider": "anthropic",  # phase 10 D666 (migration 0075): Claude until changed
 }
 
 
@@ -209,5 +210,54 @@ def test_advice_mode_changes_through_its_own_event(client_a, client_b, auth_a):
     assert ok(client_b.get("/api/workspace/settings")) == OFF
 
     for body in ({"advice_mode": "advice"}, {"advice_mode": None}):
+        response = client_a.patch("/api/workspace/settings", json=body)
+        assert response.status_code == 422, body
+
+
+def _provider_events(client) -> list[dict]:
+    return [
+        event
+        for event in ok(client.get("/api/events?entity_type=workspace"))
+        if event["type"] == "workspace.ai_provider_changed"
+    ]
+
+
+def test_the_ai_provider_changes_through_its_own_event_and_clears_the_bar(
+    client_a, client_b, auth_a, app_engine
+):
+    """Phase 10 §7.59 1 (D666): the provider is set by the same PATCH, writes
+    workspace.ai_provider_changed (from, to), never a settings_changed event, and clears the
+    AI health's failure streak, so „KI ist aus“ about the old provider goes at once; an
+    unchanged provider writes nothing and leaves the streak; the jobs read it per workspace."""
+    from hausbuch.ai.client import ModelCallError
+    from hausbuch.ai.per_workspace import workspace_provider
+    from hausbuch.db.session import workspace_transaction
+    from hausbuch.services import ai_health
+
+    ws = auth_a.workspace_id
+    with workspace_transaction(app_engine, ws) as conn:
+        assert workspace_provider(conn) == "anthropic"
+        ai_health.record_outcome(conn, ws, failure=ModelCallError(retryable=False, status=401))
+    assert ok(client_a.get("/api/ai/health"))["reason"] == "auth"
+
+    gemini = ok(client_a.patch("/api/workspace/settings", json={"ai_provider": "gemini_vertex"}))
+    assert gemini == {**OFF, "ai_provider": "gemini_vertex"}
+    assert ok(client_a.get("/api/workspace/settings")) == gemini
+    assert ok(client_a.get("/api/ai/health")) == {"off": False, "reason": None, "since": None}
+    [event] = _provider_events(client_a)
+    assert event["entity_id"] == str(ws)
+    assert event["payload"] == {"from_provider": "anthropic", "to_provider": "gemini_vertex"}
+    assert _settings_events(client_a) == []
+    with workspace_transaction(app_engine, ws) as conn:
+        assert workspace_provider(conn) == "gemini_vertex"
+        ai_health.record_outcome(conn, ws, failure=ModelCallError(retryable=False, status=401))
+
+    # Unchanged: no event, and the streak stays.
+    ok(client_a.patch("/api/workspace/settings", json={"ai_provider": "gemini_vertex"}))
+    assert len(_provider_events(client_a)) == 1
+    assert ok(client_a.get("/api/ai/health"))["off"] is True
+    assert ok(client_b.get("/api/workspace/settings")) == OFF
+
+    for body in ({"ai_provider": "openai"}, {"ai_provider": None}):
         response = client_a.patch("/api/workspace/settings", json=body)
         assert response.status_code == 422, body

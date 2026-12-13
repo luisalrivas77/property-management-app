@@ -7,7 +7,8 @@ and keeps the reason read from the error. This module is the two pure decisions 
 - `failure_reason`: the reason of one failed call, best effort from what the client mapped
   (ai.client.ModelCallError keeps only the status, a retryable flag and the spend-limit flag):
   the provider's spend limit → `limit`; 401 or 403 → `auth`; a retryable failure (429, 5xx,
-  529, timeout, no connection) → `unreachable`; anything else → `error`.
+  529, timeout, no connection, Gemini's 403 for a billing account not eligible yet) →
+  `unreachable`; anything else → `error`.
 - `ai_off`: the bar „KI ist aus“ shows when the AI keeps failing (the spec's three triggers):
   three terminal failures since the last success (`failures_in_row` counts only those: a
   failure the job's retry table would try again, `retryable`, never counts, and never resets
@@ -42,7 +43,9 @@ def failure_reason(*, limit: bool, status: int | None, retryable: bool) -> AiFai
     """The reason of one failed model call (see the module docstring)."""
     if limit:
         return AiFailureReason.LIMIT
-    if status in (401, 403):
+    # A retryable 403 is Gemini's billing account not eligible yet, minutes after the API was
+    # enabled (ai.gemini.call_error, 13 Dec 2026): not reachable yet, not refused access.
+    if status in (401, 403) and not retryable:
         return AiFailureReason.AUTH
     if retryable:
         return AiFailureReason.UNREACHABLE
