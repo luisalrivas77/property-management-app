@@ -36,6 +36,7 @@ from .limits import BodyLimitMiddleware
 from .logging import RequestMiddleware
 from .routes import (
     accounts,
+    ai_health,
     allocations,
     app_secrets,
     assets,
@@ -115,6 +116,7 @@ ROUTE_MODULES = (
     inbound_mail,
     reminders,
     workspace,
+    ai_health,  # phase 10 §7.59 4, D668: /ai/health
     auth,
 )
 REQUEST_POOL_SIZE = 5  # §3.2, §3.7

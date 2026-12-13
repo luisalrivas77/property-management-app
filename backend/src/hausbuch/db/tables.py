@@ -1382,6 +1382,20 @@ member_locale = Table(
     _timestamp("updated_at"),
 )
 
+# Phase 10 §7.59 4, D668 (migration 0073): how the workspace's model calls are going, for the bar
+# „KI ist aus“; one row per workspace, replaced in place on every call's outcome.
+ai_health = Table(
+    "ai_health",
+    metadata,
+    Column("workspace_id", UUID(as_uuid=True), primary_key=True),
+    _timestamp("last_success_at", nullable=True, default=False),
+    _timestamp("last_failure_at", nullable=True, default=False),
+    _text("failure_reason", nullable=True),
+    Column("failures_in_row", Integer, nullable=False, server_default=text("0")),
+    _timestamp("failing_since", nullable=True, default=False),
+    _timestamp("updated_at"),
+)
+
 # Phase 10 §7.18 (c), D331 (migration 0061): „Behalten“, a person's keep or release of a proposed
 # cut on a category or a series (payee key and interval); append-only, the newest per target
 # counts.

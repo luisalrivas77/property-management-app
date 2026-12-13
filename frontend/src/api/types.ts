@@ -4980,6 +4980,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ai/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ai Health Get
+         * @description One row, one primary-key read.
+         */
+        get: operations["ai_health_get_api_ai_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/enroll/options": {
         parameters: {
             query?: never;
@@ -5776,6 +5796,20 @@ export interface components {
             sources?: components["schemas"]["hausbuch__schemas__tax__SourceRef"][];
             /** Warnings */
             warnings?: components["schemas"]["DraftWarning"][];
+        };
+        /**
+         * AiHealthView
+         * @description GET /ai/health (phase 10 §7.59 4, D668): whether the bar „KI ist aus“ shows, why (best
+         *     effort from the provider's error: its limit, refused access, not reachable, any other
+         *     error) and since the first failure of the streak that turned it off. All empty while on.
+         */
+        AiHealthView: {
+            /** Off */
+            off: boolean;
+            /** Reason */
+            reason?: ("limit" | "auth" | "unreachable" | "error") | null;
+            /** Since */
+            since?: string | null;
         };
         /**
          * AiRetryResult
@@ -33292,6 +33326,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceSettings"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ai_health_get_api_ai_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiHealthView"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

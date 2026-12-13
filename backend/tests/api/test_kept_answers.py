@@ -496,7 +496,7 @@ _NOT_REQUESTED = {
 }
 # Tables a kept answer must never read: the data version does not cover them (module
 # docstring), so an answer that read them would outlive a sign-in or a revoked passkey.
-_UNVERSIONED_TABLES = ("auth_session", "auth_passkey", "member_locale")  # 0058 too
+_UNVERSIONED_TABLES = ("auth_session", "auth_passkey", "member_locale", "ai_health")  # 0058, 0073
 
 
 def _exempt_types() -> tuple[str, ...]:

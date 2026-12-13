@@ -682,6 +682,35 @@ a.button-link.appbar-upload {
   margin: 0 auto;
 }
 
+/* Phase 10 §7.59 4 (D668): „KI ist aus: <Grund>  Einstellungen ›“, one line on a 430 px phone
+   (the reason gives way, the link never). */
+.ai-off-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--kit-warntint);
+  color: var(--kit-warn);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.ai-off-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-off-link {
+  flex: none;
+  color: var(--kit-text);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 /* The drop-down's quick actions are the header's „Hochladen“ on the computer. */
 @media (min-width: 800px) {
   .more-actions,

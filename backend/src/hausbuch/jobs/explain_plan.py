@@ -92,6 +92,7 @@ def _record(
     failure: ModelCallError | None = None,
     output=None,
     error_code: str | None = None,
+    health: bool = True,
 ) -> UUID:
     with workspace_transaction(deps.engine, workspace_id) as conn:
         return record_ai_call(
@@ -102,6 +103,7 @@ def _record(
             failure=failure,
             output=output,
             error_code=error_code,
+            health=health,
         )
 
 
@@ -145,10 +147,18 @@ def _attempts(deps: JobDeps, workspace_id: UUID, facts: ExplainFacts, out: _Outc
             out.reason = ExplanationReason.LIMIT if failure.limit else ExplanationReason.ERROR
             return
         except Exception:
-            # Not the client's mapped failure: a bug. The sent call still gets its row.
+            # Not the client's mapped failure: a bug. The sent call still gets its row; the
+            # AI health is the provider's, so this one leaves it alone (D668).
             failure = ModelCallError(retryable=False, status=None)
             out.ai_call_ids.append(
-                _record(deps, workspace_id, request, failure=failure, error_code=INTERNAL_ERROR)
+                _record(
+                    deps,
+                    workspace_id,
+                    request,
+                    failure=failure,
+                    error_code=INTERNAL_ERROR,
+                    health=False,
+                )
             )
             raise
         if response.stop_reason in ("refusal", "max_tokens"):

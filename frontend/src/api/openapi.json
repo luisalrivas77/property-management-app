@@ -12792,6 +12792,35 @@
         }
       }
     },
+    "/api/ai/health": {
+      "get": {
+        "summary": "Ai Health Get",
+        "description": "One row, one primary-key read.",
+        "operationId": "ai_health_get_api_ai_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiHealthView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/enroll/options": {
       "post": {
         "tags": [
@@ -14685,6 +14714,50 @@
         ],
         "title": "AfaLine",
         "description": "wk.afa for one tax year. amount, basis and rate are None without a selected split.\n\nmethod (D79): `statutory` is the rate by completion year (rate set; the useful-life fields,\nbook_value_start and remaining_months None); `useful_life` is the shorter actual useful\nlife of a Gutachten, the book value at the start of the year spread over the months of that\nlife remaining at its start (rate None)."
+      },
+      "AiHealthView": {
+        "properties": {
+          "off": {
+            "type": "boolean",
+            "title": "Off"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "limit",
+                  "auth",
+                  "unreachable",
+                  "error"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "off"
+        ],
+        "title": "AiHealthView",
+        "description": "GET /ai/health (phase 10 §7.59 4, D668): whether the bar „KI ist aus“ shows, why (best\neffort from the provider's error: its limit, refused access, not reachable, any other\nerror) and since the first failure of the streak that turned it off. All empty while on."
       },
       "AiRetryResult": {
         "properties": {

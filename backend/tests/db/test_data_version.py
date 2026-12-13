@@ -53,6 +53,7 @@ EXCLUDED = {"auth_session", "auth_passkey"}
 # EXCLUDED, is fixed with that migration).
 EXCLUDED_SINCE = {
     "member_locale": "0058: a member's language, for the warm only; no kept answer reads it",
+    "ai_health": "0073: moved by every model call, read by the bar only; no kept answer reads it",
 }
 
 

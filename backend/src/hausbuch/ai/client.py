@@ -127,15 +127,27 @@ class ModelCallError(Exception):
         return UNAVAILABLE if self.retryable else API_ERROR
 
 
+# The providers a workspace can use, one at a time (phase 10 §7.59 1, D666). Each has one
+# ModelClient implementation and one entry in ai.per_workspace's factory table; Gemini on
+# Vertex AI (§7.59 2, D667) is the second, not built yet.
+ANTHROPIC = "anthropic"
+
+
 class ModelClient(Protocol):
     """Sends one request. Implementations do not retry: the job's retry table (§5.1) is the
-    only retry policy, so attempts and their provenance rows stay countable."""
+    only retry policy, so attempts and their provenance rows stay countable. `provider` names
+    the provider the client calls (ANTHROPIC, D666); a failure is a ModelCallError whatever
+    the provider, so the jobs and the AI health (D668) read every provider the same way."""
+
+    provider: str
 
     def send(self, request: ModelRequest) -> ModelResponse: ...
 
 
 class AnthropicModelClient:
     """ModelClient on the first-party Claude API through the official SDK."""
+
+    provider = ANTHROPIC
 
     def __init__(self, api_key: str, *, timeout_s: float) -> None:
         if not api_key:

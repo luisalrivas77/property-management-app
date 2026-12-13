@@ -116,6 +116,8 @@ MIGRATION_TABLES = {
     "tenant_iban",
     # Phase 10 §7.47 2 (migration 0071)
     "account_extra_iban",
+    # Phase 10 §7.59 4 (migration 0073)
+    "ai_health",
 }
 # Procrastinate's own tables (0005): not RLS'd, no workspace_id (D20). The one exclusion.
 QUEUE_TABLE_PREFIX = "procrastinate_"
