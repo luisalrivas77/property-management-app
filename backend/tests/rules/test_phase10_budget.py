@@ -107,6 +107,16 @@ EVENTS_RULE_VERSION = "6e2af54a91e7fa2b3547181c198f74c847e9548061d59559df381bbbc
 # the same (the perf digest and 140 live walks replayed are identical); computed on read, no
 # stored figure moves (was EVENTS_RULE_VERSION).
 SPEED_RULE_VERSION = "3315d2480ad9c21436362e383a67d2bde57bf91176fb8ec83072895ae1dd27d6"
+# Moved 13 Dec 2026 by §7.55 (D658): rules/plan/spending's change of the retired hh_subscriptions
+# still covers the media and digital codes it stood for, and the code is offered no more under
+# „Neue Ausgabe“ (was SPEED_RULE_VERSION, then baa8ee38...).
+# Moved again 13 Dec 2026 by the review of 6b (decision A): a pair D658 newly put in one group
+# is refused on save only, and the memberships left hh_subscriptions' codes. Computed on read;
+# what moves: a stored change of Streaming, „Software & KI“ or Freizeit's fallback covers its
+# new group, a stored hh_subscriptions change no longer the memberships, and a saved budget
+# without a Freizeit line counts the memberships there (no live row: every stored spending
+# change is on hh_housing, and the saved budget holds a Freizeit line, 13 Dec 2026).
+D658_RULE_VERSION = "72a6f774aa64cc887b733142ac25780d0730b35288db418b1eaecaa55df9675c"
 
 
 def _view(case: phase10.BudgetCase):
@@ -290,9 +300,11 @@ def test_references_do_not_touch_the_rule_version() -> None:
     from the invested money, §7.11 (j)'s money a walk invests (D312) and §7.15 (b)'s saved
     budget in the walk (D321), §7.14's walk in parts and §7.18 (m)'s rate and goal with a saved
     budget, Q-O202's one-off from the investments, §7.18 (f)'s one-off per payment (D334) and §7.31
-    (b)'s one month of a walk (D410), pinned so any other change shows."""
-    assert rule_version() == SPEED_RULE_VERSION
+    (b)'s one month of a walk (D410) and §7.55's retired code (D658), pinned so any other
+    change shows."""
+    assert rule_version() == D658_RULE_VERSION
     versions = {
+        D658_RULE_VERSION,
         SPEED_RULE_VERSION,
         EVENTS_RULE_VERSION,
         ONE_OFFS_RULE_VERSION,
@@ -308,7 +320,7 @@ def test_references_do_not_touch_the_rule_version() -> None:
         WAVE3_RULE_VERSION,
         MAIN_RULE_VERSION,
     }
-    assert len(versions) == 14
+    assert len(versions) == 15
     root = Path(B.__file__).resolve().parents[1]
     assert not list((root / "health").glob("*budget*"))
     assert not list((root / "plan").glob("*budget*"))

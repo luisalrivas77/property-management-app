@@ -60,6 +60,10 @@
   ein Abo“ on a payment: `shown` on its payee key and its judgement's interval, both read by
   the server; 201 with the stored answer; 404 as above, for a payment that names no payee or
   whose newest judgement is not a subscription.
+- POST /household/payee-names {key | allocation_id, name} (phase 10 §7.55 3, D660): a
+  member's name for a payee group, or the AI's confirmed by sending it; 201 with the stored
+  name under the group's key; 404 for a key or payment no group of the spending holds. GET
+  /household/recurring carries each series' and payment's name (`name`, `name_source`).
 - POST /household/recurring-marks {key, interval, answer}: „kein Abo“ (`hidden`) or „Wieder
   anzeigen“ (`shown`) on a series; 201 with the stored answer.
 """
@@ -90,6 +94,8 @@ from hausbuch.schemas.judgement import (
 )
 from hausbuch.schemas.recurring import (
     OneOffMarkRequest,
+    PayeeNameRead,
+    PayeeNameSet,
     PaymentOneOff,
     RecurringPayments,
     SeriesMarkRequest,
@@ -100,8 +106,8 @@ from hausbuch.services import (
     household,
     household_differences,
     judgements,
+    payee_names,
     property_costs,
-    recurring,
     returns,
     spending_marks,
     transfers,
@@ -194,7 +200,7 @@ def household_month_lines(month: Month, cmd: Cmd) -> MonthLines:
 
 @router.get("/household/recurring")
 def household_recurring(cmd: Cmd) -> RecurringPayments:
-    return cmd.read(recurring.recurring_payments, datetime.now(LOCAL_TIME_ZONE).date())
+    return cmd.read(payee_names.recurring_named, datetime.now(LOCAL_TIME_ZONE).date())
 
 
 @router.get("/household/one-off-marks")
@@ -224,6 +230,11 @@ def household_one_off_mark(body: OneOffMarkRequest, cmd: Cmd) -> SpendingMarkRec
 @router.post("/household/subscription-marks", status_code=201)
 def household_subscription_mark(body: SubscriptionMarkRequest, cmd: Cmd) -> SpendingMarkRecorded:
     return cmd.run(spending_marks.record_subscription, body, datetime.now(LOCAL_TIME_ZONE).date())
+
+
+@router.post("/household/payee-names", status_code=201)
+def household_payee_name(body: PayeeNameSet, cmd: Cmd) -> PayeeNameRead:
+    return cmd.run(payee_names.set_name, body)
 
 
 @router.post("/household/recurring-marks", status_code=201)

@@ -495,9 +495,13 @@ TABLES: dict[str, frozenset[str]] = {
             "transfer_link",
         }
     ),
+    # §7.55 3, D660: the stored names; the payee groups come from the part `recurring`
+    "payee_names": frozenset({"payee_name"}),
     "purchase_payees": frozenset({"account", "allocation", "carried_counterparty", "transaction"}),
     # §7.24 (b) 7, D361: the rule over the part `recurring`, whose tables it joins; no SQL
     "recurring_found": frozenset(),
+    # §7.55 3, D660: the payee groups over the part `recurring`; no SQL
+    "recurring_groups": frozenset(),
     "recurring": frozenset(
         {
             "account",

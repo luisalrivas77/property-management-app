@@ -29,7 +29,8 @@
 # is 30 (fixed need, hh_ins_car → hh_insurance; usual 30 − 30 = 0); the supermarket 500 (a need,
 # hh_groceries, no reference, never cut); the restaurant 300 (a want, hh_dining, floor 150); a
 # refund of −50 a month (hh_refund, a want, usual 0); one streaming subscription 25 (fixed want,
-# hh_streaming → hh_subscriptions, usual 0). R = 1,200 + 30 + 500 + 300 − 50 + 25 = 2,005;
+# hh_streaming, which stands for its group since D658, usual 0).
+# R = 1,200 + 30 + 500 + 300 − 50 + 25 = 2,005;
 # U = 1,200 + 40 + 25 + 500 + 300 = 2,065; D = 60 = refunds 50 + fixed_above_mean 10 + rounding 0.
 bases:
   household: &household
@@ -55,7 +56,7 @@ cases:
   extra: '100.00'
   expect:
     need: '2106.13'
-    amounts: {hh_housing: '0.00', hh_insurance: '0.00', hh_groceries: '500.00', hh_dining: '150.00', hh_refund: '0.00', hh_subscriptions: '0.00'}
+    amounts: {hh_housing: '0.00', hh_insurance: '0.00', hh_groceries: '500.00', hh_dining: '150.00', hh_refund: '0.00', hh_streaming: '0.00'}
     cancelled: [cccccccc-0000-4000-8000-000000000003]
     total: '1890.00'
     budget_bridge: {saving: '2110.00', rental_cash: '120.00', buffer: '223.00', invested: '2007.00', anlegbar: '1903.50', plan: '2003.50', extra_saving: '3.50'}
@@ -71,7 +72,7 @@ cases:
   extra: '50.00'
   expect:
     need: '2050.57'
-    amounts: {hh_housing: '0.00', hh_insurance: '0.00', hh_groceries: '500.00', hh_dining: '184.00', hh_refund: '0.00', hh_subscriptions: '0.00'}
+    amounts: {hh_housing: '0.00', hh_insurance: '0.00', hh_groceries: '500.00', hh_dining: '184.00', hh_refund: '0.00', hh_streaming: '0.00'}
     cancelled: []
     total: '1949.00'
     budget_bridge: {saving: '2051.00', rental_cash: '-150.00', buffer: '190.10', invested: '1710.90', anlegbar: '1660.50', plan: '1710.50', extra_saving: '0.40'}
@@ -86,7 +87,7 @@ cases:
   extra: '0.00'
   expect:
     need: '1995.00'
-    amounts: {hh_housing: '0.00', hh_insurance: '0.00', hh_groceries: '500.00', hh_dining: '240.00', hh_refund: '0.00', hh_subscriptions: '0.00'}
+    amounts: {hh_housing: '0.00', hh_insurance: '0.00', hh_groceries: '500.00', hh_dining: '240.00', hh_refund: '0.00', hh_streaming: '0.00'}
     cancelled: []
     total: '2005.00'
     budget_bridge: {saving: '1995.00', rental_cash: '120.00', buffer: '211.50', invested: '1903.50', anlegbar: '1903.50', plan: '1903.50', extra_saving: '0.00'}
@@ -105,7 +106,7 @@ cases:
   extra: '100.00'
   expect:
     need: '2105.73'
-    amounts: {hh_housing: '0.00', hh_insurance: '0.00', hh_groceries: '500.00', hh_dining: '151.00', hh_refund: '0.00', hh_subscriptions: '0.00'}
+    amounts: {hh_housing: '0.00', hh_insurance: '0.00', hh_groceries: '500.00', hh_dining: '151.00', hh_refund: '0.00', hh_streaming: '0.00'}
     cancelled: [cccccccc-0000-4000-8000-000000000003]
     total: '1891.00'
     budget_bridge: {saving: '2109.00', rental_cash: '120.00', buffer: '222.90', invested: '2006.10', anlegbar: '1903.14', plan: '2003.14', extra_saving: '2.96'}

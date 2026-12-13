@@ -85,6 +85,7 @@ from .enums import (
     ReturnInputKind,
     StateCode,
 )
+from .health import NameSource
 from .household import (
     AssetKind,
     DepositIbanOutcome,
@@ -1505,6 +1506,14 @@ class HouseholdScenarioRecorded(Schema):
     supersedes_id: UUID | None = None
 
 
+class PayeeNamedEvent(Schema):
+    """household.payee_named (phase 10 §7.55 3, D660; entity_id = payee_name.id): a member named
+    a payee group or confirmed the AI's name (`person`), or the AI suggested one (`ai`). Never
+    the name nor the payee's key: they are the payee's words, kept on the row only."""
+
+    source: NameSource
+
+
 class BudgetKeepRecordedEvent(Schema):
     """household.budget_keep_recorded (phase 10 §7.18 (c), D331; entity_id = budget_keep.id):
     „Behalten“ or „Nicht mehr behalten“ on a category (its code) or a fixed payment (its
@@ -1788,6 +1797,7 @@ class EventType(StrEnum):
     HOUSEHOLD_MARK_RECORDED = "household.mark_recorded"  # phase 10 §7.9 (f), D295 (2)
     HOUSEHOLD_SPENDING_JUDGED = "household.spending_judged"  # phase 10 §7.18 (e), D333
     HOUSEHOLD_BUDGET_KEEP_RECORDED = "household.budget_keep_recorded"  # phase 10 §7.18, D331
+    HOUSEHOLD_PAYEE_NAMED = "household.payee_named"  # phase 10 §7.55 3, D660
 
 
 E = EventType
@@ -2130,6 +2140,9 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
     # Phase 10 §7.18
     E.HOUSEHOLD_BUDGET_KEEP_RECORDED: EventSpec(
         BudgetKeepRecordedEvent, "forbidden", "A proposed cut kept or released (D331)"
+    ),
+    E.HOUSEHOLD_PAYEE_NAMED: EventSpec(
+        PayeeNamedEvent, "forbidden", "A payee named or its suggested name confirmed (D660)"
     ),
 }
 del E

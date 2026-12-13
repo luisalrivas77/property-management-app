@@ -55,7 +55,7 @@ from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.db.tables import transfer_link as transfer_link_table
 from hausbuch.jobs import enqueue
 from hausbuch.rules.errors import ALLOCATION_CATEGORY_NOT_FOR_ACCOUNT
-from hausbuch.rules.household.taxonomy import FALLBACK_CODES, resort_targets
+from hausbuch.rules.household.taxonomy import CATCH_ALL, resort_targets
 from hausbuch.rules.matching import EXACT
 from hausbuch.rules.review import no_match_reason
 from hausbuch.schemas.allocation import Allocation, AllocationCategory, AllocationSet
@@ -71,7 +71,9 @@ from . import allocations, matching, workspace_settings
 from .context import CommandContext
 from .events import append_event
 
-RESORT_CATEGORIES = FALLBACK_CODES
+# The catch-alls (D658: the retired hh_subscriptions too, never Streaming or „Software & KI“,
+# which stand for their groups without being a catch-all).
+RESORT_CATEGORIES = CATCH_ALL
 
 NOT_RESORTABLE = "matching.not_resortable"
 KEEPS_CONFIRMED = "matching.keeps_confirmed"

@@ -37,6 +37,20 @@ class SpendingJudgementOutput(Schema):
     reason: str
 
 
+class PayeeNameAnswer(Schema):
+    """One payee's suggested name (phase 10 §7.55 3, D660): `id` the number the request gave
+    the payee, `name` the short brand or merchant name, null when the texts name none."""
+
+    id: int
+    name: str | None
+
+
+class PayeeNamesOutput(Schema):
+    """The name job's structured output (Haiku): one answer per payee asked."""
+
+    names: list[PayeeNameAnswer]
+
+
 class StoredJudgement(Schema):
     """One stored answer of the model on one allocation; the newest per allocation counts."""
 

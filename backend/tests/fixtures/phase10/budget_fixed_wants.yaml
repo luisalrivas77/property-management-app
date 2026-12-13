@@ -24,8 +24,9 @@
 #
 # The household of every proposal case: income 3,000; the rent 1,000 (a fixed need, on
 # hh_rent → hh_housing), the restaurant's variable 200 (hh_restaurant → hh_dining) and two
-# streaming subscriptions of 25 and 15 (fixed wants, hh_streaming → hh_subscriptions).
-# Usual months: housing 0, dining 200, subscriptions 0; Σ = 1,000 + 25 + 15 + 200 = 1,240,
+# streaming subscriptions of 25 and 15 (fixed wants, hh_streaming, which stands for its group
+# „Medien & Unterhaltung“ since D658, 13 Dec 2026; „Abos & Verträge“ before).
+# Usual months: housing 0, dining 200, streaming 0; Σ = 1,000 + 25 + 15 + 200 = 1,240,
 # saving 1,760. Dining's floor ceil(200 ÷ 2) = 100, so the variable wants give at most 100.
 bases:
   household: &household
@@ -72,7 +73,7 @@ proposal_cases:
   <<: *household
   goal_need: '1800.00'
   expect:
-    amounts: {hh_housing: '0.00', hh_dining: '160.00', hh_subscriptions: '0.00'}
+    amounts: {hh_housing: '0.00', hh_dining: '160.00', hh_streaming: '0.00'}
     cancelled: []
     total: '1200.00'
     saving: '1800.00'
@@ -85,7 +86,7 @@ proposal_cases:
   <<: *household
   goal_need: '1880.00'
   expect:
-    amounts: {hh_housing: '0.00', hh_dining: '100.00', hh_subscriptions: '0.00'}
+    amounts: {hh_housing: '0.00', hh_dining: '100.00', hh_streaming: '0.00'}
     cancelled: [aaaaaaaa-0000-4000-8000-000000000002]
     total: '1115.00'
     saving: '1885.00'
@@ -97,7 +98,7 @@ proposal_cases:
   <<: *household
   goal_need: '1900.00'
   expect:
-    amounts: {hh_housing: '0.00', hh_dining: '100.00', hh_subscriptions: '0.00'}
+    amounts: {hh_housing: '0.00', hh_dining: '100.00', hh_streaming: '0.00'}
     cancelled: [aaaaaaaa-0000-4000-8000-000000000002, aaaaaaaa-0000-4000-8000-000000000003]
     total: '1100.00'
     saving: '1900.00'
@@ -110,7 +111,7 @@ proposal_cases:
   <<: *household
   goal_need: '2000.00'
   expect:
-    amounts: {hh_housing: '0.00', hh_dining: '100.00', hh_subscriptions: '0.00'}
+    amounts: {hh_housing: '0.00', hh_dining: '100.00', hh_streaming: '0.00'}
     cancelled: [aaaaaaaa-0000-4000-8000-000000000002, aaaaaaaa-0000-4000-8000-000000000003]
     total: '1100.00'
     saving: '1900.00'

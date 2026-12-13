@@ -56,16 +56,15 @@ leisure.
   - `hh_ins_health`: health and long-term care insurance premiums (Krankenversicherung, Pflegeversicherung)
   - `hh_ins_life`: life, disability or pension insurance (Lebensversicherung, Berufsunfähigkeit, Rentenversicherung)
   - `hh_insurance`: (fallback) any other insurance premium of the household (legal expenses, travel, pet)
-- Subscriptions and contracts (Abos & Verträge):
+- Media and entertainment (Medien & Unterhaltung):
   - `hh_streaming`: video streaming (Netflix, DAZN, Disney+, Prime Video, YouTube Premium); a DAZN subscription stays here even when a Sky company collects it (the purpose text names DAZN)
   - `hh_pay_tv`: TV by cable or satellite and pay TV: a Sky subscription (Sky Deutschland, „Ihr Sky Abo“), a cable TV connection (Kabelanschluss, Vodafone Kabel/GigaTV, PŸUR TV) or satellite TV (HD+); internet or phone over cable is `hh_internet`, and the broadcasting fee is `hh_broadcast_fee`
   - `hh_music_audio`: music, audiobooks and podcasts (Spotify, Audible, Deezer, Apple Music)
-  - `hh_software`: software, apps and AI services for private use (Microsoft 365, Anthropic, OpenAI, Adobe, GitHub)
-  - `hh_cloud`: cloud storage, servers and hosting (iCloud, Google One, Dropbox, Vultr, Hetzner)
   - `hh_gaming`: games and game subscriptions (Steam, PlayStation, Xbox, Nintendo)
   - `hh_news`: newspapers and magazines, print or digital
-  - `hh_memberships`: a membership fee of a club, association or union (not a gym: that is sport)
-  - `hh_subscriptions`: (fallback) any other subscription or contract not named here
+- Software and digital services (Software & Digitales):
+  - `hh_software`: software, apps and AI services for private use (Microsoft 365, Anthropic, OpenAI, Adobe, GitHub)
+  - `hh_cloud`: cloud storage, servers and hosting (iCloud, Google One, Dropbox, Vultr, Hetzner)
 - Phone and internet (Telefon & Internet):
   - `hh_mobile_phone`: a mobile phone contract or prepaid top-up
   - `hh_internet`: an internet or landline contract at home
@@ -79,6 +78,7 @@ leisure.
   - `hh_outings`: outings and culture: cinema, concerts, theatre, museums, zoo, leisure parks
   - `hh_books_media`: books, e-books and media (Thalia, Hugendubel)
   - `hh_hobbies`: hobby supplies and equipment
+  - `hh_memberships`: a membership fee of a club, association or union (not a gym: that is sport)
   - `hh_leisure_travel`: (fallback) other leisure
 - Travel (Reisen):
   - `hh_lodging`: hotels and holiday rentals (Booking, Airbnb)

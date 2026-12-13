@@ -90,7 +90,16 @@ GOAL = phase10.load("goal").cases
 # searches, and the walk's per-month conversions done once; exact fractions, so every walk is
 # the same (the perf digest and 140 live walks replayed are identical); computed on read, no
 # stored figure moves (was 6e2af54a...).
-RULE_VERSION = "3315d2480ad9c21436362e383a67d2bde57bf91176fb8ec83072895ae1dd27d6"
+# Moved 13 Dec 2026 by §7.55 (D658): rules/plan/spending's change of the retired
+# hh_subscriptions still covers the codes it stood for, and it is offered no more (was 3315d248...,
+# then baa8ee38...).
+# Moved again 13 Dec 2026 by the review of 6b (decision A): a pair D658 newly put in one group
+# is refused on save only, and the memberships left hh_subscriptions' codes. Computed on read;
+# what moves: a stored change of Streaming, „Software & KI“ or Freizeit's fallback covers its
+# new group, a stored hh_subscriptions change no longer the memberships, and a saved budget
+# without a Freizeit line counts the memberships there (no live row: every stored spending
+# change is on hh_housing, and the saved budget holds a Freizeit line, 13 Dec 2026).
+RULE_VERSION = "72a6f774aa64cc887b733142ac25780d0730b35288db418b1eaecaa55df9675c"
 
 
 def _projection(case) -> Projection:

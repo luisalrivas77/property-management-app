@@ -1427,3 +1427,19 @@ spending_judgement = Table(
     _uuid("ai_call_id"),
     _created_at(),
 )
+
+# Phase 10 §7.55 3, D660 (migration 0074): a payee group's name (key: the joined payee key of
+# D652), a person's or the AI's; append-only, the newest person row counts, else the newest AI
+# row.
+payee_name = Table(
+    "payee_name",
+    metadata,
+    _id(),
+    _workspace_id(),
+    _text("key"),
+    _text("name"),
+    _text("source"),
+    _uuid("set_by", nullable=True),
+    _uuid("ai_call_id", nullable=True),
+    _timestamp("set_at"),
+)

@@ -238,8 +238,8 @@ def test_three_earlier_months_are_counted_on_the_whole_baseline_not_a_codes_run(
 def test_the_group_comparison_still_averages_over_every_earlier_month():
     # differences() (GET /health's, read into stored figures) is unchanged: a group new during
     # the baseline is averaged over every earlier month, a month without it counting 0.
-    before = months("0", "0", "100.00", "100.00", group=G.SUBSCRIPTIONS)
-    (one,) = differences({G.SUBSCRIPTIONS: D("200.00")}, before)
+    before = months("0", "0", "100.00", "100.00", group=G.MEDIA)
+    (one,) = differences({G.MEDIA: D("200.00")}, before)
     assert (one.mean, one.difference) == (D("50.00"), D("150.00"))
 
 

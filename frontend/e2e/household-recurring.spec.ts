@@ -312,7 +312,7 @@ function fixedOf(all: RecurringSeries[]) {
 function budget(withOneOff: boolean, fixed: ReturnType<typeof fixedOf> | null = null): BudgetView {
   const code = (category: AllocationCategory, budgetClass: "need" | "want", monthly: string): BudgetCode => ({
     category,
-    group: "subscriptions",
+    group: "media",
     budget_class: budgetClass,
     default_class: budgetClass,
     overridden: false,
@@ -688,10 +688,10 @@ function withRunning(view: BudgetView): BudgetView {
       need: "0.00",
       want: "60.00",
       left: "4100.00",
-      month_groups: [{ key: "want", group: "subscriptions", amount: "60.00", mean: "65.88", difference: "-5.88" }],
+      month_groups: [{ key: "want", group: "media", amount: "60.00", mean: "65.88", difference: "-5.88" }],
       month_codes: [
-        { key: "want", group: "subscriptions", category: "hh_sport", amount: "40.00" },
-        { key: "want", group: "subscriptions", category: "hh_streaming", amount: "20.00" },
+        { key: "want", group: "media", category: "hh_sport", amount: "40.00" },
+        { key: "want", group: "media", category: "hh_streaming", amount: "20.00" },
       ],
     },
   };
@@ -706,7 +706,7 @@ function savedFixed(): FixedBudgetView {
     month,
     saved: { amounts: {}, fixed: [], from_month: month, total: "3000.00" },
     judgement: [],
-    judgement_groups: [{ budget_class: "want", group: "subscriptions", budget: "75.00", spent: "60.00", left: "15.00" }],
+    judgement_groups: [{ budget_class: "want", group: "media", budget: "75.00", spent: "60.00", left: "15.00" }],
   };
 }
 
@@ -739,7 +739,7 @@ async function monthPanelApi(page: Page) {
       {
         month: monthsBack(0),
         category: "hh_sport",
-        group: "subscriptions",
+        group: "media",
         total: "-40.00",
         regular: "-40.00",
         payments: [monthPayment("hh_sport", "03", "Fitnessstudio Muster", "-40.00")],
@@ -755,8 +755,8 @@ test("§7.50 D648: a category of Wünsche opens on the month: what was spent, th
   void signedIn;
   await monthPanelApi(page);
   const month = monthsBack(0);
-  await page.goto("/household#d-budget-want.subscriptions");
-  const panel = detail(page, "Abos und Verträge");
+  await page.goto("/household#d-budget-want.media");
+  const panel = detail(page, "Medien & Unterhaltung");
   await expect(panel.getByText(`Wünsche · ${shortOf(month)} ${month.slice(0, 4)}`)).toBeVisible();
   await expect(panel.getByText(`Ausgegeben im ${shortOf(month)}`)).toBeVisible();
   await expect(panel.getByText("60 €", { exact: true }).first()).toBeVisible();

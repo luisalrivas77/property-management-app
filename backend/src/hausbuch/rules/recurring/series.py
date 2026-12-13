@@ -469,6 +469,63 @@ def joined_payees(texts: Sequence[tuple[str | None, str | None]]) -> list[int | 
     return out
 
 
+def payee_key(name: str | None, purpose: str | None) -> str | None:
+    """A text's payee key (rules.matching.payee_key's words, upper case), None for a text
+    without one: what a series' key and a member of a PayeeGroup are made of."""
+    return " ".join(_payee(name, purpose).words) or None
+
+
+@dataclass(frozen=True)
+class PayeeGroup:
+    """Phase 10 §7.55 3, D660: one joined payee group of D652 as a name is stored on it. `key`
+    the group's key (its series key over all its lines, the merchant's words); `members` every
+    payee key of its texts (a series' key is one of them, so a series finds its group; a name
+    stored under a key that is a member names the group, so a key that changes with a new
+    text keeps its name); `label` its newest payment's label; `texts` its distinct bank texts
+    (payee, purpose), newest first, at most TEXTS_SHOWN, and `category` its newest payment's
+    code, for the AI's suggestion."""
+
+    key: str
+    members: frozenset[str]
+    label: str
+    texts: tuple[tuple[str | None, str | None], ...]
+    category: AllocationCategory
+
+
+TEXTS_SHOWN = 3
+
+
+def payee_group_list(
+    lines: Iterable[SpendingLine], groups: "Groups | None" = None
+) -> list[PayeeGroup]:
+    """The joined payee groups of the counted lines (D652, as the series read them), in the
+    order series_groups gives them; `groups` the lines' _counted_groups when the caller has
+    them."""
+    out = []
+    for joined in _counted_groups(lines) if groups is None else groups:
+        held = sorted(
+            (li for g in joined for li in g), key=lambda li: (li.booked_on, str(li.allocation_id))
+        )
+        texts: list[tuple[str | None, str | None]] = []
+        for line in reversed(held):
+            text = (line.payee, line.purpose)
+            if text not in texts:
+                texts.append(text)
+            if len(texts) == TEXTS_SHOWN:
+                break
+        members = frozenset(k for li in held if (k := payee_key(li.payee, li.purpose)))
+        out.append(
+            PayeeGroup(
+                key=_series_key(held),
+                members=members,
+                label=_series_label(held),
+                texts=tuple(texts),
+                category=held[-1].category,
+            )
+        )
+    return out
+
+
 def _key(lines: Sequence[SpendingLine]) -> str:
     keys = {" ".join(_payee(li.payee, li.purpose).words) for li in lines}
     return min((k for k in keys if k), key=lambda k: (len(k), k))
@@ -646,6 +703,12 @@ Groups = list[list[list[SpendingLine]]]
 
 def _counted_groups(lines: Iterable[SpendingLine]) -> Groups:
     return series_groups(li for li in lines if counted(li))
+
+
+def counted_groups(lines: Iterable[SpendingLine]) -> Groups:
+    """The joined payee groups (D652) of the lines counted as spending, as `recurring` and
+    `payee_group_list` read them; computed once per call and kept by services.recurring."""
+    return _counted_groups(lines)
 
 
 def find(lines: Iterable[SpendingLine], today: date, groups: Groups | None = None) -> list[Found]:
@@ -1109,6 +1172,7 @@ def recurring(
     judged: Mapping[UUID, SeriesJudged] | None = None,
     payees: Sequence[PayeeAnswer] = (),
     one_offs: AbstractSet[UUID] = frozenset(),
+    groups: "Groups | None" = None,
 ) -> RecurringPayments:
     """§7.9 (b): the series shown and hidden as of `today` (see the module).
     `accounts_through`: per account the newest line the caller knows of (any line imported on
@@ -1116,13 +1180,15 @@ def recurring(
     judgement (phase 10 D335), the AI's series listed beside the code's; `payees` the payee
     answers in the order stored, a person's „Abo“ listed as a `mark` series (§7.35 (a));
     `one_offs` the payments the person marked „Einmalig“, which never set a `mark` series'
-    amount (D459)."""
+    amount (D459). `groups`: the lines' counted_groups when the caller has them (phase 10
+    D660: the payee names read the same groups)."""
     lines = list(lines)
     reached = reach(lines, accounts_through)
     answers = newest_series_marks(marks)
     shown: list[RecurringSeries] = []
     hidden: list[RecurringSeries] = []
-    groups = _counted_groups(lines)
+    if groups is None:
+        groups = _counted_groups(lines)
     code = find(lines, today, groups)
     for found in [*code, *ai_found(lines, judged or {}, code, today, answers, payees, groups)]:
         if not found.listed:

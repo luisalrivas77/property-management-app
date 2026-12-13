@@ -117,8 +117,9 @@ def test_the_resort_targets_and_the_fallbacks():
     into. Every spending fallback and subcategory is in; movements, income, tax-relevant
     codes, the card's charges and a payment to an investment are out. fallback_of names a
     subcategory's fallback only. D159 amended (6): hh_investment is the thirteenth fallback,
-    re-sorted only into the Geldanlage subcategories (resort_targets)."""
-    assert len(FALLBACK_CODES) == 13
+    re-sorted only into the Geldanlage subcategories (resort_targets). Phase 10 D658 (§7.55 1):
+    „Abos und Verträge“ split into two groups, so fourteen."""
+    assert len(FALLBACK_CODES) == 14
     assert FALLBACK_CODES - {C.HH_INVESTMENT} <= HOUSEHOLD_SPENDING
     for code in (C.HH_SUPERMARKET, C.HH_STREAMING, C.HH_POSTAGE, C.HH_FUEL, C.HH_CLOTHING):
         assert code in HOUSEHOLD_SPENDING
@@ -206,6 +207,38 @@ def test_a_confirmed_line_is_re_proposed_in_its_subcategory(world, private, app_
     plan = _resort(world, tx, _deps(app_engine, tmp_path, client))
     assert (plan.outcome, plan.reason) == ("skipped", household_resort.NOT_RESORTABLE)
     assert len(client.requests) == 1
+
+
+def test_the_retired_subscriptions_code_is_re_proposed_in_any_group(
+    world, private, app_engine, tmp_path
+):
+    """Phase 10 D658 (§7.55 1): a line confirmed in the retired hh_subscriptions is taken by
+    `household-resort --category hh_subscriptions` and proposed in a finer code of any group
+    (Software & KI, Streaming: each its group's named code, so no catch-all of its own); as in
+    migration 0036's re-sort, the confirmed row is superseded when the proposal is written (a
+    new row, never an overwrite: append-only), and the line waits in Zu prüfen for a person."""
+    _consent_both(world)
+    software = private.line(date(2026, 10, 4), "-20.00", name="KI Abo Beispiel", purpose="Karte")
+    stream = private.line(date(2026, 10, 5), "-9.99", name="Film Abo Beispiel", purpose="Karte")
+    _confirmed(world, software, "-20.00", "hh_subscriptions")
+    _confirmed(world, stream, "-9.99", "hh_subscriptions")
+
+    taken = world.cmd(resort_household, frozenset({C.HH_SUBSCRIPTIONS}))
+    assert taken == _result(confirmed=2, queued=2)
+    for tx, code, amount in (
+        (software, "hh_software", "-20.00"),
+        (stream, "hh_streaming", "-9.99"),
+    ):
+        client = _client((code, amount))
+        plan = _resort(world, tx, _deps(app_engine, tmp_path, client))
+        assert (plan.outcome, plan.reason) == ("written", "routing.review")
+        (row,) = _rows(world, tx)
+        assert (row.category, row.status) == (code, "proposed")
+        old, new = _all_rows(world, tx)
+        assert (old.category, old.status) == ("hh_subscriptions", "superseded")
+        assert new.supersedes_id == old.id
+    # asked once: a second run takes neither line again
+    assert world.cmd(resort_household, frozenset({C.HH_SUBSCRIPTIONS})).queued == 0
 
 
 def test_the_same_answer_leaves_a_confirmed_line_and_a_re_run_asks_nothing(

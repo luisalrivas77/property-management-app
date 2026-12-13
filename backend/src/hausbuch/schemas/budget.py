@@ -23,7 +23,7 @@ from pydantic import Field, model_validator
 from .allocation import AllocationCategory
 from .common import _STRING_ONLY, Money, NonNegativeMoney, Schema, _string_schema
 from .enums import AccountKind
-from .health import HealthTodo, Window, YearMonth
+from .health import HealthTodo, NameSource, PayeeNameText, Window, YearMonth
 from .household import BudgetClass, HouseholdGroup
 from .household import SavingsRate as Ratio  # signed, four places
 from .recurring import RecurringInterval, RecurringState
@@ -125,6 +125,24 @@ class BudgetFixedPayment(Schema):
     mean: Money
     change: Money | None = None
     since: YearMonth | None = None
+    # Phase 10 §7.55 3, D660: its payee group's name, a member's or the AI's; None while it has
+    # none (the screen shows `label`)
+    name: PayeeNameText | None = None
+    name_source: NameSource | None = None
+
+
+class BudgetNamedFixed(Schema):
+    """Phase 10 §7.55 3, D660: the fixed payments of one name shown as one row, for display
+    only: `name` the rows' name (or label) as the first row has it, `name_source` its source
+    (None for a label), `keys` the rows' keys in `fixed`'s order, `monthly` and `mean` their
+    sums (served so the screen sums nothing, D269). Two rows are one name when their names
+    (else labels) are equal with case ignored."""
+
+    name: str
+    name_source: NameSource | None = None
+    keys: list[UUID] = Field(min_length=1)
+    monthly: NonNegativeMoney
+    mean: Money
 
 
 class BudgetGroup(Schema):
@@ -156,11 +174,12 @@ class BudgetLine(Schema):
     # Σ the fixed means, served so the screen's „fest X · schwankend Y“ sums nothing (D269):
     # fixed_monthly + variable = monthly. Present exactly when `fixed` is.
     fixed_monthly: Money | None = None
-    # §7.18 (b), D330, need and want only: the part of `variable` that is Abos & Verträge (no
-    # series), at least 0; the card moves it from „Variabel“ to „Fest“ as one row „Weitere Abos
-    # & Verträge“. Present exactly when `fixed` is. `fixed_shown` = fixed_monthly + fixed_rest
-    # and `variable_shown` = variable − fixed_rest are the card's two figures, served so the
-    # card sums nothing (D269); fixed_shown + variable_shown = monthly.
+    # §7.18 (b), D330, need and want only: the part of `variable` that was Abos & Verträge (no
+    # series). Always 0.00 since §7.55 2, D659 (13 Dec 2026, reverses D330: fixed is a listed
+    # running series and nothing else), kept for the API's readers. Present exactly when
+    # `fixed` is. `fixed_shown` = fixed_monthly + fixed_rest and `variable_shown` = variable −
+    # fixed_rest are the card's two figures, served so the card sums nothing (D269);
+    # fixed_shown + variable_shown = monthly.
     fixed_rest: Money | None = None
     fixed_shown: Money | None = None
     variable_shown: Money | None = None
@@ -177,6 +196,10 @@ class BudgetLine(Schema):
     # Mockup 33a frame 14, need, want and the one-offs only, set by services.budget: the line's
     # codes by spending group, largest mean first (BudgetGroup). None on saving.
     group_means: list[BudgetGroup] | None = None
+    # Phase 10 §7.55 3, D660, need and want only: `fixed` with the rows of one name as one row
+    # (BudgetNamedFixed), largest monthly first as `fixed`; set exactly when `fixed` is, by
+    # services.budget
+    fixed_named: list[BudgetNamedFixed] | None = None
 
     @model_validator(mode="after")
     def _codes(self) -> Self:
@@ -948,6 +971,10 @@ class SavedBudgetRead(Schema):
     income_at_save: Money | None = None
     saving_at_save: Money | None = None
     total: Money
+    # Phase 10 D658 (decision B on the review of 6b): the proposal's categories a legacy line of
+    # this budget (hh_subscriptions, saved before D658) covers; a write of this budget
+    # (Durchspielen's draft) sends none of them beside that line. Empty on today's keys.
+    covered: list[AllocationCategory] = Field(default_factory=list)
 
 
 FixedBudgetView.model_rebuild()

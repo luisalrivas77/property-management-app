@@ -15,7 +15,7 @@ from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, mod
 
 from .allocation import AllocationCategory
 from .common import Money, NonNegativeMoney, Schema
-from .health import GroupPayment, YearMonth
+from .health import GroupPayment, NameSource, PayeeNameText, YearMonth
 
 
 class RecurringInterval(StrEnum):
@@ -145,6 +145,10 @@ class RecurringSeries(Schema):
     # Phase 10 §7.29 (b), D391: True on a hidden series answered „Kein Abo“
     # (`not_subscription`), not „Abo beendet“; left out of the answer otherwise
     not_subscription: bool | None = None
+    # Phase 10 §7.55 3, D660: the payee group's name, a member's (`person`) or the AI's (`ai`);
+    # None while it has none (the screen shows `label`, as before)
+    name: PayeeNameText | None = None
+    name_source: NameSource | None = None
 
     @model_serializer(mode="wrap")
     def _without_no_before(self, handler: SerializerFunctionWrapHandler):
@@ -181,6 +185,33 @@ class RecurringPayments(Schema):
     yearly_total: NonNegativeMoney
     series: list[RecurringSeries] = Field(default_factory=list)
     hidden: list[RecurringSeries] = Field(default_factory=list)
+
+
+class PayeeNameSet(Schema):
+    """POST /household/payee-names (phase 10 §7.55 3, D660): a member names a payee group, or
+    confirms the AI's name by sending it. The group by `key` (a series' key, or a payment's
+    payee key: any payee key of the group) or by `allocation_id` (one of its payments),
+    exactly one of them."""
+
+    key: SeriesKey | None = None
+    allocation_id: UUID | None = None
+    name: PayeeNameText
+
+    @model_validator(mode="after")
+    def _one(self) -> Self:
+        if (self.key is None) == (self.allocation_id is None):
+            raise ValueError("a payee by its key or by one of its payments, exactly one")
+        if not self.name.strip():
+            raise ValueError("a name is not empty")
+        return self
+
+
+class PayeeNameRead(Schema):
+    """The name stored: the payee group's key, the name and its source (`person`)."""
+
+    key: SeriesKey
+    name: PayeeNameText
+    name_source: NameSource
 
 
 class OneOffMarkRequest(Schema):

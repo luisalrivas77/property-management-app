@@ -687,7 +687,8 @@ class HouseholdLevers(Schema):
     def _unique(self) -> Self:
         from hausbuch.rules.plan.spending import refused_one_off, refused_together
 
-        reason = refused_together(self.spending_changes) or refused_one_off(
+        # on_read: a pair D658 newly put in one group still loads (refused on save only)
+        reason = refused_together(self.spending_changes, on_read=True) or refused_one_off(
             self.spending_changes, self.one_off_overrides
         )
         if reason is not None:

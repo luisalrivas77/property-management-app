@@ -124,35 +124,17 @@ def test_a_kept_cut_in_a_saved_budget_raises_budget_pruefen() -> None:
         fixed,
         case.income,
         None,
-        kept_categories={k: usual[k] for k in usual if k.value == "hh_subscriptions"},
+        kept_categories={k: usual[k] for k in usual if k.value == "hh_housing"},
     )
     assert untouched == []
-    # the subscriptions' variable rest is never cut (D330)
-    assert all(
-        c.amount == c.usual
-        for c in got.categories
-        if c.budget_class is BudgetClass.WANT and c.key.value == "hh_subscriptions"
+    # §7.55 2, D659 (reverses D330): the former subscriptions' variable rest is cut like any
+    # want, down to ⌈its mean ÷ 2⌉
+    (streaming,) = [c for c in got.categories if c.key.value == "hh_streaming"]
+    assert (streaming.budget_class, streaming.usual, streaming.amount) == (
+        BudgetClass.WANT,
+        Decimal("12.00"),
+        Decimal("6.00"),
     )
-
-
-def test_the_subscriptions_rest_counts_as_fixed() -> None:
-    """§7.18 (b): the group's spending that is no series moves to the fixed part, at least 0
-    and at most the variable rest; another group's spending stays variable (invented)."""
-    from types import SimpleNamespace as N
-
-    from hausbuch.rules.budget.fixed import fixed_rest
-    from hausbuch.schemas.allocation import AllocationCategory as C
-    from hausbuch.schemas.household import HouseholdGroup as G
-
-    codes = [
-        N(group=G.SUBSCRIPTIONS, monthly=Decimal("50.00")),
-        N(group=G.LEISURE_TRAVEL, monthly=Decimal("200.00")),
-    ]
-    fixed = [N(category=C.HH_SUBSCRIPTIONS, mean=Decimal("30.00"))]
-    assert fixed_rest(codes, fixed, Decimal("220.00")) == Decimal("20.00")
-    assert fixed_rest(codes, fixed, Decimal("10.00")) == Decimal("10.00")  # at most the rest
-    over = [N(category=C.HH_SUBSCRIPTIONS, mean=Decimal("60.00"))]
-    assert fixed_rest(codes, over, Decimal("220.00")) == Decimal("0.00")  # at least 0
 
 
 def _proposal(case, kept_categories=frozenset(), kept_fixed=frozenset()):
@@ -184,5 +166,6 @@ def test_a_keep_names_the_cuts_that_pay_for_it() -> None:
     kept = frozenset(case.kept_categories)
     covers = FB.keep_covers(_proposal(case, kept_categories=kept), _proposal(case))
     assert [(c.key.value, c.fixed_key, c.more) for c in covers] == [
-        ("hh_dining", None, Decimal("27.00"))
+        ("hh_dining", None, Decimal("24.00")),
+        ("hh_streaming", None, Decimal("2.00")),
     ]

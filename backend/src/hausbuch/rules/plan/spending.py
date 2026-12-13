@@ -34,7 +34,16 @@ from typing import Protocol
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from hausbuch.rules.household.taxonomy import FALLBACK, FALLBACK_CODES, ONE_OFF, TAXONOMY
+from hausbuch.rules.household.taxonomy import (
+    FALLBACK,
+    FALLBACK_CODES,
+    FORMER_MEMBERS,
+    NEWLY_JOINED,
+    NEWLY_STANDING,
+    ONE_OFF,
+    RETIRED,
+    TAXONOMY,
+)
 from hausbuch.rules.household.taxonomy import one_off_codes as switched_one_off_codes
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.health import HouseholdMonth, MonthLine, ratio
@@ -106,10 +115,12 @@ def members(
     code: AllocationCategory, one_off_codes: Collection[AllocationCategory] = ONE_OFF
 ) -> frozenset[AllocationCategory]:
     """The codes a change of `code` covers: a group's fallback code the whole group (every
-    counted code shown in it, the codes one-off in force left out, phase 10 D307), any other
-    code itself."""
+    counted code shown in it, the codes one-off in force left out, phase 10 D307), a retired
+    code the codes it stood for when it was a fallback (D658: a change stored before still
+    plans the same spending), any other code itself."""
     found = _members(code)
-    return found - frozenset(one_off_codes) if code in FALLBACK_CODES else found
+    standing = code in FALLBACK_CODES or code in FORMER_MEMBERS
+    return found - frozenset(one_off_codes) if standing else found
 
 
 _MEMBERS: dict[AllocationCategory, frozenset[AllocationCategory]] = {}
@@ -117,7 +128,9 @@ _MEMBERS: dict[AllocationCategory, frozenset[AllocationCategory]] = {}
 
 def _members(code: AllocationCategory) -> frozenset[AllocationCategory]:
     if code not in _MEMBERS:
-        if code in FALLBACK_CODES:
+        if code in FORMER_MEMBERS:
+            _MEMBERS[code] = frozenset(c for c in FORMER_MEMBERS[code] if counted(c))
+        elif code in FALLBACK_CODES:
             group = TAXONOMY[code].group
             _MEMBERS[code] = frozenset(c for c in _ALL if counted(c) and group_of(c) is group)
         else:
@@ -170,19 +183,37 @@ def refused_code(
     return None
 
 
-def refused_together(changes: Sequence[SpendingChange]) -> str | None:
+def refused_together(
+    changes: Sequence[SpendingChange],
+    *,
+    on_read: bool = False,
+    among: Sequence[SpendingChange] | None = None,
+) -> str | None:
     """§7.6 (1) across the changes of one scenario: a group's fallback code beside one of its
-    subcategories; two changes of one code whose months overlap."""
+    subcategories; two changes of one code whose months overlap.
+
+    `on_read` (HouseholdLevers' own check, run on every stored row read): only what was refused
+    before D658, so a stored row always loads; a pair D658 newly put in one group (Streaming or
+    „Software & KI“ beside a code of its new group, Freizeit's fallback beside the memberships:
+    NEWLY_STANDING, NEWLY_JOINED) is refused on save only (services.household_scenarios
+    .check_levers, as D307's one-off codes). `among`: on save, only a pair with a change new or
+    altered against the row the save supersedes (SP.typed_now) is refused."""
     for i, a in enumerate(changes):
         for b in changes[i + 1 :]:
+            if among is not None and a not in among and b not in among:
+                continue
             if a.code == b.code:
                 a_end, b_end = a.to_month or "9999-12", b.to_month or "9999-12"
                 if a.from_month <= b_end and b.from_month <= a_end:
                     return f"two changes of {a.code.value} overlap"
                 continue
             for x, y in ((a, b), (b, a)):
-                if x.code in FALLBACK_CODES and y.code in members(x.code, frozenset()):
-                    return f"{x.code.value} stands for its group beside {y.code.value}"
+                standing = x.code in FALLBACK_CODES or x.code in FORMER_MEMBERS
+                if not standing or y.code not in members(x.code, frozenset()):
+                    continue
+                if on_read and (x.code in NEWLY_STANDING or y.code in NEWLY_JOINED):
+                    continue
+                return f"{x.code.value} stands for its group beside {y.code.value}"
     return None
 
 
@@ -523,6 +554,7 @@ def addable(
         and means.get(code, ZERO) == 0
         and code not in named
         and not (code in FALLBACK_CODES and group_of(code) in shown)
+        and code not in RETIRED  # D658: no longer offered
     ]
 
 

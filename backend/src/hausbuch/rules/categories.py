@@ -210,7 +210,7 @@ CATEGORY_LABEL = MappingProxyType(
         C.HH_FAMILY_CHILD: "Sonstiges Familie und Kind",  # the group's fallback since 0032
         C.HH_MOBILITY: "Sonstige Mobilität",  # the group's fallback since 0032
         C.HH_INSURANCE: "Sonstige Versicherungen",  # the group's fallback since 0032
-        C.HH_SUBSCRIPTIONS: "Sonstige Abos & Verträge",  # the group's fallback since 0032
+        C.HH_SUBSCRIPTIONS: "Sonstige (alt)",  # retired, D658 (§7.55 1)
         C.HH_LEISURE_TRAVEL: "Sonstige Freizeit & Hobbys",  # the group's fallback since 0032
         C.HH_HEALTH: "Sonstige Gesundheit",  # the group's fallback since 0032
         C.HH_OTHER: "Sonstiges",

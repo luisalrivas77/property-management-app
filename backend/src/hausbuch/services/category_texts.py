@@ -52,7 +52,7 @@ CATEGORY_LABEL_EN: Mapping[C, str] = MappingProxyType(
         C.HH_FAMILY_CHILD: "Other family and children",
         C.HH_MOBILITY: "Other mobility",
         C.HH_INSURANCE: "Other insurance",
-        C.HH_SUBSCRIPTIONS: "Other subscriptions & contracts",
+        C.HH_SUBSCRIPTIONS: "Other (old)",  # retired by D658
         C.HH_LEISURE_TRAVEL: "Other leisure & hobbies",
         C.HH_HEALTH: "Other health",
         C.HH_OTHER: "Other",

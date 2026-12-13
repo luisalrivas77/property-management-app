@@ -43,7 +43,7 @@ from sqlalchemy import Connection, Row, func, insert, select
 from hausbuch import i18n
 from hausbuch.db.tables import ai_call as ai_call_table
 from hausbuch.db.tables import spending_judgement as judgement_table
-from hausbuch.jobs.enqueue import enqueue_judge_due
+from hausbuch.jobs.enqueue import enqueue_judge_due, enqueue_names_due
 from hausbuch.rules.budget.budget import is_spending
 from hausbuch.rules.health.one_offs import (
     EVERYDAY_CODES,
@@ -500,6 +500,8 @@ def after_confirmed(ctx: CommandContext, tx: Row, rows: Sequence[Allocation]) ->
     if not private_ai_allowed(ctx.conn):
         return
     enqueue_judge_due(ctx.conn, workspace_id=ctx.workspace_id)
+    # Phase 10 §7.55 3, D660: a new payee gets the AI's name (jobs.payee_names), same gate
+    enqueue_names_due(ctx.conn, workspace_id=ctx.workspace_id)
 
 
 def _may_judge(a: Allocation) -> bool:

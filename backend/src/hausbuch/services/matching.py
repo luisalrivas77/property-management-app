@@ -94,7 +94,7 @@ from hausbuch.rules import matching as matchers
 from hausbuch.rules.errors import ALLOCATION_CATEGORY_NOT_FOR_ACCOUNT, RuleError
 from hausbuch.rules.extraction_parse import cost_lines as parse_cost_lines
 from hausbuch.rules.household import card as card_rules
-from hausbuch.rules.household.taxonomy import BULK_CONFIRMABLE, fallback_of
+from hausbuch.rules.household.taxonomy import BULK_CONFIRMABLE, CATCH_ALL, RETIRED, fallback_of
 from hausbuch.rules.iban import iban_hmac, normalize_iban
 from hausbuch.rules.periods import FUTURE_YEARS, PAST_YEARS, service_period
 from hausbuch.rules.prefill import names_financing, sort_reading
@@ -1065,12 +1065,13 @@ def deterministic_set(
     before any rule (its review fixes, 15 Nov 2026).
     `skip_rule_categories`: a rule booking one of these codes is left out (the re-sort into
     the subcategories, services.household_resort: a rule learned on a group's fallback would
-    only book the line back where it is)."""
+    only book the line back where it is). A rule booking a retired code (phase 10 D658:
+    hh_subscriptions, no longer offered for a new booking) is always left out."""
+    skip = skip_rule_categories | RETIRED
     rules = [
         rule
         for rule in rules_learned.rules_for_purpose(conn, context.account_purpose)
-        if rule.category not in skip_rule_categories
-        and not set(rule.categories or ()) & skip_rule_categories
+        if rule.category not in skip and not set(rule.categories or ()) & skip
     ]
     context = _shared_rule_ibans(conn, rules, tx, context)
     shared = tx.counterparty_iban_hmac in context.shared_iban_hmacs
@@ -1639,7 +1640,9 @@ def _coarser(found: AllocationSet, current: list[Allocation]) -> bool:
     (row,) = current
     if row.status is AllocationStatus.CONFIRMED:
         return False
-    return fallback_of(row.category) is found.allocations[0].category
+    # D658: a group's named code (Streaming, „Software & KI“) is no coarser answer
+    fallback = fallback_of(row.category)
+    return fallback in CATCH_ALL and fallback is found.allocations[0].category
 
 
 def own_code_set(line: Line) -> AllocationSet | None:

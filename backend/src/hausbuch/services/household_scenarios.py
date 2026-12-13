@@ -378,7 +378,13 @@ def _check_one_off_switches(levers: HouseholdLevers, previous: Sequence[Spending
             + ", which is not a household spending code",
         )
     codes = one_off_codes(levers.one_off_overrides)
-    for change in SP.typed_now(levers.spending_changes, previous):
+    typed = SP.typed_now(levers.spending_changes, previous)
+    # Phase 10 D658 (decision A on the review of 6b): a pair D658 newly put in one group is
+    # refused here, on save, never on read (HouseholdLevers loads every stored row)
+    reason = SP.refused_together(levers.spending_changes, among=typed)
+    if reason is not None:
+        raise RuleViolationError([HOUSEHOLD_SCENARIO_SPENDING_INVALID], reason)
+    for change in typed:
         if change.code in codes:
             raise RuleViolationError(
                 [HOUSEHOLD_SCENARIO_SPENDING_INVALID],

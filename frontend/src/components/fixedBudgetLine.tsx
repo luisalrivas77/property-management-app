@@ -527,10 +527,9 @@ export function VariableCard({ line }: { line: BudgetLine }) {
   const t = useT(fixedBudget);
   const f = useFormat();
   if (line.variable == null) return null;
-  // §7.18 (n) 8, D330: Abos & Verträge is all in the fixed part (its series and „Weitere Abos &
-  // Verträge“), so it is never named as variable spending.
+  // §7.55 2, D659 (reverses D330): a group's spending that is no series is variable, so every
+  // group may be named here.
   const names = [...(line.group_means ?? [])]
-    .filter((g) => g.group !== "subscriptions")
     .sort((a, z) => {
       const diff = toCents(z.monthly) - toCents(a.monthly);
       return diff > 0n ? 1 : diff < 0n ? -1 : 0;

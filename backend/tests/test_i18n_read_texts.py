@@ -155,7 +155,7 @@ def test_comparison_words(difference, expected):
     words, text = spending.words(difference)
     row = SpendingComparisonRow(
         code=C.HH_STREAMING,
-        group=HouseholdGroup.SUBSCRIPTIONS,
+        group=HouseholdGroup.MEDIA,
         planned=Decimal("100.00"),
         actual=Decimal("100.00") + difference,
         difference=difference,

@@ -104,7 +104,9 @@ const GROUP_TONE: Record<Exclude<HouseholdGroup, NonSpendingGroup>, Tone> = {
   family_child: "cfa",
   mobility: "cmo",
   insurance: "cve",
-  subscriptions: "cab",
+  // phase 10 D658: the two groups that took „Abos“ keep its colour
+  media: "cab",
+  digital: "cab",
   leisure_travel: "cfr",
   health: "che",
   other: "cot",
