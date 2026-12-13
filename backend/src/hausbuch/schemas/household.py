@@ -1079,7 +1079,6 @@ class HouseholdGroup(StrEnum):
     FAMILY_CHILD = "family_child"
     MOBILITY = "mobility"
     INSURANCE = "insurance"
-    SUBSCRIPTIONS = "subscriptions"
     LEISURE_TRAVEL = "leisure_travel"
     HEALTH = "health"
     OTHER = "other"
@@ -1103,6 +1102,10 @@ class HouseholdGroup(StrEnum):
     TRAVEL = "travel"
     INVESTMENT = "investment"
     REFUND = "refund"
+    # Phase 10 §7.55 1, D658 (13 Dec 2026): „Abos & Verträge“ (`subscriptions`) is no group any
+    # more; its codes sit in two Wünsche groups („Mitgliedschaften & Vereine“ in Freizeit).
+    MEDIA = "media"  # „Medien & Unterhaltung“
+    DIGITAL = "digital"  # „Software & Digitales“
 
 
 class Relevance(StrEnum):

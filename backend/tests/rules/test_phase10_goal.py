@@ -90,7 +90,9 @@ GOAL = phase10.load("goal").cases
 # searches, and the walk's per-month conversions done once; exact fractions, so every walk is
 # the same (the perf digest and 140 live walks replayed are identical); computed on read, no
 # stored figure moves (was 6e2af54a...).
-RULE_VERSION = "3315d2480ad9c21436362e383a67d2bde57bf91176fb8ec83072895ae1dd27d6"
+# Moved 13 Dec 2026 by §7.55 (D658): rules/plan/spending's change of the retired
+# hh_subscriptions still covers the codes it stood for, and it is offered no more (was 3315d248...).
+RULE_VERSION = "baa8ee38fc125488302e9c91cf11187305c99c465c939d5fbd860a866ecedbd1"
 
 
 def _projection(case) -> Projection:

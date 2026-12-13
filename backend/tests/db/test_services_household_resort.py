@@ -117,8 +117,9 @@ def test_the_resort_targets_and_the_fallbacks():
     into. Every spending fallback and subcategory is in; movements, income, tax-relevant
     codes, the card's charges and a payment to an investment are out. fallback_of names a
     subcategory's fallback only. D159 amended (6): hh_investment is the thirteenth fallback,
-    re-sorted only into the Geldanlage subcategories (resort_targets)."""
-    assert len(FALLBACK_CODES) == 13
+    re-sorted only into the Geldanlage subcategories (resort_targets). Phase 10 D658 (§7.55 1):
+    „Abos und Verträge“ split into two groups, so fourteen."""
+    assert len(FALLBACK_CODES) == 14
     assert FALLBACK_CODES - {C.HH_INVESTMENT} <= HOUSEHOLD_SPENDING
     for code in (C.HH_SUPERMARKET, C.HH_STREAMING, C.HH_POSTAGE, C.HH_FUEL, C.HH_CLOTHING):
         assert code in HOUSEHOLD_SPENDING

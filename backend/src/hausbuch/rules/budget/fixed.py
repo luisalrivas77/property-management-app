@@ -30,10 +30,9 @@ from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from hausbuch.rules.household.taxonomy import ONE_OFF
-from hausbuch.rules.plan.spending import group_of
 from hausbuch.schemas.allocation import AllocationCategory as C
-from hausbuch.schemas.budget import BudgetCode, BudgetFixedPayment, BudgetLineKey, BudgetView
-from hausbuch.schemas.household import BudgetClass, HouseholdGroup
+from hausbuch.schemas.budget import BudgetFixedPayment, BudgetLineKey, BudgetView
+from hausbuch.schemas.household import BudgetClass
 from hausbuch.schemas.recurring import RecurringSeries
 
 from .budget import class_of, is_spending, line_of
@@ -158,36 +157,24 @@ def with_fixed(
                 one_off_ids=one_off_ids,
                 window_ids=window_ids,
             )
-            rest = fixed_rest(budget_line.codes, split.fixed, split.variable)
             now = sum((f.monthly for f in split.fixed), ZERO)
             budget_line = budget_line.model_copy(
                 update={
                     "fixed": split.fixed,
                     "variable": split.variable,
                     "fixed_monthly": budget_line.monthly - split.variable,
-                    "fixed_rest": rest,
-                    "fixed_shown": budget_line.monthly - split.variable + rest,
-                    "variable_shown": split.variable - rest,
+                    # §7.55 2, D659 (reverses D330): fixed is a listed running series and
+                    # nothing else, so „Weitere Abos & Verträge“ is gone; the field stays, 0
+                    "fixed_rest": ZERO,
+                    "fixed_shown": budget_line.monthly - split.variable,
+                    "variable_shown": split.variable,
                     # §7.51 1 (D651): the card's number, the sum of its rows
                     "fixed_now": now,
-                    "fixed_now_shown": now + rest,
+                    "fixed_now_shown": now,
                 }
             )
         lines.append(budget_line)
     return view.model_copy(update={"lines": lines})
 
 
-def fixed_rest(
-    codes: Sequence[BudgetCode], fixed: Sequence[BudgetFixedPayment], variable: Decimal
-) -> Decimal:
-    """Phase 10 §7.18 (b), D330: the part of a line's variable rest that is Abos & Verträge
-    (its codes' window means less the fixed payments booked on them), at least 0 and at most
-    the variable rest; the card counts it in the fixed part as „Weitere Abos & Verträge“,
-    since the group is fixed by definition until stopped (Luis, 5 Dec 2026)."""
-    subs = HouseholdGroup.SUBSCRIPTIONS
-    spent = sum((c.monthly for c in codes if c.group is subs), Decimal("0.00"))
-    paid = sum((f.mean for f in fixed if group_of(f.category) is subs), Decimal("0.00"))
-    return min(max(Decimal("0.00"), spent - paid), max(Decimal("0.00"), variable))
-
-
-__all__ = ["FixedSplit", "fixed_rest", "fixed_split", "series_line", "with_fixed"]
+__all__ = ["FixedSplit", "fixed_split", "series_line", "with_fixed"]

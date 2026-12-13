@@ -107,6 +107,11 @@ EVENTS_RULE_VERSION = "6e2af54a91e7fa2b3547181c198f74c847e9548061d59559df381bbbc
 # the same (the perf digest and 140 live walks replayed are identical); computed on read, no
 # stored figure moves (was EVENTS_RULE_VERSION).
 SPEED_RULE_VERSION = "3315d2480ad9c21436362e383a67d2bde57bf91176fb8ec83072895ae1dd27d6"
+# Moved 13 Dec 2026 by §7.55 (D658): rules/plan/spending's change of the retired hh_subscriptions
+# still covers the codes it stood for (a change stored before plans the same spending), and the
+# code is offered no more under „Neue Ausgabe“; computed on read, no stored figure moves (was
+# SPEED_RULE_VERSION).
+D658_RULE_VERSION = "baa8ee38fc125488302e9c91cf11187305c99c465c939d5fbd860a866ecedbd1"
 
 
 def _view(case: phase10.BudgetCase):
@@ -290,9 +295,11 @@ def test_references_do_not_touch_the_rule_version() -> None:
     from the invested money, §7.11 (j)'s money a walk invests (D312) and §7.15 (b)'s saved
     budget in the walk (D321), §7.14's walk in parts and §7.18 (m)'s rate and goal with a saved
     budget, Q-O202's one-off from the investments, §7.18 (f)'s one-off per payment (D334) and §7.31
-    (b)'s one month of a walk (D410), pinned so any other change shows."""
-    assert rule_version() == SPEED_RULE_VERSION
+    (b)'s one month of a walk (D410) and §7.55's retired code (D658), pinned so any other
+    change shows."""
+    assert rule_version() == D658_RULE_VERSION
     versions = {
+        D658_RULE_VERSION,
         SPEED_RULE_VERSION,
         EVENTS_RULE_VERSION,
         ONE_OFFS_RULE_VERSION,
@@ -308,7 +315,7 @@ def test_references_do_not_touch_the_rule_version() -> None:
         WAVE3_RULE_VERSION,
         MAIN_RULE_VERSION,
     }
-    assert len(versions) == 14
+    assert len(versions) == 15
     root = Path(B.__file__).resolve().parents[1]
     assert not list((root / "health").glob("*budget*"))
     assert not list((root / "plan").glob("*budget*"))

@@ -156,11 +156,12 @@ class BudgetLine(Schema):
     # Σ the fixed means, served so the screen's „fest X · schwankend Y“ sums nothing (D269):
     # fixed_monthly + variable = monthly. Present exactly when `fixed` is.
     fixed_monthly: Money | None = None
-    # §7.18 (b), D330, need and want only: the part of `variable` that is Abos & Verträge (no
-    # series), at least 0; the card moves it from „Variabel“ to „Fest“ as one row „Weitere Abos
-    # & Verträge“. Present exactly when `fixed` is. `fixed_shown` = fixed_monthly + fixed_rest
-    # and `variable_shown` = variable − fixed_rest are the card's two figures, served so the
-    # card sums nothing (D269); fixed_shown + variable_shown = monthly.
+    # §7.18 (b), D330, need and want only: the part of `variable` that was Abos & Verträge (no
+    # series). Always 0.00 since §7.55 2, D659 (13 Dec 2026, reverses D330: fixed is a listed
+    # running series and nothing else), kept for the API's readers. Present exactly when
+    # `fixed` is. `fixed_shown` = fixed_monthly + fixed_rest and `variable_shown` = variable −
+    # fixed_rest are the card's two figures, served so the card sums nothing (D269);
+    # fixed_shown + variable_shown = monthly.
     fixed_rest: Money | None = None
     fixed_shown: Money | None = None
     variable_shown: Money | None = None

@@ -53,7 +53,12 @@ import anthropic
 
 from hausbuch.rules.advice import vocabulary
 from hausbuch.rules.extraction_parse import CODE_ONLY_SUBTYPES, accepted_subtype
-from hausbuch.rules.household.taxonomy import CARD_CODES, DEPOT_CODES, allowed_categories
+from hausbuch.rules.household.taxonomy import (
+    CARD_CODES,
+    DEPOT_CODES,
+    RETIRED,
+    allowed_categories,
+)
 from hausbuch.schemas.advice import ExplainFacts
 from hausbuch.schemas.advice import ExplainOutput as PlanExplainOutput
 from hausbuch.schemas.advice import Paragraph as PlanParagraph
@@ -253,8 +258,11 @@ def match_schema() -> dict:
 # Phase 6 D168: the codes the household prompt offers. A private account's codes without
 # the depot's (D165 (1): a depot's bookings are categorised by code from its documents, never
 # by the model), nor the card's interest and fees (D176 (3): booked by code from the
-# statement), in the enum's order; the prompt lists the same codes, one line each.
-HOUSEHOLD_MODEL_CODES = allowed_categories(AccountPurpose.PRIVATE) - DEPOT_CODES - CARD_CODES
+# statement), in the enum's order; the prompt lists the same codes, one line each. Phase 10
+# D658: nor a retired code (hh_subscriptions), no longer offered for a new booking.
+HOUSEHOLD_MODEL_CODES = (
+    allowed_categories(AccountPurpose.PRIVATE) - DEPOT_CODES - CARD_CODES - RETIRED
+)
 
 
 @cache

@@ -1033,7 +1033,7 @@ const ALLOCATION_CATEGORY_DE: Record<AllocationCategory, string> = {
   hh_family_child: "Sonstiges Familie und Kind",
   hh_mobility: "Sonstige Mobilität",
   hh_insurance: "Sonstige Versicherungen",
-  hh_subscriptions: "Sonstige Abos & Verträge",
+  hh_subscriptions: "Sonstige (alt)",
   hh_leisure_travel: "Sonstige Freizeit & Hobbys",
   hh_health: "Sonstige Gesundheit",
   hh_other: "Sonstiges",
@@ -1165,7 +1165,7 @@ const ALLOCATION_CATEGORY_EN: Record<AllocationCategory, string> = {
   hh_family_child: "Other family and children",
   hh_mobility: "Other mobility",
   hh_insurance: "Other insurance",
-  hh_subscriptions: "Other subscriptions & contracts",
+  hh_subscriptions: "Other (old)",
   hh_leisure_travel: "Other leisure & hobbies",
   hh_health: "Other health",
   hh_other: "Other",
@@ -1290,7 +1290,6 @@ const HOUSEHOLD_GROUP_DE: Record<HouseholdGroup, string> = {
   family_child: "Familie und Kind",
   mobility: "Mobilität",
   insurance: "Versicherungen",
-  subscriptions: "Abos und Verträge",
   leisure_travel: "Freizeit & Hobbys",
   health: "Gesundheit",
   other: "Sonstiges",
@@ -1313,6 +1312,9 @@ const HOUSEHOLD_GROUP_DE: Record<HouseholdGroup, string> = {
   travel: "Reisen",
   investment: "Geldanlage",
   refund: "Erstattung",
+  // phase 10 D658 (§7.55 1): „Abos und Verträge“ split into two Wünsche groups
+  media: "Medien & Unterhaltung",
+  digital: "Software & Digitales",
 };
 const HOUSEHOLD_GROUP_EN: Record<HouseholdGroup, string> = {
   income: "Income",
@@ -1321,7 +1323,6 @@ const HOUSEHOLD_GROUP_EN: Record<HouseholdGroup, string> = {
   family_child: "Family and children",
   mobility: "Mobility",
   insurance: "Insurance",
-  subscriptions: "Subscriptions and contracts",
   leisure_travel: "Leisure & hobbies",
   health: "Health",
   other: "Other",
@@ -1343,6 +1344,8 @@ const HOUSEHOLD_GROUP_EN: Record<HouseholdGroup, string> = {
   travel: "Travel",
   investment: "Investments",
   refund: "Refund",
+  media: "Media & entertainment",
+  digital: "Software & digital",
 };
 export const HOUSEHOLD_GROUP: Record<HouseholdGroup, string> = localized(HOUSEHOLD_GROUP_DE, HOUSEHOLD_GROUP_EN);
 
@@ -1368,23 +1371,14 @@ export const HOUSEHOLD_SPENDING_GROUPS: { group: HouseholdGroup; categories: All
     ],
   },
   { group: "insurance", categories: ["hh_ins_car", "hh_ins_liability_contents", "hh_ins_health", "hh_ins_life", "hh_insurance"] },
-  {
-    group: "subscriptions",
-    categories: [
-      "hh_streaming",
-      "hh_pay_tv",
-      "hh_music_audio",
-      "hh_software",
-      "hh_cloud",
-      "hh_gaming",
-      "hh_news",
-      "hh_memberships",
-      "hh_subscriptions",
-    ],
-  },
+  // phase 10 D658 (§7.55 1): „Abos und Verträge“ is gone; Streaming and „Software & KI“ stand
+  // for their groups, the memberships sit in Freizeit, and the retired hh_subscriptions is shown
+  // under „Software & Digitales“ while lines still carry it
+  { group: "media", categories: ["hh_streaming", "hh_pay_tv", "hh_music_audio", "hh_gaming", "hh_news"] },
+  { group: "digital", categories: ["hh_software", "hh_cloud", "hh_subscriptions"] },
   { group: "telecom", categories: ["hh_mobile_phone", "hh_internet", "hh_telecom"] },
   { group: "health", categories: ["hh_pharmacy", "hh_doctor", "hh_dental_optical", "hh_health"] },
-  { group: "leisure_travel", categories: ["hh_outings", "hh_books_media", "hh_hobbies", "hh_leisure_travel"] },
+  { group: "leisure_travel", categories: ["hh_outings", "hh_books_media", "hh_hobbies", "hh_memberships", "hh_leisure_travel"] },
   { group: "travel", categories: ["hh_lodging", "hh_flights", "hh_business_travel", "hh_travel"] },
   { group: "family_child", categories: ["hh_kids_gear", "hh_toys", "hh_pregnancy_birth", "hh_family_child"] },
   { group: "other", categories: ["hh_postage", "hh_interest_fees", "hh_other"] },

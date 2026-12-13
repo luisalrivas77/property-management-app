@@ -47,7 +47,7 @@ from fractions import Fraction
 from hashlib import sha256
 from uuid import UUID
 
-from hausbuch.rules.household.taxonomy import ONE_OFF
+from hausbuch.rules.household.taxonomy import FORMER_MEMBERS, ONE_OFF, RETIRED
 from hausbuch.rules.plan.levers import add_months
 from hausbuch.rules.plan.spending import group_code, group_of, mean_of, planned
 from hausbuch.rules.plan.surplus import buffer_of
@@ -85,10 +85,16 @@ MOVED_SHARE = Decimal("0.05")  # Q-O192, D325: more than 5 % is a change
 
 
 def category_of(
-    code: C, overrides: Mapping[C, BudgetClass], one_off_codes: Collection[C] = ONE_OFF
+    code: C,
+    overrides: Mapping[C, BudgetClass],
+    one_off_codes: Collection[C] = ONE_OFF,
+    retired: Collection[C] = (),
 ) -> C | None:
     """The key a spending code's regular spending is budgeted under (see the module), None for
-    a code no budget holds (not spending, one-off in force, no class)."""
+    a code no budget holds (not spending, one-off in force, no class). `retired`: the retired
+    keys a saved budget holds a line for (`retired_in`); such a line still stands for the codes
+    of its class it stood for when it was saved (phase 10 D658: a budget saved with
+    „Abos & Verträge“ keeps covering streaming, software and the memberships)."""
     if not is_spending(code) or code in one_off_codes:
         return None
     if code is C.UNCATEGORIZED:
@@ -96,6 +102,13 @@ def category_of(
     own = class_of(code, overrides, one_off_codes)
     if own is None:
         return None
+    for key in retired:
+        if (
+            code in FORMER_MEMBERS.get(key, ())
+            and key not in one_off_codes
+            and class_of(key, overrides, one_off_codes) is own
+        ):
+            return key
     standing = group_code(group_of(code))
     if (
         standing is not None
@@ -152,12 +165,14 @@ def categories(
     fixed: Sequence[Fixed],
     overrides: Mapping[C, BudgetClass],
     one_off_codes: Collection[C] = ONE_OFF,
+    retired: Collection[C] = (),
 ) -> list[Category]:
     """The categories of the window's regular spending per code (`code_means`: the codes'
-    window means on Notwendiges, Wünsche and „Ohne Einordnung“), ordered by key."""
+    window means on Notwendiges, Wünsche and „Ohne Einordnung“), ordered by key; `retired` as
+    in category_of (a saved budget's retired lines)."""
     by_key: dict[C, dict[C, Decimal]] = {}
     for code, mean in code_means.items():
-        key = category_of(code, overrides, one_off_codes)
+        key = category_of(code, overrides, one_off_codes, retired)
         if key is not None:
             by_key.setdefault(key, {})[code] = mean
     fixed_means: dict[C, Decimal] = {}
@@ -424,11 +439,9 @@ def propose(
 
 def _want_floor(c: Category) -> int:
     """How far the proposal cuts a want category: ⌈its mean ÷ 2⌉, never below 0 or above its
-    usual month. §7.18 (b), D330: a category of the group Abos & Verträge is never cut by
-    this rule (its floor is its usual month): its subscriptions are cut only as what they are,
-    each fixed want cancelled whole, and its variable rest stays in the budget."""
-    if c.group is HouseholdGroup.SUBSCRIPTIONS:
-        return c.usual
+    usual month. §7.55 2, D659 (13 Dec 2026, reverses D330's exception for Abos & Verträge):
+    every want category alike, the former subscription categories too; a series is still cut
+    only whole, as a fixed want (`whole_cancels`)."""
     return min(c.usual, max(0, math.ceil(Fraction(c.mean) / 2)))
 
 
@@ -1143,6 +1156,7 @@ __all__ = [
     "unlined",
     "categories",
     "category_of",
+    "retired_in",
     "checks",
     "fingerprint",
     "identity",
@@ -1160,6 +1174,12 @@ __all__ = [
 # different from each and ask which one to keep when there's a collision?“) ---------------
 
 
+def retired_in(amounts: Iterable[C]) -> frozenset[C]:
+    """Phase 10 D658: the retired keys a budget gives an amount (a budget saved before
+    „Abos & Verträge“ went holds `hh_subscriptions`); category_of's `retired`."""
+    return RETIRED.intersection(amounts)
+
+
 def line_keys(
     amounts: Iterable[C],
     fixed_codes: Iterable[C],
@@ -1167,10 +1187,12 @@ def line_keys(
     one_off_codes: Collection[C] = ONE_OFF,
 ) -> frozenset[C]:
     """The budget categories a budget holds a line for: those it gives an amount and those a
-    fixed payment it lists is booked under (cancelled ones too: the budget decided them)."""
+    fixed payment it lists is booked under (cancelled ones too: the budget decided them); a
+    fixed payment on a code a retired line stands for under that line (D658)."""
     keys = set(amounts)
+    retired = retired_in(keys)
     for code in fixed_codes:
-        key = category_of(code, overrides, one_off_codes)
+        key = category_of(code, overrides, one_off_codes, retired)
         if key is not None:
             keys.add(key)
     return frozenset(keys)
@@ -1194,9 +1216,10 @@ def unlined(
     (`saved_line_keys`), at their usual month (fixed payments included: none is listed on
     them): counted so, never at 0, in the identity and the walk (review 3 Dec 2026)."""
     keys = saved_line_keys(budget, overrides, one_off_codes)
+    retired = retired_in(budget.amounts)
     return {
         c.key: Decimal(c.usual).quantize(CENT)
-        for c in categories(code_means, (), overrides, one_off_codes)
+        for c in categories(code_means, (), overrides, one_off_codes, retired)
         if c.key not in keys and c.usual > 0
     }
 
@@ -1209,8 +1232,9 @@ def on_line(
     one_off_codes: Collection[C] = ONE_OFF,
 ) -> C | None:
     """The budget category of `keys` a change plans in a month the budget applies to (from
-    `from_month` on), else None: a change of a code no line holds, or one that ends before."""
-    key = category_of(change.code, overrides, one_off_codes)
+    `from_month` on), else None: a change of a code no line holds, or one that ends before. A
+    retired line among `keys` holds the codes it stood for (D658)."""
+    key = category_of(change.code, overrides, one_off_codes, retired_in(keys))
     if key is None or key not in keys:
         return None
     if change.to_month is not None and change.to_month < from_month:

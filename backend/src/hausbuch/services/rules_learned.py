@@ -45,7 +45,7 @@ from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.jobs import enqueue
 from hausbuch.rules import matching as matchers
 from hausbuch.rules.errors import RULE_TOO_BROAD, RuleError
-from hausbuch.rules.household.taxonomy import SHARED, fallback_of
+from hausbuch.rules.household.taxonomy import CATCH_ALL, SHARED, fallback_of
 from hausbuch.rules.review import THRESHOLDS
 from hausbuch.schemas.allocation import (
     AllocationSet,
@@ -475,7 +475,8 @@ def _refined(old: MatchingRuleCreate, new: MatchingRuleCreate) -> bool:
     if old.split_method is not single or new.split_method is not single:
         return False
     fallback = None if new.category is None else fallback_of(new.category)
-    return fallback is not None and old.category is fallback
+    # D658: a group's named code (Streaming, „Software & KI“) is no fallback to refine
+    return fallback in CATCH_ALL and old.category is fallback
 
 
 def _split(rule: MatchingRuleCreate) -> dict[str, Any]:

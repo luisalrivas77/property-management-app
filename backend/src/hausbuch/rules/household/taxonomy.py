@@ -91,7 +91,9 @@ TAXONOMY = MappingProxyType(
             _code(C.HH_FAMILY_CHILD, G.FAMILY_CHILD, R.SPENDING, budget_class=N),
             _code(C.HH_MOBILITY, G.MOBILITY, R.SPENDING, budget_class=N),
             _code(C.HH_INSURANCE, G.INSURANCE, R.SPENDING, budget_class=N),
-            _code(C.HH_SUBSCRIPTIONS, G.SUBSCRIPTIONS, R.SPENDING, budget_class=W),
+            # Phase 10 D658 (§7.55 1): the old catch-all of „Abos & Verträge“, retired: no longer
+            # offered for a new booking, shown under „Software & Digitales“ while used
+            _code(C.HH_SUBSCRIPTIONS, G.DIGITAL, R.SPENDING, budget_class=W),
             _code(C.HH_LEISURE_TRAVEL, G.LEISURE_TRAVEL, R.SPENDING, budget_class=W),
             _code(C.HH_HEALTH, G.HEALTH, R.SPENDING, budget_class=N),
             _code(C.HH_OTHER, G.OTHER, R.SPENDING, budget_class=W),
@@ -118,15 +120,18 @@ TAXONOMY = MappingProxyType(
             # D159 amended 14 Nov 2026 (migration 0031): fuel, inside the Mobilität group
             _code(C.HH_FUEL, G.MOBILITY, R.SPENDING, budget_class=N),
             # D159 amended 14 Nov 2026 (migration 0032): subcategories inside their parent's group
-            _code(C.HH_STREAMING, G.SUBSCRIPTIONS, R.SPENDING, budget_class=W),
+            # Phase 10 D658 (§7.55 1, 13 Dec 2026): the codes of „Abos & Verträge“ in two
+            # Wünsche groups, „Medien & Unterhaltung“ and „Software & Digitales“, and the
+            # memberships in Freizeit
+            _code(C.HH_STREAMING, G.MEDIA, R.SPENDING, budget_class=W),
             # D159 amended (4) 14 Nov 2026 (migration 0033): cable and pay TV beside streaming
-            _code(C.HH_PAY_TV, G.SUBSCRIPTIONS, R.SPENDING, budget_class=W),
-            _code(C.HH_MUSIC_AUDIO, G.SUBSCRIPTIONS, R.SPENDING, budget_class=W),
-            _code(C.HH_SOFTWARE, G.SUBSCRIPTIONS, R.SPENDING, budget_class=W),
-            _code(C.HH_CLOUD, G.SUBSCRIPTIONS, R.SPENDING, budget_class=W),
-            _code(C.HH_GAMING, G.SUBSCRIPTIONS, R.SPENDING, budget_class=W),
-            _code(C.HH_NEWS, G.SUBSCRIPTIONS, R.SPENDING, budget_class=W),
-            _code(C.HH_MEMBERSHIPS, G.SUBSCRIPTIONS, R.SPENDING, budget_class=W),
+            _code(C.HH_PAY_TV, G.MEDIA, R.SPENDING, budget_class=W),
+            _code(C.HH_MUSIC_AUDIO, G.MEDIA, R.SPENDING, budget_class=W),
+            _code(C.HH_SOFTWARE, G.DIGITAL, R.SPENDING, budget_class=W),
+            _code(C.HH_CLOUD, G.DIGITAL, R.SPENDING, budget_class=W),
+            _code(C.HH_GAMING, G.MEDIA, R.SPENDING, budget_class=W),
+            _code(C.HH_NEWS, G.MEDIA, R.SPENDING, budget_class=W),
+            _code(C.HH_MEMBERSHIPS, G.LEISURE_TRAVEL, R.SPENDING, budget_class=W),
             _code(C.HH_PUBLIC_TRANSPORT, G.MOBILITY, R.SPENDING, budget_class=N),
             _code(C.HH_TAXI, G.MOBILITY, R.SPENDING, budget_class=W),
             _code(C.HH_PARKING, G.MOBILITY, R.SPENDING, budget_class=N),
@@ -295,7 +300,10 @@ BULK_CONFIRMABLE = frozenset(
 # (resort_targets).
 FALLBACK = MappingProxyType(
     {
-        G.SUBSCRIPTIONS: C.HH_SUBSCRIPTIONS,
+        # Phase 10 D658: the two groups that took „Abos & Verträge“'s codes stand as their
+        # largest code, which is no catch-all (CATCH_ALL below)
+        G.MEDIA: C.HH_STREAMING,
+        G.DIGITAL: C.HH_SOFTWARE,
         G.MOBILITY: C.HH_MOBILITY,
         G.GROCERIES: C.HH_GROCERIES,
         G.DINING: C.HH_DINING,
@@ -311,6 +319,35 @@ FALLBACK = MappingProxyType(
     }
 )
 FALLBACK_CODES = frozenset(FALLBACK.values())
+
+# Phase 10 D658 (§7.55 1, 13 Dec 2026): `hh_subscriptions` („Sonstige Abos & Verträge“), the
+# fallback of the group „Abos & Verträge“ until then, is retired: no longer offered for a new
+# booking (the household prompt and the picker leave it out), its stored allocations stay
+# (append-only) and are re-sorted like a fallback's (services.household_resort). A lever stored
+# before D658 that names it (a saved budget's line, a spending change) still stands for the
+# codes it stood for then (FORMER_MEMBERS), so no saved figure moves.
+RETIRED = frozenset({C.HH_SUBSCRIPTIONS})
+FORMER_MEMBERS = MappingProxyType(
+    {
+        C.HH_SUBSCRIPTIONS: frozenset(
+            {
+                C.HH_SUBSCRIPTIONS,
+                C.HH_STREAMING,
+                C.HH_PAY_TV,
+                C.HH_MUSIC_AUDIO,
+                C.HH_SOFTWARE,
+                C.HH_CLOUD,
+                C.HH_GAMING,
+                C.HH_NEWS,
+                C.HH_MEMBERSHIPS,
+            }
+        )
+    }
+)
+# The catch-alls („Sonstige …“) whose lines the re-sort asks again: every fallback that is no
+# group's named code (Streaming and „Software & KI“ stand for their groups without being a
+# catch-all), and the retired code.
+CATCH_ALL = (FALLBACK_CODES - {C.HH_STREAMING, C.HH_SOFTWARE}) | RETIRED
 # The household spending codes a confirmed line in a spending fallback may be re-sorted into
 # (the one-off re-sort, services.household_resort): spending outside the movement and depot
 # groups (a refund too), never a card's charges, never a tax-relevant code nor a payment to an
@@ -322,6 +359,7 @@ HOUSEHOLD_SPENDING = frozenset(
     and row.relevance is R.SPENDING
     and row.group not in (G.MOVEMENTS, G.DEPOT)
     and c not in CARD_CODES
+    and c not in RETIRED
 )
 
 if any(TAXONOMY[c].group is not g for g, c in FALLBACK.items()):  # pragma: no cover
@@ -343,11 +381,12 @@ def fallback_of(category: C) -> C | None:
 
 def resort_targets(fallback: C) -> frozenset[C]:
     """The codes a confirmed line booked in `fallback` may be re-sorted into
-    (services.household_resort): a spending fallback any household spending code
-    (HOUSEHOLD_SPENDING, as 0032 decided), hh_investment only its own subcategories (D159
-    amended (6)), so a payment into an investment is never re-sorted into spending, nor
-    spending into an investment, without a person; empty for a code that is no fallback."""
-    if fallback not in FALLBACK_CODES:
+    (services.household_resort): a spending catch-all (CATCH_ALL, the retired hh_subscriptions
+    too, D658) any household spending code but a retired one (HOUSEHOLD_SPENDING, as 0032
+    decided), hh_investment only its own subcategories (D159 amended (6)), so a payment into an
+    investment is never re-sorted into spending, nor spending into an investment, without a
+    person; empty for a code that is no catch-all (Streaming and „Software & KI“ included)."""
+    if fallback not in CATCH_ALL:
         return frozenset()
     if TAXONOMY[fallback].relevance is R.SPENDING:
         return HOUSEHOLD_SPENDING
