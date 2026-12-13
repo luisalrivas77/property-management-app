@@ -13,6 +13,8 @@ from .client import ModelCallError, ModelRequest, ModelResponse
 
 
 class FakeModelClient:
+    provider = "fake"
+
     def __init__(self, script: Iterable[ModelResponse | ModelCallError] = ()) -> None:
         self.script = list(script)
         self.requests: list[ModelRequest] = []

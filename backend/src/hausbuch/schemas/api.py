@@ -455,6 +455,16 @@ class WorkspaceSettings(Schema):
     advice_mode: AdviceMode = AdviceMode.OWN_USE
 
 
+class AiHealthView(Schema):
+    """GET /ai/health (phase 10 §7.59 4, D668): whether the bar „KI ist aus“ shows, why (best
+    effort from the provider's error: its limit, refused access, not reachable, any other
+    error) and since the first failure of the streak that turned it off. All empty while on."""
+
+    off: bool
+    reason: Literal["limit", "auth", "unreachable", "error"] | None = None
+    since: datetime | None = None
+
+
 class WorkspaceSettingsPatch(Patch):
     ai_tenant_documents: bool = Field(default=None)
     auto_accept_llm: bool = Field(default=None)
