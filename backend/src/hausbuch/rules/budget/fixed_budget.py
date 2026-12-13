@@ -920,14 +920,17 @@ def judge(
 ) -> list[BudgetJudgement]:
     """Each category's month (`spent`: the month's regular spending per code, one-offs left
     out) against its saved amount and the saved fixed payments booked on its codes; a category
-    the month spent in without an amount is judged against 0. Ordered by key."""
+    the month spent in without an amount is judged against 0. Ordered by key. Phase 10 D658:
+    a budget saved on the retired hh_subscriptions judges the former group's codes against it,
+    as `unlined` and `on_line` read it, until it is saved again."""
+    retired = retired_in(budget.amounts)
     budgets: dict[C, Decimal] = dict(budget.amounts)
     for f in budget.kept_fixed:
-        key = category_of(f.category, overrides, one_off_codes) or f.category
+        key = category_of(f.category, overrides, one_off_codes, retired) or f.category
         budgets[key] = budgets.get(key, ZERO) + f.monthly
     month: dict[C, Decimal] = {}
     for code, amount in spent.items():
-        key = category_of(code, overrides, one_off_codes)
+        key = category_of(code, overrides, one_off_codes, retired)
         if key is not None:
             month[key] = month.get(key, ZERO) + amount
     out = []

@@ -116,3 +116,22 @@ def test_the_former_subscriptions_are_wants_cut_like_any_other(code) -> None:
     (cat,) = FB.categories({code: D("12.00")}, (), {})
     assert cat.key is key
     assert (cat.usual, FB._want_floor(cat)) == (12, 6)
+
+
+def test_a_budget_saved_on_the_retired_code_judges_the_former_group_against_it() -> None:
+    """A saved budget's monthly judgement (D326): the month's streaming, software and
+    membership spending counts against the old „Abos & Verträge“ amount, not against 0 in
+    their new groups, until the budget is saved again; a new budget judges each on its own."""
+    spent = {C.HH_STREAMING: D("12"), C.HH_SOFTWARE: D("10"), C.HH_MEMBERSHIPS: D("5")}
+    old = FB.judge(_budget({C.HH_SUBSCRIPTIONS: "30", C.HH_GROCERIES: "300"}), spent, {})
+    assert [(r.key, r.budget, r.spent) for r in old] == [
+        (C.HH_GROCERIES, D("300"), D("0")),
+        (C.HH_SUBSCRIPTIONS, D("30"), D("27")),
+    ]
+    new = FB.judge(_budget({C.HH_STREAMING: "12", C.HH_GROCERIES: "300"}), spent, {})
+    assert {r.key for r in new} == {
+        C.HH_GROCERIES,
+        C.HH_STREAMING,
+        C.HH_SOFTWARE,
+        C.HH_LEISURE_TRAVEL,
+    }

@@ -4,11 +4,11 @@ Spec: docs/phases/phase-10.md §7.55 3 (13 Dec 2026, Luis: „Go ahead. Let's bu
 
 `payee_name` holds one row per answer on a payee group's name: the key is the joined payee key
 of D652 (rules.recurring.series `payee_group_list`: the merchant's words a series of the group
-keys, upper case; any payee key of the group names it on read), the name a short brand name, and `source` who gave it: `person` (a member typed or
-confirmed it, `set_by` the member) or `ai` (the job `name`, `ai_call_id` its call, `set_by`
-NULL). Append-only: a correction is a new row. The answer that counts per key is the newest
-person row, else the newest AI row (services.payee_names); a screen without either shows the
-series label as before.
+keys, upper case; any payee key of the group names it on read), the name a short brand name,
+and `source` who gave it: `person` (a member typed or confirmed it, `set_by` the member) or
+`ai` (the job `name`, `ai_call_id` its call, `set_by` NULL). Append-only: a correction is
+a new row. The answer that counts per group is the newest person row, else the newest AI row
+(rules.recurring.names); a screen without either shows the series label as before.
 
 The AI job gets its own value in `ai_call.job` (`name`), as 0061 added `judge`.
 
