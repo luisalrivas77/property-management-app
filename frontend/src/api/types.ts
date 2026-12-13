@@ -23941,6 +23941,8 @@ export interface components {
             ai_private_accounts: boolean;
             /** @default own_use */
             advice_mode: components["schemas"]["AdviceMode"];
+            /** @default anthropic */
+            ai_provider: components["schemas"]["AiProvider"];
         };
         /**
          * WorkspaceSettings

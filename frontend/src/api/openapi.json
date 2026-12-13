@@ -61369,6 +61369,10 @@
           "advice_mode": {
             "$ref": "#/components/schemas/AdviceMode",
             "default": "own_use"
+          },
+          "ai_provider": {
+            "$ref": "#/components/schemas/AiProvider",
+            "default": "anthropic"
           }
         },
         "additionalProperties": false,
