@@ -10,8 +10,14 @@
 //   shows „‹ Zurück zu Einmaliges“, which brings Monat back scrolled as it was, with the panel.
 // - C: Konten › the account's panel › „Kontoauszüge“ switches to the account page's tab with
 //   „‹ Zurück zu Girokonto A“, which brings Konten back with the panel open.
-// - A to-do whose link the server sends gets the bar too.
-// - The bar is not offered after a menu tap.
+//   (The brief's B, Monat's budget panel „Was mit dem Rest passiert“ › „Reserve ›“, is the old
+//   budget panel, shown only for a month whose budget has no income; a real booked world never
+//   reaches it, so B takes the same shape from a Monat panel that real data shows.)
+// - D: a link that lands on another tab with a panel open (Reserve › „Eure Reserve“ › the
+//   categories, to Monat's „Notwendiges“ panel): on the phone the sheet covers the bar, so the
+//   panel's own back button names the origin and leads back to it.
+// - A to-do whose link the server sends gets the bar too; a menu tap clears it, a tab tap
+//   offers none.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -172,12 +178,36 @@ test("a to-do whose link the server sends gets the bar; a tab or menu tap does n
   await expect(page.getByRole("heading", { name: "Übersicht" })).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
 
+  // A menu tap while the bar shows starts afresh: no bar in the next section.
+  await page.getByRole("link", { name: "Bruttogehalt eintragen" }).click();
+  await expect(bar(page)).toHaveText(/Zurück zu Übersicht/);
+  await navigateTo(page, "Konten");
+  await expect(page).toHaveURL(/\/accounts/);
+  await expect(bar(page)).toHaveCount(0);
+
+  // The page's own tabs are not a jump.
   await page.goto("/household?monat=2026-11");
   await page.getByRole("link", { name: "Reserve", exact: true }).click();
   await expect(page).toHaveURL(/tab=reserve/);
   await expect(bar(page)).toHaveCount(0);
-  await navigateTo(page, "Konten");
-  await expect(page).toHaveURL(/\/accounts/);
-  await expect(bar(page)).toHaveCount(0);
+});
+
+test("D: a jump that lands with a panel open leads back from the panel's own back button", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.setViewportSize(PHONE);
+  await world(page);
+  await page.goto("/household?tab=reserve");
+  await page.getByRole("link", { name: /Eure Reserve/ }).click();
+  await expect(page).toHaveURL(/\/household\?tab=reserve#d-reserve-reserve$/);
+  await expect(panelTitle(page)).toHaveText("Eure Reserve");
+
+  await page.locator("dialog").getByRole("link", { name: /Die Kategorien und ihre Umsätze/ }).click();
+  await expect(page).toHaveURL(/\/household#d-budget-need$/);
+  const back = page.locator("dialog .detail-back");
+  await expect(back).toHaveText(/Eure Reserve/);
+  await shot(page, "D-landed-panel-back");
+  await back.click();
+  await expect(page).toHaveURL(/\/household\?tab=reserve#d-reserve-reserve$/);
+  await expect(panelTitle(page)).toHaveText("Eure Reserve");
 });
 
