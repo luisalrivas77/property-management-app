@@ -95,7 +95,7 @@ The review queue is the only place a person has to act; each answer can become a
 
 ## AI layer
 
-**Provider** (phase 10 §7.59, D666–D668, specced 13 Dec 2026; the warning bar and the provider seam live 13 Dec 2026, PR #1095; Gemini not built): one provider at a time per workspace, Claude (Anthropic) or Gemini on Vertex AI in europe-west1 with the VM's own identity and a $10 monthly spend cap; a bar on every page when the AI keeps failing. Until built, every job runs on Claude as below.
+**Provider** (phase 10 §7.59, D666–D668, specced 13 Dec 2026; the warning bar and the provider seam live 13 Dec 2026, PR #1095; Gemini built 13 Dec 2026 (6e, migration 0075), not merged, its eval not run yet): one provider at a time per workspace (Einstellungen › KI „Anbieter“), Claude (Anthropic) or Gemini on Vertex AI on the EU multi-region endpoint (location `eu`; this said europe-west1 until 13 Dec 2026, where Gemini 4 answers 404) with the VM's own identity and a $10 monthly spend cap; a bar on every page when the AI keeps failing. Until a workspace switches, every job runs on Claude as below; on Gemini each tier is one Gemini model (Hydrogen for small and mid, Carbon for large, until the eval says otherwise).
 
 The AI does four bounded jobs, each with a strict output schema and a fallback to the review queue; it never writes ledger data directly.
 
@@ -116,7 +116,7 @@ The AI does four bounded jobs, each with a strict output schema and a fallback t
 
 **Guardrails**
 
-- Structured outputs validated against JSON Schema; invalid output is retried once, then sent to review. Extraction of document fields uses citations instead (page + quoted text per value) because the API does not combine citations with JSON-schema output; the lines are parsed and validated against the Pydantic field types in code, and a value not recoverable from its quote is marked low-confidence (phase 2, D15)
+- Structured outputs validated against JSON Schema; invalid output is retried once, then sent to review. Extraction of document fields uses citations instead (page + quoted text per value) because the API does not combine citations with JSON-schema output; the lines are parsed and validated against the Pydantic field types in code, and a value not recoverable from its quote is marked low-confidence (phase 2, D15); on Gemini, which has no citations, the extract answers JSON with a page and an exact quote per value, code checks each quote on that page's text layer and rebuilds Claude's cited lines from the verified ones, so an unverified value is low-confidence the same way (phase 10 D667)
 - Allocation sums must equal the transaction amount; the validator, not the model, enforces it
 - The model sees only the minimum context: no other tenants' data, IBANs masked except the one being matched
 - Prompt-injection hardening: document text is passed as fenced data; extracted instructions are ignored
