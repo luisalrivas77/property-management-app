@@ -95,7 +95,7 @@ The review queue is the only place a person has to act; each answer can become a
 
 ## AI layer
 
-**Provider** (phase 10 §7.59, D666–D668, specced 13 Dec 2026, not built): one provider at a time per workspace, Claude (Anthropic) or Gemini on Vertex AI in europe-west1 with the VM's own identity and a $10 monthly spend cap; a bar on every page when the AI keeps failing. Until built, every job runs on Claude as below.
+**Provider** (phase 10 §7.59, D666–D668, specced 13 Dec 2026; the warning bar and the provider seam live 13 Dec 2026, PR #1095; Gemini not built): one provider at a time per workspace, Claude (Anthropic) or Gemini on Vertex AI in europe-west1 with the VM's own identity and a $10 monthly spend cap; a bar on every page when the AI keeps failing. Until built, every job runs on Claude as below.
 
 The AI does four bounded jobs, each with a strict output schema and a fallback to the review queue; it never writes ledger data directly.
 
