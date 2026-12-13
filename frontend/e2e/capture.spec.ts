@@ -34,8 +34,9 @@ async function storedPdf(page: Page, documentId: string): Promise<PDFDocument> {
 }
 
 function documentIdOf(href: string | null): string {
-  expect(href).toMatch(/^\/documents\/[0-9a-f-]{36}$/);
-  return (href ?? "").slice("/documents/".length);
+  // The photographed document opens on top of the capture page (phase 10 §7.58).
+  expect(href).toMatch(/^#d-dokument-[0-9a-f-]{36}$/);
+  return (href ?? "").slice("#d-dokument-".length);
 }
 
 test("one photo becomes a one-page PDF with source photo, listed with its status and linked to its page", async ({ page, signedIn }) => {
@@ -93,9 +94,9 @@ test("one photo becomes a one-page PDF with source photo, listed with its status
   await expect(row).toHaveCount(2);
   await expect(row.filter({ hasText: "Bereits vorhanden" })).toHaveCount(1);
 
-  // The list outlives a visit to the document page.
+  // The list outlives a look at the document, which opens on top (phase 10 §7.58).
   await link.first().click();
-  await expect(page).toHaveURL(href ?? "");
+  await expect(page).toHaveURL(`/capture${href ?? ""}`);
   await page.goBack();
   await expect(page.getByRole("list", { name: "Hochgeladene Belege" }).getByRole("listitem")).toHaveCount(2);
 

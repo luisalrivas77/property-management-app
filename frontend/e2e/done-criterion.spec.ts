@@ -127,7 +127,9 @@ test("the done criterion: ETW, loan, tenancy, lease, corrected move-in, History 
     });
     const uploaded = page.getByRole("status").filter({ hasText: "Hochgeladen:" });
     await expect(uploaded).toBeVisible();
+    // The upload's link opens the document on top (phase 10 §7.58); typing is on its own page.
     await uploaded.getByRole("link", { name: "Mietvertrag-WE3.pdf" }).click();
+    await page.getByRole("link", { name: "Ganze Seite öffnen ›" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Mietvertrag-WE3.pdf" })).toBeVisible();
 
     await page.getByLabel("Typ", { exact: true }).selectOption({ label: "Vertrag" });
