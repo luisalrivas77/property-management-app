@@ -475,7 +475,22 @@ function draftLevers(body: PlayDraftBody, saved: boolean): HouseholdLevers {
 /** Every read of the tab, POST /household-play/preview (an answer built from the draft) and POST
  * /household-play/save; `requests` lists every write the page sends, `previews` each preview's
  * body and `saves` each save's. */
-async function mockPlay(page: Page, options: { saved?: boolean; collide?: boolean; emergency?: boolean } = {}) {
+/** A budget saved on the retired „Abos & Verträge“ (phase 10 D658, 6b): its line
+ * hh_subscriptions („Sonstige (alt)“) holds the streaming the proposal now lists on its own, so
+ * GET /household-budget/fixed names hh_streaming in `saved.covered`. */
+function legacyView(): FixedBudgetView {
+  const view = fixedView(true);
+  if (view.proposal) {
+    view.proposal.categories = [
+      ...(view.proposal.categories ?? []),
+      { key: "hh_streaming", group: "media", budget_class: "want", usual: "30.00", amount: "25.00", kept: false },
+    ];
+  }
+  if (view.saved) view.saved = { ...view.saved, amounts: { ...SAVED_AMOUNTS, hh_subscriptions: "45.00" }, covered: ["hh_streaming"] };
+  return view;
+}
+
+async function mockPlay(page: Page, options: { saved?: boolean; collide?: boolean; emergency?: boolean; legacy?: boolean } = {}) {
   const mocks = await mockPlan(page);
   let saved = options.saved ?? false;
   const previews: PlayDraftBody[] = [];
@@ -484,7 +499,7 @@ async function mockPlay(page: Page, options: { saved?: boolean; collide?: boolea
   page.on("request", (request) => {
     if (request.method() !== "GET" && new URL(request.url()).pathname.startsWith("/api/")) requests.push(new URL(request.url()).pathname);
   });
-  await serve(page, "/api/household-budget/fixed", () => fixedView(saved));
+  await serve(page, "/api/household-budget/fixed", () => (options.legacy ? legacyView() : fixedView(saved)));
   const answer = (body: PlayDraftBody): PlayPreview => {
     const levers = draftLevers(body, saved);
     const goal = goalFor(levers);
@@ -639,6 +654,33 @@ test("„Zurücksetzen“ stores nothing; „Vorschlag der App“ fills every fi
   await expect(page.getByRole("button", { name: "Vorschlag übernehmen" })).toHaveCount(0);
   expect(saves).toHaveLength(0);
   expect(requests.filter((path) => path !== "/api/household-play/preview")).toEqual([]);
+});
+
+test("a budget saved on „Abos & Verträge“: its line „Sonstige (alt)“ is a field, the categories it covers are none, and the proposal leaves it (D658)", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  const { saves } = await mockPlay(page, { saved: true, legacy: true });
+  await page.goto("/household?tab=durchspielen");
+  const legacy = page.getByLabel("Sonstige (alt): Betrag im Monat");
+  await expect(legacy).toHaveValue("45");
+  await expect(page.getByLabel(/^(Streaming|Medien & Unterhaltung): Betrag im Monat/)).toHaveCount(0);
+
+  // „Vorschlag übernehmen“ moves the proposal's own fields and leaves the old line as saved
+  await page.getByRole("button", { name: "Vorschlag übernehmen" }).click();
+  await expect(dining(page)).toHaveValue("100");
+  await expect(legacy).toHaveValue("45");
+  await expect(page.getByRole("button", { name: "Vorschlag übernehmen" })).toHaveCount(0);
+  await saveBar(page).getByRole("button", { name: "Zurücksetzen" }).click();
+
+  // an edit of the old line is sent, and nothing it covers beside it
+  await legacy.fill("30");
+  await expect(saveBar(page)).toContainText("1 Änderung");
+  await saveBar(page).getByRole("button", { name: "Als Budget übernehmen" }).click();
+  await playPanel(page, "Als Budget übernehmen").getByRole("button", { name: "Übernehmen" }).click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0]?.amounts).toEqual({ hh_groceries: "650.00", hh_dining: "120.00", hh_subscriptions: "30.00" });
 });
 
 test("after a save every field stays changeable, and a collision is asked before anything is written", async ({ page, signedIn }) => {
