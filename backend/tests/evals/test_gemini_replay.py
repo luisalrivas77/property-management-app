@@ -13,6 +13,8 @@ The scrub tests quote each value's whole page, so every identifier on it passes 
 Gemini route's stored quotes and raw text, which must hold none.
 """
 
+import json
+
 import pytest
 from gemini_answers import classify_answer, extract_answer, scripted_client
 from make_docs import DOCS, DOCS_BY_NAME, Doc
@@ -32,6 +34,7 @@ from test_recorded_evals import (
     check_result,
 )
 
+from hausbuch.ai.gemini import GeminiVertexClient
 from hausbuch.ai.requests import parse_classification
 from hausbuch.evals.reading import chunk_values, merged_values
 from hausbuch.rules.extraction_parse import SCRUBBED_KINDS, extraction_kind, scrubber
@@ -93,6 +96,61 @@ def test_the_gemini_route_stores_no_identifier(name):
         for text in raw:
             for fragment in printed:
                 assert fragment not in scrub(text), fragment
+
+
+def test_the_live_eval_script_scores_each_job_beside_claude(monkeypatch, capsys):
+    """tests/evals/gemini_eval.py, its transport scripted from the document (no network): one
+    document through classify and extract, the fifteen judge cases (each answered with the
+    case's own kind), the honest explanation recordings (each answered with Claude's recorded
+    text), scored beside the Claude recordings; it refuses to run without the opt-in."""
+    import gemini_eval
+
+    doc = DOCS_BY_NAME["rechnung_notar"]
+    judge_answers = iter(
+        json.dumps(
+            {"kind": c.kind, "interval": c.interval, "confidence": "high", "reason": "synthetic"}
+        )
+        for c in gemini_eval.CASES
+    )
+    explain_texts = iter(
+        json.loads(p.read_text())["text"]
+        for p in sorted((gemini_eval.RECORDINGS_DIR / "explain").glob("honest__*.json"))
+    )
+
+    def transport(url, body, headers, timeout):
+        schema = body["generationConfig"]["responseSchema"]["properties"]
+        if "fields" in schema:
+            return 200, extract_answer(doc, _as_written(doc))
+        if "contains_tenant_data" in schema:
+            return 200, classify_answer(doc)
+        if "ok" in schema:  # --probe
+            text = json.dumps({"ok": True})
+        else:
+            text = next(judge_answers) if "kind" in schema else next(explain_texts)
+        return 200, {
+            "candidates": [{"content": {"parts": [{"text": text}]}, "finishReason": "STOP"}]
+        }
+
+    def client(settings):
+        return GeminiVertexClient(settings, transport=transport, tokens=lambda: ("t", "p-1"))
+
+    assert gemini_eval.main(["gemini_eval.py", doc.name]) == 2  # no opt-in
+    monkeypatch.setenv("HAUSBUCH_GEMINI_EVAL", "1")
+    monkeypatch.setenv("HAUSBUCH_GEMINI_PROJECT", "hausbuch-test-project")
+    monkeypatch.setattr(gemini_eval, "make_client", client)
+    assert gemini_eval.main(["gemini_eval.py", "--probe", doc.name]) == 0
+    out = capsys.readouterr().out
+    table = out.split("Per job")[1].split("Gemini usage")[0]
+    lines = {line.split()[0]: line for line in table.splitlines() if line.startswith("  ")}
+    assert "probe" not in out.split("Per job")[1]  # the probe printed before the table
+    total = len(doc.expected)
+    assert f"{total}/{total} (100 %)" in lines["extract"]
+    assert lines["classify"].split("|")[0].strip().endswith("1/1 (100 %)")
+    assert "15/15 (100 %)" in lines["judge"]
+    assert "match" in lines and "(no eval set)" in lines["match"]
+    # answered with Claude's own recorded texts, both sides score the same
+    gemini_side, claude_side = lines["explain"].split("|")
+    assert gemini_side.split()[1] == claude_side.split()[0]
 
 
 def test_a_quote_from_another_page_is_not_cited():

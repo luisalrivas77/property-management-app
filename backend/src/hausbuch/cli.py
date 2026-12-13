@@ -2219,6 +2219,13 @@ def _parser() -> argparse.ArgumentParser:
     live.add_argument(
         "--force", action="store_true", help="with --write-expected: overwrite existing files"
     )
+    live.add_argument(
+        "--provider",
+        choices=("anthropic", "gemini_vertex"),
+        default="anthropic",
+        help="read with Claude (HAUSBUCH_ANTHROPIC_API_KEY) or Gemini on Vertex AI in the EU "
+        "(Google Application Default Credentials, HAUSBUCH_GEMINI_*)",
+    )
     live.add_argument("names", nargs="*", help="only these documents (file names)")
     live.set_defaults(command=evals_run, command_name="evals run")
 
