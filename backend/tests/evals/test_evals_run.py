@@ -275,7 +275,7 @@ def test_the_gemini_provider_reads_without_a_claude_key(evals_dir, monkeypatch, 
         return 200, answers.pop(0)
 
     def factory(settings):
-        return GeminiVertexClient(settings, transport=transport, tokens=lambda: ("t", "p-1"))
+        return GeminiVertexClient(settings, transport=transport, tokens=lambda: ("t", "p-1", None))
 
     monkeypatch.setattr(evals_run, "make_gemini_client", factory)
     golden = {

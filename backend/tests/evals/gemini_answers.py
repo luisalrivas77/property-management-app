@@ -62,5 +62,5 @@ def scripted_client(settings: Settings, answer: dict) -> GeminiVertexClient:
         return 200, answer
 
     return GeminiVertexClient(
-        settings, transport=transport, tokens=lambda: ("synthetic-token", "synthetic")
+        settings, transport=transport, tokens=lambda: ("synthetic-token", "synthetic", None)
     )

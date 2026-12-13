@@ -72,7 +72,7 @@ def _client(
 ) -> tuple[gemini.GeminiVertexClient, _Transport]:
     transport = _Transport(*answers)
     client = gemini.GeminiVertexClient(
-        settings, transport=transport, tokens=tokens or (lambda: (TOKEN, "adc-project"))
+        settings, transport=transport, tokens=tokens or (lambda: (TOKEN, "adc-project", None))
     )
     return client, transport
 
@@ -398,11 +398,24 @@ def test_credential_failures_are_model_call_errors(retryable, status, reason):
 
 
 def test_no_project_anywhere_is_a_terminal_error():
-    client, transport = _client(settings=eval_settings(), tokens=lambda: (TOKEN, None))
+    client, transport = _client(settings=eval_settings(), tokens=lambda: (TOKEN, None, None))
     with pytest.raises(ModelCallError) as caught:
         client.send(classify_request(SETTINGS, _document(_pdf([["x"]]))))
     assert (caught.value.retryable, caught.value.status) == (False, None)
     assert transport.calls == []
+
+
+def test_a_persons_credentials_send_their_quota_project():
+    """Local evals run on a person's own ADC, which bill a quota project (google-auth's
+    x-goog-user-project); the VM's service account has none and sends no such header."""
+    client, transport = _client(
+        (200, _shape("max_tokens.json")), tokens=lambda: (TOKEN, "adc-project", "quota-1")
+    )
+    client.send(classify_request(SETTINGS, _document(_pdf([["x"]]))))
+    assert transport.calls[0][2]["x-goog-user-project"] == "quota-1"
+    client, transport = _client((200, _shape("max_tokens.json")))
+    client.send(classify_request(SETTINGS, _document(_pdf([["x"]]))))
+    assert "x-goog-user-project" not in transport.calls[0][2]
 
 
 def test_the_extract_retry_waits_longer():
@@ -503,6 +516,22 @@ def test_an_answer_of_another_shape_gives_no_field(text):
     response = client.send(request)
     assert response.blocks == [] and response.text == ""
     assert parse_lines(response.blocks, ExtractionKind.INVOICE) == {}
+
+
+@pytest.mark.parametrize("finish", ["MAX_TOKENS", "SAFETY"])
+def test_a_cut_off_or_refused_extract_keeps_no_text(finish):
+    """Only the rebuilt lines are ever kept: the partial JSON of a cut-off or refused extract
+    (its quotes may hold an identifier the line scrubs never read) gives no text at all."""
+    request = extract_request(SETTINGS, ExtractionKind.INVOICE, _document(_pdf(PAGES)))
+    answer = _answer([{"field": "sender", "value": "x", "page": 1, "quote": "IdNr 12 345 678 901"}])
+    answer["candidates"][0]["content"]["parts"][0]["text"] = answer["candidates"][0]["content"][
+        "parts"
+    ][0]["text"][:-3]
+    answer["candidates"][0]["finishReason"] = finish
+    client, _ = _client((200, answer))
+    response = client.send(request)
+    assert response.blocks == [] and response.text == ""
+    assert response.stop_reason in ("max_tokens", "refusal")
 
 
 def test_an_image_has_no_page_text_so_nothing_is_cited():

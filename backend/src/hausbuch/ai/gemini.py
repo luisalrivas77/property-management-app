@@ -33,8 +33,9 @@ fields and never kept or logged.
 
 Unverified on 13 Dec 2026 (no call was made from the build): the field names of the thinking
 config for Gemini 4 (`thinking_config`), the shape of the answer when the project's spend cap
-pauses Vertex AI (`limit_reached`), and the size limit of an inline PDF. tests/evals/
-probe_gemini.py checks the first against the live API.
+pauses Vertex AI (`limit_reached`), and the size limit of an inline PDF. `tests/evals/
+gemini_eval.py --probe` sends every job's request once and prints Google's own answer, which
+settles the first (and whether Vertex takes each converted schema).
 """
 
 import base64
@@ -252,8 +253,12 @@ def to_response(body: Mapping[str, Any], request: ModelRequest, duration_ms: int
     thoughts = _count(usage, "thoughtsTokenCount")
     version = body.get("modelVersion")
     model = f"{MODEL_PREFIX}{version}" if isinstance(version, str) and version else request.model
-    if request.job is AiJob.EXTRACT and stop == END_TURN:
-        blocks = quoted_blocks(text, request.fields, document_pages(request))
+    if request.job is AiJob.EXTRACT:
+        # Only the rebuilt lines are ever kept: a cut-off or refused extract's partial JSON
+        # (its quotes may hold identifiers the line scrubs never read) gives no text at all.
+        blocks = (
+            quoted_blocks(text, request.fields, document_pages(request)) if stop == END_TURN else []
+        )
     else:
         blocks = [CitedTextBlock(text=text)] if text else []
     return ModelResponse(
@@ -396,8 +401,8 @@ def _error_of(body: Any) -> Mapping[str, Any]:
 # (url, json body, headers, timeout in seconds) -> (HTTP status, decoded JSON body or None).
 # Raises TimeoutError or ConnectionError when no answer came.
 Transport = Callable[[str, dict[str, Any], dict[str, str], float], tuple[int, Any]]
-# () -> (access token, the credentials' project or None).
-TokenSource = Callable[[], tuple[str, str | None]]
+# () -> (access token, the credentials' project or None, their quota project or None).
+TokenSource = Callable[[], tuple[str, str | None, str | None]]
 
 
 class CredentialsError(Exception):
@@ -447,8 +452,21 @@ class GeminiVertexClient:
     def send(self, request: ModelRequest) -> ModelResponse:
         request = self.prepare(request)
         started = time.monotonic()
+        status, answer = self.call(request)
+        duration_ms = _elapsed_ms(started)
+        if status != 200:
+            raise call_error(status, answer, duration_ms)
+        if not isinstance(answer, dict):
+            raise ModelCallError(retryable=True, status=status, duration_ms=duration_ms)
+        return to_response(answer, request, duration_ms)
+
+    def call(self, request: ModelRequest) -> tuple[int, Any]:
+        """One generateContent call of a prepared request: (HTTP status, the decoded body).
+        `send` maps it; the eval's --probe prints Google's own error from it. Raises
+        ModelCallError when there is no token, no project, or no answer."""
+        started = time.monotonic()
         try:
-            token, adc_project = self._tokens()
+            token, adc_project, quota_project = self._tokens()
         except CredentialsError as exc:
             # No credentials, or the token was refused: the access (401); the token server
             # not reached: retryable, no status.
@@ -463,21 +481,15 @@ class GeminiVertexClient:
         body = request.body()
         body.pop("model")
         headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+        if quota_project:  # a person's own credentials bill a quota project (local evals)
+            headers["x-goog-user-project"] = quota_project
         timeout = request.timeout_s or self._timeout_s
         try:
-            status, answer = self._transport(
-                self.url(project, request.model), body, headers, timeout
-            )
+            return self._transport(self.url(project, request.model), body, headers, timeout)
         except (TimeoutError, ConnectionError):
             raise ModelCallError(
                 retryable=True, status=None, duration_ms=_elapsed_ms(started)
             ) from None
-        duration_ms = _elapsed_ms(started)
-        if status != 200:
-            raise call_error(status, answer, duration_ms)
-        if not isinstance(answer, dict):
-            raise ModelCallError(retryable=True, status=status, duration_ms=duration_ms)
-        return to_response(answer, request, duration_ms)
 
 
 class AdcTokens:
@@ -490,7 +502,7 @@ class AdcTokens:
         self._credentials: Any = None
         self._project: str | None = None
 
-    def __call__(self) -> tuple[str, str | None]:
+    def __call__(self) -> tuple[str, str | None, str | None]:
         import google.auth
         import google.auth.exceptions
         from google.auth.transport.requests import Request
@@ -507,7 +519,8 @@ class AdcTokens:
                 raise CredentialsError(retryable=bool(getattr(exc, "retryable", False))) from None
             except google.auth.exceptions.GoogleAuthError:
                 raise CredentialsError(retryable=False) from None
-            return self._credentials.token, self._project
+            quota = getattr(self._credentials, "quota_project_id", None)
+            return self._credentials.token, self._project, quota
 
 
 def _requests_transport() -> Transport:

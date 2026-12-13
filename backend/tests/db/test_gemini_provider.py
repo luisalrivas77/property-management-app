@@ -85,7 +85,9 @@ class _Gemini:
             self.sent.append(body)
             return 200, self.answers.pop(0)
 
-        return GeminiVertexClient(settings, transport=transport, tokens=lambda: ("t", "proj-1"))
+        return GeminiVertexClient(
+            settings, transport=transport, tokens=lambda: ("t", "proj-1", None)
+        )
 
 
 def _no_claude(key):
@@ -130,3 +132,63 @@ def test_a_gemini_workspace_reads_through_gemini_and_records_it(
     values = result["values"]
     assert values["sender"].confidence == "high" and values["sender"].source.page == 1
     assert values["amount_total"].source is None and values["amount_total"].confidence == "low"
+
+
+def _on_gemini(engine, ws) -> None:
+    with workspace_transaction(engine, ws) as conn:
+        conn.execute(
+            update(workspace_table)
+            .where(workspace_table.c.id == ws)
+            .values(ai_provider="gemini_vertex")
+        )
+
+
+IDNR = "12 345 678 901"
+
+
+def test_a_cut_off_extract_stores_no_text_and_is_sent_again_with_more_room(
+    setup,  # noqa: F811
+    recorder,  # noqa: F811
+    app_engine,
+):
+    """A MAX_TOKENS extract (Hydrogen, 13 Dec 2026) is the job's max_tokens path: its row keeps
+    no raw text (the partial JSON's quote holds an identifier no line scrub reads), and the
+    extract is sent again with more room, whose answer is used."""
+    deps, ws, doc, proposal = setup(_invoice_pdf(), None, anthropic_api_key=None)
+    _on_gemini(app_engine, ws)
+    gemini = _Gemini()
+    partial = _answer(
+        {"fields": [{"field": "sender", "value": "x", "page": 1, "quote": f"IdNr {IDNR}"}]}
+    )
+    part = partial["candidates"][0]["content"]["parts"][0]
+    part["text"] = part["text"][: len(part["text"]) - 4]
+    partial["candidates"][0]["finishReason"] = "MAX_TOKENS"
+    gemini.answers.insert(1, partial)
+    deps = dataclasses.replace(
+        deps,
+        model_client=None,
+        model_clients=WorkspaceModelClients(deps.settings, _no_claude, gemini_factory=gemini),
+    )
+    _run(deps, ws, doc, proposal)
+
+    assert len(gemini.sent) == 3
+    first, retry = (b["generationConfig"]["maxOutputTokens"] for b in gemini.sent[1:])
+    assert (first, retry) == (16000, 32000)
+    rows = [r for r in _calls(app_engine, ws, doc) if r.job == "extract"]
+    cut = next(r for r in rows if r.stop_reason == "max_tokens")
+    assert not cut.raw_text and IDNR not in json.dumps(cut.output or {})
+    [(_, _, result)] = recorder.results
+    assert result["values"]["sender"].confidence == "high"
+
+
+def test_a_gemini_workspace_needs_no_claude_key_to_ask_the_ai(read, app_engine, setup):  # noqa: F811
+    """Mit KI vorschlagen (POST /inbox/ai-retry) asks app_secrets.ai_available: Claude needs a
+    key, Gemini none (its credentials are the server's)."""
+    from hausbuch.services import app_secrets
+
+    deps, ws, *_ = setup(_invoice_pdf(), None, anthropic_api_key=None)
+    assert read(ws, app_secrets.ai_available, deps.settings) is False
+    _on_gemini(app_engine, ws)
+    assert read(ws, app_secrets.ai_available, deps.settings) is True
+    off = dataclasses.replace(deps.settings, ai_enabled=False)
+    assert read(ws, app_secrets.ai_available, off) is False

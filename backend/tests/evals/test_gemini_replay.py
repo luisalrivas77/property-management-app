@@ -106,33 +106,35 @@ def test_the_live_eval_script_scores_each_job_beside_claude(monkeypatch, capsys)
     import gemini_eval
 
     doc = DOCS_BY_NAME["rechnung_notar"]
-    judge_answers = iter(
+    judged = [
         json.dumps(
             {"kind": c.kind, "interval": c.interval, "confidence": "high", "reason": "synthetic"}
         )
         for c in gemini_eval.CASES
-    )
-    explain_texts = iter(
+    ]
+    explained = [
         json.loads(p.read_text())["text"]
         for p in sorted((gemini_eval.RECORDINGS_DIR / "explain").glob("honest__*.json"))
-    )
+    ]
+    # --probe sends the first judge case and the first explanation once before the scoring
+    judge_answers = iter([judged[0], *judged])
+    explain_texts = iter([explained[0], *explained])
+    probed: list[str] = []
 
     def transport(url, body, headers, timeout):
+        probed.append(url.rsplit("/", 1)[1])
         schema = body["generationConfig"]["responseSchema"]["properties"]
         if "fields" in schema:
             return 200, extract_answer(doc, _as_written(doc))
         if "contains_tenant_data" in schema:
             return 200, classify_answer(doc)
-        if "ok" in schema:  # --probe
-            text = json.dumps({"ok": True})
-        else:
-            text = next(judge_answers) if "kind" in schema else next(explain_texts)
+        text = next(judge_answers) if "kind" in schema else next(explain_texts)
         return 200, {
             "candidates": [{"content": {"parts": [{"text": text}]}, "finishReason": "STOP"}]
         }
 
     def client(settings):
-        return GeminiVertexClient(settings, transport=transport, tokens=lambda: ("t", "p-1"))
+        return GeminiVertexClient(settings, transport=transport, tokens=lambda: ("t", "p-1", None))
 
     assert gemini_eval.main(["gemini_eval.py", doc.name]) == 2  # no opt-in
     monkeypatch.setenv("HAUSBUCH_GEMINI_EVAL", "1")
@@ -140,9 +142,13 @@ def test_the_live_eval_script_scores_each_job_beside_claude(monkeypatch, capsys)
     monkeypatch.setattr(gemini_eval, "make_client", client)
     assert gemini_eval.main(["gemini_eval.py", "--probe", doc.name]) == 0
     out = capsys.readouterr().out
+    probe = out.split("Probe:")[1].split("Per job")[0]
+    for job in ("classify", "extract", "hard", "judge", "explain"):
+        assert f"  {job}: gemini_vertex/" in probe and "HTTP 200" in probe, job
+    # the hard tier's probe went to the hard model (Carbon by default)
+    assert probed[2] == "gemini-4-carbon:generateContent"
     table = out.split("Per job")[1].split("Gemini usage")[0]
     lines = {line.split()[0]: line for line in table.splitlines() if line.startswith("  ")}
-    assert "probe" not in out.split("Per job")[1]  # the probe printed before the table
     total = len(doc.expected)
     assert f"{total}/{total} (100 %)" in lines["extract"]
     assert lines["classify"].split("|")[0].strip().endswith("1/1 (100 %)")

@@ -33,6 +33,7 @@ were wrong), never stored under recordings/, which test_recorded_evals reads as 
 """
 
 import argparse
+import dataclasses
 import json
 import os
 import sys
@@ -56,7 +57,7 @@ from recordings import (  # noqa: E402
 )
 
 from hausbuch.ai.client import ModelCallError, ModelRequest, ModelResponse  # noqa: E402
-from hausbuch.ai.gemini import GeminiVertexClient  # noqa: E402
+from hausbuch.ai.gemini import GeminiVertexClient, to_response  # noqa: E402
 from hausbuch.ai.requests import (  # noqa: E402
     explain_plan_request,
     judge_request,
@@ -69,7 +70,6 @@ from hausbuch.rules.advice.validator import validate  # noqa: E402
 from hausbuch.rules.extraction_parse import extraction_kind  # noqa: E402
 from hausbuch.rules.recurring.judgement import read_output  # noqa: E402
 from hausbuch.schemas.advice import AdviceMode, ExplainFacts  # noqa: E402
-from hausbuch.schemas.ai import AiJob  # noqa: E402
 
 JOBS = ("classify", "extract", "judge", "explain")
 _STOPS = ("refusal", "max_tokens")
@@ -228,33 +228,48 @@ def make_client(settings) -> GeminiVertexClient:
     return GeminiVertexClient(settings)
 
 
+def probe_requests(settings) -> list[tuple[str, ModelRequest]]:
+    """Each job's real request shape once: the first unclassified synthetic document's classify
+    and extract (an inline PDF, the converted schemas), that extract again on the hard tier, a
+    judge case and an honest plan explanation."""
+    doc = next(d for d in DOCS if pretyped(d) is None)
+    requests = build_requests(doc, settings)
+    assert requests.classify is not None
+    _, extract = requests.extract[0]
+    path = sorted((RECORDINGS_DIR / "explain").glob("honest__*.json"))[0]
+    facts = ExplainFacts.model_validate(json.loads(path.read_text())["facts"])
+    return [
+        ("classify", requests.classify),
+        ("extract", extract),
+        ("hard", dataclasses.replace(extract, tier="hard")),
+        ("judge", judge_request(settings, CASES[0].data)),
+        ("explain", explain_plan_request(settings, facts)),
+    ]
+
+
 def probe(sender: Sender, settings) -> None:
-    print("Probe: one tiny request per tier model (thinking low, JSON out)")
-    for tier in ("classify", "extract", "hard"):
-        request = ModelRequest(
-            job=AiJob.EXPLAIN,
-            model="probe",
-            prompt_version="probe",
-            system="Answer in JSON.",
-            content=[{"type": "text", "text": 'Return {"ok": true}.'}],
-            max_tokens=50,
-            effort="low",
-            output_schema={
-                "type": "object",
-                "properties": {"ok": {"type": "boolean"}},
-                "required": ["ok"],
-            },
-            tier=tier,  # type: ignore[arg-type]
-        )
+    """Sends each job's request once and prints Google's own answer: the HTTP status with
+    Google's error status and message, or the finish reason, the tokens and the text's start.
+    The input is synthetic; a 400 here names what Vertex refused (the thinking config, a
+    schema keyword, the inline PDF)."""
+    print("Probe: each job's request once (synthetic input)")
+    for name, request in probe_requests(settings):
         prepared = sender.client.prepare(request)
         try:
-            response = sender.client.send(prepared)
+            status, answer = sender.client.call(prepared)
         except ModelCallError as exc:
-            print(f"  {tier}: {prepared.model}: failed ({exc.error_code}, HTTP {exc.status})")
+            print(f"  {name}: {prepared.model}: no answer ({exc.error_code}, HTTP {exc.status})")
             continue
+        if status != 200:
+            error = answer.get("error", {}) if isinstance(answer, dict) else {}
+            message = error.get("message") or str(answer)[:300]
+            print(f"  {name}: {prepared.model}: HTTP {status} {error.get('status', '')}: {message}")
+            continue
+        response = to_response(answer, prepared, 0)
         print(
-            f"  {tier}: {response.model}: stop {response.stop_reason}, "
-            f"{response.output_tokens} out, text {response.text[:40]!r}"
+            f"  {name}: {prepared.model}: HTTP 200, stop {response.stop_reason}, "
+            f"{response.input_tokens} in / {response.output_tokens} out, "
+            f"text {response.text[:60]!r}"
         )
 
 
