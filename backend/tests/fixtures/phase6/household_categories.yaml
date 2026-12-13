@@ -50,7 +50,9 @@ codes:
   - {category: hh_family_child, label: "Sonstiges Familie und Kind", group: family_child, relevance: spending, treatment: private, threshold: "0.900"}
   - {category: hh_mobility, label: "Sonstige Mobilität", group: mobility, relevance: spending, treatment: private, threshold: "0.900"}
   - {category: hh_insurance, label: "Sonstige Versicherungen", group: insurance, relevance: spending, treatment: private, threshold: "0.900"}
-  - {category: hh_subscriptions, label: "Sonstige Abos & Verträge", group: subscriptions, relevance: spending, treatment: private, threshold: "0.900"}
+  # Phase 10 D658 (§7.55 1, 13 Dec 2026): the group „Abos & Verträge“ is gone; its old fallback
+  # is retired, shown under „Software & Digitales“ as „Sonstige (alt)“ while still used.
+  - {category: hh_subscriptions, label: "Sonstige (alt)", group: digital, relevance: spending, treatment: private, threshold: "0.900"}
   - {category: hh_leisure_travel, label: "Sonstige Freizeit & Hobbys", group: leisure_travel, relevance: spending, treatment: private, threshold: "0.900"}
   - {category: hh_health, label: "Sonstige Gesundheit", group: health, relevance: spending, treatment: private, threshold: "0.900"}
   - {category: hh_other, label: Sonstiges, group: other, relevance: spending, treatment: private, threshold: null}
@@ -93,16 +95,18 @@ codes:
   # D159 amended 14 Nov 2026 (migration 0032), Luis: „I want to be as detailed as possible“): subcategories inside the
   # existing spending groups; each group's old code stays as its fallback, relabelled
   # „Sonstige …“ above (codes unchanged, so no row or rule changes meaning).
-  - {category: hh_streaming, label: "Streaming (Video)", group: subscriptions, relevance: spending, treatment: private, threshold: "0.900"}
+  # Phase 10 D658 (§7.55 1, 13 Dec 2026): the eight codes of „Abos & Verträge“ in „Medien &
+  # Unterhaltung“ (media), „Software & Digitales“ (digital) and, the memberships, Freizeit.
+  - {category: hh_streaming, label: "Streaming (Video)", group: media, relevance: spending, treatment: private, threshold: "0.900"}
   # D159 amended (4) 14 Nov 2026 (migration 0033, Luis: "We're missing a Cable category for Sky.
   # It's not streaming."): cable, satellite and pay TV beside hh_streaming, same group.
-  - {category: hh_pay_tv, label: "Kabel- & Pay-TV", group: subscriptions, relevance: spending, treatment: private, threshold: "0.900"}
-  - {category: hh_music_audio, label: "Musik & Hörbücher", group: subscriptions, relevance: spending, treatment: private, threshold: "0.900"}
-  - {category: hh_software, label: "Software & KI", group: subscriptions, relevance: spending, treatment: private, threshold: "0.900"}
-  - {category: hh_cloud, label: "Cloud & Server", group: subscriptions, relevance: spending, treatment: private, threshold: "0.900"}
-  - {category: hh_gaming, label: "Gaming", group: subscriptions, relevance: spending, treatment: private, threshold: "0.900"}
-  - {category: hh_news, label: "Zeitungen & Zeitschriften", group: subscriptions, relevance: spending, treatment: private, threshold: "0.900"}
-  - {category: hh_memberships, label: "Mitgliedschaften & Vereine", group: subscriptions, relevance: spending, treatment: private, threshold: "0.900"}
+  - {category: hh_pay_tv, label: "Kabel- & Pay-TV", group: media, relevance: spending, treatment: private, threshold: "0.900"}
+  - {category: hh_music_audio, label: "Musik & Hörbücher", group: media, relevance: spending, treatment: private, threshold: "0.900"}
+  - {category: hh_software, label: "Software & KI", group: digital, relevance: spending, treatment: private, threshold: "0.900"}
+  - {category: hh_cloud, label: "Cloud & Server", group: digital, relevance: spending, treatment: private, threshold: "0.900"}
+  - {category: hh_gaming, label: "Gaming", group: media, relevance: spending, treatment: private, threshold: "0.900"}
+  - {category: hh_news, label: "Zeitungen & Zeitschriften", group: media, relevance: spending, treatment: private, threshold: "0.900"}
+  - {category: hh_memberships, label: "Mitgliedschaften & Vereine", group: leisure_travel, relevance: spending, treatment: private, threshold: "0.900"}
   - {category: hh_public_transport, label: "Bahn, Bus & ÖPNV", group: mobility, relevance: spending, treatment: private, threshold: "0.900"}
   - {category: hh_taxi, label: "Taxi & Fahrdienste", group: mobility, relevance: spending, treatment: private, threshold: "0.900"}
   - {category: hh_parking, label: "Parken & Maut", group: mobility, relevance: spending, treatment: private, threshold: "0.900"}
