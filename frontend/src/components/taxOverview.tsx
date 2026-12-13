@@ -182,7 +182,7 @@ export function TaxOverview({
       </p>
       {nowButton ? (
         <div className="k-btns">
-          <Button link={{ href: nowButton.href }}>{nowButton.label}</Button>
+          <Button link={{ href: nowButton.href, "data-back": "none" }}>{nowButton.label}</Button>
         </div>
       ) : null}
     </Card>
@@ -190,7 +190,7 @@ export function TaxOverview({
   const stepsCard = (
     <Card variant="top" tone="accent" label={t.stepsTitle} className="tax-k-a-steps">
       <CardHead icon="S">{t.stepsTitle}</CardHead>
-      <TaxRows label={t.stepsTitle}>
+      <TaxRows label={t.stepsTitle} stay>
         {guide.steps.map((step, index) => {
           const view = stepView(step, index, year, properties, g);
           return (
@@ -213,7 +213,7 @@ export function TaxOverview({
   const formsCard = (
     <Card variant="top" tone="cre" label={t.formsTitle} className="tax-k-a-forms">
       <CardHead icon="F">{t.formsTitle}</CardHead>
-      <TaxRows label={t.formsTitle}>
+      <TaxRows label={t.formsTitle} stay>
         {forms.map((form) => {
           const row = formRow(form, year, properties, owners, t, f.money);
           return <TaxRow key={row.key} href={row.href} letter={row.letter} tone={FORM_TONE[row.letter]} title={row.title} sub={row.sub} />;

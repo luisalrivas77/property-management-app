@@ -482,7 +482,7 @@ export function PlanLinkRow({ plan, href, label, figures }: { plan: KindPlan; hr
         ? null
         : p.instead(percentOne(f, plan.yearly_return), f.percent(plan.rate));
   return (
-    <Link href={href} className="plan-link" aria-label={label}>
+    <Link href={href} className="plan-link" aria-label={label} data-back="none">
       <span className="plan-row">
         <span className="plan-label">{p.plan}</span>
         <PlanWordChip plan={plan} />

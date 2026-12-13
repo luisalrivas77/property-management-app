@@ -8,7 +8,6 @@
 // Phase 10 §7.38 (mockup 35d): the rows and their panels live in the Kauf & Nebenkosten panel on
 // the Immobilien list (components/propertyAreaPanels.tsx); this file keeps the forms, the AfA
 // line and the reads they share.
-import Link from "next/link";
 import { useCallback, useState, type FormEvent } from "react";
 
 import { api, ok } from "@/api/client";
@@ -18,6 +17,7 @@ import { collector, Field, FormBanner, Submit, useFormErrors } from "@/component
 import { blankToNull, decimalInput, toMoneyString, toRate } from "@/components/input";
 import { ACQUISITION_COST_KIND, options, PRICE_SPLIT_SOURCE } from "@/components/labels";
 import { useLoad } from "@/components/useLoad";
+import { OnTopLink } from "@/components/RecordPanels";
 import { useFormat, useT } from "@/i18n";
 import { propertyPage } from "@/i18n/propertyPage";
 
@@ -39,7 +39,7 @@ export function DocumentRef({ id, documents }: { id: string | null | undefined; 
   const t = useT(propertyPage);
   if (!id) return <>–</>;
   const document = documents?.find((d) => d.id === id);
-  return <Link href={`/documents/${id}`}>{document ? documentLabel(document) : t.document}</Link>;
+  return <OnTopLink href={`/documents/${id}`}>{document ? documentLabel(document) : t.document}</OnTopLink>;
 }
 
 // --- Nebenkosten ------------------------------------------------------------------------

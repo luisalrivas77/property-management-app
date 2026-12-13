@@ -1,0 +1,43 @@
+/* „‹ Zurück zu <Ort>“ (phase 10 §7.58, BackBar.tsx): a slim tinted bar at the top of the page,
+   under the header on the computer, at the top of the screen on the phone, staying in view while
+   the page scrolls. */
+.back-bar {
+  position: sticky;
+  top: var(--topbar-height);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  margin: -16px 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--accent-tint-2);
+  border-radius: var(--radius-card);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+  font: inherit;
+  font-weight: 800;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.back-bar span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.back-bar:hover {
+  background: var(--accent-tint-2);
+}
+
+/* The phone: the menu is at the bottom, so the bar sits at the very top. */
+@media (max-width: 799px) {
+  .back-bar {
+    top: max(8px, env(safe-area-inset-top));
+    margin: -8px 0 12px;
+    box-shadow: var(--panel-shadow);
+  }
+}

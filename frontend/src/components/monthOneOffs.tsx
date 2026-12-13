@@ -14,6 +14,7 @@ import type { DetailLinkProps } from "@/components/DetailPanel";
 import { toCents } from "@/components/cashflow";
 import { BigFigure, Card, CardHead, CategoryRow, Chip, useKitFormat } from "@/components/kit";
 import { SourceChip } from "@/components/oneOffSheet";
+import { PAYMENT, useRecordLink } from "@/components/RecordPanels";
 import { useLoad } from "@/components/useLoad";
 import { useT } from "@/i18n";
 import { fixedBudget } from "@/i18n/fixedBudget";
@@ -45,9 +46,11 @@ export function loadMonthOneOffs(month: string, span: "month" | "year" = "month"
   return ok(api.GET("/api/household/one-offs", { params: { query: span === "year" ? { month, span } : { month } } }));
 }
 
-/** The bank line of a payment (Zu prüfen's line panel, as the month's other rows open it). */
-export function lineLink(transactionId: string): { href: string } {
-  return { href: `/inbox?umsatz=${encodeURIComponent(transactionId)}` };
+/** The bank line of a payment: Zu prüfen's payment panel, opened on top of the panel or page it
+ * is tapped in (phase 10 §7.58, D664), with „‹ <that panel>“ back. `title` is the row's name. */
+export function useLineLink(): (transactionId: string, title?: string) => DetailLinkProps {
+  const record = useRecordLink();
+  return (transactionId, title) => record(PAYMENT, transactionId, title);
 }
 
 export function paymentName(payment: { payee?: string | null; category: string }): string {
@@ -79,6 +82,7 @@ export function OneOffWhy({ payment }: { payment: OneOffPayment }) {
 /** One one-off row: payee, „04.11. · <why>“, the amount, the bank line. */
 export function OneOffRow({ payment }: { payment: OneOffPayment }) {
   const kf = useKitFormat();
+  const lineLink = useLineLink();
   const name = paymentName(payment);
   return (
     <CategoryRow
@@ -91,7 +95,7 @@ export function OneOffRow({ payment }: { payment: OneOffPayment }) {
         </>
       }
       figure={kf.euro(payment.amount)}
-      link={lineLink(payment.transaction_id)}
+      link={lineLink(payment.transaction_id, name)}
     />
   );
 }
@@ -157,6 +161,7 @@ export function MonthOneOffsFound({
 }) {
   const m = useT(monthText);
   const kf = useKitFormat();
+  const lineLink = useLineLink();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const payments = byDay(data?.payments ?? []);
@@ -201,7 +206,7 @@ export function MonthOneOffsFound({
                     label={name}
                     sub={`${kf.numDay(payment.booked_on)} · ${paymentName({ category: payment.category })}`}
                     figure={kf.euro(payment.amount)}
-                    link={lineLink(payment.transaction_id)}
+                    link={lineLink(payment.transaction_id, name)}
                   />
                   <button
                     type="button"

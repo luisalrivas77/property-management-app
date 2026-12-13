@@ -75,6 +75,7 @@ import "./tax.css";
 import "./taxGuide.css";
 import { ResultCard, TaxOverview } from "./taxOverview";
 import { areaHref } from "./propertyAreas";
+import { rememberOrigin } from "@/lib/backTrail";
 
 type TaxGuide = components["schemas"]["TaxGuide"];
 type LimitStatus = components["schemas"]["LimitStatus"];
@@ -1800,7 +1801,8 @@ function PointPanel({
     event.preventDefault();
     const propertyId = point?.property_id ?? null;
     // An input of the Immobilie step opens there; any other anchor (the field sheet) is the
-    // Anlage V view's.
+    // Anlage V view's. Phase 10 §7.58: the jump keeps its way back („Im Schritt klären“).
+    rememberOrigin(anchor);
     router.push(
       propertyAnchorHref(scope.year, propertyId, href) ?? `${taxFormHref("v", { year: scope.year, propertyId, ownerId: null })}${href}`,
     );

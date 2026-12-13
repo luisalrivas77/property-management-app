@@ -24,7 +24,7 @@ import { useKitFormat } from "@/components/kit/format";
 import { collector, Field, FormBanner, Submit, useFormErrors } from "@/components/form";
 import { decimalInput, toDecimalString, toYear } from "@/components/input";
 import { ACQUISITION_COST_KIND, ALLOCATION_CATEGORY, EVENT_TYPE, options, PRICE_SPLIT_SOURCE, PROPERTY_KIND, STATE_CODE } from "@/components/labels";
-import { lineLink } from "@/components/monthOneOffs";
+import { useLineLink } from "@/components/monthOneOffs";
 import { historySubject } from "@/components/propertyContext";
 import { FlatRatePanelBody } from "@/components/propertyFlatRatePanels";
 import { SheetDialog } from "@/components/SheetDialog";
@@ -44,6 +44,7 @@ import { AfaFigures, CostForm, DocumentRef, loadDocuments, SplitForm, usePurchas
 
 import { type AreaKey, areaId } from "./propertyAreas";
 import { AreaRow, checklistMissing, type Flat, type FlatExtras, type FlatFolded, Letter, ZurWohnung } from "./propertyAreaRows";
+import { DOCUMENT, useRecordLink } from "@/components/RecordPanels";
 
 /** A panel's title row and eyebrow: the flat's name over the area's title (frames 6–27b). */
 function AreaFrame({ flat, title, onClose, children }: { flat: Flat; title: string; onClose: () => void; children: ReactNode }) {
@@ -1185,6 +1186,7 @@ export function SurplusPartPanel({ flat, partKey, onClose }: { flat: Flat; partK
   const t = useT(propertyAreas);
   const k = useKitFormat();
   const f = useFormat();
+  const lineLink = useLineLink();
   const average = flat.card.month_average;
   const part: AveragePart | undefined = average?.parts?.find((p) => p.key === partKey);
   if (!average || !part) return null;
@@ -1193,7 +1195,7 @@ export function SurplusPartPanel({ flat, partKey, onClose }: { flat: Flat; partK
     const label = b.counterparty || (ALLOCATION_CATEGORY[b.category as keyof typeof ALLOCATION_CATEGORY] ?? b.category);
     const sub = [f.date(b.booking_date), b.account_label].filter(Boolean).join(" · ");
     return b.transaction_id ? (
-      <LinkRow key={b.allocation_id} link={lineLink(b.transaction_id)} label={label} sub={sub} figure={k.signedEuro(b.amount)} />
+      <LinkRow key={b.allocation_id} link={lineLink(b.transaction_id, label)} label={label} sub={sub} figure={k.signedEuro(b.amount)} />
     ) : (
       <FigureRow key={b.allocation_id} label={label} sub={sub} figure={k.signedEuro(b.amount)} />
     );
@@ -1431,12 +1433,13 @@ function Checkliste({ flat, extras, reload }: { flat: Flat; extras: FlatExtras |
 function Dokumente({ flat, folded, reload }: { flat: Flat; folded: FlatFolded | undefined; reload: () => void }) {
   const t = useT(propertyAreas);
   const documents = folded?.documents;
+  const record = useRecordLink();
   // Newest first (received), as „zuletzt“ on the row of „Zur Wohnung“ counts it.
   const sorted = documents ? [...documents].sort((a, b) => (a.document.received_at < b.document.received_at ? 1 : -1)) : [];
   const row = (entry: RelatedDocument) => (
     <LinkRow
       key={entry.document.id}
-      link={{ href: `/documents/${entry.document.id}` }}
+      link={record(DOCUMENT, entry.document.id, documentLabel(entry.document))}
       lead={<Letter tone="doc">{documentLabel(entry.document).slice(0, 1).toUpperCase()}</Letter>}
       label={documentLabel(entry.document)}
       sub={documentKind(entry.document)}

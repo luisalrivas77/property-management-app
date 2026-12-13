@@ -112,6 +112,8 @@ import { useDetail } from "./DetailPanel";
 import { ActionDialog, Notice } from "./ui";
 import { ChangeAnswers } from "./wallet-cards";
 import { ZpIcon, type ZpIconName } from "./zuPruefenIcons";
+import { OnTopLink } from "./RecordPanels";
+import { rememberOrigin } from "@/lib/backTrail";
 
 // Shown amounts and dates follow the chosen language (German unchanged); read at call time.
 const formatDate = (value: string | null | undefined) => formatter().date(value);
@@ -1636,6 +1638,8 @@ function BankApprovalStart({ accountId }: { accountId: string }) {
     try {
       await ok(api.POST("/api/accounts/{account_id}/syncs", { params: { path: { account_id: accountId } } }));
       notifyInboxChanged();
+      // Phase 10 §7.58: the page changes after the save, with the bar back to Zu prüfen.
+      rememberOrigin();
       router.push(`/accounts/${accountId}?tab=kontoauszuege`);
     } catch (caught) {
       setError(caught);
@@ -1675,7 +1679,7 @@ function EntryAction({
         return (
           <>
             <ImportStoredStatement documentId={item.document_id} onImported={() => notifyInboxChanged()} />
-            <Link href={`/documents/${item.document_id}`}>{t.openDocument}</Link>
+            <OnTopLink href={`/documents/${item.document_id}`}>{t.openDocument}</OnTopLink>
           </>
         );
       }
@@ -1685,24 +1689,24 @@ function EntryAction({
         return (
           <>
             <ImportStoredExchangeExport documentId={item.document_id} onImported={() => notifyInboxChanged()} />
-            <Link href={`/documents/${item.document_id}`}>{t.openDocument}</Link>
+            <OnTopLink href={`/documents/${item.document_id}`}>{t.openDocument}</OnTopLink>
           </>
         );
       }
-      return item.document_id ? <Link href={`/documents/${item.document_id}`}>{t.openDocument}</Link> : null;
+      return item.document_id ? <OnTopLink href={`/documents/${item.document_id}`}>{t.openDocument}</OnTopLink> : null;
     case "statement_no_bookings":
       // Phase 6 §19 (D434): the statement gave no bookings; a file Hausbuch reads itself goes onto its
       // account from here, any other needs the bank's CSV export (the card's question says so).
       return item.document_id ? (
         <>
           <ImportStoredStatement documentId={item.document_id} onImported={() => notifyInboxChanged()} />
-          <Link href={`/documents/${item.document_id}`}>{t.openDocument}</Link>
+          <OnTopLink href={`/documents/${item.document_id}`}>{t.openDocument}</OnTopLink>
         </>
       ) : null;
     case "proposal":
     case "blocked_tenant_data":
       return item.document_id ? (
-        <Link href={`/documents/${item.document_id}`}>{item.kind === "proposal" ? t.reviewProposal : t.openDocument}</Link>
+        <OnTopLink href={`/documents/${item.document_id}`}>{item.kind === "proposal" ? t.reviewProposal : t.openDocument}</OnTopLink>
       ) : null;
     case "import_pending_balance": {
       const imp = item.import_id ? data.imports.get(item.import_id) : undefined;
@@ -1747,7 +1751,7 @@ function EntryAction({
     case "email_received": {
       const imp = item.import_id ? data.imports.get(item.import_id) : undefined;
       if (imp) return <Link href={`/accounts/${imp.account_id}?tab=kontoauszuege`}>{t.viewStatement}</Link>;
-      return item.document_id ? <Link href={`/documents/${item.document_id}`}>{t.openDocument}</Link> : null;
+      return item.document_id ? <OnTopLink href={`/documents/${item.document_id}`}>{t.openDocument}</OnTopLink> : null;
     }
     case "bank_sync_failed":
     case "bank_balance_drift":
@@ -1828,7 +1832,7 @@ function EntryAction({
         <YearPaidApply transactionId={item.transaction_id} year={item.tax_year} onApplied={onChanged} />
       ) : null;
     case "property_cost_document":
-      return item.document_id ? <Link href={`/documents/${item.document_id}`}>{t.openReceipt}</Link> : null;
+      return item.document_id ? <OnTopLink href={`/documents/${item.document_id}`}>{t.openReceipt}</OnTopLink> : null;
     case "exchange_pending_balance":
       return item.account_id ? <Link href={`/accounts/${item.account_id}`}>{t.enterHoldings}</Link> : null;
     case "exchange_unreconciled":
@@ -1881,7 +1885,7 @@ function EntryAction({
             <ReportTradesButton accountId={item.account_id} count={item.report_trades ?? 0} onDone={onChanged} />
           ) : null}
           <Link href="/documents#d-hochladen-neu">{t.uploadSettlement}</Link>
-          {item.document_id ? <Link href={`/documents/${item.document_id}`}>{t.openReport}</Link> : null}
+          {item.document_id ? <OnTopLink href={`/documents/${item.document_id}`}>{t.openReport}</OnTopLink> : null}
           {item.account_id ? <Link href={`/accounts/${item.account_id}`}>{t.toDepot}</Link> : null}
         </>
       );
@@ -1890,7 +1894,7 @@ function EntryAction({
       // confirmations. The next quarterly report's „Umsätze aus dem Bericht buchen“ books it.
       return (
         <>
-          {item.document_id ? <Link href={`/documents/${item.document_id}`}>{t.openDocument}</Link> : null}
+          {item.document_id ? <OnTopLink href={`/documents/${item.document_id}`}>{t.openDocument}</OnTopLink> : null}
           {item.account_id ? <Link href={`/accounts/${item.account_id}`}>{t.toDepot}</Link> : null}
         </>
       );
@@ -1900,7 +1904,7 @@ function EntryAction({
       return (
         <>
           {item.transaction_id ? <StatementTradeButtons transactionId={item.transaction_id} onDone={onChanged} /> : null}
-          {item.document_id ? <Link href={`/documents/${item.document_id}`}>{t.openDocument}</Link> : null}
+          {item.document_id ? <OnTopLink href={`/documents/${item.document_id}`}>{t.openDocument}</OnTopLink> : null}
           {item.account_id ? <Link href={`/accounts/${item.account_id}`}>{t.toDepot}</Link> : null}
         </>
       );
@@ -1912,7 +1916,7 @@ function EntryAction({
       return (
         <>
           {item.asset_id ? <Link href={`/assets?kurs=${item.asset_id}`}>{t.enterPrice}</Link> : null}
-          {item.document_id ? <Link href={`/documents/${item.document_id}`}>{t.openReport}</Link> : null}
+          {item.document_id ? <OnTopLink href={`/documents/${item.document_id}`}>{t.openReport}</OnTopLink> : null}
         </>
       );
     case "app_secret_unreadable":

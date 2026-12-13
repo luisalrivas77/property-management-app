@@ -72,6 +72,7 @@ import { Button, Card, CardHead, Chip, Fold, RowList, Toggle, type CardLink } fr
 import { BALANCE_SOURCE, SYNC_STATUS, SYNC_TRIGGER } from "./labels";
 import { ActionDialog } from "./ui";
 import { useLoad } from "./useLoad";
+import { OnTopLink } from "./RecordPanels";
 
 /** The states in which a run is still going and the card polls it. */
 const LIVE: readonly SyncStatus[] = ["queued", "running", "needs_approval", "importing"];
@@ -828,7 +829,7 @@ function StatementList({ statements, latest }: { statements: BankStatement[]; la
           <ul>
             {statements.map((s) => (
               <li key={s.id}>
-                <Link href={`/documents/${s.document_id}`}>{t.statementNumber(s.number, s.year)}</Link>{" "}
+                <OnTopLink href={`/documents/${s.document_id}`}>{t.statementNumber(s.number, s.year)}</OnTopLink>{" "}
                 <span className="muted">{t.fetchedAt(f.dateTime(s.fetched_at))}</span>
               </li>
             ))}

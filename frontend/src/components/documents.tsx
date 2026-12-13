@@ -40,6 +40,7 @@ import { ACCOUNT_KIND, ACCOUNT_PURPOSE, DOCUMENT_TYPE, LINK_TARGET } from "./lab
 import { collectShares, initialShares, OwnerShareInputs } from "./ownershipShares";
 import { Loading, Notice } from "./ui";
 import { useLoad } from "./useLoad";
+import { OnTopLink } from "./RecordPanels";
 
 // Subtypes whose retention runs from ownership or tenancy end dates, not a tax year
 // (backend rules/retention.py _CLASS_BY_SUBTYPE), and whose checklist items ignore the tax
@@ -175,7 +176,7 @@ export function StoredAsDocument({ result, what }: { result: Uploaded; what: str
       <p>
         {name}: {what}{" "}
         {result.existed ? t.storedExisted : result.aiUnavailable ? t.storedSaved : t.storedReading}{" "}
-        <Link href={`/documents/${result.document.id}`}>{t.openDocument}</Link>
+        <OnTopLink href={`/documents/${result.document.id}`}>{t.openDocument}</OnTopLink>
       </p>
     </div>
   );
@@ -441,9 +442,9 @@ export function ReadUpload({
       {uploads.map(({ document, existed, proposalId, aiUnavailable }) => (
         <Notice key={`${document.id}-${existed}-${proposalId ?? ""}`}>
           {existed ? t.existedPrefix : t.uploadedPrefix}
-          <Link href={`/documents/${document.id}`}>
+          <OnTopLink href={`/documents/${document.id}`}>
             {documentLabel(document)}
-          </Link>
+          </OnTopLink>
           {proposalId ? (
             <>
               {t.readingBefore}
@@ -714,9 +715,9 @@ export function LinkedDocuments({
                   {list.map(({ document, via }) => (
                     <tr key={document.id}>
                       <td>
-                        <Link href={`/documents/${document.id}`}>
+                        <OnTopLink href={`/documents/${document.id}`}>
                           {documentLabel(document)}
-                        </Link>
+                        </OnTopLink>
                       </td>
                       <td>
                         <span className="tag">{documentKind(document)}</span>
@@ -841,7 +842,7 @@ export function StatementImportsNotice({
           <ul>
             {refused.map((r) => (
               <li key={r.document_id}>
-                <Link href={`/documents/${r.document_id}`}>{t.openStatement}</Link>: {ruleCodeText(r.code) ?? t.unreadable}
+                <OnTopLink href={`/documents/${r.document_id}`}>{t.openStatement}</OnTopLink>: {ruleCodeText(r.code) ?? t.unreadable}
               </li>
             ))}
           </ul>

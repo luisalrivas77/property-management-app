@@ -76,6 +76,8 @@ import {
 } from "./PerformanceParts";
 import { PriceBoxOr, usePriceBox } from "./PriceBox";
 import { priceText, readingLabel, sourceLabel } from "./words";
+import { InPlaceUpload } from "@/components/inPlaceUpload";
+import { DOCUMENT, useRecordLink } from "@/components/RecordPanels";
 
 import "./etf.css";
 
@@ -332,11 +334,12 @@ function NoDepot() {
         <CardHead icon="E">{e.title}</CardHead>
         <span className="k-big2">{e.noDepotTitle}</span>
         <OneLine>{e.noDepotLine}</OneLine>
+        {/* Phase 10 §7.58 (Luis, 13 Dec 2026): the statement is uploaded right here. */}
         <div className="etf-fullbtn">
-          <Button link={{ href: "/documents#d-hochladen-neu" }}>{e.uploadStatement}</Button>
+          <InPlaceUpload label={e.uploadStatement} />
         </div>
       </Card>
-      <IconLinkCard icon="D" tone="accent" link={{ href: "/accounts" }} label={e.createDepotByHand} sub={e.createDepotWhere} />
+      <IconLinkCard icon="D" tone="accent" link={{ href: "/accounts", "data-back": "none" }} label={e.createDepotByHand} sub={e.createDepotWhere} />
     </>
   );
 }
@@ -1309,10 +1312,11 @@ function DocumentsPanel({ etf }: { etf: EtfOverview }) {
   const since = etf.documents_new_since ?? null;
   const recent = (etf.documents ?? []).filter((document) => since != null && document.created_at.slice(0, 10) >= since);
   const kinds = etf.documents_by_kind ?? [];
+  const record = useRecordLink();
   const docRow = (document: DepotDocumentStatus) => (
     <LinkRow
       key={document.document_id}
-      link={{ href: `/documents/${document.document_id}` }}
+      link={record(DOCUMENT, document.document_id, document.title ?? undefined)}
       label={document.title ?? [subtypeText(t, document.subtype), document.document_date ? kf.shortDay(document.document_date) : null].filter(Boolean).join(" ")}
       sub={
         // §7.28 (c), frame 11: the depot the document was read onto as the second line.

@@ -91,14 +91,37 @@ export interface DetailDepth {
 
 /** A string snapshot, so useSyncExternalStore sees an unchanged stack as unchanged. */
 function depthKey(): string {
-  const { stack, titles } = readStack();
-  return JSON.stringify([stack.length, titles[titles.length - 1] ?? null]);
+  const { stack, titles, pushed } = readStack();
+  return JSON.stringify([stack.length, titles[titles.length - 1] ?? null, stack.length === 1 && pushed === 0]);
 }
 
-export function useDetailDepth(): DetailDepth {
-  const key = useSyncExternalStore(subscribe, depthKey, () => "[0,null]");
-  const [depth, parentTitle] = JSON.parse(key) as [number, string | null];
-  return { depth, parentTitle };
+export function useDetailDepth(): DetailDepth & { landed: boolean } {
+  const key = useSyncExternalStore(subscribe, depthKey, () => "[0,null,false]");
+  const [depth, parentTitle, landed] = JSON.parse(key) as [number, string | null, boolean];
+  // `landed`: the panel came with the page's URL (a jump from another place, a shared link, a
+  // reload), not from a tap on this page, so closing it does not go back in history (§7.58).
+  return { depth, parentTitle, landed };
+}
+
+/** The open panels of this entry, from the first to the one on top, with the parents' titles:
+ * what a jump to another place keeps so its back bar can open them again (phase 10 §7.58). */
+export function currentDetailStack(): { stack: string[]; titles: string[] } {
+  const { stack, titles } = readStack();
+  return { stack, titles };
+}
+
+/** Open a kept stack again over the page (the back bar, §7.58): one pushed entry per panel, as
+ * when they were first opened, so „‹ parent“ returns to the parent and ✕ to the page. */
+export function restoreDetailStack(stack: string[], titles: string[]): void {
+  const base = window.location.pathname + window.location.search;
+  const valid = stack.filter((hash) => hash.startsWith(PREFIX));
+  if (valid.length === 0) return;
+  valid.forEach((hash, index) => {
+    const parents = Array.from({ length: index }, (_, at) => titles[at] ?? "");
+    const state = { stack: valid.slice(0, index + 1), titles: parents, pushed: index + 1 };
+    window.history.pushState(withStack(state), "", base + hash);
+  });
+  notify();
 }
 
 export function detailHref(kind: string, id: string): string {

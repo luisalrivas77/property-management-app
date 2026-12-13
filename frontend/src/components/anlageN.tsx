@@ -30,6 +30,7 @@ import { Loading } from "./ui";
 import { useLoad, type Loaded } from "./useLoad";
 import { CardHead, Chip, MainCard, PanelBody, PanelHead } from "./kit";
 import { FoldList, TaxRow, TaxRows } from "./taxRows";
+import { DOCUMENT, OnTopLink, useRecordLink } from "./RecordPanels";
 import { formatter, translate, useFormat, useT } from "@/i18n";
 import { anlageN } from "@/i18n/anlageN";
 import { tax as messages } from "@/i18n/tax";
@@ -775,6 +776,7 @@ function Documents({ rows, year }: { rows: ReturnInput[]; year: number }) {
   }
   const n = useT(anlageN);
   const f = useFormat();
+  const record = useRecordLink();
   const receipts = rows.filter(
     (row) =>
       row.document_id &&
@@ -804,7 +806,7 @@ function Documents({ rows, year }: { rows: ReturnInput[]; year: number }) {
                     {row.document_id ? (
                       <>
                         {" · "}
-                        <Link href={`/documents/${row.document_id}`}>{n.openDocument}</Link>
+                        <OnTopLink href={`/documents/${row.document_id}`}>{n.openDocument}</OnTopLink>
                         <EvidenceFold returnInputId={row.id} />
                       </>
                     ) : null}
@@ -847,7 +849,7 @@ function Documents({ rows, year }: { rows: ReturnInput[]; year: number }) {
                           {row.document_id ? (
                             <>
                               {" · "}
-                              <Link href={`/documents/${row.document_id}`}>{n.openDocument}</Link>
+                              <OnTopLink href={`/documents/${row.document_id}`}>{n.openDocument}</OnTopLink>
                               <EvidenceFold returnInputId={row.id} />
                             </>
                           ) : null}
@@ -868,7 +870,7 @@ function Documents({ rows, year }: { rows: ReturnInput[]; year: number }) {
       {receipts.length > 0 ? (
         <TaxRows label={n.receipts}>
           {receipts.map((row) => (
-            <TaxRow key={row.id} href={`/documents/${row.document_id}`} title={RETURN_INPUT_KIND[row.kind]} sub={n.openDocument} />
+            <TaxRow key={row.id} link={row.document_id ? record(DOCUMENT, row.document_id, RETURN_INPUT_KIND[row.kind]) : undefined} title={RETURN_INPUT_KIND[row.kind]} sub={n.openDocument} />
           ))}
         </TaxRows>
       ) : null}

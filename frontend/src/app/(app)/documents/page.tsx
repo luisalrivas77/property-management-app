@@ -24,6 +24,7 @@ import { Card, PanelHead } from "@/components/kit";
 import { Loading, Notice } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { ZpIcon } from "@/components/zuPruefenIcons";
+import { OnTopLink } from "@/components/RecordPanels";
 import { useT } from "@/i18n";
 import { documents as messages } from "@/i18n/documents";
 import { Icon } from "@/lib/icons";
@@ -83,7 +84,7 @@ function Documents() {
   const notices = uploads.map(({ document, existed, proposalId, aiUnavailable }) => (
     <Notice key={`${document.id}-${existed}-${proposalId ?? ""}`}>
       {existed ? t.existed : t.uploaded}
-      <Link href={`/documents/${document.id}`}>{documentLabel(document)}</Link>
+      <OnTopLink href={`/documents/${document.id}`}>{documentLabel(document)}</OnTopLink>
       {proposalId ? t.reading : document.typing ? null : t.typeIt}
       {aiUnavailable ? t.aiOff : null}
     </Notice>

@@ -27,7 +27,7 @@ import {
   loadLines,
   negative,
   ONE_OFF_YEAR_SUFFIX,
-  paymentLink,
+  usePaymentLink,
   unsigned,
   useMonthWords,
   type MonthState,
@@ -1201,6 +1201,7 @@ function Payments({
 }) {
   const b = useT(budgetPanels);
   const kf = useKitFormat();
+  const paymentLink = usePaymentLink();
   const payments = [...given].sort((a, z) =>
     a.booked_on < z.booked_on ? -1 : a.booked_on > z.booked_on ? 1 : 0,
   );

@@ -13,7 +13,6 @@
 // Miete, the Hausgeldabrechnung), a warning can be a check with nothing to change (the 15 %
 // limit crossed). The "Was noch fehlt" lists (Anlage V tab, Übersicht) show the to-dos only.
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useId, useState } from "react";
 
 import { api, ok } from "@/api/client";
@@ -49,6 +48,9 @@ import { angabenTopicHref, questionnaireHref, taxFormHref, taxStepHref } from ".
 
 import "./tax.css";
 import { areaHref } from "./propertyAreas";
+import { usePanelTitle } from "./DetailPanel";
+import { DOCUMENT, OnTopLink } from "./RecordPanels";
+import { openChildDetail, openDetail } from "@/lib/detailHash";
 
 type Params = Record<string, string>;
 
@@ -725,7 +727,7 @@ export function WarningActionView({
   if (!action) return null;
   switch (action.kind) {
     case "link":
-      return <Link href={action.href}>{todoLabel(action.label)}</Link>;
+      return <OnTopLink href={action.href}>{todoLabel(action.label)}</OnTopLink>;
     case "upload":
       return (
         <>
@@ -740,7 +742,7 @@ export function WarningActionView({
     case "rebook_rent":
       return (
         <>
-          <Link href={action.href}>{todoLabel("Zahlung öffnen")}</Link>
+          <OnTopLink href={action.href}>{todoLabel("Zahlung öffnen")}</OnTopLink>
           <RebookAsRentAction fact={action.fact} countedAsRent={action.countedAsRent} onChanged={onChanged} />
         </>
       );
@@ -862,7 +864,7 @@ function AttachProofAction({
   billId: string;
   onChanged?: () => void;
 }) {
-  const router = useRouter();
+  const parentPanel = usePanelTitle();
   const t = useT(todoActions);
   const c = useT(common);
   const f = useFormat();
@@ -878,11 +880,13 @@ function AttachProofAction({
           body: { bill_id: billId },
         }),
       );
-      // A suggestion to move the bill to the year paid waits on the proof's page: open it.
+      // A suggestion to move the bill to the year paid waits on the proof: open it on top of where
+      // the action was tapped (phase 10 §7.58), as its „Nachweis ansehen“ link does.
       const list = await ok(api.GET("/api/documents/{document_id}/proposals", { params: { path: { document_id: proof.id } } }));
       close();
       if (list[0]?.status === "ready") {
-        router.push(`/documents/${proof.id}`);
+        if (parentPanel === undefined) openDetail(DOCUMENT, proof.id);
+        else openChildDetail(DOCUMENT, proof.id, parentPanel);
         return;
       }
       onChanged?.();
@@ -898,7 +902,7 @@ function AttachProofAction({
         <>
           <p>
             {t.attachProofText(proof.amount ? f.money(proof.amount) : null)}
-            <Link href={`/documents/${proof.id}`}>{t.viewProof}</Link>
+            <OnTopLink href={`/documents/${proof.id}`}>{t.viewProof}</OnTopLink>
           </p>
           <ErrorNotice error={error} />
           <div className="row">
@@ -1208,7 +1212,7 @@ function DepositSplitAction({
 export function checklistAction(item: DocumentChecklistItem, ctx: ChecklistContext): ReactNode {
   const fix = requirementFix(item, ctx);
   const split = item.status === "missing" && item.code === "deposit_record" ? depositSplit(item) : null;
-  const link = fix ? <Link href={fix.href}>{todoLabel(fix.label)}</Link> : null;
+  const link = fix ? <OnTopLink href={fix.href}>{todoLabel(fix.label)}</OnTopLink> : null;
   if (!split) return link;
   return (
     <>

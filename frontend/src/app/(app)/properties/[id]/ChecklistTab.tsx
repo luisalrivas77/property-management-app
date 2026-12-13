@@ -7,7 +7,6 @@
 // "Was noch fehlt" lists; like there, the Was tun text waits behind a closed „Warum?“ while the
 // title, the hint and the button stay in view (phase 10 §7.6 (f)). Styled like the "Paperwork for this return" card of
 // docs/mockups/04-tax-year.png.
-import Link from "next/link";
 import { useCallback, useId, useState } from "react";
 
 import { api, ok } from "@/api/client";
@@ -22,6 +21,7 @@ import { DOCUMENT_SUBTYPE, DOCUMENT_TYPE } from "@/components/labels";
 import { checklistAction, requirementGuide, requirementTodo } from "@/components/todos";
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
+import { OnTopLink } from "@/components/RecordPanels";
 import { formatter, translate, useT } from "@/i18n";
 import { todosText } from "@/i18n/todos";
 
@@ -193,15 +193,15 @@ function ChecklistRow({
         {item.documents.length > 0 || bankLines.length > 0 || action ? (
           <p className="checklist-links">
             {item.documents.map((ref) => (
-              <Link key={ref.id} href={`/documents/${ref.id}`}>
+              <OnTopLink key={ref.id} href={`/documents/${ref.id}`}>
                 {refLabel(ref)}
-              </Link>
+              </OnTopLink>
             ))}
             {bankLines.map((line) =>
               line.transaction_id ? (
-                <Link key={line.allocation_id} href={`/inbox?umsatz=${line.transaction_id}`}>
+                <OnTopLink key={line.allocation_id} href={`/inbox?umsatz=${line.transaction_id}`}>
                   {bankLineLabel(line)}
-                </Link>
+                </OnTopLink>
               ) : (
                 <span key={line.allocation_id}>{bankLineLabel(line)}</span>
               ),

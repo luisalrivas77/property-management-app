@@ -54,6 +54,7 @@ import { ActionDialog, Loading, Notice } from "./ui";
 import { CardHead, Chip, type Tone } from "./kit";
 import { TaxRow, TaxRows } from "./taxRows";
 import { useLoad } from "./useLoad";
+import { OnTopLink } from "./RecordPanels";
 
 import "./tax.css";
 
@@ -837,11 +838,11 @@ function ReadCertificate({ uploaded, onApplied, onAnother }: { uploaded: Uploade
   return (
     <div className="stack">
       <p className="muted">
-        {a.payReadFrom} · <Link href={`/documents/${id}`}>{uploaded.document.original_filename ?? id}</Link>
+        {a.payReadFrom} · <OnTopLink href={`/documents/${id}`}>{uploaded.document.original_filename ?? id}</OnTopLink>
       </p>
       {uploaded.aiUnavailable ? (
         <Notice>
-          <Link href={`/documents/${id}`}>{uploaded.document.original_filename ?? id}</Link>
+          <OnTopLink href={`/documents/${id}`}>{uploaded.document.original_filename ?? id}</OnTopLink>
         </Notice>
       ) : (
         <Loading state={detail}>

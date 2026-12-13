@@ -60,6 +60,7 @@ import { useLoad, type Loaded } from "./useLoad";
 
 import "./tax.css";
 import { areaHref } from "./propertyAreas";
+import { OnTopLink } from "./RecordPanels";
 
 export type Texts = (typeof propertyPlanning)["de"];
 
@@ -1563,8 +1564,8 @@ function PaymentSource({ source, fact }: { source: TaxSourceRef; fact: Allocatio
       </p>
       {details ? <p className="tax-line-sub">{details}</p> : null}
       <p className="tax-payment-links">
-        {fact.transaction_id ? <Link href={`/inbox?umsatz=${fact.transaction_id}`}>{t.openBankLine}</Link> : null}
-        {fact.document_id ? <Link href={`/documents/${fact.document_id}`}>{t.openReceipt}</Link> : null}
+        {fact.transaction_id ? <OnTopLink href={`/inbox?umsatz=${fact.transaction_id}`}>{t.openBankLine}</OnTopLink> : null}
+        {fact.document_id ? <OnTopLink href={`/documents/${fact.document_id}`}>{t.openReceipt}</OnTopLink> : null}
       </p>
     </div>
   );
@@ -1576,7 +1577,7 @@ function OtherSource({ source, propertyId }: { source: TaxSourceRef; propertyId:
     <>
       <span>{TAX_SOURCE_KIND[source.kind]}</span>
       {source.amount != null ? <span className="num">{formatMoney(source.amount)}</span> : null}
-      {link ? <Link href={link.href}>{link.label}</Link> : null}
+      {link ? <OnTopLink href={link.href}>{link.label}</OnTopLink> : null}
     </>
   );
 }

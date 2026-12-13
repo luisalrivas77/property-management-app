@@ -11,7 +11,8 @@ import { useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 
 import { api, ok } from "@/api/client";
-import { Button, Card, CardHead, CardStack, OneLine } from "@/components/kit";
+import { InPlaceUpload } from "@/components/inPlaceUpload";
+import { Card, CardHead, CardStack, OneLine } from "@/components/kit";
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useT } from "@/i18n";
@@ -50,8 +51,10 @@ export function PropertyTab() {
                 <CardHead icon="I">{a.tabProperty}</CardHead>
                 <span className="k-big2">{o.noProperty}</span>
                 <OneLine>{o.noPropertyLine}</OneLine>
+                {/* Phase 10 §7.58 (Luis, 13 Dec 2026): the contract is uploaded right here; its
+                    suggestion (the property) opens on top. */}
                 <div className="asset-empty-action">
-                  <Button link={{ href: "/properties/new" }}>{o.uploadContract}</Button>
+                  <InPlaceUpload label={o.uploadContract} />
                 </div>
               </Card>
             </CardStack>

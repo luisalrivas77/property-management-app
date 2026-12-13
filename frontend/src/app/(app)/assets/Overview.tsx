@@ -157,14 +157,14 @@ function EmptyCards() {
         <span className="k-big2">{o.emptyTitle}</span>
         <OneLine>{o.emptyLine}</OneLine>
         <div className="asset-empty-action">
-          <Button link={{ href: "/accounts" }}>{o.createAccount}</Button>
+          <Button link={{ href: "/accounts", "data-back": "none" }}>{o.createAccount}</Button>
         </div>
       </Card>
       <Card variant="top" tone="accent" label={o.uploadTitle}>
         <CardHead icon="D">{o.uploadTitle}</CardHead>
         <OneLine>{o.uploadLine}</OneLine>
         <RowList>
-          <LinkRow link={{ href: "/documents" }} label={o.documents} />
+          <LinkRow link={{ href: "/documents", "data-back": "none" }} label={o.documents} />
         </RowList>
       </Card>
     </>
@@ -355,7 +355,8 @@ function KindCard({
   const p = useT(kindPlanText);
   const kf = useKitFormat();
   const gain = figures?.gain_eur;
-  const tabLink = { href, "aria-label": t.openTab(title) };
+  // A tab of this page (phase 10 §7.58 keeps it without the back bar).
+  const tabLink = { href, "aria-label": t.openTab(title), "data-back": "none" as const };
   // With a Plan row the card holds two links (the tab, and the tab at its performance card), so
   // the head is the tab's link stretched over the card and the Plan row sits above it.
   return (

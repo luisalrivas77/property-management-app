@@ -15,6 +15,7 @@ import { formatter } from "@/i18n/format";
 import { yearEndText } from "@/i18n/yearEnd";
 
 import type { TodoEntry } from "./todos";
+import { OnTopLink } from "./RecordPanels";
 
 export type YearEndChecklist = components["schemas"]["YearEndChecklist"];
 
@@ -42,7 +43,7 @@ export function yearEndTodos(checklist: YearEndChecklist | null, propertyLabel: 
       context: propertyLabel(bill.property_id),
       action: (
         <>
-          <Link href={`/documents/${bill.document_id}`}>{t.openBill}</Link>
+          <OnTopLink href={`/documents/${bill.document_id}`}>{t.openBill}</OnTopLink>
           <Link href="/inbox">{t.openInbox}</Link>
         </>
       ),
