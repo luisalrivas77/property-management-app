@@ -90,6 +90,8 @@ import {
 } from "./PerformanceParts";
 import { AverageChip, AverageStep, RebuyCard, RebuyPanel, SellPlanFailed, SellPlanUnavailable, useAverageShort } from "./CoinAverage";
 import { coinLabel, price, units, wholePercent } from "./cryptoFormat";
+import { InPlaceUpload } from "@/components/inPlaceUpload";
+
 import { PriceBox, PriceBoxOr } from "./PriceBox";
 import { accountKindLabel, ownerLabel } from "./words";
 
@@ -472,19 +474,15 @@ function Crypto({
             <OneLine>{c.noCoinsLine}</OneLine>
             <div className="krypto-wide">
               <Buttons>
-                <Button link={{ href: "/accounts" }}>{c.addWallet}</Button>
+                <Button link={{ href: "/accounts", "data-back": "none" }}>{c.addWallet}</Button>
               </Buttons>
             </div>
           </Card>
-          <Card
-            variant="top"
-            tone="accent"
-            link={{ href: "/documents#d-hochladen-neu", "aria-label": c.uploadExport }}
-          >
-            <CardHead icon="B" more>
-              {c.uploadExport}
-            </CardHead>
+          {/* Phase 10 §7.58 (Luis, 13 Dec 2026): the export is uploaded right here. */}
+          <Card variant="top" tone="accent" label={c.uploadExport}>
+            <CardHead icon="B">{c.uploadExport}</CardHead>
             <OneLine>{c.uploadExportLine}</OneLine>
+            <InPlaceUpload label={c.uploadExport} />
           </Card>
           {/* The year-end statements of past years stay reachable (mockup 33i frame 1c moved the
               card off the tab); a quiet line under the two cards. */}

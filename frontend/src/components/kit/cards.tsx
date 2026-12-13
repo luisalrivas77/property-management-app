@@ -17,7 +17,9 @@ import "./kit.css";
  * 30 Nov 2026.) */
 export type CardVariant = "plain" | "main" | "top" | "tint" | "edge" | "goal" | "surplus" | "diff";
 
-export type CardLink = AnchorHTMLAttributes<HTMLAnchorElement> & { href: string };
+/** A card's or row's link. `data-back="none"` keeps a jump without the back bar (phase 10
+ * §7.58: the few places that stay as they are, such as Übersicht's entry cards). */
+export type CardLink = AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; "data-back"?: "none" };
 
 export function Card({
   variant = "plain",

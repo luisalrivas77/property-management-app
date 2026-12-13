@@ -53,7 +53,7 @@ import {
 } from "@/components/kit";
 import { GOAL_BASIS_HREF } from "@/components/householdGoal";
 import { ALLOCATION_CATEGORY, HOUSEHOLD_GROUP, HOUSEHOLD_SPENDING_GROUPS } from "@/components/labels";
-import { loadMonthOneOffs, MonthOneOffsFound, OneOffRow, paymentName } from "@/components/monthOneOffs";
+import { loadMonthOneOffs, MonthOneOffsFound, OneOffRow, paymentName, useLineLink } from "@/components/monthOneOffs";
 import { OneOffHow, SourceChip } from "@/components/oneOffSheet";
 import { collapsedItems, COLLAPSED_SHOWN, offersOneOffMark } from "@/components/paymentLists";
 import { Loading } from "@/components/ui";
@@ -748,6 +748,7 @@ export function CategoryPayments({
   const t = useT(household);
   const f = useFormat();
   const kf = useKitFormat();
+  const paymentLink = usePaymentLink();
   const load = useCallback(() => loadLines(month, category), [month, category]);
   const state = useLoad(load);
   return (
@@ -782,10 +783,12 @@ export function CategoryPayments({
   );
 }
 
-/** A payment's row opens its bank line in Zu prüfen (Luis's phone test of 1 Dec 2026), where it
- * can be seen and re-booked; the mark under the row stays a button of its own. */
-export function paymentLink(payment: CategoryPayment): { href: string } {
-  return { href: `/inbox?umsatz=${encodeURIComponent(payment.transaction_id)}` };
+/** A payment's row opens its bank line (Luis's phone test of 1 Dec 2026), where it can be seen
+ * and re-booked: Zu prüfen's payment panel on top of the month's panel since phase 10 §7.58
+ * (D664), with „‹ <panel>“ back; the mark under the row stays a button of its own. */
+export function usePaymentLink(): (payment: CategoryPayment) => DetailLinkProps {
+  const lineLink = useLineLink();
+  return (payment) => lineLink(payment.transaction_id, payment.payee || payment.purpose || undefined);
 }
 
 // --- Frei zum Anlegen (frames 2, 7, 8, 26) ---

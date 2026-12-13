@@ -41,8 +41,10 @@ test("a 25 MiB upload through the web server reaches the API", async ({ page, si
 
   // The stored original is the whole file, byte for byte.
   const href = await notice.getByRole("link", { name: "Grosser-Scan.pdf" }).getAttribute("href");
-  expect(href).toMatch(/^\/documents\/[0-9a-f-]{36}$/);
-  const original = await page.request.get(`/api${href}/original?disposition=attachment`);
+  // The uploaded document opens on top of the upload sheet (phase 10 §7.58).
+  expect(href).toMatch(/^#d-dokument-[0-9a-f-]{36}$/);
+  const documentId = (href ?? "").slice("#d-dokument-".length);
+  const original = await page.request.get(`/api/documents/${documentId}/original?disposition=attachment`);
   expect(original.status()).toBe(200);
   expect((await original.body()).equals(file)).toBe(true);
 });

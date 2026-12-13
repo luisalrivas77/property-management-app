@@ -1,0 +1,12 @@
+/* A record opened on top (phase 10 §7.58, RecordPanels.tsx). Below 1100 px it is the usual
+   sheet over the page (a modal dialog); from 1100 px it is the panel column, fixed at the
+   right of the page, since the host sits outside the page's own list and panel layout. */
+@media (min-width: 1100px) {
+  .record-panels .detail-panel {
+    position: fixed;
+    z-index: 25;
+    top: calc(var(--topbar-height) + 16px);
+    right: 24px;
+    width: var(--panel-width);
+  }
+}

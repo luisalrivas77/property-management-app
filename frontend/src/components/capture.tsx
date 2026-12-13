@@ -31,7 +31,6 @@
 //   sessionStorage (this tab only; a convenience, nothing depends on it).
 // - The strip (`usePageStrip`, `PhotoInput`, `PageStripCard`) is shared with „Foto“ on Zu prüfen
 //   (phase 10 §7.6), which shows it in its detail panel; this page's list stays its own.
-import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
@@ -45,6 +44,7 @@ import { CardIcon } from "./cardIcon";
 import { documentLabel } from "./documents";
 import { Card, CardHead } from "./kit";
 import { ACQUISITION_COST_KIND, DOCUMENT_TYPE, EXTRACTION_KIND } from "./labels";
+import { OnTopLink } from "./RecordPanels";
 import { useLoad } from "./useLoad";
 
 // Shown dates and amounts follow the chosen language, read at call time (phase 10 D284).
@@ -312,7 +312,7 @@ function CapturedRow({ entry, properties }: { entry: Captured; properties: Prope
     <li className="capture-item">
       <div className="capture-head">
         <div className="capture-name">
-          <Link href={href}>{documentLabel(document)}</Link>
+          <OnTopLink href={href} title={documentLabel(document)}>{documentLabel(document)}</OnTopLink>
           <p className="muted capture-date">
             {existed ? t.alreadyThere : null}
             {t.received(formatDateTime(document.received_at))}
@@ -323,9 +323,9 @@ function CapturedRow({ entry, properties }: { entry: Captured; properties: Prope
       {proposal ? <Recognized proposal={proposal} properties={properties} /> : null}
       {detail}
       {proposal?.status === "ready" ? (
-        <Link className="button-link capture-review" href={href}>
+        <OnTopLink className="button-link capture-review" href={href} title={documentLabel(document)}>
           {t.reviewSuggestion}
-        </Link>
+        </OnTopLink>
       ) : null}
       {proposal?.status === "failed" ? (
         <button type="button" className="link" disabled={reading} onClick={() => void readAgain()}>

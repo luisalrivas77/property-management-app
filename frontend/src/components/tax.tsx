@@ -43,6 +43,8 @@ import { useLoad, type Loaded } from "./useLoad";
 
 import "./tax.css";
 import { areaHref } from "./propertyAreas";
+import { OnTopLink } from "./RecordPanels";
+import { rememberedJump, rememberOrigin } from "@/lib/backTrail";
 
 /** "0", "0.00", "-0.0": a decimal string that is zero. */
 function isZero(value: string | null | undefined): boolean {
@@ -442,7 +444,7 @@ function LinePanel({
                 <li key={key}>
                   <span>{TAX_SOURCE_KIND[ref.kind]}</span>
                   {ref.amount != null ? <span className="num">{f.money(ref.amount)}</span> : null}
-                  {link ? <Link href={link.href}>{link.label}</Link> : null}
+                  {link ? <OnTopLink href={link.href}>{link.label}</OnTopLink> : null}
                 </li>
               );
             })}
@@ -656,7 +658,7 @@ function PaymentReceipt({ fact }: { fact: SourcePayment }) {
   if (state === "linked" && fact.document_id) {
     return (
       <p className="tax-payment-links">
-        <Link href={`/documents/${fact.document_id}`}>{named ? t.receiptOf(named) : t.openReceipt}</Link>
+        <OnTopLink href={`/documents/${fact.document_id}`}>{named ? t.receiptOf(named) : t.openReceipt}</OnTopLink>
       </p>
     );
   }
@@ -672,7 +674,7 @@ function PaymentReceipt({ fact }: { fact: SourcePayment }) {
     if (fact.proof_document_id) {
       return (
         <p className="tax-payment-links">
-          <Link href={`/documents/${fact.proof_document_id}`}>{t.receiptOf(named ?? kind)}</Link>
+          <OnTopLink href={`/documents/${fact.proof_document_id}`}>{t.receiptOf(named ?? kind)}</OnTopLink>
         </p>
       );
     }
@@ -717,7 +719,7 @@ function PaymentSource({ source, fact }: { source: TaxSourceRef; fact: SourcePay
       {part != null ? <p className="tax-line-sub">{t.partOnLine(f.money(String(part).replace(/^-/, "")))}</p> : null}
       {details ? <p className="tax-line-sub">{details}</p> : null}
       <p className="tax-payment-links">
-        {fact.transaction_id ? <Link href={`/inbox?umsatz=${fact.transaction_id}`}>{t.openBankLine}</Link> : null}
+        {fact.transaction_id ? <OnTopLink href={`/inbox?umsatz=${fact.transaction_id}`}>{t.openBankLine}</OnTopLink> : null}
       </p>
       <PaymentReceipt fact={fact} />
     </div>
@@ -756,7 +758,7 @@ export function SourcesButton({ refs, title, propertyId }: { refs: TaxSourceRef[
                 <li key={key}>
                   <span>{TAX_SOURCE_KIND[ref.kind]}</span>
                   {ref.amount != null ? <span className="num">{f.money(ref.amount)}</span> : null}
-                  {link ? <Link href={link.href}>{link.label}</Link> : null}
+                  {link ? <OnTopLink href={link.href}>{link.label}</OnTopLink> : null}
                 </li>
               );
             })}
@@ -848,6 +850,8 @@ function OpenPointPanel({
     const moved = href ? propertyAnchorHref(ctx.year, ctx.propertyId, href) : null;
     if (!moved) return;
     event.preventDefault();
+    // Phase 10 §7.58: a jump made here, not by the link, keeps its way back too.
+    if (!rememberedJump(event.nativeEvent)) rememberOrigin(event.target as Element);
     router.push(moved);
   }
   const text = WARNING_TEXT[warning.code](warning.params ?? {});
@@ -883,7 +887,7 @@ function OpenPointPanel({
                 </Link>
               ) : null}
               {guided ? <WarningActionView warning={warning} ctx={ctx} onChanged={onChanged} /> : null}
-              {fallback ? <Link href={fallback.href}>{fallback.label}</Link> : null}
+              {fallback ? <OnTopLink href={fallback.href}>{fallback.label}</OnTopLink> : null}
               {payments.length > 0 ? <SourcesButton refs={warning.refs ?? []} title={t.openPoint} propertyId={ctx.propertyId} /> : null}
             </div>
           ) : null}

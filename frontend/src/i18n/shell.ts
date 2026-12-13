@@ -34,6 +34,7 @@ export const shell = defineMessages({
     aiOffUnreachable: "Anbieter nicht erreichbar",
     aiOffError: "Fehler beim Anbieter",
     aiOffSettings: "Einstellungen ›",
+    backTo: (place: string) => `Zurück zu ${place}`,
   },
   en: {
     mainNavigation: "Main navigation",
@@ -66,5 +67,6 @@ export const shell = defineMessages({
     aiOffUnreachable: "Provider not reachable",
     aiOffError: "Error at the provider",
     aiOffSettings: "Settings ›",
+    backTo: (place: string) => `Back to ${place}`,
   },
 });

@@ -124,6 +124,6 @@ test("the Einkommen section shows the pay source and adds a child and household 
   });
   await page.reload();
   const withReceipt = page.getByRole("listitem").filter({ hasText: "Verein Y" });
-  await expect(withReceipt.getByRole("link", { name: "Beleg" })).toHaveAttribute("href", `/documents/${document.id}`);
+  await expect(withReceipt.getByRole("link", { name: "Beleg" })).toHaveAttribute("href", `#d-dokument-${document.id}`);
   await expect(page.getByRole("listitem").filter({ hasText: "Handwerkerleistung" }).getByRole("link", { name: "Beleg" })).toHaveCount(0);
 });

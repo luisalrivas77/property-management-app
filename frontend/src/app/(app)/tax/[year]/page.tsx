@@ -91,7 +91,7 @@ function AnlageV({ year, requested, owner }: { year: number; requested: string |
             <>
               {tabs}
               <p className="muted">
-                {t.noProperty} <Link href="/properties/new">{t.createProperty}</Link>
+                {t.noProperty} <Link href="/properties/new" data-back="none">{t.createProperty}</Link>
                 {t.anlageVRest}
               </p>
             </>

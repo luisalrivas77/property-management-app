@@ -359,8 +359,8 @@ function PersonsPanel({ owners, tenants, onClose }: { owners: number; tenants: n
         <Card variant="top" tone="kb" label={t.allPersons}>
           <CardHead icon="P">{t.allPersons}</CardHead>
           <RowList>
-            <LinkRow link={{ href: "/owners" }} label={t.ownersRow} figure={String(owners)} />
-            <LinkRow link={{ href: "/tenants" }} label={t.tenantsRow} figure={String(tenants)} />
+            <LinkRow link={{ href: "/owners", "data-back": "none" }} label={t.ownersRow} figure={String(owners)} />
+            <LinkRow link={{ href: "/tenants", "data-back": "none" }} label={t.tenantsRow} figure={String(tenants)} />
           </RowList>
         </Card>
       </PanelBody>

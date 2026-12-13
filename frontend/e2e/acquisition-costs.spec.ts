@@ -46,7 +46,7 @@ test("a Nebenkosten row is edited to attach its Beleg, then removed", async ({ p
   await dialog.getByRole("button", { name: "Speichern" }).click();
   await expect(dialog).toBeHidden();
   await expect(panel).toContainText("2.100,50 €");
-  await expect(panel.getByRole("link", { name: "Notarrechnung" })).toHaveAttribute("href", `/documents/${document.id}`);
+  await expect(panel.getByRole("link", { name: "Notarrechnung" })).toHaveAttribute("href", `#d-dokument-${document.id}`);
   // Back on Kauf & Nebenkosten, the row shows the saved amount and its Beleg.
   await page.goBack();
   await expect(row).toContainText("2.100,50 €");
@@ -56,7 +56,7 @@ test("a Nebenkosten row is edited to attach its Beleg, then removed", async ({ p
   await page.goto(`/properties/${property.id}?tab=unterlagen`);
   const item = page.getByRole("listitem").filter({ hasText: "Beleg Notar" });
   await expect(item).toContainText("vorhanden");
-  await expect(item.getByRole("link", { name: /^Nachweis Anschaffungskosten/ })).toHaveAttribute("href", `/documents/${document.id}`);
+  await expect(item.getByRole("link", { name: /^Nachweis Anschaffungskosten/ })).toHaveAttribute("href", `#d-dokument-${document.id}`);
 
   // Removing the row (after a confirm) drops it, and its checklist item with it.
   await page.goto(`/properties/${property.id}?tab=nebenkosten`);

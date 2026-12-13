@@ -28,6 +28,7 @@ import { properties as listText } from "@/i18n/properties";
 import { propertyAreas } from "@/i18n/propertyAreas";
 
 import { Letter } from "./propertyAreaRows";
+import { DOCUMENT, useRecordLink } from "./RecordPanels";
 
 const BETRKV_SHOWN = (category: string) => category !== "electricity";
 
@@ -289,6 +290,7 @@ function PlanShare({ label, plan, group, reload }: { label: string; plan: FlatRa
   const known = plan.passable_monthly != null && !plan.conflicting;
   const read = plan.passable_from === "cost_lines" || plan.passable_from === "printed";
   const name = planName(plan);
+  const record = useRecordLink();
   return (
     <>
       <PanelHead
@@ -313,7 +315,7 @@ function PlanShare({ label, plan, group, reload }: { label: string; plan: FlatRa
           </span>
           <RowList>
             <LinkRow
-              link={{ href: `/documents/${plan.document_id}` }}
+              link={record(DOCUMENT, plan.document_id, name)}
               label={name}
               sub={plan.document_date ? f.date(plan.document_date) : undefined}
             />

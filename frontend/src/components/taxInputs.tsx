@@ -37,7 +37,6 @@
 //   summing to the annual amount (tax_input.grundsteuer_schedule_invalid).
 //
 // The labels live here, not in labels.ts (phase 3 step 2 scope).
-import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from "react";
 
 import { api, ok } from "@/api/client";
@@ -67,6 +66,7 @@ import { decimalInput, toMoneyString } from "./input";
 import { GRUNDSTEUER_MODE, GRUNDSTEUER_RHYTHM } from "./labels";
 import { Loading } from "./ui";
 import { useLoad } from "./useLoad";
+import { OnTopLink } from "./RecordPanels";
 
 type Schemas = components["schemas"];
 export type TaxInput = Schemas["TaxInput"];
@@ -1472,7 +1472,7 @@ export function GrundsteuerSection({ propertyId, defaultYear }: { propertyId: st
                       {row.document_id ? (
                         <>
                           {" · "}
-                          <Link href={`/documents/${row.document_id}`}>{t.openBescheid}</Link>
+                          <OnTopLink href={`/documents/${row.document_id}`}>{t.openBescheid}</OnTopLink>
                         </>
                       ) : null}
                     </span>

@@ -71,7 +71,7 @@ dark choice, and English), so every screen is drawn and the build covers the who
 | 6a | KI-Warnung und Anbieter-Schnittstelle (§7.59 4 and 1, D666, D668; Luis's go of 13 Dec 2026) | live 13 Dec 2026 (PR #1095, images 79c7357e6e61, migration 0073 `ai_health` applied; tested from outside, VM memory checked; as built: §7.59 „As built (6a)“). This said „built, not merged“ and before that „being built“ until then |
 | 6b | „Abo oder Vertrag“ statt der Gruppe „Abos & Verträge“, Namen (§7.55, D658–D661; reverses D330) | specced 13 Dec 2026, being built |
 | 6c | Monat's three cards and the payment panel (§7.56–§7.57, D662–D663; mockup 33a v17) | specced 13 Dec 2026, waits for 6b |
-| 6d | No jump without a way back (§7.58, D664–D665; `docs/design/jump-inventory.md`) | specced 13 Dec 2026, being built |
+| 6d | No jump without a way back (§7.58, D664–D665; `docs/design/jump-inventory.md`) | built 13 Dec 2026 on its branch (8b8f9c43, 3471f099 and the e2e follow-up), not yet merged or deployed: one back bar (`BackBar`, `lib/backTrail.ts`, a document-wide click listener with opt-outs) and payment and document opening on top (`RecordPanels`, kinds `zahlung` and `dokument`); the other 44 „Auf dem Panel öffnen“ rows (Konto, Depot, Wallet, Wohnung, Münze and Kurs panels, which load with their page) are page change + bar for now; three rows inside `AllocationPanel` left to 6c |
 | 6e | Gemini on Vertex AI with the eval and a $10 spend cap (§7.59 2–3, D667) | specced 13 Dec 2026, after 6a |
 | 5 | Closing (§7.1) | in progress: Luis tested on 27 Nov 2026 (16 problems, §7.13; two checks skipped) |
 

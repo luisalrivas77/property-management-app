@@ -84,14 +84,14 @@ function GoalRow({ goal }: { goal: Loaded<HouseholdGoal> }) {
   const value = goal.data;
   const path = usePathWord(value);
   const set = value?.goal;
-  if (value === undefined) return <LinkRow link={{ href: GOAL_PAGE }} label={t.goal} sub={t.goalPlace} figure={waiting(goal)} />;
-  if (!set || value.word === "none") return <LinkRow link={{ href: GOAL_FORM_HREF }} label={t.goal} sub={t.goalPlace} figure={g.setGoal} />;
+  if (value === undefined) return <LinkRow link={{ href: GOAL_PAGE, "data-back": "none" }} label={t.goal} sub={t.goalPlace} figure={waiting(goal)} />;
+  if (!set || value.word === "none") return <LinkRow link={{ href: GOAL_FORM_HREF, "data-back": "none" }} label={t.goal} sub={t.goalPlace} figure={g.setGoal} />;
   const year = dueYear(set);
   const label = set.kind === "reserve_months" ? t.goalReserve(p.short(set.target), year) : t.goalTarget(kf.euro(set.target), year);
   const word = path?.word ?? value.word;
   const tone = word ? WORD_TONE[word] : undefined;
   const text = path?.text ?? goalWordText(g, value);
-  return <LinkRow link={{ href: GOAL_PAGE }} label={label} sub={t.goalPlace} figure={tone ? <Chip tone={tone}>{text}</Chip> : text} />;
+  return <LinkRow link={{ href: GOAL_PAGE, "data-back": "none" }} label={label} sub={t.goalPlace} figure={tone ? <Chip tone={tone}>{text}</Chip> : text} />;
 }
 
 /** „Eure Bereiche“ (33k frame 1): Monatsbudget, Ziel, Reserve, Eure Anlagen, Bankkonten. */
@@ -107,16 +107,16 @@ export function AreasCard({ data, className }: { data: AreasData; className?: st
 
   let budgetRow;
   if (budget.data === undefined) {
-    budgetRow = <LinkRow link={{ href: HOUSEHOLD_MONTH }} label={t.budget(kf.shortMonth(todayIso()))} sub={t.budgetPlace} figure={waiting(budget)} />;
+    budgetRow = <LinkRow link={{ href: HOUSEHOLD_MONTH, "data-back": "none" }} label={t.budget(kf.shortMonth(todayIso()))} sub={t.budgetPlace} figure={waiting(budget)} />;
   } else if (running) {
     const over = running.left.startsWith("-");
     const figure = over ? t.budgetOver(kf.euro(running.left.slice(1))) : t.budgetLeft(kf.euro(running.left));
-    budgetRow = <LinkRow link={{ href: HOUSEHOLD_MONTH }} label={t.budget(kf.shortMonth(running.month))} sub={t.budgetPlace} figure={figure} />;
+    budgetRow = <LinkRow link={{ href: HOUSEHOLD_MONTH, "data-back": "none" }} label={t.budget(kf.shortMonth(running.month))} sub={t.budgetPlace} figure={figure} />;
   } else {
     // No budget yet (fewer than three closed months, or no targets saved): the row leads to the
     // Budget tab, where the targets are set (33k frame 3 „kein Budget“).
     budgetRow = (
-      <LinkRow link={{ href: HOUSEHOLD_BUDGET }} label={t.budget(kf.shortMonth(todayIso()))} sub={t.budgetPlace} figure={t.noBudget} />
+      <LinkRow link={{ href: HOUSEHOLD_BUDGET, "data-back": "none" }} label={t.budget(kf.shortMonth(todayIso()))} sub={t.budgetPlace} figure={t.noBudget} />
     );
   }
 
@@ -128,15 +128,15 @@ export function AreasCard({ data, className }: { data: AreasData; className?: st
         <GoalRow goal={data.goal} />
         {reserve ? (
           <LinkRow
-            link={{ href: HOUSEHOLD_RESERVE }}
+            link={{ href: HOUSEHOLD_RESERVE, "data-back": "none" }}
             label={t.reserve}
             sub={t.reservePlace}
             figure={hasGap(reserve.gap) ? t.reserveGap(kf.euro(reserve.gap)) : t.reserveReached}
           />
         ) : null}
-        {assets != null && !isZero(assets) ? <LinkRow link={{ href: "/assets" }} label={t.assets} sub={t.assetsPlace} figure={kf.euro(assets)} /> : null}
+        {assets != null && !isZero(assets) ? <LinkRow link={{ href: "/assets", "data-back": "none" }} label={t.assets} sub={t.assetsPlace} figure={kf.euro(assets)} /> : null}
         {banks > 0 ? (
-          <LinkRow link={{ href: "/accounts?art=bank" }} label={t.banks(banks)} sub={t.banksPlace} figure={kf.euro(netWorth.data?.by_class.bank ?? "0.00")} />
+          <LinkRow link={{ href: "/accounts?art=bank", "data-back": "none" }} label={t.banks(banks)} sub={t.banksPlace} figure={kf.euro(netWorth.data?.by_class.bank ?? "0.00")} />
         ) : null}
       </RowList>
     </Card>
@@ -160,7 +160,7 @@ export function ReviewCard({ inbox, className }: { inbox: Loaded<InboxItem[]>; c
   const o = useT(overview);
   const items = inbox.data;
   return (
-    <Card variant="top" tone="kb" link={{ href: "/inbox" }} className={className}>
+    <Card variant="top" tone="kb" link={{ href: "/inbox", "data-back": "none" }} className={className}>
       <CardHead icon={INBOX} more>
         {o.review}
       </CardHead>

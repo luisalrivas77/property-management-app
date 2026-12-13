@@ -123,7 +123,7 @@ export default function OverviewPage() {
               <div className="card stack">
                 <p>{t.noProperty}</p>
                 <p className="muted">{t.noPropertyHint}</p>
-                <p className="row">
+                <p className="row" data-back="none">
                   <Link href="/owners">{t.owners}</Link>
                   <Link href="/properties/new">{t.newProperty}</Link>
                 </p>

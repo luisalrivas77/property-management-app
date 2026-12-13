@@ -16,6 +16,7 @@ import { useT } from "@/i18n";
 import { documentRowsText } from "@/i18n/linkedDocumentRows";
 
 import { Letter } from "./propertyAreaRows";
+import { DOCUMENT, useRecordLink } from "./RecordPanels";
 
 type Target = "tenant" | "loan";
 
@@ -39,11 +40,12 @@ export function DocumentRowsCard({
   const t = useT(documentRowsText);
   const load = useCallback(() => loadFor(target, id), [target, id]);
   const documents = useLoad(load);
+  const record = useRecordLink();
   const sorted = documents.data ? [...documents.data].sort((a, b) => (a.received_at < b.received_at ? 1 : -1)) : [];
   const row = (document: Document) => (
     <LinkRow
       key={document.id}
-      link={{ href: `/documents/${document.id}` }}
+      link={record(DOCUMENT, document.id, documentLabel(document))}
       lead={<Letter tone="doc">{documentLabel(document).slice(0, 1).toUpperCase()}</Letter>}
       label={documentLabel(document)}
       sub={documentKind(document)}

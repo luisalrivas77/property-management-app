@@ -27,6 +27,7 @@ import { areaHref } from "./propertyAreas";
 import type { TodoEntry } from "./todos";
 import { ActionDialog, Loading } from "./ui";
 import { useLoad } from "./useLoad";
+import { OnTopLink } from "./RecordPanels";
 
 /** The section id of the card on Planung. */
 export const FLAT_RATE_CARD_ID = "nebenkostenpauschalen";
@@ -230,9 +231,9 @@ export function PassableButton({
       </ActionDialog>
       {withPlanLinks
         ? plans.map((plan) => (
-            <Link key={plan.document_id} href={`/documents/${plan.document_id}`}>
+            <OnTopLink key={plan.document_id} href={`/documents/${plan.document_id}`}>
               {plans.length > 1 ? t.openNamedPlan(planName(plan)) : t.openPlan}
-            </Link>
+            </OnTopLink>
           ))
         : null}
     </>

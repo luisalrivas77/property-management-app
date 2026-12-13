@@ -1597,7 +1597,7 @@ function Summary({
         </>
       ) : null}
       <div className="fragen-answers">
-        <Link className="button-link" href={`/tax/${year}`}>
+        <Link className="button-link" href={`/tax/${year}`} data-back="none">
           {t.toTaxYear(year)}
         </Link>
         {list.length > 0 ? (

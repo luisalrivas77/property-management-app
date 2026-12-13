@@ -54,6 +54,7 @@ import { ActionDialog, Loading, Notice } from "./ui";
 import { CardHead, Chip, type Tone } from "./kit";
 import { TaxRow, TaxRows } from "./taxRows";
 import { useLoad } from "./useLoad";
+import { OnTopLink } from "./RecordPanels";
 
 import "./tax.css";
 
@@ -353,7 +354,7 @@ function TopicCards({ year, topics, owners }: { year: number; topics: readonly G
       <CardHead icon="T" aside={open.length > 0 ? a.stateOpen(open.length) : undefined}>
         <span id="angaben-topics">{a.topicsLabel}</span>
       </CardHead>
-      <TaxRows label={a.topicsLabel}>
+      <TaxRows label={a.topicsLabel} stay>
         {(open.length > 0 ? open : rest).map((e) => e.row)}
         {open.length > 0 && rest.length > 0 ? (
           <details className="k-fold">
@@ -556,8 +557,11 @@ function TopicScreen({
   const following = order[order.indexOf(topic) + 1] ?? null;
   const own = (guide.topics ?? []).find((t) => t.topic === topic);
   const end = (
+    // Topic to topic and back to the list stay inside Eure Angaben: no back bar (§7.58); the
+    // screen's own „‹ Eure Angaben“ leads back.
     <Link
       className="button-link"
+      data-back="none"
       href={following ? angabenTopicHref(year, following) : taxFormHref("angaben", { year, propertyId: null, ownerId: null })}
     >
       {following ? a.nextTopic(a.topic(following)) : a.allTopics}
@@ -565,7 +569,7 @@ function TopicScreen({
   );
   return (
     <div className="stack angaben angaben-topic-screen">
-      <p className="fragen-back">
+      <p className="fragen-back" data-back="none">
         <Link href={taxFormHref("angaben", { year, propertyId: null, ownerId: null })}>{a.back}</Link>
       </p>
       <p className="k-eyebrow">{eyebrowOwner ? a.eyebrowOf(eyebrowOwner.full_name) : a.eyebrow}</p>
@@ -837,11 +841,11 @@ function ReadCertificate({ uploaded, onApplied, onAnother }: { uploaded: Uploade
   return (
     <div className="stack">
       <p className="muted">
-        {a.payReadFrom} · <Link href={`/documents/${id}`}>{uploaded.document.original_filename ?? id}</Link>
+        {a.payReadFrom} · <OnTopLink href={`/documents/${id}`}>{uploaded.document.original_filename ?? id}</OnTopLink>
       </p>
       {uploaded.aiUnavailable ? (
         <Notice>
-          <Link href={`/documents/${id}`}>{uploaded.document.original_filename ?? id}</Link>
+          <OnTopLink href={`/documents/${id}`}>{uploaded.document.original_filename ?? id}</OnTopLink>
         </Notice>
       ) : (
         <Loading state={detail}>

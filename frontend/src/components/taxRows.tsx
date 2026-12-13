@@ -11,9 +11,11 @@ import type { CardLink, Tone } from "./kit";
 
 import "./taxHead.css";
 
-export function TaxRows({ label, children }: { label?: string; children: ReactNode }) {
+/** `stay`: the rows lead to the steps and forms of the same Steuern page, a hub that keeps no
+ * back bar (phase 10 §7.58, „So lassen“). */
+export function TaxRows({ label, stay, children }: { label?: string; stay?: boolean; children: ReactNode }) {
   return (
-    <div className="k-rows tax-k-rows" aria-label={label}>
+    <div className="k-rows tax-k-rows" aria-label={label} data-back={stay ? "none" : undefined}>
       {children}
     </div>
   );

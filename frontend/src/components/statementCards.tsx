@@ -17,6 +17,7 @@ import { CardIcon } from "@/components/cardIcon";
 import { documentLabel } from "@/components/documents";
 import { Button, Card, CardHead, Chip, Fold, LinkRow, PanelBody, PanelHead, RowList, type CardLink, type Tone } from "@/components/kit";
 import { BALANCE_SOURCE, DUPLICATE_STATUS, IMPORT_STATUS, STATEMENT_FORMAT } from "@/components/labels";
+import { OnTopLink } from "./RecordPanels";
 import { useFormat, useT } from "@/i18n";
 import { accountCards } from "@/i18n/accountCards";
 import { accountForms } from "@/i18n/accountForms";
@@ -179,7 +180,7 @@ export function StatementPanelBody({
           <RowList>
             <FigureLine
               label={c.fileLabel}
-              value={<Link href={`/documents/${imp.document_id}`}>{document ? documentLabel(document) : t.file}</Link>}
+              value={<OnTopLink href={`/documents/${imp.document_id}`}>{document ? documentLabel(document) : t.file}</OnTopLink>}
             />
             <FigureLine
               label={c.importedLabel}
@@ -348,7 +349,7 @@ export function DuplicatesNotice({ count, href }: { count: number; href: string 
     <div className="notice notice-warn">
       <p>
         {t.duplicatesWaiting(count)}
-        <Link href={href}>{t.duplicatesCheck}</Link>.
+        <Link href={href} data-back="none">{t.duplicatesCheck}</Link>.
       </p>
     </div>
   );

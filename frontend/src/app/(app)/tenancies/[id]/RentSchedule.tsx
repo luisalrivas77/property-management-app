@@ -7,7 +7,6 @@
 // „Mietänderung“ pre-filled with the new Pauschale and its start from the backend (D155 (4)).
 // Phase 10 (mockup 25): each row keeps its date and base rent; the rest and „korrigieren“ open
 // in the detail panel, so nothing scrolls sideways on a phone.
-import Link from "next/link";
 import { useCallback, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
@@ -22,6 +21,7 @@ import { decimalInput, toMoneyString } from "@/components/input";
 import { RENT_CHANGE_REASON } from "@/components/labels";
 import { ActionDialog, Facts, Loading, Notice } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
+import { OnTopLink } from "@/components/RecordPanels";
 import { useFormat, useT } from "@/i18n";
 import { tenancies } from "@/i18n/tenancies";
 
@@ -102,7 +102,7 @@ export function useRentSchedule({
           [t.coldRent, f.money(open.cold_rent)],
           [costsLabel, f.money(open.operating_costs_prepayment)],
           [t.reason, RENT_CHANGE_REASON[open.reason]],
-          [t.receipt, open.document_id ? <Link href={`/documents/${open.document_id}`}>{t.receipt}</Link> : "–"],
+          [t.receipt, open.document_id ? <OnTopLink href={`/documents/${open.document_id}`}>{t.receipt}</OnTopLink> : "–"],
           [t.recorded, f.dateTime(open.recorded_at)],
         ]}
       />

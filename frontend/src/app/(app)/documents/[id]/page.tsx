@@ -34,6 +34,7 @@ import { Chip, PanelHead } from "@/components/kit";
 import { ProposalSection } from "@/components/proposals";
 import { Facts, Loading, Notice } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
+import { OnTopLink } from "@/components/RecordPanels";
 import { formatter, useFormat, useT } from "@/i18n";
 import { documentPage } from "@/i18n/documentPage";
 import { ErrorNotice } from "@/lib/ErrorNotice";
@@ -560,7 +561,7 @@ function Links({
                 {target ? (
                   <Link href={target.href}>{target.label}</Link>
                 ) : l.target_type === "document" ? (
-                  <Link href={`/documents/${l.target_id}`}>{t.openDocument}</Link>
+                  <OnTopLink href={`/documents/${l.target_id}`}>{t.openDocument}</OnTopLink>
                 ) : (
                   <code>{shortId(l.target_id)}</code>
                 )}{" "}

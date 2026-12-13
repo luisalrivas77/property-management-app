@@ -22,7 +22,6 @@
 // its „Seite hinzufügen“.
 import "./inbox.css";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 
@@ -51,6 +50,7 @@ import { ALLOCATION_CATEGORY } from "@/components/labels";
 import { applyHeldKind, PaymentKindCard, type PaymentKind } from "@/components/paymentKind";
 import { Loading, Notice } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
+import { OnTopLink } from "@/components/RecordPanels";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { useT, type Translation } from "@/i18n";
 import { common } from "@/i18n/common";
@@ -342,7 +342,7 @@ function Inbox() {
         {uploads.map(({ document, existed, proposalId, aiUnavailable }) => (
           <Notice key={`${document.id}-${existed}-${proposalId ?? ""}`}>
             {existed ? t.existed : t.uploaded}
-            <Link href={`/documents/${document.id}`}>{documentLabel(document)}</Link>
+            <OnTopLink href={`/documents/${document.id}`}>{documentLabel(document)}</OnTopLink>
             {proposalId ? t.reading : null}
             {aiUnavailable ? t.aiOff : null}
           </Notice>

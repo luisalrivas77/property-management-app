@@ -4,7 +4,6 @@
 // document, and for a row applied from a pre-fill proposal each value's page and quote, as the
 // review showed them (GET /api/return-inputs/{id}/evidence, read on opening). Read-only: it
 // shows what the document says and whether the value was changed on apply, never a figure.
-import Link from "next/link";
 import { useCallback, useState } from "react";
 
 import { api, ok } from "@/api/client";
@@ -15,6 +14,7 @@ import { evidence as messages } from "@/i18n/returnInputs";
 import { payFieldLabel } from "./labels";
 import { Loading } from "./ui";
 import { useLoad } from "./useLoad";
+import { OnTopLink } from "./RecordPanels";
 
 type ReturnInputEvidence = components["schemas"]["ReturnInputEvidence"];
 
@@ -22,7 +22,7 @@ type ReturnInputEvidence = components["schemas"]["ReturnInputEvidence"];
 export function BelegLink({ documentId }: { documentId: string | null | undefined }) {
   const t = useT(messages);
   if (!documentId) return null;
-  return <Link href={`/documents/${documentId}`}>{t.receipt}</Link>;
+  return <OnTopLink href={`/documents/${documentId}`}>{t.receipt}</OnTopLink>;
 }
 
 /** "Fundstellen": a fold-out that loads the row's evidence when first opened. */

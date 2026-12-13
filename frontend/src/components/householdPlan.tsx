@@ -1479,7 +1479,7 @@ function RateFields({
       </div>
       <p className="muted">
         {t.projFlat(flat ? f.ratio(flat.value) : null)}{" "}
-        <Link href={propertyPlanningHref(flat?.property_id ? new URLSearchParams({ immobilie: flat.property_id }) : undefined)}>
+        <Link href={propertyPlanningHref(flat?.property_id ? new URLSearchParams({ immobilie: flat.property_id }) : undefined)} data-back="none">
           {t.projFlatChange}
         </Link>
       </p>

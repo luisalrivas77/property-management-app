@@ -30,6 +30,7 @@
 // come from `useChildLink(detail)` called inside the parent panel's body, so its „‹ …“ names the
 // parent panel's title and returns to it, as the browser's back button does; ✕, Escape, a tap
 // beside the sheet and a swipe close the whole stack (lib/detailHash.ts).
+import { useRouter } from "next/navigation";
 import {
   createContext,
   type MouseEvent,
@@ -46,6 +47,7 @@ import {
 
 import { useT } from "@/i18n";
 import { shell } from "@/i18n/shell";
+import { returnTo, useBackOrigin } from "@/lib/backTrail";
 import {
   backDetail,
   closeDetail,
@@ -134,6 +136,12 @@ const PanelTitle = createContext<string | null | undefined>(undefined);
  * 33a v12 draws it; null until it is mounted, undefined outside a panel. */
 export const PanelEyebrowSlot = createContext<HTMLElement | null | undefined>(undefined);
 
+/** The open panel's title inside its body (null when not plain text), undefined outside a panel:
+ * what a link opening a record on top names as its parent (components/RecordPanels.tsx). */
+export function usePanelTitle(): string | null | undefined {
+  return useContext(PanelTitle);
+}
+
 /** Inside a panel's body: links that open a panel on top of this one, so its „‹ …“ names this
  * panel. Outside a panel (the same component on the page) they are plain `linkProps`. */
 export function useChildLink(detail: Detail): (id: string) => DetailLinkProps {
@@ -189,8 +197,13 @@ export function DetailPanel({
   const t = useT(shell);
   const wide = useWide();
   const hash = useDetailHash();
-  const { depth, parentTitle } = useDetailDepth();
+  const { depth, parentTitle, landed } = useDetailDepth();
   const child = depth > 1;
+  // Phase 10 §7.58: a panel that came with a jump from another place covers the back bar on the
+  // phone, so its own „‹“ leads back to that place instead of only closing.
+  const router = useRouter();
+  const trail = useBackOrigin();
+  const leadBack = landed && trail !== null;
   const innerRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -277,6 +290,11 @@ export function DetailPanel({
           <button type="button" className="detail-back" onClick={backDetail}>
             <Icon name="chevronLeft" size={18} />
             {parentTitle || t.panelBack}
+          </button>
+        ) : !wide && leadBack ? (
+          <button type="button" className="detail-back" onClick={() => returnTo(trail, (url) => router.push(url, { scroll: false }))}>
+            <Icon name="chevronLeft" size={18} />
+            {trail.label || t.panelBack}
           </button>
         ) : !wide ? (
           <button type="button" className="detail-back" onClick={onClose}>
