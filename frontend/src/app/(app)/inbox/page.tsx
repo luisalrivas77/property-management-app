@@ -295,7 +295,8 @@ function Inbox() {
       <AllocationPanel
         key={selected}
         transactionId={selected}
-        reasoning={item?.reasoning}
+        // §7.57 6 (D663): no „Privates Konto: keine Regel …“ line in the panel (the list keeps it)
+        reasoning={item?.ai_off ? undefined : item?.reasoning}
         question={item?.question}
         onSaved={(result) => void onSaved(result)}
         inbox

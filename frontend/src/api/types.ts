@@ -14136,6 +14136,11 @@ export interface components {
             group_id?: string | null;
             /** Portfolios */
             portfolios?: components["schemas"]["PortfolioChoice"][];
+            /**
+             * Ai Off
+             * @default false
+             */
+            ai_off: boolean;
         };
         /**
          * InboxItemKind

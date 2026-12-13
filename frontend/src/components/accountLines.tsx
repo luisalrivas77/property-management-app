@@ -133,7 +133,7 @@ async function loadLines(accountId: string, importId: string | null, from: strin
   ]);
   const asked = new Map<string, { reasoning: string | null; question: string | null }>();
   for (const item of items) {
-    if (item.transaction_id) asked.set(item.transaction_id, { reasoning: item.reasoning ?? null, question: item.question ?? null });
+    if (item.transaction_id) asked.set(item.transaction_id, { reasoning: item.ai_off ? null : (item.reasoning ?? null), question: item.question ?? null });
   }
   return { lines, asked, owners, allAccounts };
 }

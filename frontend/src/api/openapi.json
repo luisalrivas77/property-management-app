@@ -36780,6 +36780,11 @@
             },
             "type": "array",
             "title": "Portfolios"
+          },
+          "ai_off": {
+            "type": "boolean",
+            "title": "Ai Off",
+            "default": false
           }
         },
         "additionalProperties": false,

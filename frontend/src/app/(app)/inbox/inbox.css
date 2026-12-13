@@ -268,8 +268,32 @@ label.inbox-head-button.busy {
   border: 0;
   background: none;
 }
-.zp-editor .zp-row-compact .allocation-fields {
+.zp-editor .allocation-fields {
+  /* §7.57 1 (D663): one column at any width (it auto-fitted two from about 430 px) */
   grid-template-columns: minmax(0, 1fr);
+}
+/* §7.57 1: a one-line payment has no frame and no „Zeile 1“; a split one shows „Zeile N“ inside
+   its box with „Zeile entfernen“ under it. */
+.zp-editor fieldset.allocation-row.zp-row-open:not(.zp-row-split) {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.zp-editor fieldset.zp-row-split {
+  padding: 12px 14px;
+  border: 1px solid var(--kit-border);
+  border-radius: 12px;
+}
+.zp-editor legend.zp-row-n {
+  float: left;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 800;
+}
+.zp-editor legend.zp-row-n + * {
+  clear: both;
 }
 .zp-editor button.zp-fold {
   align-self: flex-start;
