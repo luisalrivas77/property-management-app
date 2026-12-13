@@ -148,6 +148,7 @@ def classify_request(settings: Settings, document: dict) -> ModelRequest:
     return ModelRequest(
         job=AiJob.CLASSIFY,
         model=settings.ai_model_classify,
+        tier="classify",
         prompt_version=prompt.version,
         system=prompt.text,
         content=[document, {"type": "text", "text": "Classify this document."}],
@@ -174,6 +175,8 @@ def extract_request(
     return ModelRequest(
         job=AiJob.EXTRACT,
         model=settings.ai_model_extract,
+        tier="extract",
+        fields=tuple(asked_fields(kind, subtype)),
         prompt_version=prompt.version,
         system=prompt.text,
         content=[document, {"type": "text", "text": field_list(kind, subtype)}],
@@ -294,6 +297,7 @@ def categorize_request(settings: Settings, data: dict[str, Any], *, hard: bool) 
     return ModelRequest(
         job=AiJob.MATCH,
         model=settings.ai_model_hard if hard else settings.ai_model_extract,
+        tier="hard" if hard else "extract",
         prompt_version=prompt.version,
         system=prompt.text,
         content=[{"type": "text", "text": fenced(data)}],
@@ -317,6 +321,7 @@ def categorize_household_request(
     return ModelRequest(
         job=AiJob.MATCH,
         model=settings.ai_model_extract if hard else settings.ai_model_classify,
+        tier="extract" if hard else "classify",
         prompt_version=prompt.version,
         system=prompt.text,
         content=[{"type": "text", "text": fenced(data)}],
@@ -343,6 +348,7 @@ def judge_request(settings: Settings, data: dict[str, Any]) -> ModelRequest:
     return ModelRequest(
         job=AiJob.JUDGE,
         model=settings.ai_model_classify,
+        tier="classify",
         prompt_version=prompt.version,
         system=prompt.text,
         content=[{"type": "text", "text": fenced(data)}],
@@ -388,6 +394,7 @@ def explain_request(settings: Settings, data: dict[str, Any]) -> ModelRequest:
     return ModelRequest(
         job=AiJob.EXPLAIN,
         model=settings.ai_model_classify,
+        tier="classify",
         prompt_version=prompt.version,
         system=prompt.text,
         content=[{"type": "text", "text": fenced(data)}],
@@ -449,6 +456,7 @@ def explain_plan_request(
     return ModelRequest(
         job=AiJob.EXPLAIN,
         model=settings.ai_model_classify,
+        tier="classify",
         prompt_version=prompt.version,
         system=prompt.text,
         content=content,

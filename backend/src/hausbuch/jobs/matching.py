@@ -498,6 +498,8 @@ def _send(
     """One call and its ai_call row, committed before the answer is used. A retryable API
     error is _Retry (the job's retry table), any other API error _GiveUp."""
     assert deps.model_client is not None
+    # As the workspace's provider is sent it (D666): its model, its body's hash.
+    request = deps.model_client.prepare(request)
     try:
         response = deps.model_client.send(request)
     except ModelCallError as error:

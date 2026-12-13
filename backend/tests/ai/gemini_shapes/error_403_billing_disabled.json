@@ -1,0 +1,19 @@
+[
+ {
+  "error": {
+   "code": 403,
+   "message": "This API method requires billing to be enabled. Please enable billing on project #123456789 by visiting the console, then retry.",
+   "status": "PERMISSION_DENIED",
+   "details": [
+    {
+     "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+     "reason": "BILLING_DISABLED",
+     "domain": "googleapis.com",
+     "metadata": {
+      "service": "aiplatform.googleapis.com"
+     }
+    }
+   ]
+  }
+ }
+]

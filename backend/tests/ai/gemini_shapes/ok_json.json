@@ -1,0 +1,32 @@
+{
+ "candidates": [
+  {
+   "content": {
+    "role": "model",
+    "parts": [
+     {
+      "text": "Thinking about the document type.",
+      "thought": true
+     },
+     {
+      "text": "{\"type\": \"invoice\", \"subtype\": null, \"contains_tenant_data\": false, \"language\": \"de\", \"confidence\": \"high\"}",
+      "thoughtSignature": "c2lnbmF0dXJl"
+     }
+    ]
+   },
+   "finishReason": "STOP",
+   "avgLogprobs": -0.02
+  }
+ ],
+ "usageMetadata": {
+  "promptTokenCount": 1830,
+  "candidatesTokenCount": 41,
+  "thoughtsTokenCount": 96,
+  "cachedContentTokenCount": 1024,
+  "totalTokenCount": 1967,
+  "trafficType": "ON_DEMAND"
+ },
+ "modelVersion": "gemini-4-hydrogen",
+ "createTime": "2026-12-13T10:15:02.123456Z",
+ "responseId": "resp-ok-1"
+}

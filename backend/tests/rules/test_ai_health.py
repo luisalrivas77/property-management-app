@@ -29,6 +29,8 @@ def _failing(n: int, reason: AiFailureReason, *, span: timedelta = timedelta(0))
         (True, 429, True, AiFailureReason.LIMIT),  # the limit wins over a retryable 429
         (False, 401, False, AiFailureReason.AUTH),
         (False, 403, False, AiFailureReason.AUTH),
+        # Gemini's billing account not eligible yet (phase 10 §7.59 2): not reachable, not auth
+        (False, 403, True, AiFailureReason.UNREACHABLE),
         (False, 429, True, AiFailureReason.UNREACHABLE),
         (False, 529, True, AiFailureReason.UNREACHABLE),
         (False, None, True, AiFailureReason.UNREACHABLE),  # timeout, no connection

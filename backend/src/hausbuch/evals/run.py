@@ -132,7 +132,7 @@ def read_document(
 
 
 def _send(client: ModelClient, request) -> ModelResponse | None:
-    response = client.send(request)
+    response = client.send(client.prepare(request))
     return None if response.stop_reason in _STOPS else response
 
 

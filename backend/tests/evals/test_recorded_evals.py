@@ -67,7 +67,12 @@ def _real_recordings() -> list:
 
 
 def _check(doc: Doc, recording: dict) -> None:
-    result = replay(recording)
+    check_result(doc, replay(recording), real=not recording["synthetic"])
+
+
+def check_result(doc: Doc, result, *, real: bool) -> None:
+    """Every check of a recording on its replayed reading (also the Gemini route's,
+    test_gemini_replay.py)."""
     assert result.classification.type.value == doc.type
     assert (result.classification.subtype and result.classification.subtype.value) == doc.subtype
     assert result.kind == ExtractionKind(doc.kind)
@@ -96,9 +101,9 @@ def _check(doc: Doc, recording: dict) -> None:
     ]
     assert uncited == [], f"{doc.name}: values without a page and quote: {uncited}"
     if doc.expected_cost_lines:
-        _check_cost_lines(doc, result.values["cost_lines"], real=not recording["synthetic"])
+        _check_cost_lines(doc, result.values["cost_lines"], real=real)
     if doc.expected_dwellings:
-        _check_dwellings(doc, result, real=not recording["synthetic"])
+        _check_dwellings(doc, result, real=real)
     if doc.expected_useful_life:
         _check_useful_life(doc, result)
     if doc.expected_lease_terms:

@@ -1,0 +1,7 @@
+{
+ "error": {
+  "code": 404,
+  "message": "Publisher Model `projects/p/locations/eu/publishers/google/models/gemini-2.5-flash` was not found or your project does not have access to it.",
+  "status": "NOT_FOUND"
+ }
+}

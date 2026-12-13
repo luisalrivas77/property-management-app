@@ -26,6 +26,9 @@ dependencies = [
     "reportlab>=4.2,<5",  # the ELSTER field sheet PDF (BSD, pure Python; Q12)
     # Phase 5 (docs/phases/phase-5.md §3, D115, D119): added in the spec PR, as phases 2-3 did.
     "fints>=5.0.1,<6",  # python-fints, LGPL-3.0-or-later: FinTS read-only sync (HKCAZ, HKSAL)
+    # Phase 10 §7.59 2 (D667): Gemini on Vertex AI, authenticated by the VM's own service
+    # account (Application Default Credentials); requests is its token transport.
+    "google-auth[requests]>=2.63.5,<3",
 ]
 
 [project.scripts]
