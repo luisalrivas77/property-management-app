@@ -334,7 +334,8 @@ function CategoryPicker({
           categories: group.categories.filter(([, label]) => folded(label).includes(asked) || folded(group.label).includes(asked)),
         }))
         .filter((group) => group.categories.length > 0)
-    : offered;
+    : // the chosen category's group first, the others in the taxonomy's order (frame 17.7)
+      [...offered].sort((a, z) => Number(z.categories.some(([code]) => code === value)) - Number(a.categories.some(([code]) => code === value)));
 
   function option([code, label]: [AllocationCategory, string]) {
     const on = code === value;

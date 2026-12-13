@@ -408,6 +408,10 @@ dialog.pk-dialog::backdrop {
 .pk-opt.on {
   font-weight: 800;
 }
+/* the sheet scrolls; its cards keep their height (an open group was squeezed by the flex column) */
+.pk-sheet > * {
+  flex-shrink: 0;
+}
 .pk-fold {
   width: 100%;
   font: inherit;
