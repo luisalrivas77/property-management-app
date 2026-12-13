@@ -14,7 +14,7 @@ from psycopg import errors
 from sqlalchemy.exc import DBAPIError
 
 HEAD = "0074_payee_name"
-PREVIOUS = "0072_statement_period_end"
+PREVIOUS = "0073_ai_health"
 TABLE = "payee_name"
 PRIVILEGES = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE")
 
