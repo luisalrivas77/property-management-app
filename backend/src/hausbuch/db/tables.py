@@ -94,6 +94,8 @@ workspace = Table(
     Column("ai_private_accounts", Boolean, nullable=False, server_default=text("false")),
     # 0048 (phase 9, D251)
     _text("advice_mode", server_default=text("'own_use'::text")),
+    # 0075 (phase 10 §7.59 1, D666)
+    _text("ai_provider", server_default=text("'anthropic'::text")),
 )
 
 app_user = Table(

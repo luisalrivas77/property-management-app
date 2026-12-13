@@ -1,10 +1,9 @@
 """The model client of one workspace (docs/phases/phase-6.md D260; phase-10.md §7.59 1, D666).
 
-A workspace uses one AI provider at a time (D666). `workspace_provider` names it and the
-factory table `WorkspaceModelClients._providers` builds the client for it, so a second provider
-(Gemini on Vertex AI, §7.59 2, D667) is one more entry there and one more ModelClient, nothing
-in the jobs. Until that provider is built every workspace uses Claude (ANTHROPIC) and there is
-no setting for it.
+A workspace uses one AI provider at a time (D666): `workspace_provider` reads it
+(workspace.ai_provider, migration 0075, Einstellungen › KI › „Anbieter“) and the factory table
+`WorkspaceModelClients._providers` builds the client for it: Claude (ANTHROPIC) or Gemini on
+Vertex AI in the EU (GEMINI_VERTEX, §7.59 2, D667).
 
 Claude: the Anthropic API key may be typed under Einstellungen › Zugangsschlüssel; a typed key
 wins over HAUSBUCH_ANTHROPIC_API_KEY. A job resolves the key of its workspace when it runs
@@ -12,19 +11,25 @@ wins over HAUSBUCH_ANTHROPIC_API_KEY. A job resolves the key of its workspace wh
 provider and the SHA-256 of their key, so a key is never a dict key or compared in clear and one
 client serves every job with the same key. A typed key that no longer decrypts gives no client,
 never the container's: the job then ends at gate 1 (ai.disabled), like a server without a key.
+
+Gemini needs no key: the VM's service account (Application Default Credentials, resolved at
+the first call). One client serves every Gemini workspace (it holds no secret of a workspace);
+a missing project or refused credentials come back from its calls as failures, which the bar
+„KI ist aus“ shows (D668), never as a silent gate 1.
 """
 
 import hashlib
 import threading
 from collections.abc import Callable
 
-from sqlalchemy import Connection
+from sqlalchemy import Connection, select
 
+from hausbuch.db.tables import workspace as workspace_table
 from hausbuch.schemas.app_secrets import AppSecretName
 from hausbuch.services import app_secrets
 from hausbuch.settings import Settings
 
-from .client import ANTHROPIC, AnthropicModelClient, ModelClient
+from .client import ANTHROPIC, GEMINI_VERTEX, AnthropicModelClient, ModelClient
 
 MAX_CLIENTS = 8  # a replaced key leaves its client behind; the cache starts over past this
 
@@ -34,21 +39,31 @@ ProviderFactory = Callable[[Connection, Settings], ModelClient | None]
 
 
 def workspace_provider(conn: Connection) -> str:
-    """The provider `conn`'s workspace uses (D666). Claude for every workspace until the
-    setting Einstellungen › KI › „Anbieter“ arrives with the second provider (§7.59 1–2)."""
-    return ANTHROPIC
+    """The provider `conn`'s workspace uses (D666): its row's ai_provider (row-level security
+    shows only its own); Claude when no workspace is set."""
+    provider = conn.execute(select(workspace_table.c.ai_provider)).scalar_one_or_none()
+    return provider or ANTHROPIC
 
 
 class WorkspaceModelClients:
     def __init__(
-        self, settings: Settings, factory: Callable[[str], ModelClient] | None = None
+        self,
+        settings: Settings,
+        factory: Callable[[str], ModelClient] | None = None,
+        *,
+        gemini_factory: Callable[[Settings], ModelClient] | None = None,
     ) -> None:
-        """`factory` builds Claude's client from a key (tests hand a fake one in)."""
+        """`factory` builds Claude's client from a key, `gemini_factory` Gemini's from the
+        settings (tests hand fake ones in)."""
         timeout_s = settings.ai_timeout_s
         self._anthropic_factory = factory or (
             lambda key: AnthropicModelClient(key, timeout_s=timeout_s)
         )
-        self._providers: dict[str, ProviderFactory] = {ANTHROPIC: self._anthropic}
+        self._gemini_factory = gemini_factory or _gemini_client
+        self._providers: dict[str, ProviderFactory] = {
+            ANTHROPIC: self._anthropic,
+            GEMINI_VERTEX: self._gemini,
+        }
         self._lock = threading.Lock()
         self._cache: dict[tuple[str, str], ModelClient] = {}
 
@@ -74,6 +89,10 @@ class WorkspaceModelClients:
         digest = hashlib.sha256(key.encode()).hexdigest()
         return self._cached((ANTHROPIC, digest), lambda: self._anthropic_factory(key))
 
+    def _gemini(self, conn: Connection, settings: Settings) -> ModelClient | None:
+        identity = f"{settings.gemini_project or ''}|{settings.gemini_location}"
+        return self._cached((GEMINI_VERTEX, identity), lambda: self._gemini_factory(settings))
+
     def _cached(self, cache_key: tuple[str, str], make: Callable[[], ModelClient]) -> ModelClient:
         """One client per provider and identity (a key's digest), built once."""
         with self._lock:
@@ -83,3 +102,9 @@ class WorkspaceModelClients:
                     self._cache.clear()
                 found = self._cache[cache_key] = make()
         return found
+
+
+def _gemini_client(settings: Settings) -> ModelClient:
+    from .gemini import GeminiVertexClient  # google-auth is loaded only when Gemini is used
+
+    return GeminiVertexClient(settings)

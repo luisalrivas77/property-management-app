@@ -14797,6 +14797,15 @@
         "title": "AiHealthView",
         "description": "GET /ai/health (phase 10 §7.59 4, D668): whether the bar „KI ist aus“ shows, why (best\neffort from the provider's error: its limit, refused access, not reachable, any other\nerror) and since the first failure of the streak that turned it off. All empty while on."
       },
+      "AiProvider": {
+        "type": "string",
+        "enum": [
+          "anthropic",
+          "gemini_vertex"
+        ],
+        "title": "AiProvider",
+        "description": "workspace.ai_provider (migration 0075, phase 10 §7.59 1, D666): the one AI provider the\nworkspace uses. Each has one ModelClient (ai.client.ANTHROPIC, ai.client.GEMINI_VERTEX)."
+      },
       "AiRetryResult": {
         "properties": {
           "queued": {
@@ -27202,6 +27211,7 @@
           "workspace.app_secret_set",
           "workspace.app_secret_deleted",
           "workspace.advice_mode_changed",
+          "workspace.ai_provider_changed",
           "proposal.created",
           "proposal.superseded",
           "proposal.rejected",
@@ -61411,6 +61421,10 @@
           "advice_mode": {
             "$ref": "#/components/schemas/AdviceMode",
             "default": "own_use"
+          },
+          "ai_provider": {
+            "$ref": "#/components/schemas/AiProvider",
+            "default": "anthropic"
           }
         },
         "additionalProperties": false,
@@ -61443,6 +61457,9 @@
           },
           "advice_mode": {
             "$ref": "#/components/schemas/AdviceMode"
+          },
+          "ai_provider": {
+            "$ref": "#/components/schemas/AiProvider"
           }
         },
         "additionalProperties": false,

@@ -64,6 +64,11 @@ export const settingsForms = defineMessages({
     copyLinkFailed: "Kopieren nicht möglich; bitte den Link markieren.",
 
     // the AI switches
+    // Phase 10 §7.59 1 (D666): the one provider the workspace's AI calls go to.
+    provider: "Anbieter",
+    providerAnthropic: "Claude",
+    providerGemini: "Gemini über Google Cloud",
+    providerText: "Gemini wird in der EU verarbeitet und aus dem Google-Cloud-Guthaben bezahlt. Es gilt immer nur ein Anbieter.",
     tenantDocuments: "Mieterdokumente von der KI lesen lassen",
     tenantDocumentsText:
       "Mietverträge, Übergabeprotokolle, Kautionsnachweise und Briefe von Mietern enthalten personenbezogene Daten. " +
@@ -252,6 +257,10 @@ export const settingsForms = defineMessages({
     hide: "Hide",
     copyLinkFailed: "Copying is not possible; please select the link.",
 
+    provider: "Provider",
+    providerAnthropic: "Claude",
+    providerGemini: "Gemini via Google Cloud",
+    providerText: "Gemini is processed in the EU and paid from the Google Cloud credits. Only one provider is used at a time.",
     tenantDocuments: "Let the AI read tenant documents",
     tenantDocumentsText:
       "Leases, handover reports, Kaution (rent deposit) proofs and letters from tenants hold personal data. " +

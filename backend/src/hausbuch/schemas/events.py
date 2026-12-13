@@ -24,7 +24,7 @@ from uuid import UUID
 from pydantic import Field, JsonValue, model_validator
 
 from .advice import AdviceMode, ExplanationReason, ExplanationStatus, ViolationCode
-from .ai import ConfidenceLevel
+from .ai import AiProvider, ConfidenceLevel
 from .allocation import (
     HMAC_PATTERN,
     AllocationCategory,
@@ -1575,6 +1575,14 @@ class AdviceModeChanged(Schema):
     to_mode: AdviceMode
 
 
+class AiProviderChanged(Schema):
+    """workspace.ai_provider_changed (phase 10 §7.59 1, D666; migration 0075): the provider
+    the workspace's AI calls go to, from one to the other."""
+
+    from_provider: AiProvider
+    to_provider: AiProvider
+
+
 class PlanExplanationStored(Schema):
     """plan.explanation_stored (phase 9 D257, §11.6; entity_id = plan_explanation.id): one
     explanation stored. Status, reason, mode and the violation codes of the rejected attempts
@@ -1696,6 +1704,7 @@ class EventType(StrEnum):
     WORKSPACE_APP_SECRET_SET = "workspace.app_secret_set"  # D260
     WORKSPACE_APP_SECRET_DELETED = "workspace.app_secret_deleted"  # D260
     WORKSPACE_ADVICE_MODE_CHANGED = "workspace.advice_mode_changed"  # phase 9 D251
+    WORKSPACE_AI_PROVIDER_CHANGED = "workspace.ai_provider_changed"  # phase 10 D666
 
     PROPOSAL_CREATED = "proposal.created"
     PROPOSAL_SUPERSEDED = "proposal.superseded"
@@ -2128,6 +2137,9 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
     ),
     E.WORKSPACE_ADVICE_MODE_CHANGED: EventSpec(
         AdviceModeChanged, "forbidden", "What the plan may name changed (D251)"
+    ),
+    E.WORKSPACE_AI_PROVIDER_CHANGED: EventSpec(
+        AiProviderChanged, "forbidden", "The AI provider changed (D666)"
     ),
     # Phase 10 wave 3
     E.HOUSEHOLD_MARK_RECORDED: EventSpec(

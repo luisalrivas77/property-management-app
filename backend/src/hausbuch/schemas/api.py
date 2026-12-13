@@ -19,6 +19,7 @@ from uuid import UUID
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from .advice import AdviceMode
+from .ai import AiProvider
 from .allocation import Allocation, AllocationCategory, AllocationSet, MatchingRule
 from .bank import (
     ExchangeFileOffer,
@@ -453,6 +454,8 @@ class WorkspaceSettings(Schema):
     reminder_emails_available: bool = False
     # Phase 9 D251 (migration 0048): what the household plan and its explanation may name.
     advice_mode: AdviceMode = AdviceMode.OWN_USE
+    # Phase 10 §7.59 1 (D666, migration 0075): where the workspace's AI calls go.
+    ai_provider: AiProvider = AiProvider.ANTHROPIC
 
 
 class AiHealthView(Schema):
@@ -471,6 +474,7 @@ class WorkspaceSettingsPatch(Patch):
     reminder_emails: bool = Field(default=None)
     ai_private_accounts: bool = Field(default=None)
     advice_mode: AdviceMode = Field(default=None)
+    ai_provider: AiProvider = Field(default=None)
 
 
 class DocumentUploadResult(Schema):
