@@ -128,7 +128,10 @@ def test_the_live_eval_script_scores_each_job_beside_claude(monkeypatch, capsys)
             return 200, extract_answer(doc, _as_written(doc))
         if "contains_tenant_data" in schema:
             return 200, classify_answer(doc)
-        text = next(judge_answers) if "kind" in schema else next(explain_texts)
+        if "names" in schema:  # --probe's payee name
+            text = json.dumps({"names": [{"id": 1, "name": "Mustermarkt"}]})
+        else:
+            text = next(judge_answers) if "kind" in schema else next(explain_texts)
         return 200, {
             "candidates": [{"content": {"parts": [{"text": text}]}, "finishReason": "STOP"}]
         }
@@ -143,7 +146,7 @@ def test_the_live_eval_script_scores_each_job_beside_claude(monkeypatch, capsys)
     assert gemini_eval.main(["gemini_eval.py", "--probe", doc.name]) == 0
     out = capsys.readouterr().out
     probe = out.split("Probe:")[1].split("Per job")[0]
-    for job in ("classify", "extract", "hard", "judge", "explain"):
+    for job in ("classify", "extract", "hard", "judge", "explain", "name"):
         assert f"  {job}: gemini_vertex/" in probe and "HTTP 200" in probe, job
     # the hard tier's probe went to the hard model (Carbon by default)
     assert probed[2] == "gemini-4-carbon:generateContent"

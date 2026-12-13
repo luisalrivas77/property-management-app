@@ -36,6 +36,7 @@ from hausbuch.ai.requests import (
     judge_schema,
     load_prompt,
     match_schema,
+    names_schema,
 )
 from hausbuch.evals.reading import eval_settings
 from hausbuch.rules.ai_health import AiFailureReason, failure_reason
@@ -103,6 +104,7 @@ JOB_SCHEMAS = {
     "explain": explain_schema,
     "judge": judge_schema,
     "explain_plan": explain_plan_schema,
+    "name": names_schema,
     "extract_quoted": lambda: gemini.quoted_schema(["title", "document_date"]),
 }
 ALLOWED_KEYS = {

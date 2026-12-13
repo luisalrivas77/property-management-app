@@ -156,7 +156,8 @@ def run_names(deps: JobDeps, *, workspace_id: UUID, limit: int = NAME_LIMIT) -> 
         if result.asked and not _allowed(deps, workspace_id):
             result.stopped = True
             break
-        request = name_request(deps.settings, name_input(batch))
+        # prepared once: the provider's model and body, sent and recorded (D667)
+        request = client.prepare(name_request(deps.settings, name_input(batch)))
         result.asked += len(batch)
         asked = {"asked": [asked_mark(g.key) for g in batch]}
         try:

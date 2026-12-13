@@ -386,6 +386,7 @@ def name_request(settings: Settings, data: dict[str, Any]) -> ModelRequest:
         thinking={"type": "disabled"},
         effort="low",
         output_schema=names_schema(),
+        tier="classify",
     )
 
 

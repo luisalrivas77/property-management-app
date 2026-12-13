@@ -61,6 +61,7 @@ from hausbuch.ai.gemini import GeminiVertexClient, to_response  # noqa: E402
 from hausbuch.ai.requests import (  # noqa: E402
     explain_plan_request,
     judge_request,
+    name_request,
     parse_classification,
     parse_explain_plan,
 )
@@ -228,10 +229,22 @@ def make_client(settings) -> GeminiVertexClient:
     return GeminiVertexClient(settings)
 
 
+# The name job (phase 10 §7.55 3) has no eval set; the probe sends it one synthetic payee.
+PROBE_PAYEES = {
+    "payees": [
+        {
+            "id": 1,
+            "category": "hh_groceries",
+            "texts": [{"counterparty_name": "MUSTERMARKT FIL 0815", "purpose": "Kartenzahlung"}],
+        }
+    ]
+}
+
+
 def probe_requests(settings) -> list[tuple[str, ModelRequest]]:
     """Each job's real request shape once: the first unclassified synthetic document's classify
     and extract (an inline PDF, the converted schemas), that extract again on the hard tier, a
-    judge case and an honest plan explanation."""
+    judge case, an honest plan explanation and a payee name."""
     doc = next(d for d in DOCS if pretyped(d) is None)
     requests = build_requests(doc, settings)
     assert requests.classify is not None
@@ -244,6 +257,7 @@ def probe_requests(settings) -> list[tuple[str, ModelRequest]]:
         ("hard", dataclasses.replace(extract, tier="hard")),
         ("judge", judge_request(settings, CASES[0].data)),
         ("explain", explain_plan_request(settings, facts)),
+        ("name", name_request(settings, PROBE_PAYEES)),
     ]
 
 

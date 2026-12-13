@@ -6,6 +6,7 @@ Invented payees only."""
 
 # ruff: noqa: F811 - the fixtures world and private, imported, are the tests' arguments
 
+import dataclasses
 import json
 from datetime import date
 from decimal import Decimal
@@ -222,3 +223,64 @@ def _inputs(conn):
 
 
 assert NOW  # the clock the fixtures use
+
+
+def test_on_gemini_the_name_job_records_the_body_it_sent(world, private, app_engine, tmp_path):
+    """Phase 10 §7.59 (D667): the name job prepares its request once, so the ai_call row of a
+    failure and of an answer carry Gemini's model and the hash of the body Gemini was sent."""
+    import hashlib
+
+    from hausbuch.ai.gemini import GeminiVertexClient
+
+    _subscriptions(world, private)
+    _consent(world)
+    sent: list[dict] = []
+    answers: list[tuple[int, dict]] = [
+        (503, {"error": {"code": 503, "status": "UNAVAILABLE", "message": "try again"}}),
+    ]
+
+    def transport(url, body, headers, timeout):
+        assert "/locations/eu/" in url and url.endswith("gemini-4-hydrogen:generateContent")
+        sent.append(body)
+        if answers:
+            return answers.pop(0)
+        count = body["contents"][0]["parts"][0]["text"].count('"id":')
+        names = {"names": [{"id": i, "name": f"Name {i}"} for i in range(1, count + 1)]}
+        return 200, {
+            "candidates": [
+                {"content": {"parts": [{"text": json.dumps(names)}]}, "finishReason": "STOP"}
+            ]
+        }
+
+    deps = _deps(app_engine, tmp_path, FakeModelClient())
+    client = GeminiVertexClient(
+        deps.settings, transport=transport, tokens=lambda: ("t", "proj-1", None)
+    )
+    deps = dataclasses.replace(deps, model_client=client)
+    failed = run_names(deps, workspace_id=world.ws)
+    assert failed.failed > 0 and failed.stopped
+    named = run_names(deps, workspace_id=world.ws)
+    assert named.named == named.asked > 0
+
+    with world.engine.begin() as conn:
+        conn.execute(text("SELECT set_config('app.workspace_id', :w, true)"), {"w": str(world.ws)})
+        rows = conn.execute(
+            select(
+                ai_call_table.c.model,
+                ai_call_table.c.inference_geo,
+                ai_call_table.c.input_sha256,
+                ai_call_table.c.error_code,
+            )
+            .where(ai_call_table.c.job == "name")
+            .order_by(ai_call_table.c.created_at)
+        ).all()
+    assert len(rows) == len(sent) == 2
+    for row, body in zip(rows, sent, strict=True):
+        assert row.model == "gemini_vertex/gemini-4-hydrogen"
+        canonical = json.dumps(
+            {**body, "model": row.model}, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+        assert bytes(row.input_sha256) == hashlib.sha256(canonical.encode()).digest()
+    assert rows[0].error_code is not None and rows[1].error_code is None
+    # the region is the answer's, as on Claude: a failure has none
+    assert (rows[0].inference_geo, rows[1].inference_geo) == (None, "eu")
