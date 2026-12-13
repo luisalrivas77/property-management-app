@@ -33,7 +33,7 @@ from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.rules.health.month import cashflow_rows
 from hausbuch.rules.recurring import SeriesMark, SpendingLine, recurring
-from hausbuch.rules.recurring.series import PayeeAnswer, SeriesJudged
+from hausbuch.rules.recurring.series import Groups, PayeeAnswer, SeriesJudged, counted_groups
 from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.enums import AllocationStatus
 from hausbuch.schemas.health import MonthLine
@@ -163,13 +163,30 @@ def recurring_found(inputs: "PlanInputs", today: date) -> RecurringPayments:
     return inputs.part(
         ("recurring_found",),
         lambda _c: recurring_from(
-            inputs.part(("recurring",), lambda c: recurring_inputs(c, today)), today
+            inputs.part(("recurring",), lambda c: recurring_inputs(c, today)),
+            today,
+            recurring_groups(inputs, today),
         ),
     )
 
 
-def recurring_from(inputs: RecurringInputs, today: date) -> RecurringPayments:
-    """rules.recurring over the inputs, as GET /household/recurring computes it."""
+def recurring_groups(inputs: "PlanInputs", today: date) -> Groups:
+    """The joined payee groups of the kept lines (rules.recurring.series counted_groups), kept
+    per data version and day (phase 10 §7.55 3, D660): the series and the payee names read the
+    same groups, computed once."""
+    return inputs.part(
+        ("recurring_groups",),
+        lambda _c: counted_groups(
+            inputs.part(("recurring",), lambda c: recurring_inputs(c, today)).lines
+        ),
+    )
+
+
+def recurring_from(
+    inputs: RecurringInputs, today: date, groups: Groups | None = None
+) -> RecurringPayments:
+    """rules.recurring over the inputs, as GET /household/recurring computes it; `groups` the
+    lines' counted groups when the caller has them."""
     return recurring(
         inputs.lines,
         inputs.marks,
@@ -179,6 +196,7 @@ def recurring_from(inputs: RecurringInputs, today: date) -> RecurringPayments:
         judged=dict(inputs.judged),
         payees=inputs.payees,
         one_offs=inputs.one_offs,
+        groups=groups,
     )
 
 

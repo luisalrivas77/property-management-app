@@ -705,6 +705,12 @@ def _counted_groups(lines: Iterable[SpendingLine]) -> Groups:
     return series_groups(li for li in lines if counted(li))
 
 
+def counted_groups(lines: Iterable[SpendingLine]) -> Groups:
+    """The joined payee groups (D652) of the lines counted as spending, as `recurring` and
+    `payee_group_list` read them; computed once per call and kept by services.recurring."""
+    return _counted_groups(lines)
+
+
 def find(lines: Iterable[SpendingLine], today: date, groups: Groups | None = None) -> list[Found]:
     """Every series in the lines, the left-out ones included (one-off candidates are never
     a series' payment, whatever its state); `groups` the lines' _counted_groups when the caller
@@ -1166,6 +1172,7 @@ def recurring(
     judged: Mapping[UUID, SeriesJudged] | None = None,
     payees: Sequence[PayeeAnswer] = (),
     one_offs: AbstractSet[UUID] = frozenset(),
+    groups: "Groups | None" = None,
 ) -> RecurringPayments:
     """§7.9 (b): the series shown and hidden as of `today` (see the module).
     `accounts_through`: per account the newest line the caller knows of (any line imported on
@@ -1173,13 +1180,15 @@ def recurring(
     judgement (phase 10 D335), the AI's series listed beside the code's; `payees` the payee
     answers in the order stored, a person's „Abo“ listed as a `mark` series (§7.35 (a));
     `one_offs` the payments the person marked „Einmalig“, which never set a `mark` series'
-    amount (D459)."""
+    amount (D459). `groups`: the lines' counted_groups when the caller has them (phase 10
+    D660: the payee names read the same groups)."""
     lines = list(lines)
     reached = reach(lines, accounts_through)
     answers = newest_series_marks(marks)
     shown: list[RecurringSeries] = []
     hidden: list[RecurringSeries] = []
-    groups = _counted_groups(lines)
+    if groups is None:
+        groups = _counted_groups(lines)
     code = find(lines, today, groups)
     for found in [*code, *ai_found(lines, judged or {}, code, today, answers, payees, groups)]:
         if not found.listed:

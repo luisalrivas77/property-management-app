@@ -137,8 +137,9 @@ def test_disney_learned_on_the_short_name_books_the_long_names_waiting_lines(
         assert _booked(world, tx) == ("hh_streaming", "rule", "confirmed")
     assert _rows(world, microsoft) == []  # another merchant of the same IBAN
 
-    # The second merchant learns its own rule, beside Disney's.
-    other = _learn(world, microsoft, "-7.00", "hh_subscriptions")
+    # The second merchant learns its own rule, beside Disney's (hh_software: since phase 10
+    # D658 a rule on the retired hh_subscriptions books nothing new).
+    other = _learn(world, microsoft, "-7.00", "hh_software")
     assert other.matcher.purpose_pattern == r"Ihr Einkauf bei MicrosoftPay(?!\w)"
     later = private.line(
         date(2026, 11, 5),
@@ -148,7 +149,7 @@ def test_disney_learned_on_the_short_name_books_the_long_names_waiting_lines(
         purpose=_paypal("MicrosoftPay", 21),
     )
     _rematch(app_engine, tmp_path, world, later)
-    assert _booked(world, later) == ("hh_subscriptions", "rule", "confirmed")
+    assert _booked(world, later) == ("hh_software", "rule", "confirmed")
 
 
 CARD_DISNEY = "12345678 PAYPAL *DISNEYPLUS Taurusavenue 9 2132LS Hoofddorp"

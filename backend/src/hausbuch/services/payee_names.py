@@ -41,7 +41,7 @@ from .documents import LOCAL_TIME_ZONE
 from .errors import NotFoundError
 from .events import append_event
 from .plan_inputs import PlanInputs
-from .recurring import payee_texts, recurring_found, recurring_inputs
+from .recurring import payee_texts, recurring_found, recurring_groups, recurring_inputs
 
 ZERO = Decimal("0.00")
 
@@ -61,7 +61,8 @@ def payee_names(inputs: PlanInputs, today: date) -> Names:
 
     def read(conn: Connection) -> Names:
         lines = inputs.part(("recurring",), lambda c: recurring_inputs(c, today)).lines
-        return Names(payee_group_list(lines), name_rows(conn))
+        groups = payee_group_list(lines, recurring_groups(inputs, today))
+        return Names(groups, name_rows(conn))
 
     return inputs.part(("payee_names",), read)
 

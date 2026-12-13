@@ -68,10 +68,11 @@ def test_a_collision_is_refused_with_its_amounts(app_engine, auth_a, person, cli
     amounts = {c["key"]: c["amount"] for c in proposal["categories"]}
     refused = client_a.post(FIXED, json={"amounts": amounts})
     assert _code(refused) == "household_scenario.budget_collision"
+    # phase 10 D658: streaming is its own group's category (Medien & Unterhaltung)
     assert refused.json()["collisions"] == [
-        {"key": "hh_subscriptions", "budget": "12.99", "change": "0.00"}
+        {"key": "hh_streaming", "budget": "12.99", "change": "0.00"}
     ]
-    body = {"amounts": amounts, "resolutions": {"hh_subscriptions": "budget"}}
+    body = {"amounts": amounts, "resolutions": {"hh_streaming": "budget"}}
     saved = client_a.post(FIXED, json=body)
     assert saved.status_code == 201, saved.text
     assert saved.json()["levers"]["spending_changes"] == []
