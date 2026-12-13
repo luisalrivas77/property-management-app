@@ -41,7 +41,7 @@ pytestmark = pytest.mark.db
 EUR = Decimal
 STREAMING = ((1, "-10.00", "Stream A"), (2, "-12.00", "Stream B"), (3, "-14.00", "Stream C"))
 SOFTWARE = ((1, "-5.00", "Soft A"), (2, "-6.00", "Soft B"), (3, "-7.00", "Soft C"))
-LEGACY = {C.HH_GROCERIES: EUR("30.00"), C.HH_DINING: EUR("0.00"), C.HH_SUBSCRIPTIONS: EUR("18.00")}
+LEGACY = {C.HH_GROCERIES: EUR("30.00"), C.HH_DINING: EUR("0.00"), C.HH_SUBSCRIPTIONS: EUR("6.00")}
 
 
 @pytest.fixture
@@ -131,9 +131,18 @@ def test_durchspielen_previews_and_saves_a_moved_amount_on_the_legacy_keys(world
     assert [(c.key, c.difference) for c in got.changes] == [(C.HH_GROCERIES, EUR("-10.00"))]
     row = world.cmd(household_play.save, PlaySave(**_draft(world, amounts)))
     saved = row.levers.budget
-    assert saved.amounts[C.HH_SUBSCRIPTIONS] == EUR("18.00")
+    assert saved.amounts[C.HH_SUBSCRIPTIONS] == EUR("6.00")
     assert not {C.HH_STREAMING, C.HH_SOFTWARE} & set(saved.amounts)
     assert saved.total == before.total - EUR("10.00")
+
+
+def test_durchspielen_moves_the_legacy_line_itself(world):
+    view = _read(world)
+    amounts = _play_start(view)
+    amounts[C.HH_SUBSCRIPTIONS] = EUR("9.00")  # the legacy line, 6 → 9
+    got = world.query(household_play.preview, TODAY, PlayDraft(**_draft(world, amounts)))
+    assert got.budget.total == got.budget_before.total + EUR("3.00")
+    assert [(c.key, c.difference) for c in got.changes] == [(C.HH_SUBSCRIPTIONS, EUR("3.00"))]
 
 
 def test_a_draft_with_todays_keys_beside_the_legacy_line_is_refused(world):
@@ -150,7 +159,7 @@ def test_als_budget_uebernehmen_keeps_the_legacy_line_and_folds_only_the_change(
     """The total is the saved total + the folded change only: a lasting gaming change of 4 €
     lands on the legacy line, which becomes the change's implied month (gaming's 4 + the
     streaming payment's 14 the budget keeps + software's 6 = 24) less that kept payment: 10
-    (it was 18). No other line moves, no line of today's keys is added."""
+    (it was 6, its usual month). No other line moves, no line of today's keys is added."""
     before = _read(world).saved
     gaming = SpendingChange(code=C.HH_GAMING, monthly=EUR("4.00"), from_month="2027-04")
     _save(world, spending_changes=[gaming])
@@ -160,7 +169,7 @@ def test_als_budget_uebernehmen_keeps_the_legacy_line_and_folds_only_the_change(
     assert [(f.key, f.monthly, f.cancelled) for f in budget.fixed] == [
         (f.key, f.monthly, f.cancelled) for f in before.fixed
     ]
-    assert budget.total == before.total - EUR("8.00")  # the line's 18 → 10, nothing else
+    assert budget.total == before.total + EUR("4.00")  # the folded change, nothing else
     assert row.levers.spending_changes == []
 
 
