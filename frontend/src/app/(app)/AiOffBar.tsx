@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 
 import { api, ok } from "@/api/client";
 import { AI_SETTINGS_ANCHOR } from "@/components/labels";
@@ -36,6 +36,14 @@ export function AiOffBar() {
     };
   }, [pathname]);
 
+  // On Einstellungen itself the router's same-page push fires no hashchange, which is what opens
+  // the AI group's panel there: set the hash the browser's way instead.
+  function onSettings(event: MouseEvent<HTMLAnchorElement>) {
+    if (pathname !== "/settings") return;
+    event.preventDefault();
+    window.location.hash = AI_SETTINGS_ANCHOR;
+  }
+
   const reason = aiOffReason(health);
   if (reason === null) return null;
   const reasons: Record<AiOffReason, string> = {
@@ -47,7 +55,7 @@ export function AiOffBar() {
   return (
     <p className="ai-off-bar" role="status" data-testid="ai-off-bar">
       <span className="ai-off-text">{t.aiOff(reasons[reason])}</span>
-      <Link href={`/settings#${AI_SETTINGS_ANCHOR}`} className="ai-off-link">
+      <Link href={`/settings#${AI_SETTINGS_ANCHOR}`} className="ai-off-link" onClick={onSettings}>
         {t.aiOffSettings}
       </Link>
     </p>
