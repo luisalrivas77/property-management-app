@@ -373,10 +373,26 @@ function CategoryPicker({
       {shown.map((group) =>
         asked || opened.has(group.key) ? (
           <section key={group.key} className="k-card k-top pk-g" aria-label={group.label}>
-            <span className="k-head">
+            {/* Luis 14 Dec 2026: an opened group folds again with a tap on its head. */}
+            <button
+              type="button"
+              className="k-head pk-ghead"
+              aria-expanded={true}
+              disabled={Boolean(asked)}
+              onClick={() =>
+                setOpened((current) => {
+                  const next = new Set(current);
+                  next.delete(group.key);
+                  return next;
+                })
+              }
+            >
               <span className="k-title">{group.label}</span>
-              <span className="pk-n">{group.categories.length}</span>
-            </span>
+              <span className="pk-fn">
+                <span className="pk-n">{group.categories.length}</span>
+                {asked ? null : <span aria-hidden="true">▴</span>}
+              </span>
+            </button>
             <div className="pk-grid">{group.categories.map(option)}</div>
           </section>
         ) : (

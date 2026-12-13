@@ -226,6 +226,11 @@ test("§7.57: one line has no „Zeile 1“; the category picker and the period 
   await expect(picker.getByRole("button", { name: /Kategorien/ }).first()).toBeVisible();
   await picker.getByRole("button", { name: /Essen gehen & bestellen/ }).click();
   await expect(picker.getByRole("region", { name: "Essen gehen & bestellen" }).getByRole("button", { name: "Restaurant", exact: true })).toBeVisible();
+  // an opened group folds again with a tap on its head (Luis 14 Dec 2026), and opens again
+  await picker.getByRole("region", { name: "Essen gehen & bestellen" }).getByRole("button", { expanded: true }).click();
+  await expect(picker.getByRole("region", { name: "Essen gehen & bestellen" })).toHaveCount(0);
+  await picker.getByRole("button", { name: /Essen gehen & bestellen/ }).click();
+  await expect(picker.getByRole("region", { name: "Essen gehen & bestellen" }).getByRole("button", { name: "Restaurant", exact: true })).toBeVisible();
   await picker.getByRole("searchbox", { name: "Kategorie suchen" }).fill("alt");
   await expect(picker.getByRole("button", { name: "Sonstige (alt)" })).toHaveCount(0);
   await picker.getByRole("button", { name: "Schließen" }).click();

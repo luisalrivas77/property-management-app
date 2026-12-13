@@ -779,3 +779,32 @@ button.pk-field:not(:disabled):hover {
   border-color: var(--kit-border);
   color: var(--kit-text);
 }
+
+/* An opened group's head is a button that folds it again (Luis 14 Dec 2026). */
+.pk-dialog button.pk-ghead {
+  width: 100%;
+  min-height: 0;
+  box-shadow: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pk-dialog button.pk-ghead:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.pk-fold {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pk-dialog button.pk-ghead:not(:disabled):hover {
+  background: none;
+  color: var(--kit-text);
+}
