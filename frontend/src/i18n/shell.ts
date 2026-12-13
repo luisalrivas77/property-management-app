@@ -27,6 +27,13 @@ export const shell = defineMessages({
     movedNote: "Mieter und Eigentümer stehen jetzt in Immobilien.",
     panelClose: "Schließen",
     panelBack: "Zurück",
+    // §7.59 4 (D668): the bar on every page while the AI keeps failing
+    aiOff: (reason: string) => `KI ist aus: ${reason}`,
+    aiOffLimit: "Guthaben oder Grenze erreicht",
+    aiOffAuth: "Zugang ungültig",
+    aiOffUnreachable: "Anbieter nicht erreichbar",
+    aiOffError: "Fehler beim Anbieter",
+    aiOffSettings: "Einstellungen ›",
   },
   en: {
     mainNavigation: "Main navigation",
@@ -53,5 +60,11 @@ export const shell = defineMessages({
     movedNote: "Tenants and owners are now under Properties.",
     panelClose: "Close",
     panelBack: "Back",
+    aiOff: (reason: string) => `AI is off: ${reason}`,
+    aiOffLimit: "Credit or limit reached",
+    aiOffAuth: "Access not valid",
+    aiOffUnreachable: "Provider not reachable",
+    aiOffError: "Error at the provider",
+    aiOffSettings: "Settings ›",
   },
 });
