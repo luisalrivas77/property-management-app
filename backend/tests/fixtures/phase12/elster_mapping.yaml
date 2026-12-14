@@ -1,0 +1,66 @@
+# Phase 12 §7, §14 (D693, D702, D703): the ELSTER field mapping as rule data per form year,
+# loaded by rules/tax/registry.elster_mapping. A case without `change` loads the registry's
+# file for `year`; a case with `change` loads the 2026 file, applies the change and validates
+# the result the way the registry does. `error` is the code the refusal's message carries.
+#
+# change: {set: {key, part?, row_field?, person?, field, value}} changes one attribute of one
+# field; {copy: {key, ...}} appends a second copy of a field; {drop_form: F} removes every
+# field of form F; {drop_rows_of: key} removes the row fields of a block.
+
+cases:
+  - name: mapping_loads_2026
+    year: 2026
+    fields_at_least: 200
+    mapped: [Vorsatz, ESt1A, N, V, VOR, SA, HA_35a, Kind]
+    planned: [AgB, AV, ESt1A_U]
+    status: provisional
+    source_release: 45.2.6.0
+
+  - name: source_must_resolve
+    change: {set: {key: pay.gross, field: source, value: "anlage_n:pay.grosss"}}
+    error: elster.source_unresolved
+
+  - name: fact_filter_value_must_exist
+    change: {set: {key: ha.craftsmen, part: row, row_field: amount, field: source,
+                   value: "fact:household_services[service_class=gardener].labour_cost"}}
+    error: elster.source_unresolved
+
+  - name: key_mapped_once
+    change: {copy: {key: pay.gross}}
+    error: elster.mapping_invalid
+
+  - name: field_id_mapped_once
+    change: {set: {key: pay.soli, field: feldkennung, value: E0200201}}
+    error: elster.mapping_invalid
+
+  - name: every_form_of_the_return_has_fields
+    change: {drop_form: SA}
+    error: elster.mapping_invalid
+
+  - name: format_must_fit_type
+    change: {set: {key: pay.gross, field: format, value: "P"}}
+    error: elster.field_invalid
+
+  - name: sum_of_rows_needs_its_rows
+    change: {drop_rows_of: dues.associations}
+    error: elster.mapping_invalid
+
+  - name: year_without_file_refused
+    year: 2025
+    error: tax.no_rule_set
+
+  - name: field_sheet_and_xml_share_keys
+    # Every Anlage N and V line with a Kennzahl is placed by a field (its key, or its line key
+    # as the field's source) or listed in not_sent with a reason.
+    year: 2026
+    sheets_covered: [anlage_n, anlage_v]
+
+  - name: edaten_marked_as_released
+    # D693: the pay certificate's figures and the Steuerklasse are transmitted data; the
+    # app's own costs are not.
+    year: 2026
+    edaten: [header.tax_class, pay.gross, pay.income_tax, pay.soli, pay.church_tax,
+             pay.gross_class_6, pay.replacement_benefits, commute.employer_tax_free,
+             commute.employer_flat_taxed, est1a.replacement]
+    not_edaten: [dues.associations, equipment.total, wk.maintenance, sa.church_tax_paid,
+                 sa.donations, child.childcare]

@@ -22,6 +22,12 @@ Phase 11 (docs/phases/phase-11.md §5, D674): the deduction catalogue of a year,
 `deductions/<year>.yaml`, with the tariff's latest-year fallback marked `reused_from`. Each
 kind's `limits` are paths into the year's tariff and Anlage N rule set; the loader resolves
 every one and fails (ValueError `deduction.limit_path_missing`) when one does not.
+
+Phase 12 (docs/phases/phase-12.md §7, D702): the ELSTER field mapping of a form year, from
+`elster/<year>.yaml`. No fallback: a year without its own file raises `tax.no_rule_set`, since
+ELSTER's field ids change from year to year. The loader resolves every field's source against
+the year's Anlage V and Anlage N form mappings and fails (ValueError
+`elster.source_unresolved`) when one names nothing.
 """
 
 from decimal import Decimal
@@ -32,6 +38,7 @@ import yaml
 
 from hausbuch.rules.errors import PROJECTION_NO_RULE_SET, TARIFF_NO_FILE, TAX_NO_RULE_SET, RuleError
 from hausbuch.schemas.deductions import DeductionCatalogue
+from hausbuch.schemas.elster import ElsterMapping
 from hausbuch.schemas.employment import AnlageNRuleSet, Questionnaire
 from hausbuch.schemas.field_help import FieldHelp
 from hausbuch.schemas.performance import Tariff
@@ -43,6 +50,7 @@ _ANLAGE_N = files("hausbuch.rules.tax") / "anlage_n"
 _QUESTIONNAIRES = files("hausbuch.rules.tax") / "questionnaire"
 _FIELD_HELP = files("hausbuch.rules.tax") / "field_help"
 _DEDUCTIONS = files("hausbuch.rules.tax") / "deductions"
+_ELSTER = files("hausbuch.rules.tax") / "elster"
 
 
 def _years(directory) -> tuple[int, ...]:
@@ -253,3 +261,25 @@ def deductions(tax_year: int) -> DeductionCatalogue:
             own.model_dump() | {"tax_year": tax_year, "reused_from": year}
         )
     return check_limits(own)
+
+
+def elster_years() -> tuple[int, ...]:
+    """The form years that have an ELSTER field mapping, ascending."""
+    return _years(_ELSTER)
+
+
+@cache
+def elster_mapping(tax_year: int) -> ElsterMapping:
+    """The ELSTER field mapping of `tax_year` (phase 12 §7), every source resolved against the
+    year's Anlage V and Anlage N form mappings. RuleError tax.no_rule_set without a file."""
+    from hausbuch.rules.tax.elster.sources import check_sources
+
+    resource = _ELSTER / f"{tax_year}.yaml"
+    if not resource.is_file():
+        raise RuleError(TAX_NO_RULE_SET, f"no ELSTER mapping for {tax_year}")
+    loaded = ElsterMapping.model_validate(yaml.safe_load(resource.read_text(encoding="utf-8")))
+    if loaded.form_year != tax_year:
+        raise ValueError(f"elster/{tax_year}.yaml declares form_year {loaded.form_year}")
+    return check_sources(
+        loaded, set(rule_set(tax_year).form.lines), set(anlage_n(tax_year).form.lines)
+    )

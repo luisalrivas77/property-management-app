@@ -84,21 +84,22 @@ FORM_REPEAT: dict[ElsterForm, FormRepeat] = {
 
 # --- One field ------------------------------------------------------------------------
 
-# ELSTER's format letters (Jahresdokumentation „Formatkennzeichen“, §3a).
+# ELSTER's format letters (the Jahresdokumentation's „Formatkennzeichen“; 45.2.6.0 uses
+# these twenty for ESt 2026). G and M refuse a zero: the renderer leaves such a field out.
 ElsterFormat = Literal[
-    "%", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "R",
-    "S", "T", "U", "V", "W", "X", "Y", "Z",
+    "%", "A", "B", "C", "D", "F", "G", "H", "I", "J", "K", "L", "M", "N", "P", "R", "T", "U",
+    "V", "X", "Y", "Z",
 ]  # fmt: skip
 
 ElsterFieldType = Literal[
     "euro_whole",  # whole euros (G, M, N, U)
-    "euro_cent",  # euros and cents (P, R, S, %)
-    "number",  # a non-money number with decimals: an area, a percentage (%, F, V)
-    "count",  # days, kilometres, a sequence number (G, U, H for an index)
+    "euro_cent",  # euros and cents (P, and % where the form uses it for an amount)
+    "number",  # a non-money number with decimals: an area, a percentage (%, F, R, V)
+    "count",  # days, kilometres (G, U, F)
     "date",  # TT.MM.JJJJ (D)
     "period",  # TT.MM-TT.MM (B) or TT.MM.JJJJ-TT.MM.JJJJ (Z)
     "month",  # MM (K)
-    "year",  # JJJJ (C, O)
+    "year",  # JJJJ (C)
     "text",  # free text (C)
     "code",  # a value from ELSTER's list (H, C)
     "flag",  # a check box: „X“ (X) or „1“ (J)
@@ -111,13 +112,13 @@ ElsterFieldType = Literal[
 # was mistyped from the Jahresdokumentation.
 TYPE_FORMATS: dict[str, frozenset[str]] = {
     "euro_whole": frozenset("GMNU"),
-    "euro_cent": frozenset("PRS%"),
-    "number": frozenset("%FV"),
-    "count": frozenset("GUHC"),
+    "euro_cent": frozenset("P%"),
+    "number": frozenset("%FRV"),
+    "count": frozenset("GUF"),
     "date": frozenset("D"),
     "period": frozenset("BZ"),
     "month": frozenset("K"),
-    "year": frozenset("CO"),
+    "year": frozenset("C"),
     "text": frozenset("C"),
     "code": frozenset("HC"),
     "flag": frozenset("XJ"),
@@ -126,29 +127,39 @@ TYPE_FORMATS: dict[str, frozenset[str]] = {
     "tax_number": frozenset("A"),
 }
 
-# D702: a field is a single value, one row of a block, or the block's sum.
+# D702: a field is a single value, one row of a block („Einz“, „Direkt“), or the block's sum.
 FieldPart = Literal["value", "row", "sum"]
-# What a row's field holds (D702): its text, its amount, a total before a share, the share,
-# who issued the invoice, its date, its period.
-RowField = Literal["label", "amount", "total", "share", "issuer", "date", "period", "count"]
+# A row's field (D702): what it holds within the row, such as label, amount, total (an
+# invoice's whole amount beside the deductible one), issuer, date, period, or a commute
+# route's kind, km and days.
+ROW_FIELD = r"^[a-z][a-z_]{1,30}$"
+# `once`: one per return; `per_owner`: a context that repeats per person (with ELSTER's
+# Person index) or a form one per owner (Anlage N); `per_property` and `per_child`: the
+# form's instances; `per_row`: a row of a block.
 FieldRepeat = Literal["once", "per_owner", "per_property", "per_child", "per_row"]
-Rounding = Literal["down", "up", "none"]  # as the draft's line (phase 3 D60)
+# A whole-euro field rounds as the draft's line does (phase 3 D60: income down, costs up);
+# every other type writes the value as it is.
+Rounding = Literal["down", "up", "none"]
 
 # --- Sources (§7): where the builder takes a field's value from ---------------------------
 
 SourceNamespace = Literal[
-    "anlage_v",  # a line key of the year's Anlage V mapping (rulesets/<year>.yaml)
-    "anlage_n",  # a line key of the year's Anlage N mapping (anlage_n/<year>.yaml)
-    "fact",  # <return_input kind>.<field>[.<field>]: a stored fact's value
+    "anlage_v",  # a line key of the year's Anlage V form mapping (rulesets/<year>.yaml)
+    "anlage_n",  # a line key of the year's Anlage N form mapping; `{row}` = the row's number
+    "v_draft",  # a path into AnlageVDraft (schemas.tax), e.g. unit_rows.label
+    "n_draft",  # a path into AnlageNDraft (schemas.employment), e.g. components.dues.items
+    "v_rows",  # <Anlage V line key>/<label|issuer|date|total|amount>: the line's sources as rows
+    "fact",  # <return_input kind>.<field>: a stored fact's value (RETURN_INPUT_VALUES)
     "identity",  # an IdentityField (filer_identity, D692)
-    "derived",  # a DerivedValue: a figure a named rule computes
-    "estimate",  # a field of the year's ReturnEstimate
-    "answer",  # a questionnaire key of the year
+    "derived",  # a DerivedValue: a value a named rule gives
     "const",  # a fixed value written as is
 ]
+# A path segment may filter a list: `items[insurance_type=liability,accident]` keeps the items
+# whose field has one of the values.
 SOURCE_PATTERN = re.compile(
-    r"^(anlage_v|anlage_n|fact|identity|derived|estimate|answer|const):(\S.*)$"
+    r"^(anlage_v|anlage_n|v_draft|n_draft|v_rows|fact|identity|derived|const):(\S+)$"
 )
+V_ROW_FIELDS = frozenset({"label", "issuer", "date", "total", "amount"})
 
 
 class IdentityField(StrEnum):
@@ -183,21 +194,43 @@ class IdentityField(StrEnum):
 
 
 class DerivedValue(StrEnum):
-    """Values the builder takes from a named rule or from the return's structure, never a new
-    calculation (§7). Step 2 implements each one where its docstring says."""
+    """Values the builder takes from the return's structure or from a named rule (step 2,
+    rules/tax/elster/), never a figure the drafts hold computed again (§7)."""
 
     TAX_YEAR = "tax_year"  # the Veranlagungszeitraum
-    PERSON = "person"  # PersonA / PersonB: the owner's place in the joint return (index)
+    PERSON = "person"  # ELSTER's Person index: PersonA or PersonB, the owner's place
     FORM_SEQUENCE = "form_sequence"  # the Anlage V's running number
     SENDER_NAME = "sender_name"  # „<first> <last>“ of the sending owner, cut to 45
     SENDER_STREET = "sender_street"  # street and number, cut to 30
+    VERSION_COPYRIGHT = "version_copyright"  # the software's copyright line (max. 50)
     JOINT_ASSESSMENT = "joint_assessment"  # the Zusammenveranlagung box (D687)
-    # rules/tax/anlage_n/children.py: the Kindergeld of the year for one child
-    CHILD_KINDERGELD_YEAR = "child_kindergeld_year"
-    CHILD_PERIOD = "child_period"  # the months the child lived in the household, TT.MM-TT.MM
+    ACCOUNT_HOLDER_A = "account_holder_a"  # household.account_holder names A
+    ACCOUNT_HOLDER_B = "account_holder_b"  # household.account_holder names B
+    # Σ of the amount fields of the rows placed under the sum's parent context (or of their
+    # `total` where the rows carry no amount): ERiC requires a sum to equal its rows (rule
+    # 201010 and kin, §3a). Step 2 compares it with the draft's line; a difference beyond the
+    # rows' rounding blocks.
+    ROWS_SUM = "rows_sum"
+    REPLACEMENT_BENEFIT_LABEL = "replacement_benefit_label"  # the benefit's German name
+    WORK_ROOM_LABEL = "work_room_label"  # „Häusliches Arbeitszimmer“, flat or actual
+    FERRY_FLIGHT_LABEL = "ferry_flight_label"  # „Flug- und Fährkosten“
+    # Σ over the owner's business trips (TripDetail): days of more than 8 hours, arrival and
+    # departure days, days of 24 hours, the breakfast cut
+    TRIP_DAY_TRIP_DAYS = "trip_day_trip_days"
+    TRIP_TRAVEL_DAYS = "trip_travel_days"
+    TRIP_FULL_DAYS = "trip_full_days"
+    TRIP_BREAKFAST_CUT = "trip_breakfast_cut"
+    PROPERTY_STREET = "property_street"  # „<street> <house number>“ of the property
+    LET_TO_RELATIVES = "let_to_relatives"  # the reduced-rent rule found a tenant related
+    AFA_KIND = "afa_kind"  # Z33 Art: 1 linear, 2 degressiv (AfaLine.method)
+    # Σ of the owner's other_insurance items of type supplementary_health
+    SUPPLEMENTARY_HEALTH_SUM = "supplementary_health_sum"
+    CHURCH_TAX_LABEL = "church_tax_label"  # „Kirchensteuer laut Lohnsteuerbescheinigung“
     # the church tax withheld on pay, per owner, from the confirmed certificates (D693)
     CHURCH_TAX_WITHHELD = "church_tax_withheld"
-    VERSION_COPYRIGHT = "version_copyright"  # the software's copyright line (max. 50)
+    # rules/tax/anlage_n/children.py: the Kindergeld of the year for one child
+    CHILD_KINDERGELD_YEAR = "child_kindergeld_year"
+    CHILD_PERIOD = "child_period"  # the child's months in the year, TT.MM-TT.MM
 
 
 # --- The mapping (§7, D693, D702) -------------------------------------------------------
@@ -210,24 +243,28 @@ KEY = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$")
 class ElsterField(Schema):
     """One field of one form (§7 as amended by D702). `context` is the path below the form's
     root as the Jahresdokumentation names it ("" for the root); `feldkennung` ELSTER's id;
-    `line` the printed Zeile, None where the form prints none (Vorsatz, an index)."""
+    `line` the printed Zeile, None where the form prints none (Vorsatz, an index). No label:
+    ELSTER's descriptions stay out of the public repository (D701); a screen shows the
+    field sheet's own label for the key."""
 
     key: str = Field(pattern=KEY.pattern, max_length=80)
     form: ElsterForm
     context: str = Field(pattern=CONTEXT.pattern, max_length=120)
     feldkennung: str = Field(pattern=FIELD_ID.pattern)
-    label: str = Field(min_length=1, max_length=200)  # German, as in the Jahresdokumentation
     line: int | None = Field(default=None, ge=1, le=200)
     type: ElsterFieldType
     format: ElsterFormat
     max_length: int | None = Field(default=None, ge=1, le=3000)
     rounding: Rounding = "none"
     repeat: FieldRepeat
+    person: Literal["A", "B"] | None = None  # a field of one person in a context of its own
     part: FieldPart = "value"
-    row_field: RowField | None = None
+    row_field: str | None = Field(default=None, pattern=ROW_FIELD)
     edaten: bool = False  # „Markierung: eDaten“: left empty, the Finanzamt takes it (D693)
     required: bool = False  # ELSTER's Pflichtfeld within its context
-    source: str = Field(pattern=SOURCE_PATTERN.pattern, max_length=120)
+    source: str = Field(pattern=SOURCE_PATTERN.pattern, max_length=160)
+    # A code field whose source holds Hausbuch's value: the ELSTER code for each value.
+    codes: dict[str, str] | None = None
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -244,8 +281,12 @@ class ElsterField(Schema):
                 problems.append(f"a field of {self.form.value} repeats {form_repeat}")
             if form_repeat == "once" and self.repeat not in ("once", "per_owner"):
                 problems.append(f"a field of {self.form.value} repeats once or per_owner")
-        if self.rounding != "none" and self.type != "euro_whole":
-            problems.append("only a whole-euro field rounds")
+        if (self.rounding != "none") != (self.type == "euro_whole"):
+            problems.append("a whole-euro field rounds down or up, no other field rounds")
+        if self.codes is not None and self.type != "code":
+            problems.append("only a code field translates values")
+        if self.person is not None and self.repeat != "once":
+            problems.append("a field of one person occurs once")
         if problems:
             raise ValueError(f"elster.field_invalid: {self.key}: {'; '.join(problems)}")
         return self
@@ -280,6 +321,7 @@ NotSentReason = Literal[
     "computed",  # a figure the form leaves to the Finanzamt (a total, the allowance)
     "not_on_the_form",  # the 2026 form has no such line
     "planned",  # its form or block is built later (D703)
+    "draft_lacks_detail",  # the form wants more than the draft holds (a date for a year)
 ]
 
 
@@ -340,16 +382,28 @@ class ElsterMapping(Schema):
         if stray:
             problems.append(f"fields of a form that is not mapped: {', '.join(stray)}")
         seen_ids: set[tuple[str, str, str]] = set()
-        seen_keys: set[tuple[str, str, str | None]] = set()
+        seen_keys: set[tuple[str, str | None, str, str | None]] = set()
         for f in self.fields:
             place = (f.form.value, f.context, f.feldkennung)
             if place in seen_ids:
                 problems.append(f"field id mapped twice: {'/'.join(place)}")
             seen_ids.add(place)
-            role = (f.key, f.part, f.row_field)
+            role = (f.key, f.person, f.part, f.row_field)
             if role in seen_keys:
                 problems.append(f"key mapped twice: {f.key} ({f.part} {f.row_field or ''})")
             seen_keys.add(role)
+        # A sum of its rows (D702) has amount rows under the same parent context.
+        for f in self.fields:
+            if f.part == "sum" and f.source == "derived:rows_sum":
+                parent = f.context.rpartition("/")[0]
+                if not any(
+                    r.form == f.form
+                    and r.part == "row"
+                    and r.row_field in ("amount", "total")
+                    and r.context.startswith(parent + "/")
+                    for r in self.fields
+                ):
+                    problems.append(f"a sum of rows without rows: {f.form.value} {f.feldkennung}")
         # An E-number is unique within its form whatever the context.
         ids_by_form: dict[str, set[str]] = {}
         for f in self.fields:
@@ -358,22 +412,32 @@ class ElsterMapping(Schema):
                 if f.feldkennung in ids:
                     problems.append(f"field id in two contexts: {f.form.value} {f.feldkennung}")
                 ids.add(f.feldkennung)
+        not_sent = [(n.sheet, n.key) for n in self.not_sent]
+        if len(not_sent) != len(set(not_sent)):
+            problems.append("a not-sent key is listed twice")
         if problems:
             raise ValueError(f"elster.mapping_invalid: {'; '.join(problems)}")
         return self
 
     def find(
-        self, key: str, part: FieldPart = "value", row_field: RowField | None = None
+        self,
+        key: str,
+        part: FieldPart = "value",
+        row_field: str | None = None,
+        person: Literal["A", "B"] | None = None,
     ) -> ElsterField:
         for f in self.fields:
-            if f.key == key and f.part == part and f.row_field == row_field:
+            if (f.key, f.part, f.row_field, f.person) == (key, part, row_field, person):
                 return f
         raise KeyError(key)
 
 
 # --- Identity (D692): the plaintext inside filer_identity's ciphertext --------------------
 
-IDNR = r"^[1-9][0-9]{10}$"  # §139b AO: 11 digits, no leading zero (the check digit is code's)
+# 11 digits as the Jahresdokumentation's type IDNr. A real one never starts with 0 (§139b AO);
+# ELSTER's test numbers do and go only with the test mark (ERiC handbook 6.5.2); the check
+# digit is code's (step 2).
+IDNR = r"^[0-9]{11}$"
 TAX_NUMBER = r"^[0-9]{4}0[0-9]{8}$"  # ELSTER's 13-digit form, fifth digit 0 (format A)
 
 
@@ -667,7 +731,7 @@ class ElsterValue(Schema):
 
     key: str = Field(pattern=KEY.pattern)
     part: FieldPart = "value"
-    row_field: RowField | None = None
+    row_field: str | None = Field(default=None, pattern=ROW_FIELD)
     person: Literal["A", "B"] | None = None
     instance: int | None = Field(default=None, ge=1, le=999)  # property or child number
     row: int | None = Field(default=None, ge=1, le=99)
