@@ -227,7 +227,7 @@ application-default login` once, as a member of the project; no key):
 
    One tier at a time: `HAUSBUCH_GEMINI_MODEL_CLASSIFY=gemini-4-argon
    HAUSBUCH_GEMINI_MODEL_EXTRACT=gemini-4-argon` (defaults Hydrogen, Hydrogen, Carbon for
-   hard). Nothing is written; the categorize job has no eval set.
+   hard). Nothing is written; the categorize job has its own runner (next section).
 
 2. Luis's real documents against their golden files, the same command as for Claude with
    `--provider gemini_vertex`; its last line (`Per job: …`) is set beside a Claude run of the
@@ -240,3 +240,82 @@ application-default login` once, as a member of the project; no key):
 `test_gemini_replay.py` runs in CI: the Gemini route's code (the quote check against each
 synthetic PDF's text layer, the rebuild into cited lines, the scrubs) on scripted answers,
 never the model.
+
+## Categorisation (phase 10 §7.59, D672; live, opt-in, never in CI)
+
+How well each provider and model suggests a bank line's category, the job the app runs most
+(`jobs.matching._categorize`). `categorize_eval.py` asks the app's own requests
+(`categorize_request` on the rental account, `categorize_household_request` on a private one)
+the way the job does: the first tier, the hard tier once for an `ambiguous` answer, one more
+send of the same request for an unusable answer. One line per request, as the job sends it
+(several lines in one prompt would no longer test the job); Claude reads the system prompt from
+its cache after the first call. Both providers are asked live, one flag each; nothing is
+recorded or written.
+
+```bash
+cd backend
+uv run python tests/evals/categorize_eval.py               # no flag: the cases and a token estimate, nothing sent
+uv run --env-file ~/.hausbuch-evals.env python tests/evals/categorize_eval.py --claude
+HAUSBUCH_GEMINI_PROJECT=hausbuch-bots-prod-2026 uv run python tests/evals/categorize_eval.py --gemini
+```
+
+The models are the app's settings (`HAUSBUCH_AI_MODEL_CLASSIFY`, `_EXTRACT`, `_HARD`;
+`HAUSBUCH_GEMINI_MODEL_*`): a private line goes to the classify tier first and to the extract
+tier when ambiguous, a rental line to extract then hard. Run once per model setting to compare
+models. Per tier and account it prints: exact category; right group (a household code's
+taxonomy group, a rental code's group in `RENTAL_GROUPS`, so the right group with the wrong
+subcategory counts here); how many answers the app would confirm without a person if
+`auto_accept_llm` were on (`rules.review.route` plus the matcher-owned and split guard); of
+those, how many are wrong (the dangerous case: they skip Zu prüfen); and lines with no usable
+answer. Then per provider the models, calls, tokens in (and from the cache) and out. `--show`
+lists each wrong answer by case id with the two codes, never the line's text. Three call
+failures in a row stop a provider's run.
+
+**The synthetic set** (`categorize_cases.py`, 76 lines, the default): fictional German bank
+lines, every household group of the household prompt (`media` and `digital`, D658, included;
+`uncategorized` excepted) and every rental category but `uncategorized`, each with the code the
+prompt's own category list names for it; lines two codes could fairly claim were left out. The
+expected codes were written by a person reading Claude's prompt, so read a small lead of Claude
+here with that in mind. About 265k input tokens a run per provider (rental ~2k, private ~4.3k a
+call) and ~30k output; Gemini counts against the €9 cap of the project.
+
+**The real lines** never enter the repository. `hausbuch evals categorize-export` writes them as
+the same case file, read-only, as the app minimises them for the model (no IBAN beyond its last
+four characters, no tenant name), on stdout; on production:
+
+```bash
+deploy/gcp-deploy.sh run <sha12> hausbuch evals categorize-export --workspace <id> \
+    > ~/hausbuch-samples/categorize/real-$(date +%F).json
+uv run --env-file ~/.hausbuch-evals.env python tests/evals/categorize_eval.py --claude \
+    --file ~/hausbuch-samples/categorize/real-<date>.json
+```
+
+The runner refuses such a file inside the repository. Which category counts as the truth (most
+stored categories were proposed by Claude in November, so all of them would favour Claude): a
+line whose current set is confirmed and books one category the request offers, then
+
+- tier `person`, the main score: a person's set (`method` user, `confirmed_by` set) whose
+  category is not the line's last model answer; origin `typed` (no model answer before) or
+  `changed_ai` (the model was overruled: these are the lines the November model got wrong, so
+  they weigh against it; the two origins get their own rows);
+- tier `confirmed_ai`, weaker and never mixed into the main score: a model's set a person
+  confirmed as proposed (`confirmed_ai`), or a person's set with the model's category
+  (`kept_ai`).
+
+Left out and counted on stderr: proposed sets, model sets no person confirmed, a rule's or a
+matcher's sets, splits over two categories, codes the model is not offered (a retired code,
+depot and card codes), and private lines while the workspace does not let them reach the model
+(D168). Each tier is capped at `--limit` (default 200), round robin over the categories, at most
+`--per-payee` (3) lines of a payee. The export takes about 35 ms a line on the dev box (the job's
+own input builders per line), so 400 lines about 15 s; more on the server. The runner asks at
+most `--limit` (150) lines, the main tier first (`--tier confirmed_ai` for the other).
+
+Runs are cold: a line's `similar` (the payee's earlier confirmed answers, which the app sends)
+is kept beside the input in the file but not sent, since a later line of the same payee may
+carry the very category scored against; `--with-similar` sends it.
+
+`test_categorize_replay.py` runs in CI: the set's shape and coverage, each line through the
+app's request builder (its expected code in the schema's enum), and the runner's asking and
+scoring on scripted answers through the fake client and through `GeminiVertexClient` with a
+scripted transport; never the model. `tests/db/test_cli_evals_categorize_export.py` seeds every
+kind of set and checks the tiers, the left-outs and that no IBAN or tenant name is written.

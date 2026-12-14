@@ -21,8 +21,8 @@ recordings replayed (no Claude call, no key):
 - judge (§7.18 (e)): the case's kind (and interval) right, of the fifteen cases;
 - explain (the household plan's explanation, D258): honest outputs the validator passes.
 
-No categorize (match) eval set exists, so that job has no score here; its prompts and
-schemas are covered by the request tests only.
+The categorize (match) job is scored by its own runner, tests/evals/categorize_eval.py (D672),
+which asks both providers live; it has no score here.
 
 `--probe` first sends one tiny request per tier model (thinking low, JSON out) and prints
 what came back: whether the model answers on the EU endpoint and whether Gemini 4 takes the
@@ -352,7 +352,7 @@ def main(argv: list[str]) -> int:
             print(f"  {name:<14} {gemini[name].line():>16} | {claude[name].line()}")
             if args.show and gemini[name].notes:
                 print("    Gemini wrong: " + ", ".join(gemini[name].notes))
-    print("  match          (no eval set)")
+    print("  match          (see categorize_eval.py)")
     print("\nGemini usage (list prices unverified: see phase-10.md §7.59)")
     for job, usage in sender.usage.items():
         print(
