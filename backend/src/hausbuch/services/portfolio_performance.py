@@ -48,7 +48,9 @@ computed (`unvalued`), nor those of a total that holds it.
    0 € acquisition worth less than a cent that day) counts nothing. On an exchange, a coin
    withdrawal answered as a disposal (a current disposal outside any trade group whose
    earlier row was an internal_transfer_out) is taken out; a disposal answered from an
-   unrecognised row stays inside, since it may be a trade's leg.
+   unrecognised row stays inside, since it may be a trade's leg. A bank payment the net worth
+   counts „Unterwegs zu <Exchange>“ (phase 6 D708) is IN_TRANSIT there as on a depot
+   (`net_worth.depot_cash_basis`, no window), since today's value holds it.
 
 A move between two own portfolios is out of one and in to the other; the totals (ETF, Krypto,
 both) leave it out, keeping only money from or to outside (rules: `pair`, the other leg's

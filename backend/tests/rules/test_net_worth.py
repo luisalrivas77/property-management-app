@@ -10,6 +10,7 @@ from fractions import Fraction
 from uuid import uuid4
 
 import fixture_models_phase6 as phase6
+import pytest
 
 from hausbuch.rules import net_worth, valuation
 from hausbuch.rules.loan_schedule import build_schedule
@@ -243,3 +244,44 @@ def test_a_payout_the_depots_own_debit_already_holds_is_booked():
     two = [(thu, Decimal("150.00")), (thu, Decimal("150.00"))]
     assert net_worth.payouts_booked(two, debits) == [True, False]
     assert net_worth.payouts_booked([(thu, Decimal("150.00"))], []) == [False]
+
+
+# --- phase 6 D708: money in transit to an exchange -------------------------------------------
+
+_SENT = date(2026, 12, 14)  # the bank's booking day of the deposit
+
+
+@pytest.mark.rule
+@pytest.mark.parametrize(
+    ("export_reaches", "last_movement", "expect"),
+    [
+        (None, None, None),  # nothing imported: never in transit
+        (date(2026, 12, 1), None, date(2026, 12, 1)),
+        (None, date(2026, 11, 20), date(2026, 11, 20)),  # movements only
+        (date(2026, 12, 1), date(2026, 11, 20), date(2026, 12, 1)),
+        # a newer export whose balances are unchecked already counts its confirmed deposit
+        (date(2026, 12, 1), date(2026, 12, 15), date(2026, 12, 15)),
+    ],
+)
+def test_exchange_history_end(export_reaches, last_movement, expect):
+    assert net_worth.exchange_history_end(export_reaches, last_movement) == expect
+
+
+@pytest.mark.rule
+@pytest.mark.parametrize(
+    ("export_reaches", "last_movement", "linked", "expect"),
+    [
+        (date(2026, 12, 10), None, False, True),  # the export ends before the deposit
+        (date(2026, 12, 14), None, False, False),  # an export reaching the day drops it
+        (date(2026, 12, 16), None, False, False),
+        (date(2026, 12, 10), date(2026, 12, 14), False, False),  # deposit already counted
+        (date(2026, 12, 10), None, True, False),  # linked to the exchange's deposit
+        (None, None, False, False),  # an exchange with no history at all
+    ],
+)
+def test_money_in_transit_to_an_exchange(export_reaches, last_movement, linked, expect):
+    history = net_worth.exchange_history_end(export_reaches, last_movement)
+    found = net_worth.in_transit(
+        _SENT, date(2026, 6, 30), date(2026, 12, 15), history, linked=linked
+    )
+    assert found is expect

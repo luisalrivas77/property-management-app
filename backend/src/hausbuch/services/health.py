@@ -697,6 +697,8 @@ def _reserve_balances(conn: Connection, figure: NetWorth) -> list[ReserveBalance
     for line in merge_transit(figure.lines):  # phase 6 D292 (3): one balance per account
         if line.account_id is None or line.account_kind is None or line.value_eur is None:
             continue
+        if line.account_kind is AccountKind.EXCHANGE:
+            continue  # phase 6 D708: money in transit to an exchange is no reserve balance
         if line.kind is NetWorthLineKind.ACCOUNT:
             day = line.as_of or figure.on
             # The net worth leaves `stale` off an old balance only for a card idle by phase 5

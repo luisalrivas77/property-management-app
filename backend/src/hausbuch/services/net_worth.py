@@ -87,6 +87,7 @@ from decimal import Decimal
 from fractions import Fraction
 from typing import Any
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Connection, func, insert, select
 
@@ -94,8 +95,10 @@ from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import account_ownership as ownership_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import asset as asset_table
+from hausbuch.db.tables import asset_movement as movement_table
 from hausbuch.db.tables import bank_connection as connection_table
 from hausbuch.db.tables import loan as loan_table
+from hausbuch.db.tables import movement_import as movement_import_table
 from hausbuch.db.tables import owner as owner_table
 from hausbuch.db.tables import property_ as property_table
 from hausbuch.db.tables import property_ownership as property_ownership_table
@@ -117,7 +120,7 @@ from hausbuch.schemas.enums import (
     ImportStatus,
 )
 from hausbuch.schemas.events import EventType, ValuationSnapshotWritten
-from hausbuch.schemas.household import AssetKind, NetWorthClass, PriceSourceKind
+from hausbuch.schemas.household import AssetKind, MovementStatus, NetWorthClass, PriceSourceKind
 from hausbuch.schemas.net_worth import (
     NetWorth,
     NetWorthLine,
@@ -150,6 +153,7 @@ ZERO = Decimal("0.00")
 # Accounts whose own statements carry a balance: the bank accounts always, a depot's cash and
 # a credit card when they have statements (or a typed opening balance).
 _BALANCE_KINDS = (*BANK_ACCOUNT_KINDS, AccountKind.DEPOT, AccountKind.CREDIT_CARD)
+_BERLIN = ZoneInfo("Europe/Berlin")
 
 
 def _german(day: date) -> str:
@@ -428,7 +432,14 @@ def transit_label(receiver: str) -> str:
     return f"Unterwegs zu „{receiver}“"
 
 
-def transit_note(paid_on: date, sender: str, *, partly: bool = False) -> str:
+def transit_note(
+    paid_on: date, sender: str, *, partly: bool = False, exchange: bool = False
+) -> str:
+    if exchange:  # D708: an exchange's history is its exports, it has no statement
+        return (
+            f"Am {_german(paid_on)} von „{sender}“ überwiesen; zählt hier, bis ein Export "
+            "dieser Börse den Tag abdeckt"
+        )
     if partly:  # D292 amended (a): a card takes only what its known debt leaves room for
         return (
             f"Am {_german(paid_on)} von „{sender}“ überwiesen; zählt hier nur, soweit es die "
@@ -499,19 +510,27 @@ def merge_transit(lines: Sequence[NetWorthLine]) -> list[NetWorthLine]:
     return out
 
 
-def depot_cash(conn: Connection, on: date) -> dict[UUID, list[NetWorthLine]]:
+def depot_cash(
+    conn: Connection, on: date, *, exchanges: bool = False
+) -> dict[UUID, list[NetWorthLine]]:
     """Per depot account the net worth's account lines on `on`: its cash balance from its
     statements and each „unterwegs zu <Depot>“ line, in the net worth's order and with its
     values (not split by owner shares). The Anlagen ETF tab adds them to the funds so each
     portfolio shows the total the depot's own app shows (Luis, 23 Nov 2026: the quirion
-    portfolios still read lower than in quirion's app). Read only; the same `_balances`."""
+    portfolios still read lower than in quirion's app). Read only; the same `_balances`.
+    With `exchanges` (phase 6 D708) also each exchange's „Unterwegs zu <Exchange>“ lines, its
+    only account lines (its euros are a position), for the Anlagen overview."""
     items, _ = _balances(conn, on, _Reads(conn))
+    kinds = {AccountKind.DEPOT, AccountKind.EXCHANGE} if exchanges else {AccountKind.DEPOT}
     out: dict[UUID, list[NetWorthLine]] = defaultdict(list)
     for item in items:
         line = item.line
-        if line.account_kind is AccountKind.DEPOT and line.account_id is not None:
+        if line.account_kind in kinds and line.account_id is not None:
             out[line.account_id].append(line)
     return dict(out)
+
+
+_CASH_BASIS_KINDS = frozenset({AccountKind.DEPOT, AccountKind.EXCHANGE})
 
 
 @dataclass(frozen=True)
@@ -530,13 +549,14 @@ class DepotCashBasis:
 def depot_cash_basis(conn: Connection, on: date) -> dict[UUID, DepotCashBasis]:
     """Per depot account with a balance line or money in transit on `on`, the basis of its
     cash part (DepotCashBasis), from the same `_balances` that `depot_cash` and the net worth
-    read. Read only."""
+    read. Read only. Phase 6 D708: an exchange with money in transit to it is one too, with no
+    window (its euros are a position), so Anlagen counts that money as paid in, not as gain."""
     items, _ = _balances(conn, on, _Reads(conn))
     windows: dict[UUID, tuple[Decimal, date, date]] = {}
     transit: dict[UUID, list[tuple[UUID, date, Decimal]]] = defaultdict(list)
     for item in items:
         line = item.line
-        if line.account_kind is not AccountKind.DEPOT or line.account_id is None:
+        if line.account_kind not in _CASH_BASIS_KINDS or line.account_id is None:
             continue
         if item.window is not None:
             windows[line.account_id] = item.window
@@ -575,6 +595,7 @@ class _Reads:
         self._conn = conn
         self._idle: set[UUID] | None = None
         self._history: Any = None
+        self._exchanges: dict[UUID, tuple[str, date | None]] | None = None
         self._transit: list[_Transit] | None = None
         # phase 10 §7.23 (a) 3 (D350): the reads every page shares, kept per data version
         self.kept = plan_inputs.PlanInputs(conn, None)
@@ -593,6 +614,12 @@ class _Reads:
         if self._history is None:
             self._history = self.kept.part(("history_ends",), history_ends)
         return self._history
+
+    def exchanges(self) -> dict[UUID, tuple[str, date | None]]:
+        """Phase 6 D708: per exchange account its label and history end (_exchange_ends)."""
+        if self._exchanges is None:
+            self._exchanges = self.kept.part(("exchange_history_ends",), _exchange_ends)
+        return self._exchanges
 
 
 def _balances(conn: Connection, on: date, reads: _Reads) -> tuple[list[_Item], list[NetWorthTodo]]:
@@ -709,6 +736,7 @@ def _read_balances(
         ):
             todos.append(_outdated(a.id, a.label, kind, through, on, a.id in connected))
     items += _in_transit(on, counted, history, reads)
+    items += _to_exchanges(counted, reads)
     return items, todos
 
 
@@ -775,6 +803,97 @@ def _in_transit(
                     transit=move,
                 )
             )
+    return out
+
+
+def _exchange_ends(conn: Connection) -> dict[UUID, tuple[str, date | None]]:
+    """Phase 6 D708: per exchange account its label and the day its history reaches
+    (rules.net_worth.exchange_history_end): the latest `last_at` of its reconciled movement
+    imports and its latest confirmed, current movement, each as its Berlin day (a bank's
+    booking day is one). One read for every exchange; transfers._last_days stays the history
+    of statement lines and FinTS runs, which the transfer matcher and the reminders read."""
+    acc, i, m = account_table.c, movement_import_table.c, movement_table.c
+    exchanges = select(acc.id).where(acc.kind == AccountKind.EXCHANGE.value)
+    reached = (
+        select(i.account_id, func.max(i.last_at).label("reached"))
+        .where(
+            i.account_id.in_(exchanges),
+            i.status == ImportStatus.RECONCILED.value,
+            i.last_at.is_not(None),
+        )
+        .group_by(i.account_id)
+        .subquery()
+    )
+    moved = (
+        select(m.account_id, func.max(m.occurred_at).label("moved"))
+        .where(
+            m.account_id.in_(exchanges),
+            m.status == MovementStatus.CONFIRMED.value,
+            m.superseded_by.is_(None),
+        )
+        .group_by(m.account_id)
+        .subquery()
+    )
+    rows = conn.execute(
+        select(acc.id, acc.label, reached.c.reached, moved.c.moved)
+        .outerjoin(reached, reached.c.account_id == acc.id)
+        .outerjoin(moved, moved.c.account_id == acc.id)
+        .where(acc.kind == AccountKind.EXCHANGE.value)
+    ).all()
+
+    def day(at: datetime | None) -> date | None:
+        return None if at is None else at.astimezone(_BERLIN).date()
+
+    return {r.id: (r.label, rules.exchange_history_end(day(r.reached), day(r.moved))) for r in rows}
+
+
+def _to_exchanges(counted: dict[UUID, tuple[Any, date, Decimal]], reads: _Reads) -> list[_Item]:
+    """Phase 6 D708, 15 Dec 2026 (amends D292 (3); Luis: „I deposited to kraken from dkb … I
+    don't see the money being added to kraken“): a booked transfer (_transfers_out) whose
+    counterparty IBAN names exactly one own exchange (its IBAN, the learned deposit IBAN, or an
+    extra IBAN), whose debit the sending account's balance holds on the day while the
+    exchange's history (_exchange_ends) ends before the payment's day and that is no leg of a
+    current transfer link (rules.net_worth.in_transit, as for a depot), counts at its amount
+    as „Unterwegs zu „<Exchange>““ on the exchange, one line per transfer, in the exchange's
+    class. It drops once an export reaching the day is uploaded or the debit is linked to the
+    exchange's deposit. A line of the net worth only: no movement, lot, cost basis or tax
+    figure reads it. The exchanges are read only when a transfer may be one."""
+    moves = [
+        m
+        for m in reads.transit()
+        if not m.payout and not m.linked and m.account_id in counted and m.receiver not in counted
+    ]
+    if not moves:
+        return []
+    exchanges = reads.exchanges()
+    out = []
+    for move in sorted(moves, key=lambda m: (m.paid_on, str(m.transaction_id))):
+        if move.receiver not in exchanges:
+            continue
+        label, history = exchanges[move.receiver]
+        sent_from, through, _ = counted[move.account_id]
+        if not rules.in_transit(
+            move.paid_on, sent_from.opening_balance_on, through, history, linked=move.linked
+        ):
+            continue
+        kind = AccountKind.EXCHANGE
+        out.append(
+            _Item(
+                NetWorthLine(
+                    kind=L.ACCOUNT,
+                    net_worth_class=rules.class_of(kind),
+                    label=transit_label(label),
+                    account_id=move.receiver,
+                    account_kind=kind,
+                    account_label=label,
+                    value_eur=move.amount,
+                    note=transit_note(move.paid_on, sent_from.label, exchange=True),
+                    in_transit=True,
+                ),
+                move.receiver,
+                transit=move,
+            )
+        )
     return out
 
 

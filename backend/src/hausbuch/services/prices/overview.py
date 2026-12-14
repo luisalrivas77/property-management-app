@@ -322,7 +322,8 @@ def _assets_with_cash(conn: Connection, on: date, today: date | None) -> AssetsO
     from hausbuch.services.net_worth import depot_cash  # net_worth reads this module
 
     seen = kept_positions(conn, on, MovementReads(conn), today)
-    cash = depot_cash(conn, on)
+    # phase 6 D708: an exchange's money in transit, beside its euros and coins, as a depot's
+    cash = depot_cash(conn, on, exchanges=True)
     if not cash:
         return seen
     by_kind = dict(seen.by_kind)
@@ -333,7 +334,8 @@ def _assets_with_cash(conn: Connection, on: date, today: date | None) -> AssetsO
         accounts.append(
             account.model_copy(update={"cash": lines, "total_eur": account.value_eur + extra})
         )
-    # A depot with cash but no position on `on` (every fund sold) still shows its cash.
+    # A depot with cash but no position on `on` (every fund sold) still shows its cash, an
+    # exchange holding nothing yet its money in transit (D708).
     labels = (
         dict(
             conn.execute(
@@ -351,7 +353,7 @@ def _assets_with_cash(conn: Connection, on: date, today: date | None) -> AssetsO
             OverviewAccount(
                 account_id=account_id,
                 label=labels.get(account_id, ""),
-                kind=AccountKind.DEPOT.value,
+                kind=(lines[0].account_kind or AccountKind.DEPOT).value,
                 value_eur=Decimal("0.00"),
                 cash=lines,
                 total_eur=extra,

@@ -260,6 +260,19 @@ def in_transit(
     return receiver_history < paid_on
 
 
+def exchange_history_end(export_reaches: date | None, last_movement: date | None) -> date | None:
+    """Phase 6 D708, 15 Dec 2026: the day an exchange's history reaches, read as `in_transit`'s
+    `receiver_history` for money sent to it. An exchange has no statement lines; its history
+    comes from the exports the person uploads: `export_reaches` is the Berlin day of the latest
+    `last_at` of its reconciled movement imports, `last_movement` the Berlin day of its latest
+    confirmed, current movement. The later of the two, so a deposit the net worth already
+    counts on the exchange (a confirmed movement of an export whose balances are still
+    unchecked) is never counted a second time in transit; None when it has neither, and then
+    nothing is in transit to it."""
+    days = [day for day in (export_reaches, last_movement) if day is not None]
+    return max(days) if days else None
+
+
 def transit_counted(amounts: Sequence[Decimal], card_balance: Decimal | None) -> list[Decimal]:
     """Phase 6 D292 amended (a), 23 Nov 2026: what each transfer in transit to one receiving
     account counts, `amounts` (positive) in payment order. Any receiver but a credit card
