@@ -155,3 +155,15 @@ cases:
       - {key: other.items, part: row, row_field: amount, person: A, row: 2, value: "1250.00"}
       - {key: other.total, part: sum, person: A, value: "1266", draft: "1266.00"}
     issues: []
+
+  - name: rent_without_umlagen_is_a_gap
+    # ERiC rule 100750265 (step 1's VM run): rent on the Anlage V and nothing about the
+    # passed-on operating costs (an amount, a settlement, or „not separately agreed“) is
+    # refused. The builder places no zero and names the line as a to-do instead.
+    household: joint_two_employees_one_flat
+    set:
+      properties/0/draft/lines/1: {key: income.umlagen, label: Umlagen, amount: "0.00", sources: [{kind: allocation, id: "@rent_1"}]}
+    absent:
+      - {key: income.umlagen, instance: 1}
+    issues:
+      - {code: elster.gap, params: {form: V, key: income.umlagen, instance: "1"}}
