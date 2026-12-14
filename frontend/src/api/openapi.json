@@ -11364,7 +11364,7 @@
     "/api/tax/{tax_year}/deductions/scan": {
       "post": {
         "summary": "Deductions Scan",
-        "description": "Asks the model to look at the private lines not yet seen (§6.2). Until phase 11 step 3\nbuilds the job nothing is queued; `held_back` counts the lines the switch „Private Konten\nmit KI zuordnen“ keeps from the model while it is off.",
+        "description": "Asks the model to look at the private lines not yet seen (§6.2, the button „Absetzbares\nsuchen“): with the switch „Private Konten mit KI zuordnen“ on, the flag job is queued once\nfor the workspace and `queued` counts the year's lines it will send; with it off nothing is\nqueued and `held_back` counts them.",
         "operationId": "deductions_scan_api_tax__tax_year__deductions_scan_post",
         "parameters": [
           {

@@ -50,9 +50,10 @@ def deductions_get(cmd: Cmd, tax_year: Annotated[int, _YEAR]) -> DeductionOvervi
 
 @router.post("/tax/{tax_year}/deductions/scan", status_code=202)
 def deductions_scan(cmd: Cmd, tax_year: Annotated[int, _YEAR]) -> ScanAnswer:
-    """Asks the model to look at the private lines not yet seen (§6.2). Until phase 11 step 3
-    builds the job nothing is queued; `held_back` counts the lines the switch „Private Konten
-    mit KI zuordnen“ keeps from the model while it is off."""
+    """Asks the model to look at the private lines not yet seen (§6.2, the button „Absetzbares
+    suchen“): with the switch „Private Konten mit KI zuordnen“ on, the flag job is queued once
+    for the workspace and `queued` counts the year's lines it will send; with it off nothing is
+    queued and `held_back` counts them."""
     return cmd.run(scan, tax_year)
 
 

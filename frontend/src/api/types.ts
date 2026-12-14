@@ -4535,9 +4535,10 @@ export interface paths {
         put?: never;
         /**
          * Deductions Scan
-         * @description Asks the model to look at the private lines not yet seen (§6.2). Until phase 11 step 3
-         *     builds the job nothing is queued; `held_back` counts the lines the switch „Private Konten
-         *     mit KI zuordnen“ keeps from the model while it is off.
+         * @description Asks the model to look at the private lines not yet seen (§6.2, the button „Absetzbares
+         *     suchen“): with the switch „Private Konten mit KI zuordnen“ on, the flag job is queued once
+         *     for the workspace and `queued` counts the year's lines it will send; with it off nothing is
+         *     queued and `held_back` counts them.
          */
         post: operations["deductions_scan_api_tax__tax_year__deductions_scan_post"];
         delete?: never;
