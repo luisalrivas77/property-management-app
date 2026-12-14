@@ -212,6 +212,7 @@ class BuilderValue(Schema):
     row: int | None = Field(default=None, ge=1)
     value: bool | str | None = None
     draft: str | None = None
+    send_edaten: bool | None = None  # D705 (7)
 
 
 class BuilderIssue(Schema):

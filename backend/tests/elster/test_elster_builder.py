@@ -72,7 +72,7 @@ def _matches(placed, expected) -> bool:
         getattr(expected, n) is None
         or _norm(n, getattr(placed, n)) == _norm(n, getattr(expected, n))
         for n in COMPARED
-    )
+    ) and expected.send_edaten in (None, placed.send_edaten)
 
 
 @pytest.mark.parametrize("name", sorted(CASES))

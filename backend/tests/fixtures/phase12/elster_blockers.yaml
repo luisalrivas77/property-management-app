@@ -232,3 +232,9 @@ cases:
       owner_answers: {B: {owner.job_move: "yes"}}
       job_move_recorded: {A: false, B: true}
     blockers: []
+
+  - name: church_tax_assessment_unanswered_blocks
+    # D705 (14): the household question on church tax paid or refunded by an assessment.
+    year:
+      unanswered: [household.church_tax_assessment]
+    blockers: [elster.questions_open]

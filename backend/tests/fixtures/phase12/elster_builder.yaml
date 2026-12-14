@@ -168,16 +168,19 @@ cases:
     issues:
       - {code: elster.gap, params: {form: V, key: income.umlagen, instance: "1"}}
 
-  - name: let_to_relatives_unknown_is_a_gap
+  - name: let_to_relatives_unanswered_is_an_open_question
     # Anlage V line 10 asks whether the flat is let to relatives (ERiC rule 100700069). The
-    # app stores no tenant's relation (Q-O431): unknown is a to-do, never a „Nein“.
+    # app stores no tenant's relation: Q-O431 (D705 (16)) makes it a question per property,
+    # never proposed; unanswered it is open and nothing is placed, never a „Nein“.
     household: joint_two_employees_one_flat
     set:
-      properties/0/let_to_relatives: null
+      properties/0/answers:
+        - {key: property.holiday_flat, value: "no", answer_id: "@answer_holiday_flat_1", confirmed: true}
+        - {key: property.short_term_letting, value: "no", answer_id: "@answer_short_term_1", confirmed: true}
     absent:
       - {key: header.let_to_relatives, instance: 1}
     issues:
-      - {code: elster.gap, params: {form: V, key: header.let_to_relatives, instance: "1"}}
+      - {code: elster.questions_open, params: {key: property.let_to_relatives, instance: "1"}}
 
   # --- The step 2 review (14 Dec 2026, D705) -----------------------------------------------
 
@@ -387,4 +390,83 @@ cases:
       - {key: wk.maintenance_spread_rows, part: row, row_field: total, instance: 1, row: 1, value: "10000.00"}
       - {key: wk.maintenance_spread_rows, part: row, row_field: label, instance: 1, row: 1, value: Erhaltungsaufwand verteilt}
       - {key: wk.maintenance_spread_total, part: sum, instance: 1, value: "10000", draft: "10000.00"}
+    issues: []
+
+  - name: holiday_flat_yes_blocks_as_a_planned_form
+    # D705 (13): a holiday flat needs Anlage V-FeWo, not built; no waiver (it is income).
+    household: joint_two_employees_one_flat
+    set:
+      properties/0/answers/0/value: "yes"
+    present:
+      - {key: header.holiday_flat, instance: 1, value: true}
+    issues:
+      - {code: elster.form_planned, params: {key: property.holiday_flat, instance: "1"}}
+
+  - name: third_owner_blocks_as_a_planned_form
+    # D705 (15), Q-O434: a joint return has two persons; a property with a third owner is
+    # refused until built.
+    household: joint_two_employees_one_flat
+    set:
+      properties/0/draft/owners:
+        - {owner_id: "@owner_a", share: {numerator: 1, denominator: 3}, amount: "-1546.80", amount_rounded: -1547}
+        - {owner_id: "@owner_b", share: {numerator: 1, denominator: 3}, amount: "-1546.80", amount_rounded: -1547}
+        - {owner_id: "@owner_c", share: {numerator: 1, denominator: 3}, amount: "-1546.80", amount_rounded: -1547}
+    issues:
+      - {code: elster.form_planned, params: {key: property.co_owners, instance: "1"}}
+
+  - name: benefit_not_reported_is_written_into_the_return
+    # D705 (7): a benefit whose payer does not report it to ELSTER (`other` in the mapping's
+    # benefit_reporting) goes out with its sum (send_edaten), so the Finanzamt has it.
+    household: joint_two_employees_one_flat
+    append:
+      facts:
+        - {id: "@benefit_other_a", owner_id: "@owner_a", kind: replacement_income, tax_year: 2026, value: {benefit: other, amount: "3000.00"}}
+    present:
+      - {key: est1a.replacement, part: row, row_field: label, person: A, row: 1, value: Lohnersatzleistung}
+      - {key: est1a.replacement, part: row, row_field: amount, person: A, row: 1, value: "3000.00"}
+      - {key: est1a.replacement, part: sum, person: A, value: "3000", send_edaten: true}
+    issues: []
+
+  - name: childcare_periods_unanswered_block
+    # D705 (8): the childcare row's period and the child's household periods (line 70) are a
+    # person's answers on the childcare row; unanswered they are open, nothing is assumed.
+    household: child_born_in_year
+    append:
+      facts:
+        - {id: "@kita_c", kind: childcare_cost, tax_year: 2026, value: {child_id: "@child_c", amount: "1200.00", paid_to_account: true, payee_label: "Kita Beispielstraße"}}
+    present:
+      - {key: child.childcare, part: row, row_field: amount, instance: 1, row: 1, value: "1200.00"}
+    absent:
+      - {key: child.childcare, part: row, row_field: period, instance: 1}
+      - {key: child.parents_household, instance: 1}
+      - {key: child.our_household, instance: 1}
+    issues:
+      - {code: elster.questions_open, params: {key: childcare_cost.period, instance: "1", row: "1"}}
+      - {code: elster.questions_open, params: {key: childcare_cost.household_period, instance: "1"}}
+
+  - name: childcare_periods_answered_are_placed
+    household: child_born_in_year
+    append:
+      facts:
+        - {id: "@kita_c", kind: childcare_cost, tax_year: 2026, value: {child_id: "@child_c", amount: "1200.00", paid_to_account: true, payee_label: "Kita Beispielstraße", period_from: 2026-09-01, period_to: 2026-12-31, household_from: 2026-03-14, household_to: 2026-12-31, parents_household_from: 2026-01-01, parents_household_to: 2026-12-31}}
+    present:
+      - {key: child.childcare, part: row, row_field: period, instance: 1, row: 1, value: "2026-09-01/2026-12-31"}
+      - {key: child.parents_household, instance: 1, value: "2026-01-01/2026-12-31"}
+      - {key: child.our_household, instance: 1, value: "2026-03-14/2026-12-31"}
+    issues: []
+
+  - name: church_tax_by_assessment_is_placed
+    # D705 (14): church tax paid by an assessment is a row of line 4 beside the withheld rows;
+    # the refund is line 5's one field.
+    household: joint_two_employees_one_flat
+    append:
+      facts:
+        - {id: "@church_paid", kind: special_expense, tax_year: 2026, value: {expense_class: church_tax_paid, amount: "120.50", recipient_label: Finanzamt Beispielstadt}}
+        - {id: "@church_refunded", kind: special_expense, tax_year: 2026, value: {expense_class: church_tax_refunded, amount: "80.00", recipient_label: Finanzamt Beispielstadt}}
+    present:
+      - {key: sa.church_tax_paid, part: row, row_field: label, value: Kirchensteuer laut Bescheid}
+      - {key: sa.church_tax_paid, part: row, row_field: amount, value: "120.50"}
+      - {key: sa.church_tax_refunded, value: "80.00"}
+    absent:
+      - {key: sa.donations, part: row, row_field: label, value: Finanzamt Beispielstadt}
     issues: []
