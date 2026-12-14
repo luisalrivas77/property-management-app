@@ -1,0 +1,262 @@
+"""The return's inputs read from a workspace (docs/phases/phase-12.md §15 step 2): every
+owner's Anlage N draft, every property's Anlage V draft, the year's return_input facts, the
+yearly answers and the decrypted identities (`filer_identity`, D692), read once into
+`ElsterBuildInputs` for the pure builder. Nothing is written.
+
+The drafts are the ones the tax pages compute (services.return_inputs.anlage_n_draft,
+services.tax.anlage_v_draft), from one read of the owners' facts. An owner without pay
+(anlage_n.no_pay, or „Kein Arbeitslohn“, D195) has no Anlage N; a property outside the year
+has no Anlage V. The Anlage V's rows (`VRowDetail`) are not read yet: each line goes out as
+one row under its label (D702's fallback), so no figure differs from the draft.
+
+Identity values are sealed like the bank PIN (D691): AES-256-GCM, the key derived from the
+session key with its own label, the AAD binding the workspace, the subject and its record. A
+row that does not open counts as missing (a gap), never as a guess.
+"""
+
+from __future__ import annotations
+
+import calendar
+import json
+from datetime import date
+from uuid import UUID
+
+from sqlalchemy import Connection, select
+
+from hausbuch.db.tables import filer_identity as identity_table
+from hausbuch.db.tables import return_input as return_input_table
+from hausbuch.rules.errors import (
+    ANLAGE_N_NO_PAY,
+    ANLAGE_N_NO_PAY_DECLARED,
+    TAX_YEAR_NOT_AVAILABLE,
+    RuleError,
+)
+from hausbuch.rules.tax import questionnaire as questions
+from hausbuch.rules.tax import registry
+from hausbuch.rules.tax.anlage_n._base import SPANNING_KINDS
+from hausbuch.rules.tax.anlage_n.children import child_months, children_months
+from hausbuch.rules.tax.elster.offices import state_of
+from hausbuch.schemas.elster import (
+    ChildFiling,
+    ChildIdentity,
+    ElsterBuildInputs,
+    FilingAnswer,
+    HouseholdFiling,
+    HouseholdIdentity,
+    OwnerFiling,
+    OwnerIdentity,
+    PropertyFiling,
+)
+from hausbuch.schemas.employment import ChildFact, ReturnInputFact
+from hausbuch.schemas.enums import ReturnInputKind
+from hausbuch.settings import Settings
+
+from .bank_credentials import Sealed, _aad, derive_key, seal, unseal
+from .owners import list_owners
+from .properties import list_properties
+from .questionnaire import current_answers, long_term_let
+from .return_inputs import anlage_n_draft, current_rows, owner_facts
+from .tax import anlage_v_draft
+
+IDENTITY_INFO = b"hausbuch/elster-identity/v1"
+KEY_VERSION = 1
+COPYRIGHT = "Hausbuch"
+_IDENTITY = {"owner": OwnerIdentity, "household": HouseholdIdentity, "child": ChildIdentity}
+
+
+def identity_key(settings: Settings) -> bytes:
+    return derive_key(settings.session_key, IDENTITY_INFO)
+
+
+def identity_aad(workspace_id: UUID, subject: str, subject_id: UUID | None) -> bytes:
+    return _aad("elster-identity", str(workspace_id), subject, str(subject_id or ""))
+
+
+def seal_identity(
+    settings: Settings,
+    workspace_id: UUID,
+    subject: str,
+    subject_id: UUID | None,
+    identity: OwnerIdentity | HouseholdIdentity | ChildIdentity,
+) -> Sealed:
+    """The sealed values of one identity row (the writer of step 5 and the tests use it)."""
+    plaintext = identity.model_dump_json(exclude_none=True)
+    return seal(identity_key(settings), plaintext, identity_aad(workspace_id, subject, subject_id))
+
+
+def current_identities(
+    conn: Connection, settings: Settings
+) -> dict[tuple[str, UUID | None], tuple[UUID, object]]:
+    """(subject, owner or child id) → (row id, identity) of every current row that opens."""
+    rows = conn.execute(select(identity_table)).all()
+    superseded = {r.supersedes_id for r in rows if r.supersedes_id is not None}
+    key = identity_key(settings)
+    out: dict[tuple[str, UUID | None], tuple[UUID, object]] = {}
+    for r in rows:
+        if r.id in superseded or r.key_version != KEY_VERSION:
+            continue
+        subject_id = r.owner_id if r.subject == "owner" else r.child_input_id
+        text = unseal(
+            key, r.nonce, r.ciphertext, identity_aad(r.workspace_id, r.subject, subject_id)
+        )
+        if text is None:
+            continue
+        out[(r.subject, subject_id)] = (r.id, _IDENTITY[r.subject].model_validate(json.loads(text)))
+    return out
+
+
+def _year_facts(rows: list[ReturnInputFact], tax_year: int) -> list[ReturnInputFact]:
+    return [
+        r
+        for r in rows
+        if not r.withdrawn
+        and (r.tax_year == tax_year or (r.kind in SPANNING_KINDS and r.tax_year <= tax_year))
+    ]
+
+
+def _child_roots(conn: Connection) -> dict[UUID, UUID]:
+    """Every child row → the first row of its chain (filer_identity's key for a child)."""
+    c = return_input_table.c
+    rows = conn.execute(
+        select(c.id, c.supersedes_id).where(c.kind == ReturnInputKind.CHILD.value)
+    ).all()
+    parent = {r.id: r.supersedes_id for r in rows}
+    roots = {}
+    for row_id in parent:
+        root = row_id
+        while parent.get(root) is not None:
+            root = parent[root]
+        roots[row_id] = root
+    return roots
+
+
+def _month_end(year: int, month: int) -> date:
+    return date(year, month, calendar.monthrange(year, month)[1])
+
+
+def _children(
+    conn: Connection, facts: list[ReturnInputFact], identities, tax_year: int
+) -> list[ChildFiling]:
+    figures = registry.tariff(tax_year).children
+    roots = _child_roots(conn)
+    out = []
+    for fact in facts:
+        if fact.kind is not ReturnInputKind.CHILD or not isinstance(fact.value, ChildFact):
+            continue
+        child = fact.value
+        months, _ = child_months(child, tax_year)
+        if not months:
+            continue
+        born = child.born_on
+        first = 1 if born.year < tax_year else born.month
+        root = roots.get(fact.id, fact.id)
+        found = identities.get(("child", root))
+        out.append(
+            ChildFiling(
+                child_input_id=fact.id,
+                identity_id=found[0] if found else None,
+                identity=found[1] if found else ChildIdentity(),
+                kindergeld_year=children_months([child], tax_year, figures).kindergeld
+                if figures is not None
+                else None,
+                period_from=date(tax_year, first, 1),
+                period_to=_month_end(tax_year, first + months - 1),
+            )
+        )
+    return out
+
+
+def _answers(conn: Connection, tax_year: int, property_ids: list[UUID]):
+    """The household and owner answers, and per property its answers with the app's „Nein“
+    proposal for the letting questions where every lease is long-term (not confirmed)."""
+    stored = current_answers(conn, tax_year)
+    general = [
+        FilingAnswer(key=a.question_key, value=a.answer, answer_id=a.id, confirmed=True)
+        for a in stored
+        if a.property_id is None and a.answer in ("yes", "no")
+    ]
+    long_lets = set(long_term_let(conn, tax_year))
+    per_property: dict[UUID, list[FilingAnswer]] = {}
+    for pid in property_ids:
+        mine = [
+            FilingAnswer(key=a.question_key, value=a.answer, answer_id=a.id, confirmed=True)
+            for a in stored
+            if a.property_id == pid and a.answer in ("yes", "no")
+        ]
+        answered = {a.key for a in mine}
+        if pid in long_lets:
+            mine += [
+                FilingAnswer(key=k, value="no", confirmed=False)
+                for k in sorted(questions.LETTING_QUESTIONS - answered)
+            ]
+        per_property[pid] = mine
+    return general, per_property
+
+
+def build_inputs(
+    conn: Connection,
+    settings: Settings,
+    tax_year: int,
+    *,
+    today: date,
+    hersteller_id: str,
+    test: bool = True,
+) -> ElsterBuildInputs | None:
+    """The workspace's return for `tax_year` as the builder takes it; None when the federal
+    state cannot be told (no tax office typed, or one of no known state: a gap of §6)."""
+    identities = current_identities(conn, settings)
+    household_found = identities.get(("household", None))
+    household_identity = household_found[1] if household_found else HouseholdIdentity()
+    state = state_of(household_identity.tax_office)
+    if state is None:
+        return None
+    all_facts = owner_facts(conn, tax_year)
+    owners = []
+    for place, owner in zip(("A", "B"), list_owners(conn)[:2], strict=False):
+        try:
+            draft = anlage_n_draft(conn, owner.id, tax_year=tax_year, facts=all_facts)
+        except RuleError as err:
+            if err.code not in (ANLAGE_N_NO_PAY, ANLAGE_N_NO_PAY_DECLARED):
+                raise
+            draft = None
+        if draft is not None and draft.gross_source == "declared_none":
+            draft = None
+        found = identities.get(("owner", owner.id))
+        owners.append(
+            OwnerFiling(
+                owner_id=owner.id,
+                person=place,
+                identity_id=found[0] if found else None,
+                identity=found[1] if found else OwnerIdentity(),
+                anlage_n=draft,
+            )
+        )
+    facts = _year_facts(current_rows(conn), tax_year)
+    property_ids = [p.id for p in list_properties(conn)]
+    general, per_property = _answers(conn, tax_year, property_ids)
+    properties = []
+    for pid in property_ids:
+        try:
+            v = anlage_v_draft(conn, pid, tax_year=tax_year, today=today)
+        except RuleError as err:
+            if err.code != TAX_YEAR_NOT_AVAILABLE:
+                raise
+            continue
+        properties.append(PropertyFiling(property_id=pid, draft=v, answers=per_property[pid]))
+    return ElsterBuildInputs(
+        tax_year=tax_year,
+        test=test,
+        hersteller_id=hersteller_id,
+        copyright=COPYRIGHT,
+        household=HouseholdFiling(
+            identity_id=household_found[0] if household_found else None,
+            identity=household_identity,
+            state=state,
+            joint=len(owners) == 2,
+        ),
+        owners=owners,
+        properties=properties,
+        children=_children(conn, facts, identities, tax_year),
+        facts=facts,
+        answers=general,
+    )

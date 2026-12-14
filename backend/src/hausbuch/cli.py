@@ -1956,6 +1956,115 @@ def elster_spike(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
     return EXIT_OK if all_as_expected else EXIT_ERROR
 
 
+def elster_validate(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
+    """Phase 12 step 2: build the year's return with the builder, from a synthetic household
+    (hausbuch/elster/households.yaml, --fixture) or from a workspace's own data (--workspace,
+    inside the API container), and validate it through the real ERiC runner. Prints per return
+    PASS or FAIL, the builder's to-dos by form, key and field, ERiC's code and its messages by
+    field id and rule number only: never a value, ERiC's message text (it may quote one) or its
+    log, and never the Hersteller-ID."""
+    from hausbuch.elster import builder, households, process, render
+    from hausbuch.rules.tax import registry
+
+    if not process.available(environ):
+        print(
+            "ERiC is not available here (elster.unavailable): it needs an x86_64 machine with "
+            f"libericapi.so in {process.eric_home(environ)} (HAUSBUCH_ERIC_HOME)"
+        )
+        return EXIT_ERROR
+    if args.fixture is None and args.workspace is None:
+        raise CliError("name --fixture, or --workspace to build from the workspace's own data")
+    hersteller_id = _elster_hersteller_id(args, environ)
+    mapping = registry.elster_mapping(args.year)
+    if args.fixture is not None:
+        names = households.names() if args.fixture == "all" else [args.fixture]
+        builds = [
+            (name, builder.build(households.household(name, hersteller_id=hersteller_id), mapping))
+            for name in names
+        ]
+    else:
+        builds = [("workspace", _elster_workspace_build(args, environ, hersteller_id, mapping))]
+    all_pass = True
+    for name, built in builds:
+        for issue in built.issues if built is not None else []:
+            params = " ".join(f"{k}={v}" for k, v in sorted(issue.params.items()))
+            print(f"{name} {args.year} to-do: {issue.code} {params}".rstrip())
+        if built is None or built.values is None:
+            print(f"{name} {args.year}: FAIL — not built (no tax office of a known federal state)")
+            all_pass = False
+            continue
+        request = {
+            "kind": "validate",
+            "data_type_version": f"ESt_{args.year}",
+            "xml": render.render(built.values, mapping),
+            "print": False,
+            "release_date_check": args.release_date_check,
+        }
+        result = process.run(request, timeout_s=args.timeout, environ=environ)
+        answer = result.answer or {}
+        passed = result.ok and not built.issues
+        code = answer.get("code")
+        outcome = (
+            f"no answer ({result.error}, exit {result.exit_code})"
+            if result.answer is None
+            else ("accepted" if result.ok else f"refused ({result.error})")
+        )
+        print(
+            f"{name} {args.year} validate: {'PASS' if passed else 'FAIL'} — {outcome}; "
+            f"ERiC {code if code is not None else '–'} {answer.get('code_name') or ''}; "
+            f"{len(built.issues)} to-do(s); {result.seconds:.2f} s"
+        )
+        for m in answer.get("messages") or []:
+            print(
+                f"  {m.get('kind')} field={m.get('field')} id={m.get('id')} rule={m.get('rule')} "
+                f"form={m.get('form_index')} line={m.get('line')}"
+            )
+        all_pass &= passed
+    return EXIT_OK if all_pass else EXIT_ERROR
+
+
+def _elster_workspace_build(args, environ, hersteller_id: str, mapping):
+    """The workspace's own return, read once in a read-only transaction."""
+    import time
+    from datetime import date as _date
+
+    from sqlalchemy import text
+
+    from hausbuch.db.session import workspace_transaction
+    from hausbuch.elster import builder
+    from hausbuch.services.elster_build import build_inputs
+    from hausbuch.settings import load_settings
+
+    try:
+        settings = load_settings(environ)
+    except (SettingsError, ValueError):
+        raise CliError(
+            "the app's settings are needed to read a workspace (the database URL and "
+            "HAUSBUCH_SESSION_KEY): run this inside the API container"
+        ) from None
+    engine = create_app_engine(settings.database_url, poolclass=pool.NullPool)
+    try:
+        with workspace_transaction(engine, args.workspace) as conn:
+            conn.execute(text("SET TRANSACTION READ ONLY"))
+            started = time.perf_counter()
+            inputs = build_inputs(
+                conn, settings, args.year, today=_date.today(), hersteller_id=hersteller_id
+            )
+            print(f"workspace {args.year}: read in {time.perf_counter() - started:.2f} s")
+    except SQLAlchemyError as exc:
+        detail = type(getattr(exc, "orig", None) or exc).__name__
+        raise CliError(f"could not read the workspace ({detail})") from None
+    finally:
+        engine.dispose()
+    return None if inputs is None else builder.build(inputs, mapping)
+
+
+def _elster_household_names() -> list[str]:
+    from hausbuch.elster import households
+
+    return households.names()
+
+
 def _elster_hersteller_id(args: argparse.Namespace, environ: Mapping[str, str]) -> str:
     value = (environ.get("HAUSBUCH_ELSTER_HERSTELLER_ID") or "").strip()
     if value:
@@ -2530,6 +2639,33 @@ def _parser() -> argparse.ArgumentParser:
     )
     spike.add_argument("--timeout", type=float, default=300.0, help="seconds per case")
     spike.set_defaults(command=elster_spike, command_name="elster-spike")
+
+    validate = commands.add_parser(
+        "elster-validate",
+        help="phase 12 step 2: build the year's return (a synthetic household or a workspace's "
+        "own data) and validate it through the real ERiC library; prints PASS or FAIL, the "
+        "to-dos, ERiC's code and its messages by field id and rule, never a value",
+    )
+    validate.add_argument(
+        "--fixture",
+        choices=("all", *_elster_household_names()),
+        help="build a synthetic household of hausbuch/elster/households.yaml, or all",
+    )
+    validate.add_argument(
+        "--workspace",
+        type=UUID,
+        help="without --fixture: build from this workspace's own data (inside the API "
+        "container); either way read the Hersteller-ID typed there when "
+        "HAUSBUCH_ELSTER_HERSTELLER_ID is not set",
+    )
+    validate.add_argument("--year", type=int, default=2026, choices=(2026,))
+    validate.add_argument(
+        "--release-date-check",
+        action="store_true",
+        help="validate with ERiC's release-date rule too (as a send would); default off",
+    )
+    validate.add_argument("--timeout", type=float, default=300.0, help="seconds per return")
+    validate.set_defaults(command=elster_validate, command_name="elster-validate")
 
     api = commands.add_parser("openapi", help="print the API's OpenAPI document")
     api.set_defaults(command=openapi, command_name="openapi")
