@@ -50,6 +50,16 @@ forms:
      reason: "D703: Riester (Anlage AV), built in step 2b; until then a year with a contract is refused or the claim waived (D700)"}
   - {form: ESt1A_U, status: planned, max_instances: 1,
      reason: "D703: Unterhalt (Anlage Unterhalt), built in step 2b; until then a year with payments is refused or the claim waived (D700)"}
+# D705 (7): whether a benefit's payer reports it to ELSTER (§32b Abs. 3 EStG, the
+# Leistungsmitteilung of VaSt_LErsL). A kind reported stays the payer's e-Daten; one not reported
+# is written into the return with its sum; a kind not listed is an open question.
+benefit_reporting:
+  elterngeld: reported
+  mutterschaftsgeld: reported
+  krankengeld: reported
+  arbeitslosengeld: reported
+  kurzarbeitergeld: reported
+  other: not_reported
 not_sent:
   - {key: result, sheet: anlage_n, reason: computed, note: "Einkünfte aus nichtselbständiger Arbeit: the Finanzamt computes them from the lines sent"}
   - {key: wk.itemised, sheet: anlage_n, reason: computed, note: "The sum of the Werbungskosten is not a field of the 2026 Anlage N"}
@@ -58,9 +68,6 @@ not_sent:
   - {key: trips.meals, sheet: anlage_n, reason: computed, note: "The Verpflegungspauschalen follow from the days sent on lines 79 to 82"}
   - {key: trips.total, sheet: anlage_n, reason: computed, note: "Lines 76 and 79 to 84 carry its parts"}
   - {key: header.completed, sheet: anlage_v, reason: draft_lacks_detail, note: "Line 7 wants the completion date (E0700103); the draft holds the year only"}
-questions_planned:
-  - {key: property.holiday_flat, scope: property, step: "2", note: "Line 10: let as a holiday flat in the year? Proposed „Nein“ when every tenancy of the year is a long-term lease; the person confirms; unanswered blocks (elster.questions_open)"}
-  - {key: property.short_term_letting, scope: property, step: "2", note: "Line 10: let for short stays in the year? Proposed and confirmed as property.holiday_flat"}
 fields:
   # --- Vorsatz
   - {key: vorsatz.case, form: Vorsatz, context: "", feldkennung: Unterfallart, type: code, format: "C", max_length: 2, repeat: once, required: true, source: "const:10"}
@@ -153,15 +160,15 @@ fields:
   - {key: training.total, form: N, context: "Wk/Fortb/Sum", feldkennung: E0204812, line: 67, type: euro_whole, format: "N", max_length: 12, rounding: up, repeat: per_owner, part: sum, source: "derived:rows_sum", adds: [E0204808], draft_source: "anlage_n:training.total"}
   - {key: other.ferry_flight, form: N, context: "Wk/Weitere_Wk/Flug", feldkennung: E0204801, line: 68, type: text, format: "C", max_length: 999, repeat: per_row, part: row, row_field: label, source: "derived:ferry_flight_label"}
   - {key: other.ferry_flight, form: N, context: "Wk/Weitere_Wk/Flug", feldkennung: E0204802, line: 68, type: euro_whole, format: "N", max_length: 12, rounding: up, repeat: per_row, part: row, row_field: amount, source: "anlage_n:other.ferry_flight"}
-  - {key: other.items, form: N, context: "Wk/Weitere_Wk/Sonst", feldkennung: E0205405, line: 69, type: text, format: "C", max_length: 999, repeat: per_row, part: row, row_field: label, source: "n_draft:components.other.items.label"}
-  - {key: other.items, form: N, context: "Wk/Weitere_Wk/Sonst", feldkennung: E0205406, line: 69, type: euro_whole, format: "N", max_length: 12, rounding: up, repeat: per_row, part: row, row_field: amount, source: "n_draft:components.other.items.amount"}
+  - {key: other.items, form: N, context: "Wk/Weitere_Wk/Sonst", feldkennung: E0205405, line: 69, type: text, format: "C", max_length: 999, repeat: per_row, part: row, row_field: label, source: "derived:other_item_label"}
+  - {key: other.items, form: N, context: "Wk/Weitere_Wk/Sonst", feldkennung: E0205406, line: 69, type: euro_whole, format: "N", max_length: 12, rounding: up, repeat: per_row, part: row, row_field: amount, source: "derived:other_item_amount"}
   - {key: other.total, form: N, context: "Wk/Weitere_Wk/Sum", feldkennung: E0204803, line: 71, type: euro_whole, format: "U", max_length: 12, rounding: up, repeat: per_owner, part: sum, source: "derived:rows_sum", adds: [E0204802, E0205406], draft_source: "anlage_n:other.total"}
-  - {key: trips.fares, form: N, context: "Wk/AWT/Fahrt", feldkennung: E0205003, line: 73, type: text, format: "C", max_length: 999, repeat: per_row, part: row, row_field: label, source: "n_draft:components.trips.trips.label"}
-  - {key: trips.fares, form: N, context: "Wk/AWT/Fahrt", feldkennung: E0205004, line: 73, type: euro_whole, format: "U", max_length: 12, rounding: up, repeat: per_row, part: row, row_field: amount, source: "n_draft:components.trips.trips.fares"}
-  - {key: trips.lodging, form: N, context: "Wk/AWT/Uebernacht", feldkennung: E0206301, line: 74, type: text, format: "C", max_length: 999, repeat: per_row, part: row, row_field: label, source: "n_draft:components.trips.trips.label"}
-  - {key: trips.lodging, form: N, context: "Wk/AWT/Uebernacht", feldkennung: E0206302, line: 74, type: euro_whole, format: "U", max_length: 12, rounding: up, repeat: per_row, part: row, row_field: amount, source: "n_draft:components.trips.trips.lodging"}
-  - {key: trips.other, form: N, context: "Wk/AWT/Reisenebenk", feldkennung: E0206402, line: 75, type: text, format: "C", max_length: 999, repeat: per_row, part: row, row_field: label, source: "n_draft:components.trips.trips.label"}
-  - {key: trips.other, form: N, context: "Wk/AWT/Reisenebenk", feldkennung: E0206406, line: 75, type: euro_whole, format: "U", max_length: 12, rounding: up, repeat: per_row, part: row, row_field: amount, source: "n_draft:components.trips.trips.other"}
+  - {key: trips.fares, form: N, context: "Wk/AWT/Fahrt", feldkennung: E0205003, line: 73, type: text, format: "C", max_length: 999, repeat: per_row, part: row, row_field: label, source: "n_draft:components.trips.trips[reimbursement=partial,none].label"}
+  - {key: trips.fares, form: N, context: "Wk/AWT/Fahrt", feldkennung: E0205004, line: 73, type: euro_whole, format: "U", max_length: 12, rounding: up, repeat: per_row, part: row, row_field: amount, source: "n_draft:components.trips.trips[reimbursement=partial,none].fares"}
+  - {key: trips.lodging, form: N, context: "Wk/AWT/Uebernacht", feldkennung: E0206301, line: 74, type: text, format: "C", max_length: 999, repeat: per_row, part: row, row_field: label, source: "n_draft:components.trips.trips[reimbursement=partial,none].label"}
+  - {key: trips.lodging, form: N, context: "Wk/AWT/Uebernacht", feldkennung: E0206302, line: 74, type: euro_whole, format: "U", max_length: 12, rounding: up, repeat: per_row, part: row, row_field: amount, source: "n_draft:components.trips.trips[reimbursement=partial,none].lodging"}
+  - {key: trips.other, form: N, context: "Wk/AWT/Reisenebenk", feldkennung: E0206402, line: 75, type: text, format: "C", max_length: 999, repeat: per_row, part: row, row_field: label, source: "n_draft:components.trips.trips[reimbursement=partial,none].label"}
+  - {key: trips.other, form: N, context: "Wk/AWT/Reisenebenk", feldkennung: E0206406, line: 75, type: euro_whole, format: "U", max_length: 12, rounding: up, repeat: per_row, part: row, row_field: amount, source: "n_draft:components.trips.trips[reimbursement=partial,none].other"}
   - {key: trips.costs, form: N, context: "Wk/AWT/Sum", feldkennung: E0205518, line: 76, type: euro_whole, format: "U", max_length: 12, rounding: up, repeat: per_owner, part: sum, source: "derived:rows_sum", adds: [E0205004, E0206302, E0206406], draft_source: "anlage_n:trips.costs"}
   - {key: trips.reimbursed, form: N, context: "Wk/AWT/Rk_Ersatz", feldkennung: E0205608, line: 78, type: euro_whole, format: "U", max_length: 12, rounding: down, repeat: per_owner, source: "anlage_n:trips.reimbursed"}
   - {key: trips.day_trip_days, form: N, context: "Wk/VMA/Inl", feldkennung: E0205201, line: 79, type: count, format: "G", max_length: 3, repeat: per_owner, source: "derived:trip_day_trip_days"}
@@ -179,7 +186,7 @@ fields:
   - {key: header.sold, form: V, context: "Allg/Lage", feldkennung: E0700606, line: 8, type: date, format: "D", max_length: 10, repeat: per_property, source: "v_draft:header.sold"}
   - {key: header.holiday_flat, form: V, context: "Allg/Nutzung", feldkennung: E0700703, line: 10, type: yes_no, format: "Y", repeat: per_property, required: true, source: "answer:property.holiday_flat"}
   - {key: header.short_term, form: V, context: "Allg/Nutzung", feldkennung: E0700705, line: 10, type: yes_no, format: "Y", repeat: per_property, required: true, source: "answer:property.short_term_letting"}
-  - {key: header.let_to_relatives, form: V, context: "Allg/Nutzung", feldkennung: E0700704, line: 10, type: yes_no, format: "Y", repeat: per_property, required: true, source: "derived:let_to_relatives"}
+  - {key: header.let_to_relatives, form: V, context: "Allg/Nutzung", feldkennung: E0700704, line: 10, type: yes_no, format: "Y", repeat: per_property, required: true, source: "answer:property.let_to_relatives"}
   - {key: header.living_area, form: V, context: "Allg/Flaechen", feldkennung: E0700702, line: 11, type: count, format: "U", max_length: 15, repeat: per_property, source: "derived:living_area_whole"}
   - {key: income.rent_units, form: V, context: "Einn/Mieteinn/Whg/Einz", feldkennung: E0701202, line: 13, type: text, format: "C", max_length: 999, repeat: per_row, part: row, row_field: label, source: "v_draft:unit_rows.label"}
   - {key: income.rent_units, form: V, context: "Einn/Mieteinn/Whg/Einz", feldkennung: E0700302, line: 13, type: number, format: "%", max_length: 16, repeat: per_row, part: row, row_field: area, source: "v_draft:unit_rows.area_m2"}
@@ -242,18 +249,19 @@ fields:
   - {key: result.owner_b, form: V, context: "Erm_Zuord_Ek", feldkennung: E0701802, line: 86, type: euro_whole, format: "N", max_length: 12, rounding: down, repeat: per_property, source: "derived:placed_share", draft_source: "anlage_v:result.owner_b"}
   - {key: reduced_rent.cut_percent, form: V, context: "Verbilligt", feldkennung: E0708601, line: 87, type: number, format: "%", max_length: 16, repeat: per_property, source: "anlage_v:reduced_rent.cut_percent"}
   # --- Anlage Vorsorgeaufwand (contexts per person)
+  - {key: vor.statutory.person, form: VOR, context: "Beitr_g_KV_PV_Inl", feldkennung: Person, type: code, format: "H", repeat: per_owner, required: true, source: "derived:person"}
+  - {key: vor.statutory.supplementary_health, form: VOR, context: "Beitr_g_KV_PV_Inl/And_Pers", feldkennung: E2002206, line: 22, type: euro_whole, format: "N", max_length: 6, rounding: up, repeat: per_owner, source: "derived:supplementary_health_sum"}
   - {key: vor.other.disability, form: VOR, context: "Weit_Sons_VorAW/A_B_LP/ErwU_BU_Vers/Einz", feldkennung: E2001501, line: 45, type: text, format: "C", max_length: 999, repeat: per_row, part: row, row_field: label, source: "fact:other_insurance.items[insurance_type=disability].payee_label"}
   - {key: vor.other.disability, form: VOR, context: "Weit_Sons_VorAW/A_B_LP/ErwU_BU_Vers/Einz", feldkennung: E2001502, line: 45, type: euro_whole, format: "N", max_length: 12, rounding: up, repeat: per_row, part: row, row_field: amount, source: "fact:other_insurance.items[insurance_type=disability].amount"}
   - {key: vor.other.disability, form: VOR, context: "Weit_Sons_VorAW/A_B_LP/ErwU_BU_Vers/Sum", feldkennung: E2001503, line: 45, type: euro_whole, format: "N", max_length: 12, rounding: up, repeat: once, part: sum, source: "derived:rows_sum", adds: [E2001502]}
   - {key: vor.other.liability, form: VOR, context: "Weit_Sons_VorAW/A_B_LP/U_HP_Ris_Vers/Einz", feldkennung: E2001801, line: 46, type: text, format: "C", max_length: 999, repeat: per_row, part: row, row_field: label, source: "fact:other_insurance.items[insurance_type=liability,car_liability,accident,term_life].payee_label"}
   - {key: vor.other.liability, form: VOR, context: "Weit_Sons_VorAW/A_B_LP/U_HP_Ris_Vers/Einz", feldkennung: E2001802, line: 46, type: euro_whole, format: "N", max_length: 12, rounding: up, repeat: per_row, part: row, row_field: amount, source: "fact:other_insurance.items[insurance_type=liability,car_liability,accident,term_life].amount"}
   - {key: vor.other.liability, form: VOR, context: "Weit_Sons_VorAW/A_B_LP/U_HP_Ris_Vers/Sum", feldkennung: E2001803, line: 46, type: euro_whole, format: "N", max_length: 12, rounding: up, repeat: once, part: sum, source: "derived:rows_sum", adds: [E2001802]}
-  - {key: vor.statutory.person, form: VOR, context: "Beitr_g_KV_PV_Inl", feldkennung: Person, type: code, format: "H", repeat: per_owner, required: true, source: "derived:person"}
-  - {key: vor.statutory.supplementary_health, form: VOR, context: "Beitr_g_KV_PV_Inl/And_Pers", feldkennung: E2002206, line: 22, type: euro_whole, format: "N", max_length: 6, rounding: up, repeat: per_owner, source: "derived:supplementary_health_sum"}
   # --- Anlage Sonderausgaben
   - {key: sa.church_tax_paid, form: SA, context: "KiSt/Gezahlt/Einz", feldkennung: E0108003, line: 4, type: text, format: "C", max_length: 999, repeat: per_row, part: row, row_field: label, source: "derived:church_tax_label"}
   - {key: sa.church_tax_paid, form: SA, context: "KiSt/Gezahlt/Einz", feldkennung: E0108004, line: 4, type: euro_cent, format: "%", max_length: 15, repeat: per_row, part: row, row_field: amount, source: "derived:church_tax_withheld"}
   - {key: sa.church_tax_paid, form: SA, context: "KiSt/Gezahlt/Sum", feldkennung: E0107601, line: 4, type: euro_whole, format: "U", max_length: 12, rounding: up, repeat: once, part: sum, source: "derived:rows_sum", adds: [E0108004]}
+  - {key: sa.church_tax_refunded, form: SA, context: "KiSt/Erstattet", feldkennung: E0107602, line: 4, type: euro_whole, format: "U", max_length: 12, repeat: once, rounding: down, source: "derived:church_tax_refunded"}
   - {key: sa.donations, form: SA, context: "Zuw/Sp_MB/Foerd_st_beg_Zw_Inl/Einz", feldkennung: E0108102, line: 5, type: text, format: "C", max_length: 999, repeat: per_row, part: row, row_field: label, source: "fact:special_expense[expense_class=donation].recipient_label"}
   - {key: sa.donations, form: SA, context: "Zuw/Sp_MB/Foerd_st_beg_Zw_Inl/Einz", feldkennung: E0108103, line: 5, type: euro_whole, format: "G", max_length: 12, rounding: up, repeat: per_row, part: row, row_field: amount, source: "fact:special_expense[expense_class=donation].amount"}
   - {key: sa.donations, form: SA, context: "Zuw/Sp_MB/Foerd_st_beg_Zw_Inl/Sum_Best", feldkennung: E0108105, line: 5, type: euro_whole, format: "G", max_length: 12, rounding: up, repeat: once, part: sum, source: "derived:rows_sum", adds: [E0108103]}
@@ -280,8 +288,8 @@ fields:
   - {key: child.relation_b, form: Kind, context: "K_Verh/K_Verh_B", feldkennung: E0500808, line: 10, type: code, format: "H", repeat: per_child, source: "identity:child.relation_b"}
   - {key: child.relation_b_period, form: Kind, context: "K_Verh/K_Verh_B", feldkennung: E0500805, line: 10, type: period, format: "B", max_length: 11, repeat: per_child, source: "derived:child_period"}
   - {key: child.childcare, form: Kind, context: "KBK/Art/Einz", feldkennung: E0506101, line: 68, type: text, format: "C", max_length: 999, repeat: per_row, part: row, row_field: label, source: "fact:childcare_cost.payee_label"}
-  - {key: child.childcare, form: Kind, context: "KBK/Art/Einz", feldkennung: E0506103, line: 68, type: period, format: "B", max_length: 11, repeat: per_row, part: row, row_field: period, source: "derived:child_period"}
+  - {key: child.childcare, form: Kind, context: "KBK/Art/Einz", feldkennung: E0506103, line: 68, type: period, format: "B", max_length: 11, repeat: per_row, part: row, row_field: period, source: "derived:childcare_period"}
   - {key: child.childcare, form: Kind, context: "KBK/Art/Einz", feldkennung: E0506104, line: 68, type: euro_whole, format: "G", max_length: 12, rounding: up, repeat: per_row, part: row, row_field: amount, source: "fact:childcare_cost.amount"}
   - {key: child.childcare, form: Kind, context: "KBK/Art/Sum", feldkennung: E0506105, line: 68, type: euro_whole, format: "G", max_length: 12, rounding: up, repeat: per_child, part: sum, source: "derived:rows_sum", adds: [E0506104]}
-  - {key: child.parents_household, form: Kind, context: "KBK/Ang_HH/Gem_HH_Elt", feldkennung: E0504807, line: 70, type: period, format: "B", max_length: 11, repeat: per_child, source: "derived:child_period"}
-  - {key: child.our_household, form: Kind, context: "KBK/Ang_HH/Gem_HH_Elt", feldkennung: E0504808, line: 70, type: period, format: "B", max_length: 11, repeat: per_child, source: "derived:child_period"}
+  - {key: child.parents_household, form: Kind, context: "KBK/Ang_HH/Gem_HH_Elt", feldkennung: E0504807, line: 70, type: period, format: "B", max_length: 11, repeat: per_child, source: "derived:parents_household_period"}
+  - {key: child.our_household, form: Kind, context: "KBK/Ang_HH/Gem_HH_Elt", feldkennung: E0504808, line: 70, type: period, format: "B", max_length: 11, repeat: per_child, source: "derived:child_household_period"}

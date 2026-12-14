@@ -41,6 +41,8 @@ from hausbuch.db.tables import owner as owner_table
 from hausbuch.db.tables import property_ as property_table
 from hausbuch.db.tables import questionnaire_answer as answer_table
 from hausbuch.db.tables import tax_input as tax_input_table
+from hausbuch.db.tables import tenancy as tenancy_table
+from hausbuch.db.tables import unit as unit_table
 from hausbuch.db.tables import workspace as workspace_table
 from hausbuch.rules.errors import (
     QUESTIONNAIRE_NOT_CURRENT,
@@ -176,6 +178,22 @@ def _private_costs(conn: Connection, tax_year: int) -> list[TaxInputFact]:
     ]
 
 
+def long_term_let(conn: Connection, tax_year: int) -> list[UUID]:
+    """The properties whose every lease of the year is long-term (one read of the leases)."""
+    t, u = tenancy_table.c, unit_table.c
+    rows = conn.execute(
+        select(u.property_id, t.start_date, t.end_date, t.fixed_term_until).join_from(
+            tenancy_table, unit_table, t.unit_id == u.id
+        )
+    ).all()
+    leases: dict[UUID, list] = {}
+    for r in rows:
+        leases.setdefault(r.property_id, []).append(
+            (r.start_date, r.end_date or r.fixed_term_until)
+        )
+    return [p for p, ls in leases.items() if rules.long_term_only(ls, tax_year)]
+
+
 def questionnaire_view(conn: Connection, tax_year: int) -> QuestionnaireView:
     """GET /tax/questionnaire (§5.11): nothing is written; the proposed rows are what a "yes"
     would record once the user confirms them. RuleError tax.no_rule_set before every file."""
@@ -191,6 +209,7 @@ def questionnaire_view(conn: Connection, tax_year: int) -> QuestionnaireView:
         properties,
         prior_tax_rows=_private_costs(conn, tax_year - 1),
         rule_set=rules_for(tax_year),
+        long_term_let=long_term_let(conn, tax_year),
     )
     by_slot = {(a.question_key, a.owner_id, a.property_id): a for a in answers}
     return QuestionnaireView(

@@ -23,8 +23,9 @@ Comparison rules for the rule tests (step 1):
   Steuerklasse-1–5 certificates and the `pay.*_class_6` lines the Steuerklasse-6 ones (the
   form's two columns, D99), while `gross` is the sum of both; the other pay lines, the
   `_class_6` lines, `commute.employer_tax_free`/`_flat_taxed`, `dues.associations`,
-  `equipment.total`, `work_room.amount`, `training.total`, `other.total` (telecom plus the
-  other expenses) when not zero; `home_office.days_*` carry the day counts. Route lines
+  `equipment.total`, `work_room.amount`, `training.total`, `other.ferry_flight` (the ferry and
+  flight rows, phase 12 D705 (5)), `other.total` (telecom plus the other expenses) when not
+  zero; `home_office.days_*` carry the day counts. Route lines
   (`commute.route_N.*`) are not asserted here (commute.yaml asserts the amounts). Zeilen and
   Kennzahlen never are.
 - An `expect` field left out (None) is not asserted; an `error` names the RuleError code.
@@ -521,6 +522,15 @@ def _draft_n(facts: OwnerReturnFacts, year: int) -> dict:
             office.days_no_other_workplace if office else 0
         ),
         "training.total": training,
+        # phase 12 D705 (5): Fähr- und Flugkosten on their own line, inside other.total
+        "other.ferry_flight": sum(
+            (
+                r.value.amount or ZERO
+                for r in this_year
+                if r.kind is K.OTHER_EXPENSE and r.value.expense_class == "ferry_flight"
+            ),
+            ZERO,
+        ),
         "other.total": telecom + other,
         "trips.costs": sum((t["fares"] + t["lodging"] + t["other"] for t in open_trips), ZERO),
         "trips.meals": sum((t["meals"] for t in open_trips), ZERO),

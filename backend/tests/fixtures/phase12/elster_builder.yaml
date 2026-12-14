@@ -1,0 +1,527 @@
+# Phase 12 step 2 (docs/phases/phase-12.md §15, D702, D693, Q-O424, Q-O425): the builder's
+# contract, from what a workspace stores (a household of src/hausbuch/elster/households.yaml:
+# the drafts of phase 3 and 4b, the facts, the identities, the answers) to the placed values
+# (schemas.elster.ElsterValue) and the gaps (schemas.elster.ElsterIssue). The renderer's
+# contract, from the placed values to the XML, is elster_xml.yaml.
+#
+# A case names its `household` and may change it first: `set` puts a value at a slash-separated path of
+# the household's raw data (a list index is a number; `null` removes the value), `append` adds
+# items to a list at a path. Then it states one or more of:
+# - `values_of`: the placed values equal that elster_xml.yaml case's values exactly (key, part,
+#   row_field, person, instance, row, value, draft, send_edaten; the sources are ids here and
+#   labels there, so they are compared by being present);
+# - `golden`: the rendered XML, with the placeholders put back, is that golden file byte for byte;
+# - `present`: placed values that must be among the builder's (the same fields as an
+#   elster_xml value; a field left out is not compared); `absent`: values that must not be;
+# - `issues`: exactly the to-dos the builder returns, by code and params (empty: none).
+# Every placed value names at least one source (principle 2), in every case.
+
+cases:
+  - name: joint_two_employees_one_flat
+    household: joint_two_employees_one_flat
+    values_of: joint_two_employees_one_flat
+    golden: joint_two_employees_one_flat.xml
+    issues: []
+
+  - name: one_owner_no_pay
+    # D195: owner B has no Anlage N draft; owner B is still on ESt 1 A.
+    household: one_owner_no_pay
+    values_of: one_owner_no_pay
+    golden: one_owner_no_pay.xml
+    issues: []
+
+  - name: child_born_in_year
+    # Anlage Kind from the child fact and its identity; owner B's Elterngeld rows are placed
+    # with their e-Daten sum and left to the Finanzamt (D693 as amended).
+    household: child_born_in_year
+    values_of: child_born_in_year
+    golden: child_born_in_year.xml
+    issues: []
+
+  - name: identity_missing_is_a_gap
+    # §6, first row: an identity field the return needs and nobody typed is a to-do naming the
+    # field; nothing is placed for it.
+    household: joint_two_employees_one_flat
+    set:
+      owners/1/identity/idnr: null
+      household/identity/tax_number: null
+    absent:
+      - {key: vorsatz.idnr, person: B}
+      - {key: vorsatz.tax_number}
+    issues:
+      - {code: elster.gap, params: {form: Vorsatz, key: vorsatz.idnr, person: B, field: owner.idnr}}
+      - {code: elster.gap, params: {form: Vorsatz, key: vorsatz.tax_number, field: household.tax_number}}
+
+  - name: required_identity_missing_is_a_gap
+    # A field ELSTER requires (owner A's birth date on ESt 1 A) is a gap like any other.
+    household: joint_two_employees_one_flat
+    set:
+      owners/0/identity/birth_date: null
+    absent:
+      - {key: owner.birth_date, person: A}
+    issues:
+      - {code: elster.gap, params: {form: ESt1A, key: owner.birth_date, person: A, field: owner.birth_date}}
+
+  - name: holiday_flat_unanswered_is_an_open_question
+    # Review of 14 Dec 2026, finding 6: holiday flat and short-term letting are a person's
+    # answers per property and year; without them nothing is placed and the question is open.
+    household: joint_two_employees_one_flat
+    set:
+      properties/0/answers:  # only „an Angehörige vermietet“ answered (D705 (16))
+        - {key: property.let_to_relatives, value: "no", answer_id: "@answer_relatives_1", confirmed: true}
+    absent:
+      - {key: header.holiday_flat, instance: 1}
+      - {key: header.short_term, instance: 1}
+    issues:
+      - {code: elster.questions_open, params: {key: property.holiday_flat, instance: "1"}}
+      - {code: elster.questions_open, params: {key: property.short_term_letting, instance: "1"}}
+
+  - name: holiday_flat_proposed_not_confirmed_is_open
+    # The app proposed „Nein“ (every tenancy a long-term lease); until a person confirms, the
+    # question stays open and nothing is placed.
+    household: joint_two_employees_one_flat
+    set:
+      properties/0/answers:
+        - {key: property.holiday_flat, value: "no", confirmed: false}
+        - {key: property.short_term_letting, value: "no", confirmed: false}
+        - {key: property.let_to_relatives, value: "no", answer_id: "@answer_relatives_1", confirmed: true}
+    absent:
+      - {key: header.holiday_flat, instance: 1}
+    issues:
+      - {code: elster.questions_open, params: {key: property.holiday_flat, instance: "1"}}
+      - {code: elster.questions_open, params: {key: property.short_term_letting, instance: "1"}}
+
+  - name: other_insurance_of_kind_other_is_a_gap
+    # Q-O425 as answered: an insurance of type `other` goes on no line until a person says which
+    # kind it is; the liability insurance beside it goes on its line.
+    household: joint_two_employees_one_flat
+    append:
+      facts:
+        - {id: "@insurance_a", owner_id: "@owner_a", kind: other_insurance, tax_year: 2026, value: {amount: "200.00", items: [{insurance_type: liability, payee_label: Haftpflicht Beispiel, amount: "80.00"}, {insurance_type: other, amount: "120.00"}]}}
+    present:
+      - {key: vor.other.liability, part: row, row_field: label, row: 1, value: Haftpflicht Beispiel}
+      - {key: vor.other.liability, part: row, row_field: amount, row: 1, value: "80.00"}
+      - {key: vor.other.liability, part: sum, value: "80"}
+    absent:
+      - {key: vor.other.liability, part: row, row: 2}
+    issues:
+      - {code: elster.gap, params: {form: VOR, key: vor.other, field: insurance_type, insurance_type: other}}
+
+  - name: v_rows_that_do_not_add_up_go_as_one_row
+    # D702: the rows of a block are the line's own sources; when they do not add up to the
+    # draft's line, the line goes out as one row under its own label, so no figure is invented.
+    household: joint_two_employees_one_flat
+    set:
+      properties/0/rows/wk.interest:
+        - {label: Bank A, amount: "7000.00", sources: [{kind: loan, id: "@loan_1"}]}
+    present:
+      - {key: wk.interest, part: row, row_field: label, instance: 1, row: 1, value: Schuldzinsen}
+      - {key: wk.interest, part: row, row_field: amount, instance: 1, row: 1, value: "7300.40"}
+      - {key: wk.interest, part: sum, instance: 1, value: "7301", draft: "7300.40"}
+    issues: []
+
+  - name: church_tax_withheld_on_sonderausgaben
+    # D693: Anlage Sonderausgaben line 4 is not e-Daten; the church tax withheld on pay goes
+    # there per owner from the certificates' lines (the row in cents, the sum rounded up).
+    household: joint_two_employees_one_flat
+    append:
+      owners/0/anlage_n/lines:
+        - {key: pay.church_tax, label: Kirchensteuer, amount: "649.63", sources: [{kind: return_input, id: "@wage_a"}]}
+    present:
+      - {key: sa.church_tax_paid, part: row, row_field: label, row: 1, value: Kirchensteuer laut Lohnsteuerbescheinigung}
+      - {key: sa.church_tax_paid, part: row, row_field: amount, row: 1, value: "649.63"}
+      - {key: sa.church_tax_paid, part: sum, value: "650"}
+    issues: []
+
+  - name: removal_costs_on_anlage_n
+    # D703 (step 2b): a job-related removal is a row of „Weitere Werbungskosten“ (line 69):
+    # the owner's other_expense row of class job_move, which phase 4b's rule sums like any
+    # other cost of that block; its sum is the sum of the rounded rows.
+    household: joint_two_employees_one_flat
+    set:
+      owners/0/anlage_n/wk_itemised: "3523.50"
+      owners/0/anlage_n/wk_applied: "3523.50"
+      owners/0/anlage_n/result: "48476.50"
+      owners/0/anlage_n/components/other:
+        amount: "1266.00"
+        items:
+          - {input_id: "@account_fee_a", label: Kontoführung, amount: "16.00", flat: true}
+          - {input_id: "@move_a", label: "Umzug (beruflich): Spedition", amount: "1250.00"}
+      owners/0/anlage_n/lines/11:
+        {key: other.total, label: Weitere Werbungskosten, amount: "1266.00", sources: [{kind: return_input, id: "@account_fee_a"}, {kind: return_input, id: "@move_a"}]}
+    append:
+      facts:
+        - {id: "@move_a", owner_id: "@owner_a", kind: other_expense, tax_year: 2026, value: {expense_class: job_move, label: "Umzug (beruflich): Spedition", amount: "1250.00"}}
+    present:
+      - {key: other.items, part: row, row_field: label, person: A, row: 2, value: "Umzug (beruflich): Spedition"}
+      - {key: other.items, part: row, row_field: amount, person: A, row: 2, value: "1250.00"}
+      - {key: other.total, part: sum, person: A, value: "1266", draft: "1266.00"}
+    issues: []
+
+  - name: rent_without_umlagen_is_a_gap
+    # ERiC rule 100750265 (step 1's VM run): rent on the Anlage V and nothing about the
+    # passed-on operating costs (an amount, a settlement, or „not separately agreed“) is
+    # refused. The builder places no zero and names the line as a to-do instead.
+    household: joint_two_employees_one_flat
+    set:
+      properties/0/draft/lines/1: {key: income.umlagen, label: Umlagen, amount: "0.00", sources: [{kind: allocation, id: "@rent_1"}]}
+    absent:
+      - {key: income.umlagen, instance: 1}
+    issues:
+      - {code: elster.gap, params: {form: V, key: income.umlagen, instance: "1"}}
+
+  - name: let_to_relatives_unanswered_is_an_open_question
+    # Anlage V line 10 asks whether the flat is let to relatives (ERiC rule 100700069). The
+    # app stores no tenant's relation: Q-O431 (D705 (16)) makes it a question per property,
+    # never proposed; unanswered it is open and nothing is placed, never a „Nein“.
+    household: joint_two_employees_one_flat
+    set:
+      properties/0/answers:
+        - {key: property.holiday_flat, value: "no", answer_id: "@answer_holiday_flat_1", confirmed: true}
+        - {key: property.short_term_letting, value: "no", answer_id: "@answer_short_term_1", confirmed: true}
+    absent:
+      - {key: header.let_to_relatives, instance: 1}
+    issues:
+      - {code: elster.questions_open, params: {key: property.let_to_relatives, instance: "1"}}
+
+  # --- The step 2 review (14 Dec 2026, D705) -----------------------------------------------
+
+  - name: owner_without_pay_source_is_a_gap
+    # D705 (6): only „Kein Arbeitslohn“ leaves an owner's Anlage N out without a word; an
+    # owner of whose pay nothing is known is the to-do „Lohnsteuerbescheinigung fehlt“.
+    household: one_owner_no_pay
+    set:
+      owners/1/pay: none
+    absent:
+      - {key: pay.gross, person: B}
+    issues:
+      - {code: elster.gap, params: {form: N, key: pay.gross, person: B, field: wage_certificate}}
+
+  - name: draft_findings_are_read_from_the_drafts
+    # D705 (11): a warning of severity `warning` (not `info`), a provisional line and an
+    # Anlage N of status `estimate` are each one finding; the builder's own output is unchanged.
+    household: joint_two_employees_one_flat
+    set:
+      owners/1/anlage_n/status: estimate
+      properties/0/draft/lines/3/provisional: true
+    append:
+      owners/0/anlage_n/warnings:
+        - {code: anlage_n.church_mismatch, severity: warning}
+        - {code: anlage_n.form_provisional, severity: info}
+    values_of: joint_two_employees_one_flat
+    issues: []
+    findings:
+      - {form: N, subject: A, kind: warning, code: anlage_n.church_mismatch}
+      - {form: N, subject: B, kind: estimate, code: anlage_n.estimate}
+      - {form: V, subject: "@property_1", kind: provisional_line, code: wk.afa}
+
+  - name: unknown_draft_line_is_not_lost
+    # D705 (1), the safety net: a non-zero draft line the mapping does not place, list as
+    # not sent, or leave to the e-Daten is a blocker naming the line, never dropped.
+    household: joint_two_employees_one_flat
+    append:
+      properties/0/draft/lines:
+        - {key: wk.something_new, label: Neue Kostenart, amount: "50.00", sources: [{kind: property, id: "@property_1"}]}
+    issues:
+      - {code: elster.line_not_placed, params: {form: V, key: wk.something_new, instance: "1"}}
+
+  - name: sum_that_lost_a_part_is_not_placed_silently
+    # D705 (1): a derived sum differing from its draft line by at least its row count lost a
+    # row on the way (here: the draft says 100.00, the rows give 16).
+    household: joint_two_employees_one_flat
+    set:
+      owners/0/anlage_n/lines/11/amount: "100.00"
+    issues:
+      - {code: elster.line_not_placed, params: {form: N, key: other.total, person: A}}
+
+  - name: work_room_alone_is_one_row
+    # D705 (2): a block whose sources are single values (the work room) is one row.
+    household: joint_two_employees_one_flat
+    set:
+      owners/0/anlage_n/components/work_room:
+        {amount: "1800.00", input_id: "@work_room_a", months: 12, actual: "1800.00", flat: "1260.00", method: actual}
+      owners/0/anlage_n/wk_itemised: "4073.50"
+      owners/0/anlage_n/wk_applied: "4073.50"
+      owners/0/anlage_n/result: "47926.50"
+    append:
+      owners/0/anlage_n/lines:
+        - {key: work_room.amount, label: Arbeitszimmer, amount: "1800.00", sources: [{kind: return_input, id: "@work_room_a"}]}
+    present:
+      - {key: work_room.amount, part: row, row_field: label, person: A, row: 1, value: Häusliches Arbeitszimmer}
+      - {key: work_room.amount, part: row, row_field: amount, person: A, row: 1, value: "1800.00"}
+      - {key: work_room.amount, part: sum, person: A, value: "1800", draft: "1800.00"}
+    issues: []
+
+  - name: trips_as_phase_4b_counts_them
+    # D705 (3): the rows and days are exactly phase 4b's Trips.lines() set: the trip paid back
+    # in full is no cost and is left out (no row, no days). Line 82's breakfast cut counts only
+    # the trip without a hotel cost (with one, the cut is already inside line 74's lodging).
+    household: joint_two_employees_one_flat
+    set:
+      owners/0/anlage_n/components/trips:
+        amount: "389.70"
+        trips:
+          - {input_id: "@trip_paid_back", label: Messe Beispielstadt, reimbursement: full, fares: "200.00", hotel: "150.00", breakfast_cut: "5.60", lodging: "144.40", other: "10.00", full_days: 1, travel_days: 2, day_trip_days: 0, meals: "50.40", total: "404.80", reimbursed: "404.80", deductible: "0.00"}
+          - {input_id: "@trip_hotel", label: Schulung Musterstadt, reimbursement: none, fares: "120.50", hotel: "200.00", breakfast_cut: "5.60", lodging: "194.40", other: "0.00", full_days: 0, travel_days: 2, day_trip_days: 0, meals: "22.40", total: "337.30", reimbursed: "0.00", deductible: "337.30"}
+          - {input_id: "@trip_no_hotel", label: Kundentermin Beispielort, reimbursement: none, fares: "30.00", hotel: "0.00", breakfast_cut: "5.60", lodging: "0.00", other: "0.00", full_days: 0, travel_days: 2, day_trip_days: 0, meals: "22.40", total: "52.40", reimbursed: "0.00", deductible: "52.40"}
+      owners/0/anlage_n/wk_itemised: "2663.20"
+      owners/0/anlage_n/wk_applied: "2663.20"
+      owners/0/anlage_n/result: "49336.80"
+    append:
+      owners/0/anlage_n/lines:
+        - {key: trips.costs, label: Reisekosten, amount: "344.90", sources: [{kind: return_input, id: "@trip_hotel"}, {kind: return_input, id: "@trip_no_hotel"}]}
+        - {key: trips.meals, label: Verpflegung, amount: "44.80", sources: [{kind: return_input, id: "@trip_hotel"}, {kind: return_input, id: "@trip_no_hotel"}]}
+        - {key: trips.total, label: Reisekosten gesamt, amount: "389.70", sources: [{kind: return_input, id: "@trip_hotel"}, {kind: return_input, id: "@trip_no_hotel"}]}
+    present:
+      - {key: trips.fares, part: row, row_field: label, person: A, row: 1, value: Schulung Musterstadt}
+      - {key: trips.fares, part: row, row_field: amount, person: A, row: 1, value: "120.50"}
+      - {key: trips.fares, part: row, row_field: label, person: A, row: 2, value: Kundentermin Beispielort}
+      - {key: trips.lodging, part: row, row_field: amount, person: A, row: 1, value: "194.40"}
+      - {key: trips.costs, part: sum, person: A, value: "346", draft: "344.90"}
+      - {key: trips.travel_days, person: A, value: "4"}
+      - {key: trips.meal_cut, person: A, value: "5.60"}
+    absent:
+      - {key: trips.fares, part: row, row_field: label, person: A, value: Messe Beispielstadt}
+      - {key: trips.other, part: row, row_field: amount, person: A}
+      - {key: trips.full_days, person: A}
+      - {key: trips.fares, part: row, row_field: amount, person: A, row: 3}
+    issues: []
+
+  - name: a_missing_label_is_a_gap_on_its_own_row
+    # D705 (4): a row's fields stay together per source item. The first craftsman's bill has
+    # no describing text: its amount is row 1 and the gap names row 1; the second keeps its
+    # own text on row 2. A §35a cost paid in cash does not count (§35a Abs. 5 S. 3): it is not
+    # placed and is a gap of its own, as phase 4b's household summary refuses it.
+    household: joint_two_employees_one_flat
+    set:
+      facts/3: {id: "@services_1", kind: household_services, tax_year: 2026, value: {service_class: handwerker, labour_cost: "900.00", paid_to_account: true, source: own_invoice}}
+    append:
+      facts:
+        - {id: "@services_cash", kind: household_services, tax_year: 2026, value: {service_class: handwerker, labour_cost: "400.00", paid_to_account: false, source: own_invoice, service_text: Bar bezahlt}}
+    present:
+      - {key: ha.craftsmen, part: row, row_field: amount, row: 1, value: "900.00"}
+      - {key: ha.craftsmen, part: row, row_field: label, row: 2, value: Schornsteinfeger}
+      - {key: ha.craftsmen, part: row, row_field: amount, row: 2, value: "85.00"}
+      - {key: ha.craftsmen, part: sum, value: "985"}
+    absent:
+      - {key: ha.craftsmen, part: row, row_field: label, row: 1}
+      - {key: ha.craftsmen, part: row, row_field: amount, row: 3}
+      - {key: ha.services, part: sum}
+    issues:
+      - {code: elster.gap, params: {form: HA_35a, key: ha.craftsmen, field: label, row: "1"}}
+      - {code: elster.gap, params: {form: HA_35a, key: ha.cash, field: paid_to_account}}
+
+  - name: a_route_without_its_fact_is_a_gap
+    # D705 (4): the route's period comes from its commute fact; without the fact it is a gap
+    # on the route's row, not a row without its period.
+    household: joint_two_employees_one_flat
+    set:
+      facts/0/id: "@commute_elsewhere"  # the route's fact is gone
+    present:
+      - {key: commute.route, part: row, row_field: days, person: A, row: 1, value: "200"}
+    absent:
+      - {key: commute.route, part: row, row_field: period, person: A}
+    issues:
+      - {code: elster.gap, params: {form: N, key: commute.route, person: A, field: period, row: "1"}}
+      - {code: elster.gap, params: {form: N, key: commute.route, person: A, field: kind, row: "1"}}
+
+  - name: routes_only_as_the_draft_counts_them
+    # Review R8: the draft has lines for one route; a second route of the components with no
+    # line (phase 4b's too_many_routes) is not placed.
+    household: joint_two_employees_one_flat
+    append:
+      owners/0/anlage_n/components/commute/routes:
+        - {input_id: "@commute_a2", workplace_label: "Beispielort, Am Markt 2", days: 10, km: 40, km_car: 40, km_rest: 0, pauschale_car: "120.00", pauschale_rest: "0.00"}
+    present:
+      - {key: commute.route, part: row, row_field: address, person: A, row: 1, value: "Musterstadt, Hauptstraße 1"}
+    absent:
+      - {key: commute.route, part: row, person: A, row: 2}
+    issues: []
+
+  - name: telecom_is_a_row_of_the_other_costs
+    # D705 (5): the telecom share is a row of „Weitere Werbungskosten“ with the draft's amount.
+    household: joint_two_employees_one_flat
+    set:
+      owners/0/anlage_n/components/telecom:
+        {amount: "144.00", input_id: "@telecom_a", bills_year: "720.00", share: "0.20", share_amount: "144.00", months: 12, cap_monthly: "20.00", cap: "240.00", employer_reimbursed: "0.00"}
+      owners/0/anlage_n/wk_itemised: "2417.50"
+      owners/0/anlage_n/wk_applied: "2417.50"
+      owners/0/anlage_n/result: "49582.50"
+      owners/0/anlage_n/lines/11/amount: "160.00"
+    present:
+      - {key: other.items, part: row, row_field: label, person: A, row: 1, value: Telekommunikationskosten (Arbeitsanteil)}
+      - {key: other.items, part: row, row_field: amount, person: A, row: 1, value: "144.00"}
+      - {key: other.items, part: row, row_field: label, person: A, row: 2, value: Kontoführung}
+      - {key: other.total, part: sum, person: A, value: "160", draft: "160.00"}
+    issues: []
+
+  - name: ferry_flight_on_its_own_line
+    # D705 (5): phase 4b's line other.ferry_flight is placed on line 68; its row is not one of
+    # the other costs.
+    household: joint_two_employees_one_flat
+    set:
+      owners/0/anlage_n/components/other:
+        amount: "266.00"
+        items:
+          - {input_id: "@account_fee_a", label: Kontoführung, amount: "16.00", flat: true}
+          - {input_id: "@ferry_a", label: Fähre zum Einsatzort, amount: "250.00"}
+      owners/0/anlage_n/wk_itemised: "2523.50"
+      owners/0/anlage_n/wk_applied: "2523.50"
+      owners/0/anlage_n/result: "49476.50"
+      owners/0/anlage_n/lines/11/amount: "266.00"
+    append:
+      owners/0/anlage_n/lines:
+        - {key: other.ferry_flight, label: Fähr- und Flugkosten, amount: "250.00", sources: [{kind: return_input, id: "@ferry_a"}]}
+      facts:
+        - {id: "@ferry_a", owner_id: "@owner_a", kind: other_expense, tax_year: 2026, value: {expense_class: ferry_flight, label: Fähre zum Einsatzort, amount: "250.00"}}
+    present:
+      - {key: other.ferry_flight, part: row, row_field: label, person: A, row: 1, value: Flug- und Fährkosten}
+      - {key: other.ferry_flight, part: row, row_field: amount, person: A, row: 1, value: "250.00"}
+      - {key: other.total, part: sum, person: A, value: "266", draft: "266.00"}
+    absent:
+      - {key: other.items, part: row, row_field: label, person: A, value: Fähre zum Einsatzort}
+    issues: []
+
+  - name: spread_maintenance_as_one_row
+    # D705 (9): line 57's total goes out as one row with its total until per-source rows exist.
+    household: joint_two_employees_one_flat
+    append:
+      properties/0/draft/lines:
+        - {key: wk.maintenance_spread_total, label: Erhaltungsaufwand verteilt, amount: "10000.00", sources: [{kind: document, id: "@invoice_spread"}]}
+    present:
+      - {key: wk.maintenance_spread_rows, part: row, row_field: total, instance: 1, row: 1, value: "10000.00"}
+      - {key: wk.maintenance_spread_rows, part: row, row_field: label, instance: 1, row: 1, value: Erhaltungsaufwand verteilt}
+      - {key: wk.maintenance_spread_total, part: sum, instance: 1, value: "10000", draft: "10000.00"}
+    issues: []
+
+  - name: holiday_flat_yes_blocks_as_a_planned_form
+    # D705 (13): a holiday flat needs Anlage V-FeWo, not built; no waiver (it is income).
+    household: joint_two_employees_one_flat
+    set:
+      properties/0/answers/0/value: "yes"
+    present:
+      - {key: header.holiday_flat, instance: 1, value: true}
+    issues:
+      - {code: elster.form_planned, params: {key: property.holiday_flat, instance: "1"}}
+
+  - name: third_owner_blocks_as_a_planned_form
+    # D705 (15), Q-O434: a joint return has two persons; a property with a third owner is
+    # refused until built.
+    household: joint_two_employees_one_flat
+    set:
+      properties/0/draft/owners:
+        - {owner_id: "@owner_a", share: {numerator: 1, denominator: 3}, amount: "-1546.80", amount_rounded: -1547}
+        - {owner_id: "@owner_b", share: {numerator: 1, denominator: 3}, amount: "-1546.80", amount_rounded: -1547}
+        - {owner_id: "@owner_c", share: {numerator: 1, denominator: 3}, amount: "-1546.80", amount_rounded: -1547}
+    issues:
+      - {code: elster.form_planned, params: {key: property.co_owners, instance: "1"}}
+
+  - name: benefit_not_reported_is_written_into_the_return
+    # D705 (7): a benefit whose payer does not report it to ELSTER (`other` in the mapping's
+    # benefit_reporting) goes out with its sum (send_edaten), so the Finanzamt has it.
+    household: joint_two_employees_one_flat
+    append:
+      facts:
+        - {id: "@benefit_other_a", owner_id: "@owner_a", kind: replacement_income, tax_year: 2026, value: {benefit: other, amount: "3000.00"}}
+    present:
+      - {key: est1a.replacement, part: row, row_field: label, person: A, row: 1, value: Lohnersatzleistung}
+      - {key: est1a.replacement, part: row, row_field: amount, person: A, row: 1, value: "3000.00"}
+      - {key: est1a.replacement, part: sum, person: A, value: "3000", send_edaten: true}
+    issues: []
+
+  - name: childcare_periods_unanswered_block
+    # D705 (8): the childcare row's period and the child's household periods (line 70) are a
+    # person's answers on the childcare row; unanswered they are open, nothing is assumed.
+    household: child_born_in_year
+    append:
+      facts:
+        - {id: "@kita_c", kind: childcare_cost, tax_year: 2026, value: {child_id: "@child_c", amount: "1200.00", paid_to_account: true, payee_label: "Kita Beispielstraße"}}
+    present:
+      - {key: child.childcare, part: row, row_field: amount, instance: 1, row: 1, value: "1200.00"}
+    absent:
+      - {key: child.childcare, part: row, row_field: period, instance: 1}
+      - {key: child.parents_household, instance: 1}
+      - {key: child.our_household, instance: 1}
+    issues:
+      - {code: elster.questions_open, params: {key: childcare_cost.period, instance: "1", row: "1"}}
+      - {code: elster.questions_open, params: {key: childcare_cost.household_period, instance: "1"}}
+
+  - name: childcare_periods_answered_are_placed
+    household: child_born_in_year
+    append:
+      facts:
+        - {id: "@kita_c", kind: childcare_cost, tax_year: 2026, value: {child_id: "@child_c", amount: "1200.00", paid_to_account: true, payee_label: "Kita Beispielstraße", period_from: 2026-09-01, period_to: 2026-12-31, household_from: 2026-03-14, household_to: 2026-12-31, parents_household_from: 2026-01-01, parents_household_to: 2026-12-31}}
+    present:
+      - {key: child.childcare, part: row, row_field: period, instance: 1, row: 1, value: "2026-09-01/2026-12-31"}
+      - {key: child.parents_household, instance: 1, value: "2026-01-01/2026-12-31"}
+      - {key: child.our_household, instance: 1, value: "2026-03-14/2026-12-31"}
+    issues: []
+
+  - name: church_tax_by_assessment_is_placed
+    # D705 (14): church tax paid by an assessment is a row of line 4 beside the withheld rows;
+    # the refund is line 5's one field.
+    household: joint_two_employees_one_flat
+    append:
+      facts:
+        - {id: "@church_paid", kind: special_expense, tax_year: 2026, value: {expense_class: church_tax_paid, amount: "120.50", recipient_label: Finanzamt Beispielstadt}}
+        - {id: "@church_refunded", kind: special_expense, tax_year: 2026, value: {expense_class: church_tax_refunded, amount: "80.00", recipient_label: Finanzamt Beispielstadt}}
+    present:
+      - {key: sa.church_tax_paid, part: row, row_field: label, value: Kirchensteuer laut Bescheid}
+      - {key: sa.church_tax_paid, part: row, row_field: amount, value: "120.50"}
+      - {key: sa.church_tax_refunded, value: "80.00"}
+    absent:
+      - {key: sa.donations, part: row, row_field: label, value: Finanzamt Beispielstadt}
+    issues: []
+
+  - name: church_tax_assessment_yes_without_a_row_is_a_gap
+    # D705 (14): „Ja“ to church tax by assessment with nothing typed is a gap (the amount from
+    # the Bescheid), never a silent omission of the payment or the refund.
+    household: joint_two_employees_one_flat
+    append:
+      answers:
+        - {key: household.church_tax_assessment, value: "yes", answer_id: "@answer_church_assessment", confirmed: true}
+    issues:
+      - {code: elster.gap, params: {form: SA, key: sa.church_tax_assessment, field: amount}}
+
+  - name: church_tax_assessment_yes_with_its_row_ok
+    household: joint_two_employees_one_flat
+    append:
+      answers:
+        - {key: household.church_tax_assessment, value: "yes", answer_id: "@answer_church_assessment", confirmed: true}
+      facts:
+        - {id: "@church_refunded", kind: special_expense, tax_year: 2026, value: {expense_class: church_tax_refunded, amount: "80.00", recipient_label: Finanzamt Beispielstadt}}
+    present:
+      - {key: sa.church_tax_refunded, value: "80.00"}
+    issues: []
+
+  - name: two_church_tax_payers_sum_of_cents
+    # D705 (10), ERiC's rule 1073: the sum of Anlage SA line 4 is the rows' cents added and
+    # rounded once (649.37 + 300.49 = 949.86, up → 950), not the rows rounded first (951).
+    household: two_church_tax_payers
+    present:
+      - {key: sa.church_tax_paid, part: row, row_field: amount, row: 1, value: "649.37"}
+      - {key: sa.church_tax_paid, part: row, row_field: amount, row: 2, value: "300.49"}
+      - {key: sa.church_tax_paid, part: sum, value: "950"}
+    issues: []
+
+  - name: typographic_punctuation_in_elsters_character_set
+    # ELSTER's character set (Standard_E_V2) has no „ “ or –: they are written as their ASCII
+    # twins (phase 3's own line labels carry an en dash; found by the coverage test of D705 (1)).
+    household: joint_two_employees_one_flat
+    set:
+      facts/2/value/recipient_label: "Verein „Beispiel“ – Ortsgruppe"
+    present:
+      - {key: sa.donations, part: row, row_field: label, row: 1, value: 'Verein "Beispiel" - Ortsgruppe'}
+    issues: []
+
+  - name: a_character_outside_elsters_set_is_a_gap
+    # A character the set has no twin for is not guessed at: the row's label is a gap.
+    household: joint_two_employees_one_flat
+    set:
+      facts/2/value/recipient_label: "Fundacja Łódź"
+    absent:
+      - {key: sa.donations, part: row, row_field: label}
+    present:
+      - {key: sa.donations, part: row, row_field: amount, row: 1, value: "150.00"}
+    issues:
+      - {code: elster.gap, params: {form: SA, key: sa.donations, field: label, reason: charset, row: "1"}}

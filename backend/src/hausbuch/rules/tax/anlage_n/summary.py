@@ -147,7 +147,9 @@ def household_figures(
     rows = in_year(household_rows, tax_year)
     of_year = [r for r in rows if r.tax_year == tax_year]
 
-    donation_rows = [r for r in of_year if r.kind is K.SPECIAL_EXPENSE]
+    donation_rows = [  # church tax by assessment (phase 12 D705 (14)) is no donation
+        r for r in of_year if r.kind is K.SPECIAL_EXPENSE and r.value.expense_class == "donation"
+    ]
     donated = sum((r.value.amount for r in donation_rows), ZERO)
     cap = (tariff.donation_cap_share * max(ZERO, gde)).quantize(CENT, ROUND_DOWN)
     donations = min(donated, cap)

@@ -285,8 +285,23 @@ questions:
     why_de: "Sie zählen als Sonderausgaben, bis zu 20 Prozent der Einkünfte."
     answer_type: yes_no
     targets:
-      - {kind: return_input, input_kind: special_expense}
+      - {kind: return_input, input_kind: special_expense, value_match: {expense_class: donation}}
     carry_forward: copy
+  # Phase 12 D705 (14): Anlage Sonderausgaben lines 4 and 5 take church tax paid or refunded by
+  # an assessment (Bescheid) during the year, beside what was withheld from pay.
+  - key: household.church_tax_assessment
+    section: haushalt
+    scope: household
+    topic: household
+    question_de: "Wurde in diesem Jahr Kirchensteuer laut einem Steuerbescheid nachgezahlt oder erstattet?"
+    why_de: >-
+      Nachgezahlte Kirchensteuer zählt als Sonderausgabe, erstattete wird abgezogen. Beides
+      steht im Bescheid des Finanzamts, nicht auf der Lohnsteuerbescheinigung.
+    answer_type: yes_no
+    targets:
+      - {kind: return_input, input_kind: special_expense, value_match: {expense_class: church_tax_paid}}
+      - {kind: return_input, input_kind: special_expense, value_match: {expense_class: church_tax_refunded}}
+    carry_forward: none
   - key: household.extraordinary
     section: haushalt
     scope: household
@@ -309,8 +324,71 @@ questions:
     targets:
       - {kind: reminder, reminder_de: "Riester, Unterhalt und Vorauszahlungen von Hand eintragen; die Schätzung enthält sie nicht."}
     carry_forward: none
+  # Phase 12 §9 (D700, D703): what the return through ELSTER cannot hold yet is asked on its
+  # own, so the check before sending can block it (or a person waives the claim for the year).
+  # Asked afresh each year: a question without rows carries nothing forward.
+  - key: household.riester
+    section: haushalt
+    scope: household
+    topic: household
+    question_de: "Zahlt jemand von euch in einen Riester-Vertrag ein?"
+    why_de: "Riester-Beiträge gehören in die Anlage AV, die die App noch nicht ausfüllt."
+    answer_type: yes_no
+    carry_forward: none
+  - key: household.maintenance
+    section: haushalt
+    scope: household
+    topic: household
+    question_de: "Zahlt ihr Unterhalt an jemanden außerhalb eures Haushalts, etwa an Eltern oder ein Kind ohne Kindergeld?"
+    why_de: "Unterhalt gehört in die Anlage Unterhalt, die die App noch nicht ausfüllt."
+    answer_type: yes_no
+    carry_forward: none
+  - key: household.capital_untaxed
+    section: haushalt
+    scope: household
+    topic: household
+    question_de: "Gab es Kapitalerträge, von denen keine Steuer einbehalten wurde, etwa von einem ausländischen Konto?"
+    why_de: "Sie gehören in die Anlage KAP, die die App noch nicht ausfüllt."
+    answer_type: yes_no
+    carry_forward: none
+  - key: household.other_income
+    section: haushalt
+    scope: household
+    topic: household
+    question_de: "Hatte jemand von euch Einkünfte aus selbständiger Arbeit, eine Rente oder Einkünfte aus dem Ausland?"
+    why_de: "Dafür braucht die Erklärung Formulare, die die App noch nicht ausfüllt."
+    answer_type: yes_no
+    carry_forward: none
 
   # --- Immobilie ---------------------------------------------------------------------------
+  # Phase 12 (D693, review of 14 Dec 2026): Anlage V line 10 asks both every year, and ELSTER
+  # refuses the form without them (rules 100700068, 100700069, 100750004). The app proposes
+  # „Nein“ when every tenancy of the year is a long-term lease; a person confirms it.
+  - key: property.holiday_flat
+    section: immobilie
+    scope: property
+    question_de: "Wurde die Wohnung in diesem Jahr als Ferienwohnung vermietet?"
+    why_de: "Die Anlage V fragt es jedes Jahr. Eine Ferienwohnung braucht ein eigenes Formular."
+    answer_type: yes_no
+    carry_forward: none
+  - key: property.short_term_letting
+    section: immobilie
+    scope: property
+    question_de: "Wurde die Wohnung in diesem Jahr kurzzeitig vermietet, etwa an Gäste für wenige Tage oder Wochen?"
+    why_de: "Die Anlage V fragt es jedes Jahr, neben der Ferienwohnung."
+    answer_type: yes_no
+    carry_forward: none
+  # D705 (16), Q-O431: ERiC requires the answer (rule 100700069); the app stores no tenant's
+  # relation to the owners, so it proposes nothing.
+  - key: property.let_to_relatives
+    section: immobilie
+    scope: property
+    question_de: "Wurde die Wohnung an Angehörige vermietet?"
+    why_de: >-
+      Die Anlage V fragt es jedes Jahr. Bei Angehörigen prüft das Finanzamt, ob der Mietvertrag
+      wie unter Fremden gilt.
+    answer_type: yes_no
+    carry_forward: none
   - key: property.trips
     section: immobilie
     scope: property

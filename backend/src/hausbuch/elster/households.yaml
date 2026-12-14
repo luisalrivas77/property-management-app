@@ -1,0 +1,228 @@
+# Phase 12 step 2 (docs/phases/phase-12.md §14, §15): the synthetic households the builder's
+# fixtures (tests/fixtures/phase12/elster_builder.yaml) and `hausbuch elster-validate
+# --fixture` build from. Each is what services.elster_build reads from a workspace: the drafts
+# phase 3 and 4b compute, the year's return_input facts, the identities and the answers
+# (schemas.elster.ElsterBuildInputs). They ship with the code (package data) so the command
+# can run them on the VM, where the tests are not in the image.
+#
+# Every identity, address and amount is invented. `@name` is a record's id (uuid5 of the name,
+# hausbuch.elster.households). The identification numbers and the tax number are placeholders
+# ({IDNR_A}, {IDNR_B}, {IDNR_C}, {STNR}) that the loader fills with test numbers: an
+# identification number starting with 0 (ELSTER takes those only with the test mark, ERiC
+# handbook 6.5.2) with its check digit, and the Bavarian test tax number of the spike; the
+# fixtures compare the XML with the placeholders put back.
+#
+# `joint_two_employees_one_flat` builds exactly the placed values of elster_xml.yaml's base
+# case, so its XML is that case's golden file.
+
+_rule_set_n: &rs_n {tax_year: 2026, version: "2026.1", form_year: 2026, form_status: provisional}
+_rule_set_v: &rs_v {tax_year: 2026, version: "2026.1", form_year: 2026, form_status: provisional}
+
+_owner_a: &owner_a
+  owner_id: "@owner_a"
+  person: A
+  pay: certificate
+  identity_id: "@identity_a"
+  identity: {idnr: "{IDNR_A}", birth_date: 1988-04-12, last_name: Muster, first_name: Ada, religion: "11", occupation: Ingenieurin}
+  anlage_n:
+    owner_id: "@owner_a"
+    tax_year: 2026
+    status: certified
+    gross_source: certificate
+    gross: "52000.00"
+    wk_itemised: "2273.50"
+    wk_allowance: "1230.00"
+    wk_applied: "2273.50"
+    result: "49726.50"
+    form: *rs_n
+    lines:
+      - {key: header.tax_class, label: Steuerklasse, amount: "4", sources: [{kind: return_input, id: "@wage_a"}]}
+      - {key: pay.gross, label: Bruttoarbeitslohn, amount: "52000.00", sources: [{kind: return_input, id: "@wage_a"}]}
+      - {key: pay.income_tax, label: Lohnsteuer, amount: "7412.00", sources: [{kind: return_input, id: "@wage_a"}]}
+      - {key: commute.route_1.days, label: Arbeitstage, amount: "200", sources: [{kind: return_input, id: "@commute_a"}]}
+      - {key: commute.route_1.km, label: Entfernung, amount: "18", sources: [{kind: return_input, id: "@commute_a"}]}
+      - {key: commute.route_1.km_car, label: davon mit dem Pkw, amount: "18", sources: [{kind: return_input, id: "@commute_a"}]}
+      - {key: commute.route_1.km_collective, label: Sammelbeförderung, amount: "0", sources: [{kind: return_input, id: "@commute_a"}]}
+      - {key: commute.route_1.km_other, label: andere Verkehrsmittel, amount: "0", sources: [{kind: return_input, id: "@commute_a"}]}
+      - {key: dues.associations, label: Berufsverbände, amount: "120.00", sources: [{kind: return_input, id: "@dues_a"}]}
+      - {key: equipment.total, label: Arbeitsmittel, amount: "529.50", sources: [{kind: return_input, id: "@laptop_a"}, {kind: return_input, id: "@books_a"}]}
+      - {key: home_office.days_other_workplace, label: Homeoffice-Tage, amount: "40", sources: [{kind: return_input, id: "@home_office_a"}]}
+      - {key: other.total, label: Weitere Werbungskosten, amount: "16.00", sources: [{kind: return_input, id: "@account_fee_a"}]}
+    components:
+      commute:
+        amount: "1368.00"
+        routes:
+          - {input_id: "@commute_a", workplace_label: "Musterstadt, Hauptstraße 1", days: 200, km: 18, km_car: 18, km_rest: 0, pauschale_car: "1368.00", pauschale_rest: "0.00"}
+        pauschale_car: "1368.00"
+        pauschale_rest: "0.00"
+        cap_non_car: "4500.00"
+        rest_capped: false
+        public_transport_costs: "0.00"
+        public_transport_used: false
+        total: "1368.00"
+        employer_offset: "0.00"
+      home_office: {amount: "240.00", input_id: "@home_office_a", days_other_workplace: 40, days_no_other_workplace: 0, day_rate: "6.00", full: "240.00", cap: "1260.00", capped: false}
+      equipment:
+        amount: "529.50"
+        items:
+          - {input_id: "@laptop_a", label: Computer, item_class: computer, bought_year: 2026, professional_share: {numerator: 1, denominator: 1}, gross: "449.50", base: "449.50", method: full, months_in_year: 12, amount: "449.50"}
+          - {input_id: "@books_a", label: Fachbücher, item_class: other, bought_year: 2026, professional_share: {numerator: 1, denominator: 1}, gross: "80.00", base: "80.00", method: full, months_in_year: 12, amount: "80.00"}
+      dues:
+        amount: "120.00"
+        items: [{input_id: "@dues_a", label: Berufsverband A, amount: "120.00"}]
+      other:
+        amount: "16.00"
+        items: [{input_id: "@account_fee_a", label: Kontoführung, amount: "16.00", flat: true}]
+
+_owner_b: &owner_b
+  owner_id: "@owner_b"
+  person: B
+  pay: certificate
+  identity_id: "@identity_b"
+  identity: {idnr: "{IDNR_B}", birth_date: 1987-09-03, last_name: Muster, first_name: Bo, religion: "11", occupation: Lehrer}
+  anlage_n:
+    owner_id: "@owner_b"
+    tax_year: 2026
+    status: certified
+    gross_source: certificate
+    gross: "47000.00"
+    wk_itemised: "1414.20"
+    wk_union: "240.00"
+    wk_allowance: "1230.00"
+    wk_applied: "1470.00"
+    result: "45530.00"
+    form: *rs_n
+    lines:
+      - {key: header.tax_class, label: Steuerklasse, amount: "4", sources: [{kind: return_input, id: "@wage_b"}]}
+      - {key: pay.gross, label: Bruttoarbeitslohn, amount: "47000.00", sources: [{kind: return_input, id: "@wage_b"}]}
+      - {key: commute.route_1.days, label: Arbeitstage, amount: "190", sources: [{kind: return_input, id: "@commute_b"}]}
+      - {key: commute.route_1.km, label: Entfernung, amount: "11", sources: [{kind: return_input, id: "@commute_b"}]}
+      - {key: commute.route_1.km_car, label: davon mit dem Pkw, amount: "0", sources: [{kind: return_input, id: "@commute_b"}]}
+      - {key: commute.route_1.km_other, label: andere Verkehrsmittel, amount: "11", sources: [{kind: return_input, id: "@commute_b"}]}
+      - {key: training.total, label: Fortbildung, amount: "380.00", sources: [{kind: return_input, id: "@training_b"}]}
+    components:
+      commute:
+        amount: "794.20"
+        routes:
+          - {input_id: "@commute_b", workplace_label: "Musterstadt, Schulstraße 9", days: 190, km: 11, km_car: 0, km_rest: 11, pauschale_car: "0.00", pauschale_rest: "794.20"}
+        pauschale_car: "0.00"
+        pauschale_rest: "794.20"
+        cap_non_car: "4500.00"
+        rest_capped: false
+        public_transport_costs: "0.00"
+        public_transport_used: false
+        total: "794.20"
+        employer_offset: "0.00"
+      dues:
+        amount: "240.00"
+        items: [{input_id: "@union_b", label: Gewerkschaft B, amount: "240.00", is_union: true}]
+      training:
+        amount: "380.00"
+        items: [{input_id: "@training_b", label: Kursgebühren, amount: "380.00"}]
+
+_flat_1: &flat_1
+  property_id: "@property_1"
+  answers:
+    - {key: property.holiday_flat, value: "no", answer_id: "@answer_holiday_flat_1", confirmed: true}
+    - {key: property.short_term_letting, value: "no", answer_id: "@answer_short_term_1", confirmed: true}
+    - {key: property.let_to_relatives, value: "no", answer_id: "@answer_relatives_1", confirmed: true}
+  rows:
+    wk.interest:
+      - {label: Bank A, amount: "7300.40", sources: [{kind: loan, id: "@loan_1"}]}
+    wk.maintenance:
+      - {label: Austausch Badarmaturen, issuer: Sanitär Beispiel GmbH, dated: 2026-04-10, total: "2380.00", amount: "2380.00", sources: [{kind: document, id: "@invoice_m1"}]}
+    wk.allocable_costs:
+      - {label: "Hausgeld, umlagefähig", amount: "1800.00", sources: [{kind: allocation, id: "@hausgeld_1"}]}
+    wk.non_allocable_costs:
+      - {label: Verwaltung, amount: "360.00", sources: [{kind: allocation, id: "@hausgeld_1"}]}
+  draft:
+    property_id: "@property_1"
+    tax_year: 2026
+    rule_set: *rs_v
+    header:
+      address: {street: Beispielallee, house_number: "5", postal_code: "12345", city: Musterstadt}
+      contract_date: 2023-03-15
+      transfer_date: 2023-05-01
+      completed: 1995
+      living_area_m2: "62.00"
+    lines:
+      - {key: income.rent_total, label: Mieteinnahmen, amount: "9600.00", sources: [{kind: allocation, id: "@rent_1"}]}
+      - {key: income.umlagen, label: Umlagen, amount: "1800.00", sources: [{kind: allocation, id: "@rent_1"}]}
+      - {key: income.total, label: Summe der Einnahmen, amount: "11400.00", amount_rounded: 11400}
+      - {key: wk.afa, label: AfA, amount: "4200.00", sources: [{kind: price_split, id: "@afa_1"}]}
+      - {key: wk.interest, label: Schuldzinsen, amount: "7300.40", sources: [{kind: loan, id: "@loan_1", amount: "7300.40"}]}
+      - {key: wk.maintenance, label: Erhaltungsaufwand, amount: "2380.00", sources: [{kind: document, id: "@invoice_m1", amount: "2380.00"}]}
+      - {key: wk.allocable_costs, label: Umlagefähige Kosten, amount: "1800.00", sources: [{kind: allocation, id: "@hausgeld_1", amount: "1800.00"}]}
+      - {key: wk.non_allocable_costs, label: Verwaltungskosten, amount: "360.00", sources: [{kind: allocation, id: "@hausgeld_1", amount: "360.00"}]}
+      - {key: wk.total, label: Summe der Werbungskosten, amount: "16040.40", amount_rounded: 16041}
+      - {key: result.surplus, label: Überschuss, amount: "-4640.40", amount_rounded: -4641}
+      - {key: result.owner_a, label: Anteil A, amount: "-2320.20", amount_rounded: -2321}
+      - {key: result.owner_b, label: Anteil B, amount: "-2320.20", amount_rounded: -2320}
+    unit_rows:
+      - {wohnung: property, id: "@property_1", label: "2. OG links", area_m2: "62.00", area_source: living_area, amount: "9600.00", sources: [{kind: allocation, id: "@rent_1"}]}
+    totals: {income: "11400.00", costs: "16040.40", result: "-4640.40", income_rounded: 11400, costs_rounded: 16041, result_rounded: -4641}
+    owners:
+      - {owner_id: "@owner_a", share: {numerator: 1, denominator: 2}, amount: "-2320.20", amount_rounded: -2321}
+      - {owner_id: "@owner_b", share: {numerator: 1, denominator: 2}, amount: "-2320.20", amount_rounded: -2320}
+    afa: {tax_year: 2026, amount: "4200.00", basis: "210000.00", rate: "0.02", months: 12, method_code: 1, sources: [{kind: price_split, id: "@afa_1"}]}
+    coverage: {months_owned: 12, months_covered: 12}
+
+_facts: &facts
+  - {id: "@commute_a", owner_id: "@owner_a", kind: commute, tax_year: 2026, value: {kind: first_workplace, workplace_label: "Musterstadt, Hauptstraße 1", period_from: 2026-01-01, period_to: 2026-12-31, days_per_week: 5, absent_days: 30, days: 200, km: 18, km_car: 18}}
+  - {id: "@commute_b", owner_id: "@owner_b", kind: commute, tax_year: 2026, value: {kind: first_workplace, workplace_label: "Musterstadt, Schulstraße 9", period_from: 2026-01-01, period_to: 2026-12-31, days_per_week: 5, absent_days: 35, days: 190, km: 11, km_other: 11}}
+  - {id: "@donation_1", kind: special_expense, tax_year: 2026, value: {expense_class: donation, amount: "150.00", recipient_label: "Gemeinnütziger Verein e. V."}}
+  - {id: "@services_1", kind: household_services, tax_year: 2026, value: {service_class: haushaltsnah, labour_cost: "140.00", paid_to_account: true, source: nebenkostenabrechnung, service_text: Treppenhausreinigung}}
+  - {id: "@services_2", kind: household_services, tax_year: 2026, value: {service_class: handwerker, labour_cost: "85.00", paid_to_account: true, source: own_invoice, service_text: Schornsteinfeger}}
+
+_household: &household
+  identity_id: "@identity_household"
+  identity: {street: Musterweg, house_number: "7", postcode: "12345", city: Musterstadt, married_since: 2015-06-20, tax_number: "{STNR}", tax_office: "9198", iban: DE89370400440532013000, account_holder: A}
+  state: BY
+
+_base: &base
+  tax_year: 2026
+  test: true
+  hersteller_id: "{HERSTELLER_ID}"
+  copyright: "Hausbuch (c) 2026"
+  household: *household
+  owners: [*owner_a, *owner_b]
+  properties: [*flat_1]
+  facts: *facts
+
+households:
+  joint_two_employees_one_flat: *base
+
+  # D195: owner B had no pay in the year; no Anlage N for B.
+  one_owner_no_pay:
+    <<: *base
+    owners: [*owner_a, {owner_id: "@owner_b", person: B, pay: declared_none, identity_id: "@identity_b", identity: {idnr: "{IDNR_B}", birth_date: 1987-09-03, last_name: Muster, first_name: Bo, religion: "11", occupation: Lehrer}}]
+
+  # A child born on 14 Mar 2026; owner B's Elterngeld is the agency's e-Daten (not sent).
+  child_born_in_year:
+    <<: *base
+    children:
+      - child_input_id: "@child_c"
+        identity_id: "@identity_c"
+        identity: {idnr: "{IDNR_C}", first_name: Cleo, familienkasse: Familienkasse Musterstadt, relation_a: "1", relation_b: "1"}
+        kindergeld_year: "2550.00"
+        period_from: 2026-03-14
+        period_to: 2026-12-31
+    facts:
+      - {id: "@child_c", kind: child, tax_year: 2026, value: {born_on: 2026-03-14}}
+      - {id: "@benefit_b", owner_id: "@owner_b", kind: replacement_income, tax_year: 2026, value: {benefit: elterngeld, amount: "8400.00", period_from: 2026-03-14, period_to: 2026-12-31}}
+      - {id: "@commute_a", owner_id: "@owner_a", kind: commute, tax_year: 2026, value: {kind: first_workplace, workplace_label: "Musterstadt, Hauptstraße 1", period_from: 2026-01-01, period_to: 2026-12-31, days_per_week: 5, absent_days: 30, days: 200, km: 18, km_car: 18}}
+      - {id: "@commute_b", owner_id: "@owner_b", kind: commute, tax_year: 2026, value: {kind: first_workplace, workplace_label: "Musterstadt, Schulstraße 9", period_from: 2026-01-01, period_to: 2026-12-31, days_per_week: 5, absent_days: 35, days: 190, km: 11, km_other: 11}}
+      - {id: "@donation_1", kind: special_expense, tax_year: 2026, value: {expense_class: donation, amount: "150.00", recipient_label: "Gemeinnütziger Verein e. V."}}
+      - {id: "@services_1", kind: household_services, tax_year: 2026, value: {service_class: haushaltsnah, labour_cost: "140.00", paid_to_account: true, source: nebenkostenabrechnung, service_text: Treppenhausreinigung}}
+      - {id: "@services_2", kind: household_services, tax_year: 2026, value: {service_class: handwerker, labour_cost: "85.00", paid_to_account: true, source: own_invoice, service_text: Schornsteinfeger}}
+
+  # D705 (10): both owners paid church tax through their pay; Anlage SA line 4 has a row per
+  # owner in cents and a sum ERiC checks against the rows (rule 1073): 649.37 + 300.49 =
+  # 949.86, up → 950 (rounding each row first would give 951).
+  two_church_tax_payers:
+    <<: *base
+    append:
+      owners/0/anlage_n/lines:
+        - {key: pay.church_tax, label: Kirchensteuer, amount: "649.37", sources: [{kind: return_input, id: "@wage_a"}]}
+      owners/1/anlage_n/lines:
+        - {key: pay.church_tax, label: Kirchensteuer, amount: "300.49", sources: [{kind: return_input, id: "@wage_b"}]}

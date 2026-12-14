@@ -47,8 +47,10 @@ test("Steuern leads through four steps, one point at a time", async ({ page, sig
   await expect(steps.nth(2)).toContainText("Belege");
   await expect(steps.nth(3)).toContainText("Prüfen und abgeben");
   // The household's yearly questions are open in „Eure Angaben“, so it comes first; the
-  // property's two yearly questions (trips, privately paid costs) count in its step.
-  await expect(steps.nth(1)).toContainText("3 offen");
+  // property's yearly questions (trips, privately paid costs, and since phase 12 step 2 the
+  // holiday flat and short-term letting, proposed „Nein“ until a person confirms, and „an
+  // Angehörige vermietet“, D705 (16)) count in its step.
+  await expect(steps.nth(1)).toContainText("6 offen");
   // Eure Angaben's topics are open, so „Jetzt dran“ names them and walks them in order.
   await expect(now).toContainText(/Eure Angaben: \d+ Themen? offen/);
   await expect(now.getByRole("link", { name: "Der Reihe nach prüfen" })).toHaveAttribute(

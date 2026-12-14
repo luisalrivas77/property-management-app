@@ -1940,12 +1940,14 @@ const OTHER_EXPENSE_CLASS_DE: Record<OtherExpenseClass, string> = {
   account_fee: "Kontoführungsgebühren",
   application: "Bewerbungskosten",
   ferry_flight: "Fähr- oder Flugkosten zur Arbeit",
+  job_move: "Umzug aus beruflichen Gründen",
   other: "Sonstiges",
 };
 const OTHER_EXPENSE_CLASS_EN: Record<OtherExpenseClass, string> = {
   account_fee: "Account fees",
   application: "Job application costs",
   ferry_flight: "Ferry or flight costs to work",
+  job_move: "Job-related removal",
   other: "Other",
 };
 export const OTHER_EXPENSE_CLASS: Record<OtherExpenseClass, string> = localized(OTHER_EXPENSE_CLASS_DE, OTHER_EXPENSE_CLASS_EN);

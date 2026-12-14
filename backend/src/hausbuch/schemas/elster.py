@@ -19,13 +19,14 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Literal, Self, get_args
+from typing import Annotated, Literal, Self, get_args
 from uuid import UUID
 
 from pydantic import Field, model_validator
 
 from .common import Money, Schema, TaxYear
-from .tax import SourceKind
+from .employment import AnlageNDraft, ReturnInputFact
+from .tax import AnlageVDraft, SourceKind, SourceRef
 
 # --- Forms ----------------------------------------------------------------------------
 
@@ -225,6 +226,17 @@ class DerivedValue(StrEnum):
     REPLACEMENT_BENEFIT_LABEL = "replacement_benefit_label"  # the benefit's German name
     WORK_ROOM_LABEL = "work_room_label"  # „Häusliches Arbeitszimmer“, flat or actual
     FERRY_FLIGHT_LABEL = "ferry_flight_label"  # „Flug- und Fährkosten“
+    # D705 (5): the rows of „Weitere Werbungskosten“: the telecom share first (its label
+    # „Telekommunikationskosten (Arbeitsanteil)“), then the draft's other items but ferry
+    OTHER_ITEM_LABEL = "other_item_label"
+    OTHER_ITEM_AMOUNT = "other_item_amount"
+    # D705 (8): a childcare row's period and the child's two household periods of line 70, as
+    # a person answered them on the childcare rows
+    CHILDCARE_PERIOD = "childcare_period"
+    PARENTS_HOUSEHOLD_PERIOD = "parents_household_period"
+    CHILD_HOUSEHOLD_PERIOD = "child_household_period"
+    # D705 (14): church tax refunded by an assessment (Anlage SA line 4, „erstattet“)
+    CHURCH_TAX_REFUNDED = "church_tax_refunded"
     # Σ over the owner's business trips (TripDetail): days of more than 8 hours, arrival and
     # departure days, days of 24 hours, the breakfast cut
     TRIP_DAY_TRIP_DAYS = "trip_day_trip_days"
@@ -232,7 +244,6 @@ class DerivedValue(StrEnum):
     TRIP_FULL_DAYS = "trip_full_days"
     TRIP_BREAKFAST_CUT = "trip_breakfast_cut"
     PROPERTY_STREET = "property_street"  # „<street> <house number>“ of the property
-    LET_TO_RELATIVES = "let_to_relatives"  # the reduced-rent rule found a tenant related
     AFA_KIND = "afa_kind"  # Z33 Art: 1 linear, 2 degressiv (AfaLine.method)
     # Σ of the owner's other_insurance items of type supplementary_health
     SUPPLEMENTARY_HEALTH_SUM = "supplementary_health_sum"
@@ -397,6 +408,8 @@ class ElsterMapping(Schema):
     fields: list[ElsterField]
     not_sent: list[ElsterNotSent] = Field(default_factory=list)
     questions_planned: list[PlannedQuestion] = Field(default_factory=list)
+    # D705 (7): a benefit kind's payer reports it to ELSTER, or not
+    benefit_reporting: dict[str, Literal["reported", "not_reported"]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _complete(self) -> Self:
@@ -708,6 +721,10 @@ class ElsterTransmission(Schema):
 ConfirmationRole = Literal["sender", "other_owner", "waiver"]
 # The claims the household may give up for a year (D700, the safety net of D703).
 WaiverKey = Literal["extraordinary", "riester", "maintenance", "job_move"]
+# D705 (11): one draft finding given up for the year: `draft:<form>:<owner or property>:<code>`.
+DRAFT_WAIVER_PATTERN = r"^draft:(N|V):[A-Za-z0-9-]{1,36}:[a-z0-9_.]{1,64}$"
+DraftWaiverKey = Annotated[str, Field(pattern=DRAFT_WAIVER_PATTERN)]
+AnyWaiverKey = WaiverKey | DraftWaiverKey
 
 
 class ElsterConfirmation(Schema):
@@ -715,7 +732,7 @@ class ElsterConfirmation(Schema):
     tax_year: TaxYear
     xml_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     role: ConfirmationRole
-    waiver_key: WaiverKey | None = None
+    waiver_key: AnyWaiverKey | None = None
     note: str | None = Field(default=None, max_length=500)
     recorded_at: datetime
     recorded_by: UUID  # a person's act (0077)
@@ -746,6 +763,10 @@ BlockerCode = Literal[
     "elster.gap",
     "elster.validation_failed",
     "elster.private_insurance",
+    # D705 (1): a non-zero draft line the return does not carry
+    "elster.line_not_placed",
+    # D705 (11): a draft warning, a provisional line or an estimate (waivable one by one)
+    "elster.draft_warning",
     # D700 / D703: a form or line not built yet (waivable)
     "elster.form_planned",
     # state
@@ -791,7 +812,7 @@ class ElsterIssue(Schema):
 
     code: BlockerCode | WarningCode
     severity: Literal["blocker", "warning"]
-    waiver_key: WaiverKey | None = None
+    waiver_key: AnyWaiverKey | None = None
     params: dict[str, str] = Field(default_factory=dict)
     refs: list[UUID] = Field(default_factory=list)
 
@@ -800,8 +821,10 @@ class ElsterIssue(Schema):
         blocker = self.code in get_args(BlockerCode)
         if blocker != (self.severity == "blocker"):
             raise ValueError("a blocker code is a blocker, a warning code a warning")
-        if self.waiver_key is not None and self.code != "elster.form_planned":
-            raise ValueError("only a planned form's claim can be waived")
+        if self.waiver_key is not None:
+            draft = self.waiver_key.startswith("draft:")
+            if self.code != ("elster.draft_warning" if draft else "elster.form_planned"):
+                raise ValueError("only a planned form's claim or a draft finding can be waived")
         return self
 
 
@@ -920,3 +943,203 @@ class ElsterLiveChanged(Schema):
     """workspace.elster_live_changed (D689): the switch „Echte Abgabe erlauben“."""
 
     enabled: bool
+
+
+# --- What the builder reads (step 2, §15; rules/tax/elster/builder.py) -------------------
+
+
+class OwnerFiling(Schema):
+    """One owner as the return sees them: the place (A is the sender's place unless the
+    household says otherwise), the identity typed or confirmed (filer_identity, D692; None
+    while nothing is stored), and the owner's Anlage N draft (None: no pay, D195)."""
+
+    owner_id: UUID
+    person: Literal["A", "B"]
+    identity_id: UUID | None = None
+    identity: OwnerIdentity = OwnerIdentity()
+    # D705 (6): where the pay comes from; only declared_none („Kein Arbeitslohn“) leaves the
+    # Anlage N out without a word, none (nothing known) is a gap
+    pay: Literal["certificate", "payslip", "expected", "declared_none", "none"]
+    anlage_n: AnlageNDraft | None = None
+
+
+class VRowDetail(Schema):
+    """One row of an Anlage V block (D702) as the stored records give it: what the row is
+    (the payee, the lender, the invoice's subject), who issued it, on which day, the whole
+    invoice and the deductible amount. The service reads them from the line's sources; the
+    builder never makes one up. A line whose rows do not add up to it goes out as one row."""
+
+    label: str = Field(min_length=1, max_length=999)
+    issuer: str | None = Field(default=None, min_length=1, max_length=200)
+    dated: date | None = None  # the invoice's date (row_field `date`)
+    total: Money | None = None
+    amount: Money
+    sources: list[SourceRef] = Field(min_length=1)
+
+
+AnswerValue = Literal["yes", "no"]
+
+
+class FilingAnswer(Schema):
+    """A yearly question's answer for the return (questionnaire_answer), or the app's own
+    proposal not yet confirmed (`confirmed` false, no row): an unconfirmed proposal is an open
+    question (elster.questions_open)."""
+
+    key: str = Field(pattern=KEY.pattern)
+    value: AnswerValue | None = None
+    answer_id: UUID | None = None
+    confirmed: bool = False
+
+    @model_validator(mode="after")
+    def _confirmed_has_a_row(self) -> Self:
+        if self.confirmed and (self.answer_id is None or self.value is None):
+            raise ValueError("a confirmed answer is a stored row with its value")
+        return self
+
+
+class PropertyFiling(Schema):
+    """One property's Anlage V: phase 3's draft, the rows of its blocks by line key
+    (`v_rows:`), its yearly answers (holiday flat, short-term letting) and whether a tenant
+    is related (Z10, from the tenancies)."""
+
+    property_id: UUID
+    draft: AnlageVDraft
+    rows: dict[str, list[VRowDetail]] = Field(default_factory=dict)
+    answers: list[FilingAnswer] = Field(default_factory=list)
+
+
+class ChildFiling(Schema):
+    """One child (return_input kind child): its first row's id (filer_identity's key), the
+    identity, and what code computed for the year (Kindergeld, the months)."""
+
+    child_input_id: UUID
+    identity_id: UUID | None = None
+    identity: ChildIdentity = ChildIdentity()
+    kindergeld_year: Money | None = None
+    period_from: date
+    period_to: date
+
+
+class HouseholdFiling(Schema):
+    identity_id: UUID | None = None
+    identity: HouseholdIdentity = HouseholdIdentity()
+    # the federal state (Empfaenger/Ziel); None: no tax office of a known state, no XML
+    state: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
+    joint: bool = True  # Zusammenveranlagung (D687)
+
+
+class ElsterBuildInputs(Schema):
+    """Everything the builder places, read once by services.elster_build: the drafts phase 3
+    and 4b compute, the facts (return_input rows of the year), the identities, the answers.
+    The builder does no I/O and computes no euro figure; it places, rounds by the field's rule
+    and adds rounded rows (Q-O424)."""
+
+    tax_year: TaxYear
+    test: bool = True
+    hersteller_id: str = Field(pattern=r"^(\{HERSTELLER_ID\}|[0-9]{5})$")
+    copyright: str = Field(min_length=1, max_length=50)
+    household: HouseholdFiling
+    owners: list[OwnerFiling] = Field(min_length=1, max_length=2)
+    properties: list[PropertyFiling] = Field(default_factory=list)
+    children: list[ChildFiling] = Field(default_factory=list)
+    facts: list[ReturnInputFact] = Field(default_factory=list)
+    answers: list[FilingAnswer] = Field(default_factory=list)  # household and owner questions
+
+    @model_validator(mode="after")
+    def _places(self) -> Self:
+        persons = [o.person for o in self.owners]
+        if len(set(persons)) != len(persons) or "A" not in persons:
+            raise ValueError("the owners take the places A and B, A first")
+        return self
+
+
+class ElsterBuild(Schema):
+    """What the builder returns: the placed values (the renderer's input) and every gap as a
+    to-do (elster.gap with the field, elster.questions_open with the question). `values` is
+    None while the transfer header cannot be formed (no tax office or federal state)."""
+
+    values: ElsterReturnValues | None
+    issues: list[ElsterIssue] = Field(default_factory=list)
+
+
+# --- The check before sending (§9, rules/tax/elster/blockers.py, elster_blockers.yaml) ----
+
+
+class HeldDisposal(Schema):
+    """A coin or a property: the day it was bought (a property: the purchase contract) and the
+    day it was sold, swapped or spent (a property: the sale contract)."""
+
+    bought_on: date
+    sold_on: date
+
+
+class CapitalIncome(Schema):
+    """A distribution, sale or interest on a depot or an exchange in the year, and whether
+    capital-income tax was booked for that account in the year."""
+
+    kind: Literal["distribution", "sale", "interest"]
+    account_id: UUID | None = None
+    tax_withheld: bool
+
+
+class DraftFinding(Schema):
+    """D705 (11): what in a draft is not final enough to send: a warning of severity
+    `warning` (its code and params, the to-do's text), a `provisional` line (its key) or an
+    Anlage N of status `estimate` (code `anlage_n.estimate`). `subject` is the owner's letter
+    or the property's id; with the form and code it is the waiver's key."""
+
+    form: Literal["N", "V"]
+    subject: str = Field(pattern=r"^[A-Za-z0-9-]{1,36}$")
+    kind: Literal["warning", "provisional_line", "estimate"]
+    code: str = Field(pattern=r"^[a-z0-9_.]{1,64}$")
+    params: dict[str, str] = Field(default_factory=dict)
+
+    @property
+    def waiver_key(self) -> str:
+        return f"draft:{self.form}:{self.subject}:{self.code}"
+
+
+Person = Literal["A", "B"]
+AnswerYesNo = Literal["yes", "no", "not_applicable"]
+
+
+class ElsterCheckInputs(Schema):
+    """What the check before sending reads (§9), as the service gathers it once: the year's
+    facts as the blocking rules need them, the builder's gaps and the send state. D705 (12):
+    nothing the service must gather has a default, so an input left out is an error, not a
+    clean year."""
+
+    tax_year: TaxYear
+    today: date
+    purpose: Literal["send", "test_send"]
+    # D705 (6): declared_none is „Kein Arbeitslohn“ (D195); none is no pay source at all (a gap)
+    pay: dict[Person, Literal["certificate", "payslip", "expected", "declared_none", "none"]]
+    crypto_disposals: list[HeldDisposal]
+    crypto_rewards: list[date]  # staking, lending, airdrops
+    capital: list[CapitalIncome]
+    properties_sold: list[HeldDisposal]
+    # confirmed answers by key, the household's and the properties' (a property question:
+    # „yes“ for any property counts)
+    answers: dict[str, AnswerYesNo]
+    # each owner's confirmed answers by key (D705 (12))
+    owner_answers: dict[Person, dict[str, AnswerYesNo]]
+    # unanswered, or only proposed by the app and not confirmed
+    open_questions: list[str]
+    waivers: list[AnyWaiverKey]
+    # per owner: an other_expense row of class job_move is recorded for the year (D703)
+    job_move_recorded: dict[Person, bool]
+    mapping_status: Literal["provisional", "final"]
+    rule_files_provisional: bool
+    insurance: dict[Person, Literal["statutory", "private"]]
+    draft_findings: list[DraftFinding]  # D705 (11): blockers.draft_findings
+    deduction_proposals_open: int = Field(ge=0)
+    beleg_differs_kept: bool
+    refund_changed: bool
+    build_issues: list[ElsterIssue]  # the builder's to-dos
+    live: bool
+    library_beta: bool
+    certificate_valid: bool
+    notices_seen: bool
+    other_owner_confirmed: bool
+    already_sent: bool
+    outcome_unknown: bool

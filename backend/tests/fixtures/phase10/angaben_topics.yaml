@@ -5,7 +5,8 @@
 # The questions are the 2026 questionnaire's (rules/tax/questionnaire/2026.yaml), each owner and
 # household question with its `topic`: per owner couple 1 (tax_class), pay 1 (pay_documents),
 # work_costs 12, insurance 2, benefits 1 (replacement_income); for the household children 2 and
-# household 4. A property question belongs to no topic.
+# household 9 (4 before phase 12 step 2 added Riester, maintenance, untaxed capital income and
+# other income, 14 Dec 2026; 9 since its review added church tax by assessment, D705 (14)). A property question belongs to no topic.
 #
 # Input:
 #   owners     one per owner: church_tax, tax_state (null: not set), the Anlage N status,
@@ -43,7 +44,7 @@ cases:
       insurance: {state: open, open: 4, proposals: 0, questions_open: 4, questions_total: 4}
       benefits: {state: open, open: 2, proposals: 0, questions_open: 2, questions_total: 2}
       children: {state: open, open: 2, proposals: 0, questions_open: 2, questions_total: 2}
-      household: {state: open, open: 4, proposals: 0, questions_open: 4, questions_total: 4}
+      household: {state: open, open: 9, proposals: 0, questions_open: 9, questions_total: 9}
     owner_facts:
       couple:
         - {id: A, open: 2, church_tax: false, tax_state: null, tax_class: null}
@@ -70,7 +71,7 @@ cases:
       insurance: {state: not_needed, open: 0, proposals: 0, questions_open: 0, questions_total: 2}
       benefits: {state: not_needed, open: 0, proposals: 0, questions_open: 0, questions_total: 1}
       children: {state: not_needed, open: 0, proposals: 0, questions_open: 0, questions_total: 2}
-      household: {state: not_needed, open: 0, proposals: 0, questions_open: 0, questions_total: 4}
+      household: {state: not_needed, open: 0, proposals: 0, questions_open: 0, questions_total: 9}
     owner_facts:
       couple:
         - {id: A, open: 0, church_tax: true, tax_state: HE, tax_class: iii}
@@ -102,7 +103,7 @@ cases:
       insurance: {state: not_needed, open: 0, proposals: 0, questions_open: 0, questions_total: 2}
       benefits: {state: not_needed, open: 0, proposals: 0, questions_open: 0, questions_total: 1}
       children: {state: done, open: 0, proposals: 0, questions_open: 0, questions_total: 2}
-      household: {state: done, open: 0, proposals: 0, questions_open: 0, questions_total: 4}
+      household: {state: done, open: 0, proposals: 0, questions_open: 0, questions_total: 9}
     owner_facts:
       work_costs:
         - {id: A, open: 0, rows: {commute: 1, home_office: 1}}
@@ -148,7 +149,7 @@ cases:
     expect:
       benefits: {state: open, open: 0, proposals: 1, questions_open: 0, questions_total: 2}
       children: {state: open, open: 0, proposals: 1, questions_open: 0, questions_total: 2}
-      household: {state: open, open: 0, proposals: 2, questions_open: 0, questions_total: 4}
+      household: {state: open, open: 0, proposals: 2, questions_open: 0, questions_total: 9}
       insurance: {state: not_needed, open: 0, proposals: 0, questions_open: 0, questions_total: 4}
 
   - name: blocking points open their topic, notes and other steps do not
@@ -167,7 +168,7 @@ cases:
       pay: {state: done, open: 0, proposals: 0, questions_open: 0, questions_total: 1}
       work_costs: {state: open, open: 1, proposals: 0, questions_open: 0, questions_total: 12}
       children: {state: open, open: 1, proposals: 0, questions_open: 0, questions_total: 2}
-      household: {state: open, open: 1, proposals: 0, questions_open: 0, questions_total: 4}
+      household: {state: open, open: 1, proposals: 0, questions_open: 0, questions_total: 9}
 
   - name: trips from the bookings open work_costs (phase 10 §7.46, D629 as amended 11 Dec 2026)
     owners:
@@ -230,4 +231,4 @@ cases:
       insurance: {state: not_needed, open: 0, proposals: 0, questions_open: 0, questions_total: 0}
       benefits: {state: not_needed, open: 0, proposals: 0, questions_open: 0, questions_total: 0}
       children: {state: open, open: 2, proposals: 0, questions_open: 2, questions_total: 2}
-      household: {state: open, open: 4, proposals: 0, questions_open: 4, questions_total: 4}
+      household: {state: open, open: 9, proposals: 0, questions_open: 9, questions_total: 9}
