@@ -115,3 +115,71 @@ def test_a_mapping_of_another_year_is_refused():
     inputs = households.household("joint_two_employees_one_flat")
     with pytest.raises(ValueError):
         builder.build(inputs.model_copy(update={"tax_year": 2025}), MAPPING)
+
+
+def _two_of_each():
+    """child_born_in_year with a second flat and a second child, each a copy under its own id;
+    the second flat's interest changed to 1,000.00 (no rows of its own: one row)."""
+    data = copy.deepcopy(households.raw_household("child_born_in_year"))
+    flat = copy.deepcopy(data["properties"][0])
+    flat["property_id"] = flat["draft"]["property_id"] = str(households.record_id("property_2"))
+    for line in flat["draft"]["lines"]:
+        if line["key"] == "wk.interest":
+            line["amount"] = "1000.00"
+    flat["rows"].pop("wk.interest", None)
+    data["properties"].append(flat)
+    child = copy.deepcopy(data["children"][0])
+    second = str(households.record_id("child_2"))
+    facts = []
+    for fact in data["facts"]:
+        if fact["id"] == child["child_input_id"]:
+            facts.append({**copy.deepcopy(fact), "id": second})
+        elif fact.get("value", {}).get("child_id") == child["child_input_id"]:
+            facts.append(
+                {
+                    **copy.deepcopy(fact),
+                    "id": str(households.record_id("care_2")),
+                    "value": {**fact["value"], "child_id": second},
+                }
+            )
+    data["facts"] += facts
+    child["child_input_id"] = second
+    child["identity_id"] = str(households.record_id("identity_child_2"))
+    data["children"].append(child)
+    return ElsterBuildInputs.model_validate(data)
+
+
+def _of(values, instance, form_keys):
+    return sorted(
+        (v.key, v.part, v.row_field, v.person, v.row, str(v.value))
+        for v in values
+        if v.instance == instance and v.key.split(".")[0] in form_keys
+    )
+
+
+def test_a_second_flat_and_child_use_only_their_own_values():
+    one = builder.build(households.household("child_born_in_year"), MAPPING)
+    two = builder.build(_two_of_each(), MAPPING)
+    assert two.issues == []
+    placed = two.values.values
+    child_keys = {"child"}
+    assert _of(placed, 2, child_keys) == _of(placed, 1, child_keys) != []
+    assert _of(placed, 1, child_keys) == _of(one.values.values, 1, child_keys)
+    v_keys = {"header", "income", "wk", "result", "afa"}
+    assert _of(placed, 1, v_keys) == _of(one.values.values, 1, v_keys)
+
+    def value(instance, key, part="sum"):
+        return next(
+            int(v.value) for v in placed if (v.instance, v.key, v.part) == (instance, key, part)
+        )
+
+    interest_1 = value(1, "wk.interest")
+    assert value(2, "wk.interest") == 1000
+    assert value(2, "wk.total", "value") == value(1, "wk.total", "value") - interest_1 + 1000
+    assert value(2, "result.surplus", "value") == value(2, "income.total", "value") - value(
+        2, "wk.total", "value"
+    )
+    assert value(2, "result.owner_a", "value") + value(2, "result.owner_b", "value") == value(
+        2, "result.surplus", "value"
+    )
+    assert render.render(two.values, MAPPING).count("<Laufende_Nummer_V>") in (0, 2)

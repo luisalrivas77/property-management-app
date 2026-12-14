@@ -76,6 +76,9 @@ CHURCH_TAX_LINES = (
     "pay.church_tax_class_6",
     "pay.church_tax_spouse_class_6",
 )
+UMLAGEN_KEYS = frozenset(
+    {"income.umlagen", "income.umlagen_settlement", "income.umlagen_not_agreed"}
+)
 # The Anlage V lines whose rows the service reads from the line's sources (`v_rows:`).
 ROW_AMOUNT_FIELDS = ("amount", "total")
 
@@ -647,6 +650,18 @@ class _Builder:
                     for s in self.field_scopes(f, scope):
                         self.sum_field(f, s)
             self.drop_lonely_index(form, scope)
+            if form is ElsterForm.V:
+                self.umlagen_stated(scope)
+
+    def umlagen_stated(self, scope: _Scope) -> None:
+        """ERiC rule 100750265: rent placed and nothing said about the passed-on operating
+        costs (an amount, a settlement, or „not agreed“) is refused; it is a to-do instead."""
+        placed = {v.key for v in self.values if v.instance == scope.instance}
+        if "income.rent_total" in placed and not placed & UMLAGEN_KEYS:
+            self.issue(
+                "elster.gap",
+                {"form": "V", "key": "income.umlagen", "instance": str(scope.instance)},
+            )
 
     def value_field(self, f: ElsterField, scope: _Scope) -> None:
         if f.namespace == "answer":
