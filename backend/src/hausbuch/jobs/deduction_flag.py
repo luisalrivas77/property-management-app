@@ -34,13 +34,14 @@ Marks (D684 amended, step 3 review: a line is never retired unread and never sen
 every line of an answered call is marked `read` in deduction_scan, found or not. A batch whose
 answer is refused, malformed (flag.read_flags) or cut (a max_tokens stop: FLAG_MAX_TOKENS holds
 a full batch, so it means a broken answer, not a long one), or whose call failed for good (a
-4xx), is a bad batch: nothing is marked read, each of its lines gets one attempt row
-(services.deductions.record_attempts), and a line's FLAG_ATTEMPTS-th attempt marks it
-`unreadable`, never sent again for the catalogue version and counted apart. The run goes on
-after a bad batch and ends at its second. A call that failed for a passing reason (429, 5xx,
-a timeout) or at the spend limit records no attempt and ends the run: those lines go with the
-next run. No log line carries a bank value, a model answer or an exception message: only
-counts and class names.
+400, 413 or 422: the request's own fault), is a bad batch: nothing is marked read, each of its
+lines gets one attempt row (services.deductions.record_attempts), and a line's FLAG_ATTEMPTS-th
+attempt marks it `unreadable`, never sent again for the catalogue version and counted apart. The
+run goes on after a bad batch and ends at its second. A call that failed for a passing reason
+(429, 5xx, a timeout) or at the spend limit records no attempt and ends the run: those lines go
+with the next run; so does any other failure (a wrong key, a missing permission, an unknown
+model), which is the account's, not the lines'. No log line carries a bank value, a model answer
+or an exception message: only counts and class names.
 """
 
 import logging
@@ -72,6 +73,11 @@ from .enqueue import FLAG_TASK
 
 FLAG_LIMIT = 1000  # lines a run sends at most; the rest go with the next run
 BAD_BATCHES = 2  # a run ends at its second bad batch
+# A failed call the request itself caused (its shape or size): it counts an attempt per line.
+# Any other failure (a wrong key 401, no permission 403, an unknown model 404, a passing one,
+# the spend limit) is the account's or the moment's: no attempt, the run ends, so a broken key
+# never marks the backlog unreadable.
+REQUEST_FAILURES = frozenset({400, 413, 422})
 OUTPUT_INVALID = "ai.output_invalid"
 _OK, _BAD, _STOP = "ok", "bad", "stop"  # what one batch's call came to
 SYSTEM_ACTOR = Actor(ActorType.SYSTEM, FLAG_TASK)
@@ -175,7 +181,7 @@ def _send(deps, client, workspace_id: UUID, item: _Work, batch, result: FlagResu
     try:
         response = client.send(request)
     except ModelCallError as failure:
-        passing = failure.limit or failure.retryable
+        passing = failure.limit or failure.retryable or failure.status not in REQUEST_FAILURES
         with workspace_transaction(deps.engine, workspace_id) as conn:
             call_id = record_ai_call(
                 conn,

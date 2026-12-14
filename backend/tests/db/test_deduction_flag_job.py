@@ -380,12 +380,15 @@ def test_a_call_that_fails_for_good_counts_attempts(
         ModelCallError(retryable=True, status=529),
         ModelCallError(retryable=True, status=429),
         ModelCallError(retryable=False, status=None, limit=True),
+        ModelCallError(retryable=False, status=401),  # a wrong key: the account's, not a line's
+        ModelCallError(retryable=False, status=404),  # an unknown model
     ],
-    ids=["overloaded", "rate_limited", "spend_limit"],
+    ids=["overloaded", "rate_limited", "spend_limit", "wrong_key", "unknown_model"],
 )
 def test_a_passing_failure_counts_nothing(world, private, app_engine, tmp_path, failure):
-    """A passing failure (or the spend limit) records the call, no attempt, and ends the run;
-    the line goes again with the next run, as often as it takes."""
+    """A passing failure, the spend limit or a failure of the account (a wrong key, an unknown
+    model) records the call, no attempt, and ends the run: the line goes again with the next
+    run, as often as it takes; only a failure the request caused (400) counts attempts."""
     _consent(world)
     _three(world, private)
     for _ in range(4):
@@ -591,3 +594,21 @@ def test_a_run_sends_at_most_its_limit(world, private, app_engine, tmp_path, mon
     result = run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws, limit=2)
     assert (result.sent, len(client.requests)) == (2, 2)
     assert world.cmd(deductions.scan, 2026).queued == 1
+
+
+def test_a_flag_whose_reason_names_a_figure_is_a_card_without_the_models_words(
+    world, private, app_engine, tmp_path
+):
+    """F5 (step 3 review): stored and read again, the card stands on the catalogue's wording;
+    the model's sentence with its amount, share and form line is never kept."""
+    _consent(world)
+    _lines(world, private)
+    reason = "Fachbuch 34,90 EUR, davon 100 % absetzbar (Anlage N Zeile 42)."
+    client = FakeModelClient([_flags(_book_flag(reason_de=reason))])
+    assert run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws).flagged == 1
+    with workspace_transaction(world.engine, world.ws) as conn:
+        stored = conn.execute(select(candidate_table.c.reason)).scalar_one()
+    assert set(stored) == {"cited_text", "confidence", "provenance_id"}
+    (card,) = [c for g in _overview(world).groups for c in g.cards if c.found_by == "model"]
+    assert card.state == "needs_input" and "text" not in card.reason
+    assert "34,90" not in json.dumps(card.model_dump(mode="json")["reason"])
