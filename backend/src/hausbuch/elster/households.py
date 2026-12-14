@@ -76,10 +76,20 @@ def names() -> list[str]:
     return list(_raw())
 
 
+def resolve(node: Any) -> Any:
+    """Raw household data with `@name` as its record id and the test numbers in place."""
+    return _resolve(node, TEST_NUMBERS)
+
+
+def raw_household(name: str) -> dict[str, Any]:
+    """The household's data before validation (a fixture case changes it first)."""
+    return resolve(_raw()[name])
+
+
 def household(name: str, *, hersteller_id: str | None = None) -> ElsterBuildInputs:
     """The household's builder inputs with test numbers in place of the placeholders and, when
     given, the real Hersteller-ID (never stored; the VM's command passes it)."""
-    data = _resolve(_raw()[name], TEST_NUMBERS)
+    data = raw_household(name)
     if hersteller_id is not None:
         data["hersteller_id"] = hersteller_id
     return ElsterBuildInputs.model_validate(data)

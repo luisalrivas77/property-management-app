@@ -1,0 +1,879 @@
+"""The builder (docs/phases/phase-12.md §5, §15 step 2; fixtures elster_builder.yaml): what a
+workspace stores (`ElsterBuildInputs`) placed into the fields of the year's ELSTER mapping.
+Pure; no I/O.
+
+Principle 1: the builder computes no euro figure. It takes each field's value from the source
+the mapping names (a draft's line, a draft's item, a fact, an identity, an answer, a named
+conversion) and adds rows only as Q-O424 says (every sum the sum of its rounded rows, the
+Anlage V's totals of the placed sums, the owners' shares split from the placed surplus). A
+value the stored data do not hold is not placed; when the return needs it (ELSTER's
+Pflichtfeld, an identity field §6 names, a row's describing text) it is a gap, `elster.gap`,
+and an unanswered yearly question is `elster.questions_open`. A zero amount or count is not
+placed unless ELSTER requires the field.
+
+Scopes: the Anlage N repeats per owner with a draft, the Anlage V per property, the Anlage
+Kind per child; a context holding a `Person` index repeats per owner (ESt 1 A's benefits, the
+statutory contributions of the Anlage Vorsorgeaufwand); a field of one person names it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel
+
+from hausbuch.rules.tax.elster import convert
+from hausbuch.schemas.elster import (
+    ChildFiling,
+    DerivedValue,
+    ElsterBuild,
+    ElsterBuildInputs,
+    ElsterField,
+    ElsterForm,
+    ElsterHeader,
+    ElsterIssue,
+    ElsterMapping,
+    ElsterReturnValues,
+    ElsterSourceRef,
+    ElsterValue,
+    FilingAnswer,
+    OwnerFiling,
+    PropertyFiling,
+    VRowDetail,
+)
+from hausbuch.schemas.employment import ReturnInputFact
+from hausbuch.schemas.tax import SourceRef
+
+D = DerivedValue
+RULE = ElsterSourceRef(kind="elster_mapping")
+# Identity fields a return can go without (§6); every other one is a gap when missing.
+OPTIONAL_IDENTITY = frozenset(
+    {
+        "owner.title",
+        "household.house_number_suffix",
+        "household.address_extra",
+        "household.phone",
+        "child.last_name",
+    }
+)
+REPLACEMENT_LABELS = {
+    "elterngeld": "Elterngeld",
+    "mutterschaftsgeld": "Mutterschaftsgeld",
+    "krankengeld": "Krankengeld",
+    "arbeitslosengeld": "Arbeitslosengeld",
+    "kurzarbeitergeld": "Kurzarbeitergeld",
+    "other": "Lohnersatzleistung",
+}
+MOVABLE_LABELS = {"einbaukueche": "Einbauküche"}
+CHURCH_TAX_LINES = (
+    "pay.church_tax",
+    "pay.church_tax_spouse",
+    "pay.church_tax_class_6",
+    "pay.church_tax_spouse_class_6",
+)
+# The Anlage V lines whose rows the service reads from the line's sources (`v_rows:`).
+ROW_AMOUNT_FIELDS = ("amount", "total")
+
+
+@dataclass(frozen=True)
+class _Scope:
+    """Where a field is being placed: the owner (Anlage N, a person's context or field), the
+    property and its number, the child and its number."""
+
+    owner: OwnerFiling | None = None
+    prop: PropertyFiling | None = None
+    child: ChildFiling | None = None
+    instance: int | None = None
+
+
+@dataclass
+class _Found:
+    """A resolved source: one value (or a list of rows), each with its sources."""
+
+    rows: list[tuple[Any, list[ElsterSourceRef]]] = field(default_factory=list)
+    many: bool = False  # a list source (rows), not one value
+
+
+def _refs(sources: Iterable[SourceRef]) -> list[ElsterSourceRef]:
+    out: list[ElsterSourceRef] = []
+    for s in sources:
+        ref = ElsterSourceRef(kind=s.kind, id=s.id)
+        if ref not in out:
+            out.append(ref)
+    return out
+
+
+def _input(id_: UUID) -> list[ElsterSourceRef]:
+    return [ElsterSourceRef(kind="return_input", id=id_)]
+
+
+def _scalar(value: Any) -> Any:
+    """A value as the renderer takes it: decimals and numbers as strings, dates ISO."""
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, Decimal | int):
+        return str(value)
+    return str(value)
+
+
+def _empty(value: Any) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, Decimal | int):
+        return value == 0
+    if isinstance(value, str):
+        if not value.strip():
+            return True
+        try:
+            return Decimal(value) == 0
+        except ArithmeticError:
+            return False
+    return False
+
+
+# --- Walking a draft or a fact ----------------------------------------------------------
+
+
+def _segments(path: str) -> list[tuple[str, str | None, set[str] | None]]:
+    out = []
+    for seg in path.split("."):
+        name, _, rest = seg.partition("[")
+        if rest:
+            fname, _, values = rest.rstrip("]").partition("=")
+            out.append((name, fname, set(values.split(","))))
+        else:
+            out.append((name, None, None))
+    return out
+
+
+def _carrier(obj: Any, fallback: list[ElsterSourceRef]) -> list[ElsterSourceRef]:
+    for name in ("input_id", "tax_input_id"):
+        value = getattr(obj, name, None)
+        if isinstance(value, UUID):
+            return [
+                ElsterSourceRef(
+                    kind="return_input" if name == "input_id" else "tax_input", id=value
+                )
+            ]
+    sources = getattr(obj, "sources", None)
+    if isinstance(sources, list) and sources and isinstance(sources[0], SourceRef):
+        return _refs(sources)
+    return fallback
+
+
+def _matches(obj: Any, fname: str | None, allowed: set[str] | None) -> bool:
+    if fname is None:
+        return True
+    value = getattr(obj, fname, None)
+    if isinstance(value, bool):
+        value = "true" if value else "false"
+    return str(value) in (allowed or set())
+
+
+def walk(root: Any, path: str, sources: list[ElsterSourceRef]) -> _Found:
+    """The values at `path` below `root` (a list on the way makes rows), each with the sources
+    of the nearest item that names its record."""
+    nodes: list[tuple[Any, list[ElsterSourceRef]]] = [(root, sources)]
+    many = False
+    for name, fname, allowed in _segments(path):
+        nxt: list[tuple[Any, list[ElsterSourceRef]]] = []
+        for obj, src in nodes:
+            if obj is None:
+                continue
+            value = getattr(obj, name, None)
+            if isinstance(value, list):
+                many = True
+                for item in value:
+                    if _matches(item, fname, allowed):
+                        nxt.append((item, _carrier(item, src)))
+            elif value is not None and _matches(value, fname, allowed):
+                nxt.append((value, _carrier(value, src) if isinstance(value, BaseModel) else src))
+        nodes = nxt
+    return _Found(rows=nodes, many=many)
+
+
+# --- The builder ------------------------------------------------------------------------
+
+
+class _Builder:
+    def __init__(self, inputs: ElsterBuildInputs, mapping: ElsterMapping) -> None:
+        self.inputs = inputs
+        self.mapping = mapping
+        self.values: list[ElsterValue] = []
+        self.issues: list[ElsterIssue] = []
+        self.owners = {o.person: o for o in inputs.owners}
+        self.facts_by_id = {f.id: f for f in inputs.facts}
+        self.by_value_key: dict[tuple, list[ElsterField]] = {}
+        for f in mapping.fields:
+            self.by_value_key.setdefault((f.key, f.part, f.row_field), []).append(f)
+        self.person_contexts = {
+            (f.form, f.context)
+            for f in mapping.fields
+            if f.feldkennung == "Person" and f.context and f.repeat == "per_owner"
+        }
+
+    # --- issues
+
+    def gap(self, f: ElsterField, scope: _Scope, extra: dict[str, str] | None = None) -> None:
+        params = {"form": f.form.value, "key": f.key}
+        person = f.person or (scope.owner.person if scope.owner is not None else None)
+        if person is not None and not (f.form is ElsterForm.V or f.form is ElsterForm.KIND):
+            params["person"] = person
+        if scope.instance is not None:
+            params["instance"] = str(scope.instance)
+        if f.namespace == "identity":
+            params["field"] = f.path
+        params |= extra or {}
+        self.issue("elster.gap", params)
+
+    def issue(self, code: str, params: dict[str, str], refs: Iterable[UUID] = ()) -> None:
+        for existing in self.issues:
+            if existing.code == code and existing.params == params:
+                existing.refs.extend(r for r in refs if r not in existing.refs)
+                return
+        self.issues.append(
+            ElsterIssue(code=code, severity="blocker", params=params, refs=list(refs))
+        )
+
+    # --- placing
+
+    def place(
+        self,
+        f: ElsterField,
+        scope: _Scope,
+        value: Any,
+        sources: list[ElsterSourceRef],
+        *,
+        row: int | None = None,
+        draft: Decimal | None = None,
+    ) -> None:
+        person = f.person
+        if person is None and scope.owner is not None and self._personal(f):
+            person = scope.owner.person
+        self.values.append(
+            ElsterValue(
+                key=f.key,
+                part=f.part,
+                row_field=f.row_field,
+                person=person,
+                instance=scope.instance,
+                row=row,
+                value=_scalar(value),
+                sources=sources or [RULE],
+                draft=draft,
+            )
+        )
+
+    def _personal(self, f: ElsterField) -> bool:
+        if f.form is ElsterForm.N or f.person is not None:
+            return True
+        return any(
+            form == f.form and (f.context == c or f.context.startswith(c + "/"))
+            for form, c in self.person_contexts
+        )
+
+    # --- scopes
+
+    def scopes(self, form: ElsterForm, fields: list[ElsterField]) -> Iterator[_Scope]:
+        if form is ElsterForm.N:
+            for o in self.inputs.owners:
+                if o.anlage_n is not None:
+                    yield _Scope(owner=o)
+        elif form is ElsterForm.V:
+            for n, p in enumerate(self.inputs.properties, start=1):
+                yield _Scope(prop=p, instance=n)
+        elif form is ElsterForm.KIND:
+            for n, c in enumerate(self.inputs.children, start=1):
+                yield _Scope(child=c, instance=n)
+        else:
+            yield _Scope()
+
+    def field_scopes(self, f: ElsterField, scope: _Scope) -> Iterator[_Scope]:
+        """A once-form's field of one person, or in a per-person context, per owner."""
+        if scope.owner is not None or f.form in (ElsterForm.N, ElsterForm.V, ElsterForm.KIND):
+            yield scope
+            return
+        if f.person is not None:
+            owner = self.owners.get(f.person)
+            if owner is not None:
+                yield _Scope(owner=owner)
+            return
+        if self._personal(f):
+            for o in self.inputs.owners:
+                yield _Scope(owner=o)
+            return
+        yield scope
+
+    # --- resolving a source
+
+    def resolve(self, f: ElsterField, scope: _Scope, source: str | None = None) -> _Found:
+        source = source or f.source
+        ns, _, path = source.partition(":")
+        if ns == "const":
+            value: Any = {"true": True, "false": False}.get(path, path)
+            return _Found(rows=[(value, [RULE])])
+        if ns == "identity":
+            return self.identity(path, scope)
+        if ns == "derived":
+            return self.derived(D(path), f, scope)
+        if ns == "anlage_n":
+            return self.anlage_n(path, scope)
+        if ns == "anlage_v":
+            return self.anlage_v(path, scope)
+        if ns == "n_draft":
+            if scope.owner is None or scope.owner.anlage_n is None:
+                return _Found()
+            found = walk(scope.owner.anlage_n, path, [])
+            if path.startswith("components.other.items"):
+                found.rows = [r for r in found.rows if not self._ferry(r[1])]
+            return found
+        if ns == "v_draft":
+            if scope.prop is None:
+                return _Found()
+            found = walk(
+                scope.prop.draft,
+                path,
+                [ElsterSourceRef(kind="property", id=scope.prop.property_id)],
+            )
+            if path == "movable_assets.label":
+                found.rows = [(MOVABLE_LABELS.get(v, v), s) for v, s in found.rows]
+            return found
+        if ns == "v_rows":
+            return self.v_rows(path, scope)
+        if ns == "fact":
+            return self.fact(path, f, scope)
+        if ns == "answer":
+            return self.answer(path, scope)
+        raise ValueError(f"unknown source {source}")
+
+    def _ferry(self, refs: list[ElsterSourceRef]) -> bool:
+        for r in refs:
+            fact = self.facts_by_id.get(r.id) if r.id is not None else None
+            if fact is not None and getattr(fact.value, "expense_class", None) == "ferry_flight":
+                return True
+        return False
+
+    def identity(self, path: str, scope: _Scope) -> _Found:
+        subject, _, attr = path.partition(".")
+        if subject == "owner":
+            holder, row_id = (
+                (scope.owner.identity, scope.owner.identity_id) if scope.owner else (None, None)
+            )
+        elif subject == "household":
+            hh = self.inputs.household
+            holder, row_id = hh.identity, hh.identity_id
+        else:
+            holder, row_id = (
+                (scope.child.identity, scope.child.identity_id) if scope.child else (None, None)
+            )
+        value = getattr(holder, attr, None) if holder is not None else None
+        if value is None or row_id is None:
+            return _Found()
+        return _Found(rows=[(value, [ElsterSourceRef(kind="filer_identity", id=row_id)])])
+
+    def anlage_n(self, path: str, scope: _Scope) -> _Found:
+        draft = scope.owner.anlage_n if scope.owner else None
+        if draft is None:
+            return _Found()
+        lines = {line.key: line for line in draft.lines}
+        if "{row}" in path:
+            routes = draft.components.commute.routes if draft.components.commute else []
+            rows = []
+            for n, route in enumerate(routes, start=1):
+                key = path.replace("{row}", str(n))
+                line = lines.get(key)
+                if line is not None:
+                    rows.append((line.amount, _refs(line.sources)))
+                    continue
+                fact = self.facts_by_id.get(route.input_id)
+                attr = key.rpartition(".")[2]
+                value = None
+                if fact is not None:
+                    if attr == "period":
+                        value = f"{fact.value.period_from}/{fact.value.period_to}"
+                    else:
+                        value = getattr(fact.value, attr, None)
+                rows.append((value, _input(route.input_id)))
+            return _Found(rows=rows, many=True)
+        line = lines.get(path)
+        if line is None:
+            return _Found()
+        value = line.ticked if line.amount is None else line.amount
+        return _Found(rows=[(value, _refs(line.sources))])
+
+    def anlage_v(self, path: str, scope: _Scope) -> _Found:
+        if scope.prop is None:
+            return _Found()
+        for line in scope.prop.draft.lines:
+            if line.key == path:
+                value = line.ticked if line.amount is None else line.amount
+                sources = _refs(line.sources) or [
+                    ElsterSourceRef(kind="property", id=scope.prop.property_id)
+                ]
+                return _Found(rows=[(value, sources)])
+        return _Found()
+
+    def v_rows(self, path: str, scope: _Scope) -> _Found:
+        """D702: the line's rows as the service read them from its sources; when they do not
+        add up to the draft's line, the line as one row under its own label."""
+        key, _, attr = path.partition("/")
+        if scope.prop is None:
+            return _Found()
+        line = next((ln for ln in scope.prop.draft.lines if ln.key == key), None)
+        if line is None or line.amount is None or line.amount == 0:
+            return _Found(many=True)
+        details = scope.prop.rows.get(key, [])
+        if not details or sum(d.amount for d in details) != line.amount:
+            sources = list(line.sources) or [SourceRef(kind="property", id=scope.prop.property_id)]
+            details = [VRowDetail(label=line.label, amount=line.amount, sources=sources)]
+        attr_of = {"date": "dated"}.get(attr, attr)
+        return _Found(rows=[(getattr(d, attr_of), _refs(d.sources)) for d in details], many=True)
+
+    def fact(self, path: str, f: ElsterField, scope: _Scope) -> _Found:
+        head, _, rest = path.partition(".")
+        kind, fname, allowed = _segments(head)[0]
+        rows: list[tuple[Any, list[ElsterSourceRef]]] = []
+        for fact in self.inputs.facts:
+            if (
+                fact.kind.value != kind
+                or fact.withdrawn
+                or not _matches(fact.value, fname, allowed)
+            ):
+                continue
+            if not self._fact_in_scope(fact, scope):
+                continue
+            rows.extend(walk(fact.value, rest, _input(fact.id)).rows)
+        return _Found(rows=rows, many=f.part == "row")
+
+    def _fact_in_scope(self, fact: ReturnInputFact, scope: _Scope) -> bool:
+        if scope.child is not None:
+            if fact.kind.value == "child":
+                return fact.id == scope.child.child_input_id
+            return getattr(fact.value, "child_id", None) == scope.child.child_input_id
+        if scope.owner is not None and fact.owner_id is not None:
+            return fact.owner_id == scope.owner.owner_id
+        return True
+
+    def answer(self, key: str, scope: _Scope) -> _Found:
+        answers: list[FilingAnswer] = scope.prop.answers if scope.prop else self.inputs.answers
+        for a in answers:
+            if a.key == key and a.confirmed and a.value is not None and a.answer_id is not None:
+                return _Found(
+                    rows=[
+                        (
+                            a.value == "yes",
+                            [ElsterSourceRef(kind="questionnaire_answer", id=a.answer_id)],
+                        )
+                    ]
+                )
+        return _Found()
+
+    # --- named values
+
+    def derived(self, d: DerivedValue, f: ElsterField, scope: _Scope) -> _Found:
+        inp = self.inputs
+        hh = inp.household
+        hh_ref = (
+            [ElsterSourceRef(kind="filer_identity", id=hh.identity_id)] if hh.identity_id else []
+        )
+
+        def one(value: Any, refs: list[ElsterSourceRef]) -> _Found:
+            return _Found() if value is None or not refs else _Found(rows=[(value, refs)])
+
+        if d is D.TAX_YEAR:
+            return one(str(inp.tax_year), [RULE])
+        if d is D.VERSION_COPYRIGHT:
+            return one(inp.copyright, [RULE])
+        if d is D.FORM_SEQUENCE:
+            return one(str(scope.instance), [RULE])
+        if d is D.PERSON:
+            o = scope.owner
+            return one(o.person, [ElsterSourceRef(kind="owner", id=o.owner_id)]) if o else _Found()
+        if d is D.SENDER_NAME:
+            a = self.owners["A"]
+            name = " ".join(p for p in (a.identity.first_name, a.identity.last_name) if p)
+            refs = (
+                [ElsterSourceRef(kind="filer_identity", id=a.identity_id)] if a.identity_id else []
+            )
+            ok = a.identity.first_name and a.identity.last_name
+            return one(name[:45] if ok else None, refs)
+        if d is D.SENDER_STREET:
+            i = hh.identity
+            street = (
+                f"{i.street} {i.house_number or ''}{i.house_number_suffix or ''}".strip()
+                if i.street
+                else None
+            )
+            return one(street[:30] if street else None, hh_ref)
+        if d is D.JOINT_ASSESSMENT:
+            return one(True if hh.joint and len(inp.owners) == 2 else None, [RULE])
+        if d in (D.ACCOUNT_HOLDER_A, D.ACCOUNT_HOLDER_B):
+            holder = hh.identity.account_holder or ""
+            letter = "A" if d is D.ACCOUNT_HOLDER_A else "B"
+            return one(True if hh.identity.iban and letter in holder else None, hh_ref)
+        if d is D.REPLACEMENT_BENEFIT_LABEL:
+            rows = []
+            for fact in self._owner_facts("replacement_income", scope):
+                rows.append((REPLACEMENT_LABELS[fact.value.benefit], _input(fact.id)))
+            return _Found(rows=rows, many=True)
+        if d is D.WORK_ROOM_LABEL:
+            n = scope.owner.anlage_n if scope.owner else None
+            room = n.components.work_room if n else None
+            return one("Häusliches Arbeitszimmer", _input(room.input_id)) if room else _Found()
+        if d is D.FERRY_FLIGHT_LABEL:
+            found = self.anlage_n("other.ferry_flight", scope)
+            return one("Flug- und Fährkosten", found.rows[0][1]) if found.rows else _Found()
+        if d in (D.TRIP_DAY_TRIP_DAYS, D.TRIP_TRAVEL_DAYS, D.TRIP_FULL_DAYS, D.TRIP_BREAKFAST_CUT):
+            n = scope.owner.anlage_n if scope.owner else None
+            trips = n.components.trips.trips if n and n.components.trips else []
+            attr = {
+                D.TRIP_DAY_TRIP_DAYS: "day_trip_days",
+                D.TRIP_TRAVEL_DAYS: "travel_days",
+                D.TRIP_FULL_DAYS: "full_days",
+                D.TRIP_BREAKFAST_CUT: "breakfast_cut",
+            }[d]
+            total = sum(
+                (getattr(t, attr) for t in trips), Decimal(0) if attr == "breakfast_cut" else 0
+            )
+            refs = [r for t in trips for r in _input(t.input_id)]
+            return one(total, refs) if trips else _Found()
+        if d is D.PROPERTY_STREET:
+            addr = scope.prop.draft.header.address if scope.prop else None
+            refs = (
+                [ElsterSourceRef(kind="property", id=scope.prop.property_id)] if scope.prop else []
+            )
+            return one(f"{addr.street} {addr.house_number}" if addr else None, refs)
+        if d is D.LET_TO_RELATIVES:
+            p = scope.prop
+            return (
+                one(p.let_to_relatives, [ElsterSourceRef(kind="property", id=p.property_id)])
+                if p
+                else _Found()
+            )
+        if d is D.AFA_KIND:
+            afa = scope.prop.draft.afa if scope.prop else None
+            return one("1" if afa and afa.amount else None, _refs(afa.sources) if afa else [])
+        if d is D.AFA_PERCENT:
+            afa = scope.prop.draft.afa if scope.prop else None
+            if afa is None or afa.rate is None:
+                return _Found()
+            return one(str(convert.afa_percent(afa.rate)), _refs(afa.sources) or [RULE])
+        if d is D.LIVING_AREA_WHOLE:
+            area = scope.prop.draft.header.living_area_m2 if scope.prop else None
+            if area is None:
+                return _Found()
+            refs = [ElsterSourceRef(kind="property", id=scope.prop.property_id)]
+            return one(str(convert.living_area_whole(area)), refs)
+        if d is D.SUPPLEMENTARY_HEALTH_SUM:
+            total, refs = Decimal(0), []
+            for fact in self._owner_facts("other_insurance", scope):
+                for item in fact.value.items or []:
+                    if item.insurance_type == "supplementary_health":
+                        total += item.amount
+                        refs += _input(fact.id)
+            return one(total, refs) if refs else _Found()
+        if d in (D.CHURCH_TAX_LABEL, D.CHURCH_TAX_WITHHELD):
+            rows = []
+            for o in self.inputs.owners:
+                lines = [
+                    ln
+                    for ln in (o.anlage_n.lines if o.anlage_n else [])
+                    if ln.key in CHURCH_TAX_LINES
+                ]
+                total = sum((ln.amount or Decimal(0) for ln in lines), Decimal(0))
+                if total:
+                    refs = _refs(s for ln in lines for s in ln.sources)
+                    label = "Kirchensteuer laut Lohnsteuerbescheinigung"
+                    rows.append((label if d is D.CHURCH_TAX_LABEL else total, refs))
+            return _Found(rows=rows, many=True)
+        if d is D.CHILD_KINDERGELD_YEAR:
+            c = scope.child
+            return one(c.kindergeld_year, _input(c.child_input_id)) if c else _Found()
+        if d is D.CHILD_PERIOD:
+            c = scope.child
+            if c is None:
+                return _Found()
+            period = f"{c.period_from.isoformat()}/{c.period_to.isoformat()}"
+            if f.key in ("child.parents_household", "child.our_household") and not any(
+                getattr(x.value, "child_id", None) == c.child_input_id
+                for x in self.inputs.facts
+                if x.kind.value == "childcare_cost" and not x.withdrawn
+            ):
+                return _Found()  # the household block of the childcare costs, only with them
+            if f.part == "row":
+                care = self.fact("childcare_cost.amount", f, scope)
+                return _Found(rows=[(period, s) for _, s in care.rows], many=True)
+            return one(period, _input(c.child_input_id))
+        raise ValueError(f"{d} is placed by the sums")  # rows_sum, placed_total, placed_share
+
+    def _owner_facts(self, kind: str, scope: _Scope) -> list[ReturnInputFact]:
+        return [
+            f
+            for f in self.inputs.facts
+            if f.kind.value == kind
+            and not f.withdrawn
+            and (scope.owner is None or f.owner_id == scope.owner.owner_id)
+        ]
+
+    # --- one form
+
+    def form(self, form: ElsterForm) -> None:
+        fields = [f for f in self.mapping.fields if f.form is form]
+        sums = {"derived:rows_sum", "derived:placed_total", "derived:placed_share"}
+        for scope in self.scopes(form, fields):
+            blocks: dict[tuple[str, str], list[ElsterField]] = {}
+            for f in fields:
+                if f.source in sums:
+                    continue
+                if f.part == "row":
+                    blocks.setdefault((f.key, f.context), []).append(f)
+                    continue
+                for s in self.field_scopes(f, scope):
+                    self.value_field(f, s)
+            for block in blocks.values():
+                for s in self.field_scopes(block[0], scope):
+                    self.row_block(block, s)
+            for f in fields:
+                if f.source in sums:
+                    for s in self.field_scopes(f, scope):
+                        self.sum_field(f, s)
+            self.drop_lonely_index(form, scope)
+
+    def value_field(self, f: ElsterField, scope: _Scope) -> None:
+        if f.namespace == "answer":
+            found = self.resolve(f, scope)
+            if not found.rows:
+                self.issue(
+                    "elster.questions_open",
+                    {
+                        "key": f.path,
+                        **({"instance": str(scope.instance)} if scope.instance else {}),
+                    },
+                )
+                return
+        elif f.feldkennung == "Person":
+            return  # placed with the person's first value (drop_lonely_index)
+        else:
+            found = self.resolve(f, scope)
+        value = found.rows[0][0] if found.rows else None
+        if value is None:
+            if self._needed(f, scope):
+                self.gap(f, scope)
+            return
+        if _empty(value) and not f.required:
+            return  # a zero is not placed unless ELSTER requires the field
+        value, refs = found.rows[0]
+        if f.type == "flag" and value is not True:
+            return
+        self.place(f, scope, value, refs)
+
+    def _needed(self, f: ElsterField, scope: _Scope) -> bool:
+        if f.namespace == "identity":
+            optional = f.path in OPTIONAL_IDENTITY
+            return not optional and not (f.path.startswith("owner.") and scope.owner is None)
+        return f.required and f.namespace != "derived"
+
+    def row_block(self, block: list[ElsterField], scope: _Scope) -> None:
+        resolved = {f.row_field: (f, self.resolve(f, scope)) for f in block}
+        lengths = [len(found.rows) for _, found in resolved.values() if found.many]
+        count = max(lengths, default=0)
+        if count == 0:
+            return
+        amount_field = next((rf for rf in ROW_AMOUNT_FIELDS if rf in resolved), None)
+        if block[0].key == "commute.route":
+            amount_field = "km"
+        n = 0
+        for i in range(count):
+            row: dict[str, tuple[Any, list[ElsterSourceRef]]] = {}
+            for rf, (_, found) in resolved.items():
+                if found.many:
+                    if i < len(found.rows):
+                        row[rf] = found.rows[i]
+                elif found.rows:
+                    row[rf] = found.rows[0]
+            if amount_field is not None and _empty(row.get(amount_field, (None,))[0]):
+                continue
+            n += 1
+            for rf, (f, _) in resolved.items():
+                value, refs = row.get(rf, (None, []))
+                if value is None or (f.type in ("count",) and _empty(value)):
+                    if rf == "label":
+                        self.gap(f, scope, {"field": "label", "row": str(n)})
+                    continue
+                if isinstance(value, str) and not value.strip():
+                    continue
+                if f.type == "flag" and value is not True:
+                    continue
+                self.place(f, scope, value, refs, row=n)
+        self._other_insurance_gaps(block, scope)
+
+    def _other_insurance_gaps(self, block: list[ElsterField], scope: _Scope) -> None:
+        if not block[0].key.startswith("vor.other."):
+            return
+        for fact in self.inputs.facts:
+            if fact.kind.value != "other_insurance" or fact.withdrawn:
+                continue
+            if any(i.insurance_type == "other" for i in fact.value.items or []):
+                self.issue(
+                    "elster.gap",
+                    {
+                        "form": "VOR",
+                        "key": "vor.other",
+                        "field": "insurance_type",
+                        "insurance_type": "other",
+                    },
+                    refs=[fact.id],
+                )
+
+    def _placed(
+        self, form: ElsterForm, scope: _Scope, person: str | None
+    ) -> list[tuple[ElsterField, ElsterValue]]:
+        out = []
+        for v in self.values:
+            if v.instance != scope.instance or v.person != person:
+                continue
+            g = self._field_of(v)
+            if g is not None and g.form is form:
+                out.append((g, v))
+        return out
+
+    def sum_field(self, f: ElsterField, scope: _Scope) -> None:
+        person = f.person or (scope.owner.person if scope.owner and self._personal(f) else None)
+        placed = self._placed(f.form, scope, person)
+        draft = None
+        if f.draft_source is not None:
+            found = self.resolve(f, scope, f.draft_source)
+            draft = (
+                found.rows[0][0] if found.rows and isinstance(found.rows[0][0], Decimal) else None
+            )
+        if f.source == "derived:placed_share":
+            self.share(f, scope, placed, draft)
+            return
+
+        def euros(ids: list[str]) -> tuple[list[int], list[ElsterSourceRef]]:
+            """Q-O424: each placed row (or sum) rounded to whole euros by the sum's rule."""
+            amounts, refs = [], []
+            for g, v in placed:
+                if g.feldkennung in ids and not isinstance(v.value, bool):
+                    amounts.append(convert.rows_sum([Decimal(v.value)], f.rounding))
+                    refs += [r for r in v.sources if r not in refs]
+            return amounts, refs
+
+        adds, refs = euros(f.adds)
+        subs, sub_refs = euros(f.subtracts)
+        if not adds and not subs and not f.required:
+            return
+        total = convert.placed_total(adds, subs)
+        if total == 0 and not f.required:
+            return
+        refs += [r for r in sub_refs if r not in refs]
+        self.place(f, scope, total, refs or [RULE], draft=draft)
+
+    def share(self, f: ElsterField, scope: _Scope, placed, draft: Decimal | None) -> None:
+        prop = scope.prop
+        surplus = next((v for g, v in placed if g.key == "result.surplus"), None)
+        if prop is None or surplus is None:
+            return
+        persons = ["A", "B"]
+        index = 0 if f.key.endswith("owner_a") else 1
+        owners = [self.owners.get(p) for p in persons]
+        by_id = {o.owner_id: o for o in prop.draft.owners}
+        parts = [by_id.get(o.owner_id) if o else None for o in owners]
+        present = [p for p in parts if p is not None]
+        if parts[index] is None or not present:
+            return
+        split = convert.placed_shares(int(surplus.value), [p.share for p in present])
+        value = split[present.index(parts[index])]
+        self.place(f, scope, value, surplus.sources, draft=parts[index].amount)
+
+    def drop_lonely_index(self, form: ElsterForm, scope: _Scope) -> None:
+        """Place a context's `Person` index where the person has any other value in it."""
+        for f in self.mapping.fields:
+            if f.form is not form or f.feldkennung != "Person":
+                continue
+            for s in self.field_scopes(f, scope):
+                person = s.owner.person if s.owner else None
+                has = any(
+                    v.person == person
+                    and v.instance == s.instance
+                    and (g := self._field_of(v)) is not None
+                    and g.form is form
+                    and g.feldkennung != "Person"
+                    and (
+                        not f.context
+                        or g.context == f.context
+                        or g.context.startswith(f.context + "/")
+                    )
+                    for v in self.values
+                )
+                if has:
+                    found = self.resolve(f, s)
+                    if found.rows:
+                        self.place(f, s, found.rows[0][0], found.rows[0][1])
+
+    def _field_of(self, v: ElsterValue) -> ElsterField | None:
+        for f in self.by_value_key.get((v.key, v.part, v.row_field), ()):
+            if f.person in (None, v.person):
+                return f
+        return None
+
+    # --- the return
+
+    def header(self) -> ElsterHeader | None:
+        hh = self.inputs.household
+        office = hh.identity.tax_office
+        a = self.owners["A"].identity
+        supplier = " ".join(p for p in (a.first_name, a.last_name) if p)
+        if office is None:
+            self.issue(
+                "elster.gap",
+                {"form": "Vorsatz", "key": "header.tax_office", "field": "household.tax_office"},
+            )
+        if office is None or not supplier:
+            return None
+        return ElsterHeader(
+            test=self.inputs.test,
+            hersteller_id=self.inputs.hersteller_id,
+            tax_office=office,
+            state=hh.state,
+            data_supplier=supplier[:45],
+        )
+
+    def build(self) -> ElsterBuild:
+        for form in (
+            ElsterForm.VORSATZ,
+            ElsterForm.EST1A,
+            ElsterForm.N,
+            ElsterForm.V,
+            ElsterForm.VOR,
+            ElsterForm.SA,
+            ElsterForm.HA_35A,
+            ElsterForm.KIND,
+        ):
+            if any(f.form is form for f in self.mapping.fields):
+                self.form(form)
+        header = self.header()
+        values = (
+            None
+            if header is None
+            else ElsterReturnValues(
+                tax_year=self.inputs.tax_year, header=header, values=self.values
+            )
+        )
+        return ElsterBuild(values=values, issues=self.issues)
+
+
+def build(inputs: ElsterBuildInputs, mapping: ElsterMapping) -> ElsterBuild:
+    """The placed values of the year's return and its gaps (module docstring)."""
+    if inputs.tax_year != mapping.form_year:
+        raise ValueError(f"a {inputs.tax_year} return with the {mapping.form_year} mapping")
+    return _Builder(inputs, mapping).build()

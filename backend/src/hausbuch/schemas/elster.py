@@ -1030,7 +1030,8 @@ class ElsterBuildInputs(Schema):
 
 class ElsterBuild(Schema):
     """What the builder returns: the placed values (the renderer's input) and every gap as a
-    to-do (elster.gap with the field, elster.questions_open with the question)."""
+    to-do (elster.gap with the field, elster.questions_open with the question). `values` is
+    None while the transfer header cannot be formed (no tax office or federal state)."""
 
-    values: ElsterReturnValues
+    values: ElsterReturnValues | None
     issues: list[ElsterIssue] = Field(default_factory=list)
