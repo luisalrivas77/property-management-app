@@ -74,6 +74,7 @@ SAME_AMOUNT = Decimal("0.01")  # D679 (3)
 SAME_DAYS = 10
 _SERVICES = "household_services"
 STATEMENT = "nebenkostenabrechnung"  # HouseholdServicesFact.source of an own-home statement
+NO_RULES_ITEM = "no_rules"  # documents.NO_RULES: a statement of a year without a catalogue
 _ANLAGE_N_KINDS = frozenset(
     {K.WORK_EQUIPMENT, K.TRAINING, K.PROFESSIONAL_ASSOCIATION, K.TELECOM, K.OTHER_EXPENSE}
 )
@@ -444,6 +445,37 @@ def _amount_of(value) -> Decimal | None:
     return None
 
 
+def _money_of(value: dict) -> Decimal | None:
+    for name in ("gross", "amount", "bills_year"):
+        raw = value.get(name)
+        if raw is not None:
+            try:
+                return Decimal(str(raw))
+            except ArithmeticError:
+                return None
+    return None
+
+
+def statement_class_taken(found: Found, facts: DecideFacts) -> bool:
+    """C2 (review of 14 Dec 2026): a class of an own-home statement is covered by a current
+    household_services row of any year naming the same document and class; the positions no
+    word sorted by a row of the same positions. One class never covers another; the to-do of
+    a year without rules is never covered (the person moved the statement's year)."""
+    if found.item_key == NO_RULES_ITEM:
+        return False
+    labels = [i.get("label") for i in (found.value or {}).get("items") or [] if isinstance(i, dict)]
+    for r in facts.return_rows():
+        if r.kind is not K.HOUSEHOLD_SERVICES or r.document_id not in found.document_ids:
+            continue
+        held = [i.label for i in r.value.items or []]
+        if held:
+            if held == labels:
+                return True
+        elif found.item_key == r.value.service_class:
+            return True
+    return False
+
+
 def maybe_covered(
     found: Found, kind: DeductionKind, facts: DecideFacts, owner_id: UUID | None
 ) -> list[UUID]:
@@ -471,7 +503,21 @@ def maybe_covered(
     if rkind is K.TELECOM:
         return [r.id for r in rows]
     if rkind is K.OTHER_INSURANCE:
-        return [r.id for r in rows if not r.value.items]
+        # A row typed without items, or (C4, review of 14 Dec 2026) a row holding an item of
+        # the candidate's insurance type (any, while its type is not known) that is not the
+        # candidate's own: the same insurer taken from a certificate and from the account.
+        items = (found.value or {}).get("items") or [{}]
+        own_type = items[0].get("insurance_type") if isinstance(items[0], dict) else None
+        out = []
+        for r in rows:
+            held = r.value.items or []
+            if (
+                not held
+                or all(i.candidate_id != found.key for i in held)
+                and any(own_type is None or i.insurance_type == own_type for i in held)
+            ):
+                out.append(r.id)
+        return out
     if rkind is K.HOUSEHOLD_SERVICES and (found.value or {}).get("source") == STATEMENT:
         # An own-home statement (D681): a current row of the class taken from a statement of
         # the year already (a second statement of the same period, or one typed by hand).
@@ -490,13 +536,23 @@ def maybe_covered(
             and r.value.service_class == (kind.target.preset or {}).get("service_class")
             and same_payee(r.value.payee_label, found.payee)
         ]
+    # C5 (b): the amount the candidate proposes (a Kita bill less its meals), not the gross paid
+    proposed = _money_of(found.value or {}) or found.paid
     out = []
     for r in rows:
         if found.document_ids and r.document_id in found.document_ids:
             out.append(r.id)
             continue
+        if (
+            rkind is K.CHILDCARE_COST
+            and found.payee
+            and getattr(r.value, "payee_label", None)
+            and same_payee(r.value.payee_label, found.payee)
+        ):
+            out.append(r.id)  # one provider's year, from a bill and from the account
+            continue
         amount = _amount_of(r.value)
-        if amount is None or abs(amount - found.paid) > SAME_AMOUNT:
+        if amount is None or abs(amount - proposed) > SAME_AMOUNT:
             continue
         day = getattr(r.value, "bought_on", None)
         if day is None or abs((day - found.first_date).days) <= SAME_DAYS:
@@ -728,9 +784,10 @@ def decide(found: Found, catalogue: DeductionCatalogue, facts: DecideFacts) -> C
         r.document_id for r in in_force(facts.private_costs) if r.document_id
     }
     # A class of an own-home statement is never covered by the document alone: each class is
-    # its own row with the same document (its stored decision or the class test of
-    # maybe_covered decides).
+    # its own row with the same document, so its class (of any year) decides.
     if found.item_key is None and set(found.document_ids) & fact_documents:
+        return card.model_copy(update={"state": "covered"})
+    if found.item_key is not None and statement_class_taken(found, facts):
         return card.model_copy(update={"state": "covered"})
 
     value = dict(found.value or {})
@@ -739,16 +796,24 @@ def decide(found: Found, catalogue: DeductionCatalogue, facts: DecideFacts) -> C
     # not decide, whether a bill no bank line pays was paid to an account) is asked.
     if found.value is not None:
         missing += [n for n in target.preset if n not in value and n not in missing]
+    # A question the finder asks (a labour to confirm, the year, a membership fee); a year
+    # without rules asks only that.
+    if found.ask_only:
+        missing = list(found.ask_fields)
+    else:
+        missing += [n for n in found.ask_fields if n not in missing]
     if kind.scope == "owner" and owner_id is None:
         missing.append("owner_id")
     if kind.scope == "property" and found.property_id is None and "property_id" not in missing:
         missing.append("property_id")
     if kind.scope == "property" and found.property_id is not None and "property_id" in missing:
         missing.remove("property_id")
-    state_code: str | None = None
-    state_params: dict[str, str] = {}
+    state_code: str | None = found.ask_code
+    state_params: dict[str, str] = dict(found.ask_params)
     not_deductible = False
-    if target.kind == "childcare_cost" and not value.get("child_id"):
+    if found.ask_only:
+        pass
+    elif target.kind == "childcare_cost" and not value.get("child_id"):
         children, any_child = eligible_children(facts, found.tax_year)
         if len(children) == 1:
             value["child_id"] = str(children[0])
@@ -767,7 +832,7 @@ def decide(found: Found, catalogue: DeductionCatalogue, facts: DecideFacts) -> C
         state_params = {"limit": str(DONATION_RECEIPT_LIMIT)}
 
     row = None if missing or not_deductible else proposal_row(found, kind, facts, value, owner_id)
-    covered_by = maybe_covered(found, kind, facts, owner_id)
+    covered_by = [] if found.ask_only else maybe_covered(found, kind, facts, owner_id)
     proposal = body(found, kind, value, owner_id, row)
     update: dict = {
         "needs": list(kind.needs) + [n for n in missing if n not in kind.needs],

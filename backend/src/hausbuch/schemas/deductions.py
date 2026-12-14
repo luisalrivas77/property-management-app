@@ -335,6 +335,14 @@ class Found(Schema):
     value: dict[str, JsonValue] | None = None
     document_ids: list[UUID] = Field(default_factory=list)
     paid_in_cash: bool = False
+    # A question the finder asks with the card (step 2 review, 14 Dec 2026): its state code
+    # (deduction.labour_to_confirm, deduction.year_unknown, deduction.no_rules_for_year,
+    # deduction.membership_fee), the fields it asks and their params. `ask_only`: nothing else
+    # is asked (a year without rules).
+    ask_code: str | None = None
+    ask_fields: list[str] = Field(default_factory=list)
+    ask_params: dict[str, str] = Field(default_factory=dict)
+    ask_only: bool = False
 
 
 # --- Stored decisions (migration 0076, §9) ----------------------------------------------

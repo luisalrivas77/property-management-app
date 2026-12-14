@@ -10,6 +10,7 @@ from decimal import Decimal
 import pytest
 from fixture_models_phase11 import (
     TAX_YEAR,
+    DocStoredIn,
     DocumentsCase,
     RowIn,
     StatementCase,
@@ -121,6 +122,12 @@ def test_own_home_statement(case: StatementCase):
         if want.labour is None:
             assert "labour_cost" not in got.value
             assert card.state == "needs_input" and card.missing == ["labour_cost"]
+        elif want.labour_to_confirm:
+            # C7: the share proposed as the labour, for the person to confirm or change
+            assert got.value["labour_cost"] == str(want.labour)
+            assert (card.state, card.state_code) == ("needs_input", "deduction.labour_to_confirm")
+            assert card.missing == ["labour_cost"]
+            assert card.proposal["value"]["labour_cost"] == str(want.labour)
         else:
             assert got.value["labour_cost"] == str(want.labour)
             assert card.state == "ready"
@@ -157,29 +164,37 @@ def test_a_second_class_of_one_statement_is_not_covered_by_the_first_ones_row():
         document=f"statement:{case.name}",
     )
     facts = facts_of(World(rows=[taken]))
-    # the fact holds the document, but only its own class is that row
+    # the fact holds the document, but only its own class is that row (C2: covered by it)
     assert decide(found["handwerker"], CATALOGUE, facts).state == "needs_input"
-    assert decide(found["haushaltsnah"], CATALOGUE, facts).state == "maybe_covered"
+    assert decide(found["haushaltsnah"], CATALOGUE, facts).state == "covered"
 
 
 # --- deduction_documents.yaml ----------------------------------------------------------------
 
 
 def _stored(case: DocumentsCase) -> dict:
+    """The decisions stored on the documents' own candidates, of any year (as read_year
+    reads them, C10)."""
+    rows = [
+        DocStoredIn(document=d.document, kind=d.kind, status="dismissed") for d in case.dismissed
+    ]
     out = {}
-    for d in case.dismissed:
-        key = candidate_key(TAX_YEAR, d.kind, f"doc:{ident(d.document)}")
+    for d in [*rows, *case.stored]:
+        subject = f"doc:{ident(d.document)}" + (f":{d.item}" if d.item else "")
+        key = candidate_key(d.year, d.kind, subject)
         out[key] = DeductionCandidate(
-            id=ident(f"stored:{d.document}"),
+            id=ident(f"stored:{d.document}:{d.kind}"),
             workspace_id=ident("workspace"),
             candidate_key=key,
-            tax_year=TAX_YEAR,
+            tax_year=d.year,
             deduction_key=d.kind,
             document_id=ident(d.document),
+            item_key=d.item,
             found_by="rule",
             catalogue_version=CATALOGUE.version,
-            status="dismissed",
-            dismiss_reason="private",
+            status=d.status,
+            dismiss_reason="private" if d.status == "dismissed" else None,
+            return_input_id=None if d.return_input is None else ident(d.return_input),
             recorded_at=datetime(2026, 12, 14, tzinfo=UTC),
         )
     return out
@@ -187,18 +202,22 @@ def _stored(case: DocumentsCase) -> dict:
 
 @pytest.mark.parametrize("case", _by_name(DOCUMENTS.cases))
 def test_documents(case: DocumentsCase):
+    year = case.year
+    catalogue = registry.deductions(year)
     lines = case.world.finder_lines()
     facts = facts_of(case.world)
     facts.stored = _stored(case)
     docs = [d.document() for d in case.documents]
+    year_lines = [x for x in lines if x.booking_date.year == year]
     found = join_documents(
-        TAX_YEAR,
-        CATALOGUE,
-        find(TAX_YEAR, CATALOGUE, lines, facts.decided_lines()),
+        year,
+        catalogue,
+        find(year, catalogue, year_lines, facts.decided_lines()),
         docs,
         [x for x in lines if x.document_id is not None],
-        [x for x in lines if x.booking_date.year == TAX_YEAR],
+        year_lines,
         facts.live_keys(),
+        first_year=min(registry.deduction_years()),
     )
     assert [f.deduction_key for f in found] == [e.kind for e in case.expect]
     for got, want in zip(found, case.expect, strict=True):
@@ -214,12 +233,19 @@ def test_documents(case: DocumentsCase):
         assert got.document_ids == [ident(x) for x in want.documents]
         assert got.owner_id == (None if want.owner is None else ident(want.owner))
         assert got.paid == want.paid
+        if want.tax_year is not None:
+            assert got.tax_year == want.tax_year
+        if want.item_key is not None:
+            assert got.item_key == want.item_key
+        if want.payee is not None:
+            assert got.payee == want.payee
+            assert (got.value or {})["items"][0]["payee_label"] == want.payee
         value = got.value or {}
         for key, expected in want.value.items():
             assert value.get(key) == expected, key
         if want.insurance_type is not None:
             assert value["items"][0].get("insurance_type") == want.insurance_type
-        card = decide(got, CATALOGUE, facts)
+        card = decide(got, catalogue, facts)
         assert card.state == want.state
         if want.state_code is not None:
             assert card.state_code == want.state_code
@@ -227,6 +253,10 @@ def test_documents(case: DocumentsCase):
             assert card.missing == want.missing
         if want.amount is not None:
             assert card.amount == want.amount
+        if want.state_params is not None:
+            assert card.state_params == want.state_params
+        if want.maybe_covered_by is not None:
+            assert card.maybe_covered_by == [ident(x) for x in want.maybe_covered_by]
 
 
 @pytest.mark.parametrize(

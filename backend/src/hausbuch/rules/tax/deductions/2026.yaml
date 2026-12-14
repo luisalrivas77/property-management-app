@@ -18,9 +18,12 @@
 # 503 again when step 2 tried them the same day, so NO word below is verified against the
 # letter yet: each says so in its `source`. They are read for an own-home statement's
 # positions (step 2, rules/tax/deductions/documents.py), matched anywhere in a position's text.
-# `labour_only` (step 2, Luis's review of 14 Dec 2026): the household's share of such a
-# position counts whole as labour. Only the four haushaltsnah words carry it (a caretaker,
-# stair cleaning, garden care and winter service are billed as work); a Handwerker position
+# `labour_only` (step 2, from step 1's review note that a chimney sweep's labour comes from the
+# statement or the person; Luis never decided this list, corrected 14 Dec 2026 by the step 2
+# review): the household's share of such a position is proposed as its labour. Only the four
+# haushaltsnah words carry it (a caretaker, stair cleaning, garden care and winter service are
+# billed as work); while the list is unverified that labour is a proposal the person confirms
+# or changes (`deduction.labour_to_confirm`), never ready by itself. A Handwerker position
 # (the chimney sweep, the lift's maintenance) holds material and fees too, so its labour comes
 # from the statement's own §35a statement or is typed by the person. A bank line never
 # pre-fills labour from these words (only the bill's labour counts). To be read and each

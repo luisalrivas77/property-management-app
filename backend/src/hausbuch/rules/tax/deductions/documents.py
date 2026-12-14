@@ -38,12 +38,15 @@ The tax year is the typing's year when a person set one, else the year the state
    joins that candidate as its evidence.
 3. A live decision taken on the document's own candidate before it was matched stays: the
    document keeps its own key and takes the line in (`live`, the keys whose stored row is a
-   decision in force).
+   decision in force), also when the line is booked in a code D293 owns (D293 then leaves
+   that line out, services/deductions.booked_feed (3)); a decision stored in another year
+   comes with it (C10: a December bill paid in January).
 4. A cash payment (the bill says so) is `paid_in_cash`: not deductible for §35a (Abs. 5 S. 3).
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -53,7 +56,7 @@ from uuid import UUID
 from hausbuch.rules.extraction_parse import normalize_value
 from hausbuch.rules.household.taxonomy import TAXONOMY
 from hausbuch.rules.tax.anlage_n._base import ZERO, cents
-from hausbuch.rules.tax.deductions.decide import tax_year_of
+from hausbuch.rules.tax.deductions.decide import NO_RULES_ITEM, tax_year_of
 from hausbuch.rules.tax.deductions.matchers import (
     LABEL_MAX,
     OWNED_ELSEWHERE,
@@ -83,7 +86,17 @@ SUBTYPES = frozenset(
 STATEMENT_SOURCE = "nebenkostenabrechnung"
 UNSORTED = "unsorted"
 SAME_AMOUNT = Decimal("0.01")  # D679 (3)
-_CLASS_KIND = {"haushaltsnah": "services_haushaltsnah", "handwerker": "services_handwerker"}
+_CLASS_KIND = {
+    "haushaltsnah": "services_haushaltsnah",
+    "handwerker": "services_handwerker",
+    "minijob": "services_minijob",  # a printed Beschäftigungsverhältnis line (C12)
+}
+NO_RULES = NO_RULES_ITEM  # the item of a statement whose year has no catalogue (C2)
+LABOUR_TO_CONFIRM = "deduction.labour_to_confirm"
+YEAR_UNKNOWN = "deduction.year_unknown"
+NO_RULES_FOR_YEAR = "deduction.no_rules_for_year"
+MEMBERSHIP_FEE = "deduction.membership_fee"
+_YEAR = re.compile(r"\b(19[5-9][0-9]|20[0-9][0-9])\b")
 _TEXT_FIELDS = ("service_text", "subject", "sender", "title")
 SERVICE_TEXT_MAX = 200  # HouseholdServicesFact.service_text
 
@@ -146,6 +159,8 @@ def _contains(words: Sequence[str], text: str) -> bool:
 
 def _certificate_class(text: str) -> str | None:
     low = text.lower()
+    if "beschäftigung" in low:
+        return "minijob"  # §35a Abs. 1: a haushaltsnahes Beschäftigungsverhältnis (C12)
     if "handwerk" in low:
         return "handwerker"
     if "haushaltsnah" in low or "dienstleistung" in low:
@@ -175,7 +190,7 @@ def sort_statement(
             entry = by.setdefault(cls, StatementClass(cls, ZERO, ZERO, certified=True))
             entry.share += amount
             entry.labour = (entry.labour or ZERO) + amount
-        out.classes = [by[c] for c in ("haushaltsnah", "handwerker") if c in by]
+        out.classes = [by[c] for c in ("haushaltsnah", "handwerker", "minijob") if c in by]
         return out
     words = {
         cls: catalogue.kind(key).statement_words
@@ -258,6 +273,9 @@ def _statement_found(doc: FinderDocument, catalogue: DeductionCatalogue) -> list
             value["service_class"] = c.service_class
         if c.labour is not None:
             value["labour_cost"] = str(cents(c.labour))
+        # C7: no word makes a class ready while the BMF list is unverified; a labour the
+        # words gave (not a printed §35a figure) is proposed for the person to confirm.
+        confirm = c.labour is not None and not c.certified
         items = [{"label": t[:LABEL_MAX], "amount": str(cents(a))} for t, a in c.positions]
         if items:
             value["items"] = items[:50]
@@ -283,9 +301,45 @@ def _statement_found(doc: FinderDocument, catalogue: DeductionCatalogue) -> list
                 },
                 value=value,
                 document_ids=[doc.document_id],
+                ask_code=LABOUR_TO_CONFIRM if confirm else None,
+                ask_fields=["labour_cost"] if confirm else [],
             )
         )
     return out
+
+
+def _no_rules_found(
+    doc: FinderDocument, tax_year: int, year: int, catalogue: DeductionCatalogue
+) -> list[Found]:
+    """C2 (the orchestrator's decision): a statement whose year has no catalogue is one to-do in
+    the year it arrived, the year asked, never nothing."""
+    if is_rental_paper(doc):
+        return []
+    never = catalogue.statement_never
+    share = sum(
+        (a for t, a in statement_positions(doc.fields.get("positions")) if not _contains(never, t)),
+        ZERO,
+    )
+    kind = catalogue.kind(_CLASS_KIND["haushaltsnah"])
+    return [
+        Found(
+            key=candidate_key(tax_year, kind.key, f"doc:{doc.document_id}:{NO_RULES}"),
+            deduction_key=kind.key,
+            tax_year=tax_year,
+            document_id=doc.document_id,
+            item_key=NO_RULES,
+            payee=doc.title,
+            paid=cents(share),
+            first_date=doc.received_on,
+            reason={"code": "deduction.own_home_statement", "params": {"class": NO_RULES}},
+            value={"paid_to_account": True, "source": STATEMENT_SOURCE},
+            document_ids=[doc.document_id],
+            ask_code=NO_RULES_FOR_YEAR,
+            ask_fields=["tax_year"],
+            ask_params={"year": str(year)},
+            ask_only=True,
+        )
+    ]
 
 
 # --- The five tax documents ------------------------------------------------------------------
@@ -324,8 +378,8 @@ def document_kind(
 
 # Code reads the insurer's printed type (§10 Abs. 1 Nr. 3a); basic health and care cover is the
 # wage certificate's (Nr. 3), never a candidate. Checked in order, on the lower-case text.
+_SUPPLEMENTARY = ("zahnzusatz", "krankenzusatz", "zusatzversicherung", "pflegezusatz")
 _INSURANCE_TYPES: tuple[tuple[tuple[str, ...], str], ...] = (
-    (("zusatz",), "supplementary_health"),
     (("kfz", "haftpflicht"), "car_liability"),
     (("kraftfahrzeug", "haftpflicht"), "car_liability"),
     (("haftpflicht",), "liability"),
@@ -334,16 +388,22 @@ _INSURANCE_TYPES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("erwerbsunfähig",), "disability"),
     (("risikoleben",), "term_life"),
 )
-_BASIC_HEALTH = ("kranken", "pflege")
+_BASIC_HEALTH = ("kranken", "pflege", "basis")
 
 
 def insurance_type(printed: object) -> tuple[str | None, bool]:
-    """(the InsuranceType, whether the certificate is basic health or care cover only)."""
+    """(the InsuranceType, whether the certificate is basic health or care cover only). A
+    supplementary health cover is named as one (Zahnzusatz, Krankenzusatz); any other health
+    or care word is the basic cover, a „Zusatzbeitrag“ included (C8)."""
     low = (str(printed) if printed else "").lower()
+    if any(w in low for w in _SUPPLEMENTARY):
+        return "supplementary_health", False
+    if any(w in low for w in _BASIC_HEALTH):
+        return None, True
     for words, kind in _INSURANCE_TYPES:
         if all(w in low for w in words):
             return kind, False
-    return None, any(w in low for w in _BASIC_HEALTH)
+    return None, False
 
 
 def _owner(doc: FinderDocument, kind: DeductionKind) -> UUID | None:
@@ -365,6 +425,10 @@ def _document_found(doc: FinderDocument, catalogue: DeductionCatalogue) -> list[
     paid_on: date | None = None
     paid_in_cash = False
     payee: str | None = None
+    covered_year: int | None = None
+    year_asked = False
+    ask_code: str | None = None
+    ask_fields: list[str] = []
     match kind.target.kind:
         case "household_services":
             value["source"] = "own_invoice"
@@ -412,6 +476,10 @@ def _document_found(doc: FinderDocument, catalogue: DeductionCatalogue) -> list[
                 value["amount"] = str(paid)
             if payee:
                 value["recipient_label"] = payee
+            # C1/S2: the year of the donation day, else asked
+            year_asked = paid_on is None
+            if is_membership_fee(f.get("is_membership_fee")):
+                ask_code, ask_fields = MEMBERSHIP_FEE, ["membership_fee_deductible"]  # C6
         case "childcare_cost":
             value.pop("paid_to_account", None)
             total = _money(f.get("amount"))
@@ -422,20 +490,29 @@ def _document_found(doc: FinderDocument, catalogue: DeductionCatalogue) -> list[
                 value["amount"] = str(cents(max(ZERO, total - meals)))  # meals never count
             if payee:
                 value["payee_label"] = payee
+            # C1/S2: the year the bill covers (its period names one year), else asked
+            covered_year = covered(f.get("period"))
+            year_asked = covered_year is None
         case "other_insurance":
             printed = f.get("insurance_type")
             itype, basic = insurance_type(printed)
             if basic:
                 return []  # health and care cover: the wage certificate's (§10 Abs. 1 Nr. 3)
             paid = _money(f.get("premium_year"))
-            payee = _text(doc.title)
+            # C4: the insurer's name when the reading has it, else the document's title
+            payee = _text(f.get("sender") or f.get("provider") or doc.title)
         case _:
             return []
     year_read = f.get("tax_year")
     if kind.target.kind == "other_insurance" and isinstance(year_read, int):
         year = year_read
+    elif covered_year is not None:
+        year = covered_year
     else:
         year = tax_year_of(paid_on, doc.document_date, doc.received_on)
+    if year_asked:
+        # Shown in the year of its date, the year asked (§8.1 as amended 14 Dec 2026)
+        ask_code, ask_fields = ask_code or YEAR_UNKNOWN, [*ask_fields, "tax_year"]
     key = candidate_key(year, kind.key, f"doc:{doc.document_id}")
     if kind.target.kind == "other_insurance":
         item: dict = {"amount": str(paid or ZERO), "candidate_id": str(key)}
@@ -461,8 +538,24 @@ def _document_found(doc: FinderDocument, catalogue: DeductionCatalogue) -> list[
             value=value,
             document_ids=[doc.document_id],
             paid_in_cash=paid_in_cash,
+            ask_code=ask_code,
+            ask_fields=ask_fields,
         )
     ]
+
+
+def covered(period: object) -> int | None:
+    """The one year a read period names („01.01.2026 – 31.12.2026“, „Januar – Dezember
+    2026“), else None (none, or two years)."""
+    years = {int(m) for m in _YEAR.findall(str(period))} if period else set()
+    return years.pop() if len(years) == 1 else None
+
+
+def is_membership_fee(read: object) -> bool:
+    """C6: the receipt's read choice names a Mitgliedsbeitrag and not a Zuwendung (the
+    official form's title „Geldzuwendungen/Mitgliedsbeitrag“ names both: a donation)."""
+    low = (str(read) if read else "").lower()
+    return "mitglied" in low and "zuwendung" not in low
 
 
 def document_candidates(doc: FinderDocument, catalogue: DeductionCatalogue) -> list[Found]:
@@ -508,6 +601,16 @@ def _with_document(found: Found, doc_found: Found) -> Found:
         for name in ("labour_cost", "service_text", "recipient_label"):
             if name not in value and name in doc_found.value:
                 value[name] = doc_found.value[name]
+        net = _money(doc_found.value.get("amount"))
+        lines_amount = _money(value.get("amount"))
+        if (
+            doc_found.deduction_key == "childcare"
+            and net is not None
+            and lines_amount is not None
+            and doc_found.paid > net
+        ):
+            # C5 (a): the bill's meals never count, also when its lines are the candidate
+            value["amount"] = str(cents(max(ZERO, lines_amount - (doc_found.paid - net))))
     return found.model_copy(update={"document_ids": ids, "value": value})
 
 
@@ -519,10 +622,13 @@ def join_documents(
     document_lines: Sequence[FinderLine],
     year_lines: Sequence[FinderLine],
     live: frozenset[UUID] = frozenset(),
+    *,
+    first_year: int | None = None,
 ) -> list[Found]:
     """The year's candidates: the line finder's with the documents joined in (the module
     docstring). `document_lines`: the confirmed debits whose Beleg is one of `documents`, of
-    any year; `year_lines`: the year's lines the line finder read."""
+    any year; `year_lines`: the year's lines the line finder read; `first_year`: the first
+    year with a catalogue (an own-home statement of an earlier year is one to-do, C2)."""
     found = list(line_found)
     by_tx: dict[UUID, int] = {}
     for i, f in enumerate(found):
@@ -531,11 +637,16 @@ def join_documents(
     dropped: set[int] = set()
     extra: list[Found] = []
     for doc in documents:
-        for d in document_candidates(doc, catalogue):
-            if doc.subtype is S.OWN_HOME_COSTS_STATEMENT:
-                if d.tax_year == tax_year:
-                    extra.append(d)
+        if doc.subtype is S.OWN_HOME_COSTS_STATEMENT:
+            year = statement_year(doc)
+            if first_year is not None and year < first_year:
+                if doc.received_on.year == tax_year:
+                    extra += _no_rules_found(doc, tax_year, year, catalogue)
                 continue
+            if year == tax_year:
+                extra += document_candidates(doc, catalogue)
+            continue
+        for d in document_candidates(doc, catalogue):
             paid_by = sorted(
                 (x for x in document_lines if x.document_id == doc.document_id and x.amount < 0),
                 key=lambda x: (x.booking_date, str(x.allocation_id)),
@@ -572,13 +683,13 @@ def _join_paid(
 ) -> tuple[Found | None, set[int]] | None:
     """A document paid by bank lines (item 1 of the module docstring): (the candidate to add
     or None, the line candidates it replaces); None when it is no candidate this year."""
-    if any(_owned_elsewhere(x, catalogue) for x in paid_by):
-        return None  # D293, D401, D161 or the Anlage V own that payment
     if paid_by[0].booking_date.year != tax_year:
         return None  # the year it was paid in reads it (§11 Abs. 2)
     hits = sorted({by_tx[x.transaction_id] for x in paid_by if x.transaction_id in by_tx})
     lines_paid = cents(-sum((x.amount for x in paid_by), ZERO))
     first = paid_by[0]
+    if d.key not in live and any(_owned_elsewhere(x, catalogue) for x in paid_by):
+        return None  # D293, D401, D161 or the Anlage V own that payment
     if d.key in live:
         # Item 3: the decision on the document stands; the line is its source now.
         ids = [x.allocation_id for x in paid_by]
