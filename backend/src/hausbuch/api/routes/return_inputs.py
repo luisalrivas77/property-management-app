@@ -68,6 +68,8 @@ def return_input_create(body: ReturnInputCreate, cmd: Cmd) -> ReturnInput:
     """One new row and its event (owner.return_input_recorded, or
     workspace.return_input_recorded for the household kinds). 422 return_input.scope_invalid,
     return_input.not_current, return_input.carried_from_invalid,
+    return_input.person_has_payments (a supported person withdrawn while the year's current
+    maintenance payments name them; phase 12 D707),
     return_input.work_room_conflict, return.childcare_age, return.household_services_cash,
     anlage_n.useful_life_missing, tax.no_rule_set (a yearly row before 2026),
     return_input.trip_booking_gone (a booking that is no Dienstreisen line any more) and

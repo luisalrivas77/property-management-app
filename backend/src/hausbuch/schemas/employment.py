@@ -891,6 +891,18 @@ class SupportedPersonFact(Schema):
         return self
 
 
+def maintenance_periods(value: Schema) -> list[DatePeriod]:
+    """Every period of a supported person's or a maintenance payment's row (review fix 1:
+    each lies in the row's tax year)."""
+    if isinstance(value, MaintenancePaymentFact):
+        return [value.support_period, value.payment_period]
+    if isinstance(value, SupportedPersonFact):
+        boxes = [getattr(value, f"{b}_period") for b in SUPPORTED_PERIOD_BOXES]
+        rows = [*value.assets, *value.income, *value.contributions]
+        return [p for p in boxes if p is not None] + [r.period for r in rows]
+    return []
+
+
 class MaintenancePaymentFact(Schema):
     """One maintenance payment period (return_input kind maintenance_payment, D707 (2)): the
     person it went to (their first `supported_person` row), the support period, the period
@@ -1094,6 +1106,8 @@ class ReturnInputCreate(Schema):
             problems.append("the payslip's month lies in tax_year")
         if isinstance(v, CommuteFact) and v.period_from.year != self.tax_year:
             problems.append("the route's period lies in tax_year")
+        if any(p.start.year != self.tax_year for p in maintenance_periods(v)):
+            problems.append("every period of Anlage Unterhalt lies in tax_year")
         if problems:
             raise ValueError(f"{RETURN_INPUT_SCOPE_INVALID}: {'; '.join(problems)}")
         if self.carried_from_id is not None and not carried_allowed(k, self.value):

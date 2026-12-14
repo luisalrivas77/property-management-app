@@ -293,6 +293,8 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
   "return_input.work_room_conflict":
     "Ein Arbeitszimmer, das das ganze Jahr Mittelpunkt der Tätigkeit ist, schließt die Homeoffice-Tagespauschale aus. Erst die Homeoffice-Tage entfernen oder weniger als 12 Monate angeben.",
   "return_input.carried_from_invalid": "Diese Angabe lässt sich nicht aus dem Vorjahr übernehmen.",
+  "return_input.person_has_payments":
+    "Für diese Person sind in diesem Jahr noch Unterhaltszahlungen eingetragen. Bitte zuerst die Zahlungen zurücknehmen.",
   "anlage_n.no_pay":
     "Für dieses Jahr ist noch kein Arbeitslohn erfasst (Lohnsteuerbescheinigung, Gehaltsabrechnung oder erwartetes Bruttogehalt).",
   // Phase 4b D195: „Kein Arbeitslohn in <Jahr>“, so there is no Anlage N sheet to print.

@@ -782,13 +782,13 @@ cases:
       - {code: elster.gap, params: {form: ESt1A_U, key: supported.income, instance: "1"}}
 
   - name: maintenance_others_contributed_with_their_rows
-    # Lines 45–49: a contributor's name and address from the identity, the period and amount
-    # from the fact, by position.
+    # Lines 45–49: a contributor's name and address from the identity's names of the year
+    # (review fix 6), the period and amount from the fact, by position.
     household: maintenance_parent
     set:
       facts/5/value/others_contributed: true
       facts/5/value/contributions: [{period: {start: 2026-01-01, end: 2026-12-31}, amount: "1200.00"}]
-      supported_persons/0/identity/contributors: ["Muster, Pia, Ahornweg 5, 54321 Beispielstadt"]
+      supported_persons/0/identity/contributors: {2026: ["Muster, Pia, Ahornweg 5, 54321 Beispielstadt"]}
     present:
       - {key: supported.contributions, part: row, row_field: name_address, instance: 1, row: 1, value: "Muster, Pia, Ahornweg 5, 54321 Beispielstadt"}
       - {key: supported.contributions, part: row, row_field: amount, instance: 1, row: 1, value: "1200.00"}
@@ -842,3 +842,132 @@ cases:
           identity: {idnr: "{IDNR_C}", name: "Muster, Paul", birth_date: 1954-07-01, occupation: "Rentner, verheiratet", address: "Lindenweg 3, 54321 Beispielstadt"}
     issues:
       - {code: elster.form_planned, params: {key: supported_person.shared_household}}
+
+  # --- Step 2c review (14 Dec 2026, D707 as built, fixes 4–8)
+
+  - name: maintenance_last_years_contributor_never_attaches
+    # Fix 6: the contributors' names are kept per year; last year's never name this year's.
+    household: maintenance_parent
+    set:
+      facts/5/value/others_contributed: true
+      facts/5/value/contributions: [{period: {start: 2026-01-01, end: 2026-12-31}, amount: "900.00"}]
+      supported_persons/0/identity/contributors: {2025: ["Muster, Pia, Ahornweg 5, 54321 Beispielstadt"]}
+    absent:
+      - {key: supported.contributions, part: row, row_field: amount}
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: supported.contributions, instance: "1", field: supported_person.contributors}}
+
+  - name: maintenance_means_matching_the_booked_lines
+    # Fix 4: a confirmed row naming the proposal's lines with its amounts is current.
+    household: maintenance_parent
+    set:
+      facts/7/value: {tax_paid: "250.00", tax_refunded: "412.37", allocation_ids: ["@alloc_fa_1", "@alloc_fa_2"]}
+      means_proposal: {tax_paid: "250.00", tax_refunded: "412.37", allocation_ids: ["@alloc_fa_2", "@alloc_fa_1"]}
+    issues: []
+
+  - name: maintenance_means_stale_against_the_booked_lines
+    # Fix 4: the booked Finanzamt lines changed after the row was confirmed (another line, other
+    # amounts): a to-do „Die Steuerzahlungen 2026 haben sich geändert: bitte bestätigen“ with the
+    # new proposal; the confirmed row stays placed until a person confirms again.
+    household: maintenance_parent
+    set:
+      facts/7/value: {tax_paid: "0.00", tax_refunded: "412.00", allocation_ids: ["@alloc_fa_1"]}
+      means_proposal: {tax_paid: "2500.00", tax_refunded: "412.00", allocation_ids: ["@alloc_fa_1", "@alloc_fa_2"]}
+    present:
+      - {key: maintenance.tax_refunded, value: "412.00"}
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: household.maintenance_means, reason: booked_lines_changed, proposed_paid: "2500.00", proposed_refunded: "412.00"}}
+
+  - name: maintenance_means_from_lines_no_longer_booked
+    # Fix 4: the row names booked lines and none is booked any more.
+    household: maintenance_parent
+    set:
+      facts/7/value: {tax_paid: "250.00", tax_refunded: "0.00", allocation_ids: ["@alloc_fa_1"]}
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: household.maintenance_means, reason: booked_lines_changed}}
+
+  - name: maintenance_more_than_twelve_payment_rows
+    # Fix 7: ELSTER takes 12 payment rows per household block (U_Ztr); the 13th is a to-do and
+    # not placed.
+    household: maintenance_parent
+    append:
+      facts:
+        - {id: "@pay_02", kind: maintenance_payment, tax_year: 2026, value: {supported_person_id: "@parent_p", support_period: {start: 2026-02-01, end: 2026-02-28}, payment_period: {start: 2026-02-05, end: 2026-02-05}, amount: "10.00"}}
+        - {id: "@pay_03", kind: maintenance_payment, tax_year: 2026, value: {supported_person_id: "@parent_p", support_period: {start: 2026-03-01, end: 2026-03-31}, payment_period: {start: 2026-03-05, end: 2026-03-05}, amount: "10.00"}}
+        - {id: "@pay_04", kind: maintenance_payment, tax_year: 2026, value: {supported_person_id: "@parent_p", support_period: {start: 2026-04-01, end: 2026-04-30}, payment_period: {start: 2026-04-05, end: 2026-04-05}, amount: "10.00"}}
+        - {id: "@pay_05", kind: maintenance_payment, tax_year: 2026, value: {supported_person_id: "@parent_p", support_period: {start: 2026-05-01, end: 2026-05-31}, payment_period: {start: 2026-05-05, end: 2026-05-05}, amount: "10.00"}}
+        - {id: "@pay_06", kind: maintenance_payment, tax_year: 2026, value: {supported_person_id: "@parent_p", support_period: {start: 2026-06-01, end: 2026-06-30}, payment_period: {start: 2026-06-05, end: 2026-06-05}, amount: "10.00"}}
+        - {id: "@pay_07", kind: maintenance_payment, tax_year: 2026, value: {supported_person_id: "@parent_p", support_period: {start: 2026-07-01, end: 2026-07-31}, payment_period: {start: 2026-07-05, end: 2026-07-05}, amount: "10.00"}}
+        - {id: "@pay_08", kind: maintenance_payment, tax_year: 2026, value: {supported_person_id: "@parent_p", support_period: {start: 2026-08-01, end: 2026-08-31}, payment_period: {start: 2026-08-05, end: 2026-08-05}, amount: "10.00"}}
+        - {id: "@pay_09", kind: maintenance_payment, tax_year: 2026, value: {supported_person_id: "@parent_p", support_period: {start: 2026-09-01, end: 2026-09-30}, payment_period: {start: 2026-09-05, end: 2026-09-05}, amount: "10.00"}}
+        - {id: "@pay_10", kind: maintenance_payment, tax_year: 2026, value: {supported_person_id: "@parent_p", support_period: {start: 2026-10-01, end: 2026-10-31}, payment_period: {start: 2026-10-05, end: 2026-10-05}, amount: "10.00"}}
+        - {id: "@pay_11", kind: maintenance_payment, tax_year: 2026, value: {supported_person_id: "@parent_p", support_period: {start: 2026-11-01, end: 2026-11-30}, payment_period: {start: 2026-11-05, end: 2026-11-05}, amount: "10.00"}}
+        - {id: "@pay_12", kind: maintenance_payment, tax_year: 2026, value: {supported_person_id: "@parent_p", support_period: {start: 2026-12-01, end: 2026-12-31}, payment_period: {start: 2026-12-05, end: 2026-12-05}, amount: "10.00"}}
+        - {id: "@pay_13", kind: maintenance_payment, tax_year: 2026, value: {supported_person_id: "@parent_p", support_period: {start: 2026-12-01, end: 2026-12-31}, payment_period: {start: 2026-12-20, end: 2026-12-20}, amount: "10.00"}}
+    present:
+      - {key: maintenance.payments, part: row, row_field: amount, instance: 1, row: 12}
+    absent:
+      - {key: maintenance.payments, part: row, row_field: amount, instance: 1, row: 13}
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: maintenance.payments, instance: "1", reason: more_than_12}}
+
+  - name: maintenance_tax_free_amount_rounding_to_zero
+    # Fix 7, ERiC rule 61: line 9's amount rounds (up, D707 fix 5) to 0 and is left out, so its
+    # label would stand alone: a to-do, and the label is not placed.
+    household: maintenance_parent
+    set:
+      facts/7/value/tax_free_label: Elterngeld
+      facts/7/value/tax_free_amount: "-0.40"
+    absent:
+      - {key: maintenance.tax_free_label}
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: maintenance.tax_free_amount, reason: rounds_to_zero}}
+
+  - name: maintenance_death_date_before_the_year
+    # Fix 6, ERiC rule 308110: a death date before the tax year is a to-do, not placed.
+    household: maintenance_parent
+    set:
+      supported_persons/0/identity/death_date: 2025-11-30
+    absent:
+      - {key: supported.death_date}
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: supported.death_date, instance: "1", field: supported_person.death_date, reason: before_year}}
+
+  - name: maintenance_death_date_in_the_year
+    household: maintenance_parent
+    set:
+      supported_persons/0/identity/death_date: 2026-10-02
+    present:
+      - {key: supported.death_date, instance: 1, value: "2026-10-02"}
+    issues: []
+
+  - name: maintenance_civil_pension_beside_its_wages_row
+    # Fix 8, ERiC rule 304311 (context Ek_ns_A/VBez): a civil pension goes into the block of the
+    # wages row whose period overlaps it.
+    household: maintenance_parent
+    set:
+      facts/5/value/has_income: true
+      facts/5/value/income:
+        - {kind: wages, period: {start: 2026-01-01, end: 2026-03-31}, amount: "3000.00"}
+        - {kind: wages, period: {start: 2026-07-01, end: 2026-12-31}, amount: "9000.00"}
+        - {kind: civil_pension, period: {start: 2026-07-01, end: 2026-12-31}, amount: "4000.00", basis: "4000.00", start_year: 2026}
+    present:
+      - {key: supported.income_wages, part: row, row_field: amount, instance: 1, row: 2, value: "9000.00"}
+      - {key: supported.income_civil_pension, part: row, row_field: amount, instance: 1, row: 2, value: "4000.00"}
+    absent:
+      - {key: supported.income_civil_pension, part: row, row_field: amount, instance: 1, row: 1}
+    issues: []
+
+  - name: maintenance_civil_pension_without_wages_in_its_period
+    # Fix 8: no wages row overlaps it: its own block (the schema allows it), and a to-do, since
+    # ERiC's rule 304311 asks for the gross pay beside it.
+    household: maintenance_parent
+    set:
+      facts/5/value/has_income: true
+      facts/5/value/income:
+        - {kind: wages, period: {start: 2026-01-01, end: 2026-03-31}, amount: "3000.00"}
+        - {kind: civil_pension, period: {start: 2026-07-01, end: 2026-12-31}, amount: "4000.00", basis: "4000.00", start_year: 2026}
+    present:
+      - {key: supported.income_civil_pension, part: row, row_field: amount, instance: 1, row: 2, value: "4000.00"}
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: supported.income_civil_pension, instance: "1", row: "2", reason: no_wages_in_period}}
