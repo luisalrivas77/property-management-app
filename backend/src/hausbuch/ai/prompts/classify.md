@@ -90,6 +90,11 @@ Income tax:
 - `employment_contract` (contract): Arbeitsvertrag
 - `employer_certificate` (letter): Arbeitgeberbescheinigung (Homeoffice, Fahrtkosten, Reisekosten), a letter from the employer; never the Lohnsteuerbescheinigung
 - `work_expense_invoice` (invoice): Rechnung für Arbeitsmittel oder Fortbildung
+- `own_home_costs_statement` (letter): Nebenkosten- oder Betriebskostenabrechnung that the household receives
+  from its own landlord for the home it lives in, or the Hausgeldabrechnung of a flat the household lives in
+  itself. Never the statement the household sends to its own tenant (that is `operating_costs_statement`) and
+  never the Hausgeldabrechnung of the rented-out flat (that is type `hausgeldabrechnung`, subtype null). When
+  you cannot tell whether the home is let out, choose this subtype: code compares the address with the let flats
 
 Household finances:
 - `depot_statement` (statement): Depotauszug, Kontoauszug eines Depots oder Verrechnungskontos (securities; not the rental bank account's statement)
@@ -104,7 +109,8 @@ deposit record, a rent increase, a termination, a tenant's self-disclosure or pr
 income, a Wohnungsgeberbestätigung, a Betriebskostenabrechnung to a tenant, a letter from or
 to a tenant), and any other document that names a tenant. False for documents about the
 property, its purchase, its loan or its owners only (an owner's Lohnsteuerbescheinigung,
-payslip or Einkommensteuerbescheid included).
+payslip or Einkommensteuerbescheid included), and for `own_home_costs_statement`: there the
+Mieter is the household itself, not a tenant of the household.
 
 `language`: `de`, `en` or `other`.
 

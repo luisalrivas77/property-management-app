@@ -1126,8 +1126,9 @@ CODE_ONLY_SUBTYPES = frozenset(
         DocumentSubtype.SECURITIES_TRANSFER,
         # Phase 7 (migration 0041, D182 (3)): a wallet sync's stored original, written by code.
         DocumentSubtype.CHAIN_SYNC,
-        # Phase 11 D681 (migration 0076): the own home's statement, read from step 2 on.
-        DocumentSubtype.OWN_HOME_COSTS_STATEMENT,
+        # Phase 11 D681 (migration 0076): the own home's statement was code-only in step 0; the
+        # classifier offers it since step 2, and code tells it from the let flat's papers by
+        # its address (rules.prefill, catalogue_link).
         # Phase 12 D698 (migration 0077): a certificate fetched from ELSTER, read by code.
         DocumentSubtype.ELSTER_BELEG,
     }

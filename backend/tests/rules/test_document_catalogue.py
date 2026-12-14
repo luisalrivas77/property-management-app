@@ -123,6 +123,12 @@ FINANCING = [
     (S.FINANCING_INVOICE, T.BESCHEID, TAX, "loan", K.BESCHEID),
 ]
 ADDRESS = ("street", "house_number", "postal_code")
+PHASE11_FIELDS = {
+    S.DONATION_RECEIPT: ("amount", "donation_date", "recipient", "is_membership_fee"),
+    S.CHILDCARE_INVOICE: ("amount", "period", "provider", "meals_amount"),
+    S.INSURANCE_CONTRIBUTION_CERTIFICATE: ("insurance_type", "premium_year", "tax_year"),
+    S.OWN_HOME_COSTS_STATEMENT: (*ADDRESS, "statement_period", "positions", "certified_35a"),
+}
 
 
 def test_the_table_covers_every_subtype():
@@ -189,6 +195,9 @@ def test_the_general_reading_asks_only_its_groups_fields(subtype, type_, retenti
     # D139: a Wohnflächenberechnung also lists its dwellings; no other subtype asks them.
     if subtype is S.BUILDING_RECORDS:
         expected = (*expected, "dwellings")
+    # Phase 11 §6.3 (D682, D681): the deduction fields of the four tax documents the general
+    # reading reads, in the model's field order; no other subtype asks them.
+    expected = (*expected, *PHASE11_FIELDS.get(subtype, ()))
     assert asked == expected
     assert ("\ndwellings:" in field_list(K.GENERAL, subtype)) == (subtype is S.BUILDING_RECORDS)
     text = field_list(K.GENERAL, subtype)
@@ -378,3 +387,40 @@ def test_the_classifier_never_answers_the_financing_bill():
     # a model answer of it is dropped, whatever the type
     for type_ in (T.INVOICE, T.BESCHEID, T.LETTER):
         assert _classified(type_, S.FINANCING_INVOICE).subtype is None
+
+
+# --- phase 11 §6.3 (D682): a catalogue invoice's own fields ----------------------------------
+
+INVOICE_BASE = (
+    "title",
+    "document_date",
+    "sender",
+    "subject",
+    "amount_total",
+    "amount_net",
+    "reference",
+    "iban",
+    "due_on",
+    "cost_lines",
+)
+
+
+@pytest.mark.parametrize(
+    ("subtype", "own"),
+    [
+        (None, ()),
+        (S.UTILITY_BILL, ()),
+        (S.COST_BASIS_EVIDENCE, ()),
+        (
+            S.HOUSEHOLD_SERVICES_INVOICE,
+            ("labour_cost", "material_cost", "paid_in_cash", "service_text"),
+        ),
+        (S.WORK_EXPENSE_INVOICE, ("items", "purchase_date")),
+    ],
+)
+def test_an_invoice_asks_the_deduction_fields_of_its_own_subtype_only(subtype, own):
+    # every other invoice's request stays byte-identical (its recordings stay valid)
+    assert asked_fields(K.INVOICE, subtype) == (*INVOICE_BASE, *own)
+    text = field_list(K.INVOICE, subtype)
+    for name in ("labour_cost", "material_cost", "paid_in_cash", "service_text", "items"):
+        assert (f"\n{name}:" in text) == (name in own), name

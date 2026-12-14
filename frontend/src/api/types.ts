@@ -11961,6 +11961,32 @@ export interface components {
             lender?: components["schemas"]["ExtractedValue"];
             /** @description Darlehensnummer / Vertragsnummer; when none is printed, the loan's Kontonummer. The number only, without its label */
             contract_number?: components["schemas"]["ExtractedValue"];
+            /** @description the amount the document confirms: on a Zuwendungsbestätigung the Betrag der Zuwendung, on a childcare bill the total charged for the care (with any meals) */
+            amount?: components["schemas"]["ExtractedValue"];
+            /** @description the Tag der Zuwendung (the day the donation was made) */
+            donation_date?: components["schemas"]["ExtractedValue"];
+            /** @description the organisation that received the donation and issued the receipt, its name only */
+            recipient?: components["schemas"]["ExtractedValue"];
+            /** @description the receipt's own words saying whether it is a Mitgliedsbeitrag or a Geldzuwendung (the ticked or printed choice), copied as printed */
+            is_membership_fee?: components["schemas"]["ExtractedValue"];
+            /** @description the period the care or the statement covers, as written */
+            period?: components["schemas"]["ExtractedValue"];
+            /** @description the Kita, Tagesmutter or other carer that issued the bill, its name only */
+            provider?: components["schemas"]["ExtractedValue"];
+            /** @description the part of the charge for meals (Essensgeld, Verpflegung), as printed; never the total */
+            meals_amount?: components["schemas"]["ExtractedValue"];
+            /** @description the kind of insurance as printed (e.g. Privathaftpflicht, Kfz-Haftpflicht, Unfall, Berufsunfähigkeit, Risikolebensversicherung, Zahnzusatz, Kranken- und Pflegeversicherung) */
+            insurance_type?: components["schemas"]["ExtractedValue"];
+            /** @description the contributions paid in the year the certificate states (Beitrag) */
+            premium_year?: components["schemas"]["ExtractedValue"];
+            /** @description the year the contributions were paid in, as the certificate states */
+            tax_year?: components["schemas"]["ExtractedValue"];
+            /** @description the Abrechnungszeitraum, as written (e.g. 01.01.2025 – 31.12.2025) */
+            statement_period?: components["schemas"]["ExtractedValue"];
+            /** @description every cost position of the statement with the household's own share, each written `text | amount`: the position's name and the share charged to this flat as printed (Ihr Anteil); never the building's total, a prepayment, the balance or a sum row */
+            positions?: components["schemas"]["ExtractedValue"];
+            /** @description each line of a §35a statement printed on the document (Bescheinigung nach § 35a EStG, Anteil haushaltsnahe Dienstleistungen / Handwerkerleistungen), written `text | amount | class`: the line's text and the labour amount as printed, then the class as printed, haushaltsnahe Dienstleistung or Handwerkerleistung */
+            certified_35a?: components["schemas"]["ExtractedValue"];
             /** @description Betrag, typed by hand */
             amount_total?: components["schemas"]["ExtractedValue"];
             /** @description Zeitraum von, typed by hand */
@@ -14814,6 +14840,18 @@ export interface components {
             due_on?: components["schemas"]["ExtractedValue"];
             /** @description every cost line of the bill, each written `text | amount | code`: the line's text and its amount as printed, then the code of the kind of cost it is, the only part you choose yourself, one of acquisition_cost, loan_fees, repairs, renovation, insurance, grundsteuer, property_management, hausgeld_umlagefaehig, hausgeld_verwaltung, electricity, professional_fees, bank_fees, other_expense, vat (acquisition_cost for the purchase and its land register entry, loan_fees for a Grundschuld or loan, vat for the Umsatzsteuer line); never a subtotal (Netto, Zwischensumme) or the total */
             cost_lines?: components["schemas"]["ExtractedValue"];
+            /** @description the labour part of the bill: Arbeitskosten, Lohn, Fahrt- und Maschinenkosten, with Umsatzsteuer as printed (a line „Arbeitskosten“ or „Lohnanteil“, or the §35a sentence „enthaltene Arbeitskosten“); never the material or the total */
+            labour_cost?: components["schemas"]["ExtractedValue"];
+            /** @description the material part of the bill (Material, Materialkosten), as printed */
+            material_cost?: components["schemas"]["ExtractedValue"];
+            /** @description the bill's own words when it says it was paid in cash (e.g. „Betrag bar erhalten“, „Barzahlung“), copied as printed */
+            paid_in_cash?: components["schemas"]["ExtractedValue"];
+            /** @description what work or service the bill is for, as written (e.g. Malerarbeiten Wohnzimmer, Fensterreinigung, Heizungswartung), at most one line */
+            service_text?: components["schemas"]["ExtractedValue"];
+            /** @description every item or course the bill charges, each written `text | amount`: the item's text and its gross amount (with Umsatzsteuer) as printed; never a subtotal, a shipping line or the total */
+            items?: components["schemas"]["ExtractedValue"];
+            /** @description the day of purchase or delivery (Kaufdatum, Lieferdatum), if stated */
+            purchase_date?: components["schemas"]["ExtractedValue"];
         };
         JsonValue: unknown;
         /**

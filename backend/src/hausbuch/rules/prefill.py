@@ -334,6 +334,20 @@ _NO_TENANCY_NOTE = (
     "passen zu keinem oder zu mehreren Mietverhältnissen. Bitte das Dokument auf seiner Seite "
     "von Hand mit dem Mietverhältnis verknüpfen."
 )
+# Phase 11 D681: the own home's Nebenkosten- or Hausgeldabrechnung. Code tells it from the let
+# flat's papers by the address alone (never the workspace's only property): an address that is
+# a property's links that property, and the deduction finder then leaves it to the rental's
+# flow; any other is proposed as the own home, which the person confirms by applying the typing.
+_OWN_HOME_IS_RENTAL_NOTE = (
+    "Die Adresse dieser Abrechnung ist die einer eurer vermieteten Wohnungen: sie gehört zur "
+    "Vermietung, nicht zu eurer eigenen Wohnung. Bitte den Typ auf „Hausgeldabrechnung“ ändern "
+    "und das Dokument neu lesen lassen."
+)
+_OWN_HOME_NOTE = (
+    "Die Adresse passt zu keiner vermieteten Wohnung: Hausbuch schlägt die Abrechnung als die "
+    "eurer eigenen Wohnung vor. Mit „Übernehmen“ bestätigt ihr das; die Positionen erscheinen "
+    "dann unter Steuern › Absetzbares."
+)
 # The two tenancy-group subtypes the document date cannot place (PR #135 review, F3): a
 # tenant's Selbstauskunft predates the tenancy it applies for, and a
 # Betriebskostenabrechnung covers a year in which the tenants may have changed. They link the
@@ -2146,7 +2160,16 @@ class _Builder:
         Never a record."""
         subtype = self.ctx.classification.subtype
         group = GENERAL_LINK.get(subtype) if subtype is not None else None
-        if group == "property":
+        if subtype is DocumentSubtype.OWN_HOME_COSTS_STATEMENT:
+            prop = None
+            if not address_unmatched(self.x):
+                prop = _match_property(self.x, self.ctx.properties)
+            if prop is not None:
+                self.link("link:property", prop.id)
+                self.records[0].notes.append(_OWN_HOME_IS_RENTAL_NOTE)
+            else:
+                self.records[0].notes.append(_OWN_HOME_NOTE)
+        elif group == "property":
             prop = _resolve_property(self.x, self.ctx)
             if prop is not None:
                 # D139: one Wohnung (ETW, EFH, as tax._common.is_flat); an MFH's flats are
