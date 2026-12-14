@@ -486,6 +486,11 @@ forms:
       source: anleitung_est
       de: {what: "Beiträge zu Haftpflicht-, Unfall- und Berufsunfähigkeitsversicherung im Jahr.", where: "Beitragsrechnungen der Versicherer; Anlage Vorsorgeaufwand, Abschnitt Weitere Vorsorgeaufwendungen (siehe Anleitung zur Anlage Vorsorgeaufwand).", example: "420,00 €"}
       en: {what: "The year's premiums for liability, accident and disability insurance.", where: "The insurers' premium notices; Anlage Vorsorgeaufwand, section Weitere Vorsorgeaufwendungen (further provident expenses; see the instructions for the Anlage Vorsorgeaufwand).", example: "€420.00"}
+    items:
+      rare: true
+      source: anleitung_est
+      de: {what: "Die einzelnen Versicherungen, die zusammen den Jahresbetrag ergeben: Art der Versicherung, Versicherer und Beitrag im Jahr. Die App trägt sie ein, wenn du unter Absetzbares eine Versicherung übernimmst.", where: "Beitragsrechnungen oder Kontoauszüge der Versicherer; Anlage Vorsorgeaufwand, Abschnitt Weitere Vorsorgeaufwendungen (siehe Anleitung zur Anlage Vorsorgeaufwand).", example: "Haftpflicht, Muster Versicherung AG, 96,00 €"}
+      en: {what: "The single insurances that make up the year's amount: the kind of insurance, the insurer and the year's premium. The app fills them in when you take an insurance over under Absetzbares (deductible costs found).", where: "The insurers' premium notices or bank statements; Anlage Vorsorgeaufwand, section Weitere Vorsorgeaufwendungen (further provident expenses; see the instructions for the Anlage Vorsorgeaufwand).", example: "Liability, Muster Versicherung AG, €96.00"}
 
   replacement_income:
     benefit:
@@ -592,6 +597,16 @@ forms:
       source: anleitung_est
       de: {what: "An wen gezahlt wurde; aus den gebuchten Zahlungen übernommen.", where: "Kontoauszug, Empfänger.", example: "Muster Sanitär GmbH"}
       en: {what: "Who was paid; taken from the booked payments.", where: "Bank statement, payee.", example: "Muster Sanitär GmbH"}
+    items:
+      rare: true
+      source: anleitung_est
+      de: {what: "Die Posten einer Nebenkosten- oder Hausgeldabrechnung der eigenen Wohnung, die zusammen den Betrag ergeben: Bezeichnung und euer Anteil. Die App trägt sie ein, wenn sie die Abrechnung gelesen hat.", where: "Nebenkosten- oder Hausgeldabrechnung, Aufstellung der haushaltsnahen Aufwendungen nach §35a EStG.", example: "Hausmeister, 186,40 €"}
+      en: {what: "The positions of your own home's service charge statement that make up the amount: their name and your share. The app fills them in once it has read the statement.", where: "Service charge or Hausgeld statement, the list of household-related costs under §35a EStG.", example: "Caretaker, €186.40"}
+    service_text:
+      rare: true
+      source: anleitung_est
+      de: {what: "Was laut Rechnung gemacht wurde, wie es auf der Rechnung steht.", where: "Rechnung des Handwerkers oder Dienstleisters, Leistungsbeschreibung.", example: "Wartung Gastherme"}
+      en: {what: "What the bill says was done, in the bill's own words.", where: "The tradesman's or service provider's bill, description of the work.", example: "Gas boiler service"}
 
   special_expense:
     expense_class:
