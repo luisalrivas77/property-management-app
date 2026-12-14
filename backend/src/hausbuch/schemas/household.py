@@ -1106,6 +1106,9 @@ class HouseholdGroup(StrEnum):
     # more; its codes sit in two Wünsche groups („Mitgliedschaften & Vereine“ in Freizeit).
     MEDIA = "media"  # „Medien & Unterhaltung“
     DIGITAL = "digital"  # „Software & Digitales“
+    # Phase 10 §7.60, D671 (14 Dec 2026): Drogerie leaves Lebensmittel for a group of its own
+    # (Luis: a drugstore payment mixes cleaning products, toilet paper and cosmetics).
+    DRUGSTORE = "drugstore"  # „Drogerie“
 
 
 class Relevance(StrEnum):

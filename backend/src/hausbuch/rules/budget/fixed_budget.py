@@ -5,8 +5,9 @@ tests/fixtures/phase10/budget_proposal.yaml, budget_identity.yaml. Pure: no I/O.
   the code that stands for its group (rules.plan.spending.group_code: a group's fallback, or a
   group's only code) when that code has the same class, else the code itself; `uncategorized`
   is its own category without a class; a one-off code in force has none (D307: it is never in
-  a budget). So Lebensmittel is one amount for hh_groceries, hh_supermarket, hh_bakery and
-  hh_drugstore, while hh_taxi (a want in the needs' Mobilität) keeps its own.
+  a budget). So Lebensmittel is one amount for hh_groceries, hh_supermarket and hh_bakery
+  (hh_drugstore is a group of its own since phase 10 D671), while hh_taxi (a want in the needs'
+  Mobilität) keeps its own.
 - **Usual month** (D322) of a category: Σ its codes' window means less the window means of the
   fixed payments booked on them (D300's variable part), half-up to whole euros, never below 0.
 - **The proposal** (`propose`, D322 amended 3 Dec 2026): fixed payments at their expected
@@ -78,6 +79,11 @@ from .household_reference import TypedReference
 
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
+# The codes a legacy line (retired_in) still stands for: D658's retired hh_subscriptions its
+# former codes; phase 10 D671 (§7.60): a Lebensmittel line of a budget saved before Drogerie
+# became a group of its own, hh_drugstore (only in the budget: a spending change of
+# hh_groceries plans Lebensmittel without it, rules.plan.spending.members).
+LEGACY_COVERS = {**FORMER_MEMBERS, C.HH_GROCERIES: frozenset({C.HH_DRUGSTORE})}
 MOVED_SHARE = Decimal("0.05")  # Q-O192, D325: more than 5 % is a change
 
 
@@ -91,10 +97,11 @@ def category_of(
     retired: Collection[C] = (),
 ) -> C | None:
     """The key a spending code's regular spending is budgeted under (see the module), None for
-    a code no budget holds (not spending, one-off in force, no class). `retired`: the retired
-    keys a saved budget holds a line for (`retired_in`); such a line still stands for the codes
-    of its class it stood for when it was saved (phase 10 D658: a budget saved with
-    „Abos & Verträge“ keeps covering streaming, software and the memberships)."""
+    a code no budget holds (not spending, one-off in force, no class). `retired`: the legacy
+    lines a saved budget holds (`retired_in`); such a line still stands for the codes of its
+    class it stood for when it was saved (LEGACY_COVERS; phase 10 D658: a budget saved with
+    „Abos & Verträge“ keeps covering streaming and software; D671: a Lebensmittel line saved
+    before Drogerie left it keeps covering hh_drugstore)."""
     if not is_spending(code) or code in one_off_codes:
         return None
     if code is C.UNCATEGORIZED:
@@ -104,7 +111,7 @@ def category_of(
         return None
     for key in retired:
         if (
-            code in FORMER_MEMBERS.get(key, ())
+            code in LEGACY_COVERS.get(key, ())
             and key not in one_off_codes
             and class_of(key, overrides, one_off_codes) is own
         ):
@@ -1178,9 +1185,17 @@ __all__ = [
 
 
 def retired_in(amounts: Iterable[C]) -> frozenset[C]:
-    """Phase 10 D658: the retired keys a budget gives an amount (a budget saved before
-    „Abos & Verträge“ went holds `hh_subscriptions`); category_of's `retired`."""
-    return RETIRED.intersection(amounts)
+    """The legacy lines a budget gives an amount, category_of's `retired`: phase 10 D658's
+    retired keys (a budget saved before „Abos & Verträge“ went holds `hh_subscriptions`), and
+    since D671 a Lebensmittel line (`hh_groceries`) beside no Drogerie line (`hh_drugstore`): a
+    budget saved before Drogerie left Lebensmittel, whose Lebensmittel amount was sized with the
+    drugstore's spending. A write keeps such a line only while the budget in force holds it
+    (services.fixed_budget.legacy_keys), so a budget already on today's keys is never read so."""
+    keys = set(amounts)
+    legacy = set(RETIRED & keys)
+    if C.HH_GROCERIES in keys and C.HH_DRUGSTORE not in keys:
+        legacy.add(C.HH_GROCERIES)
+    return frozenset(legacy)
 
 
 def line_keys(

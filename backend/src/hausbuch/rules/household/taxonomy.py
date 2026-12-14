@@ -141,7 +141,9 @@ TAXONOMY = MappingProxyType(
             # Phase 9 D236: one-off spending, out of the regular spending of a month
             _code(C.HH_CAR_PURCHASE, G.MOBILITY, R.SPENDING, one_off=True, budget_class=N),
             _code(C.HH_SUPERMARKET, G.GROCERIES, R.SPENDING, budget_class=N),
-            _code(C.HH_DRUGSTORE, G.GROCERIES, R.SPENDING, budget_class=N),
+            # Phase 10 D671 (§7.60, 14 Dec 2026): Drogerie leaves Lebensmittel for a group of
+            # its own, one code as 0029's groups, so no fallback; the code is unchanged
+            _code(C.HH_DRUGSTORE, G.DRUGSTORE, R.SPENDING, budget_class=N),
             _code(C.HH_BAKERY, G.GROCERIES, R.SPENDING, budget_class=N),
             _code(C.HH_RESTAURANT, G.DINING, R.SPENDING, budget_class=W),
             _code(C.HH_CAFE, G.DINING, R.SPENDING, budget_class=W),

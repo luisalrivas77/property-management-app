@@ -38,6 +38,7 @@ from sqlalchemy import Connection
 from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.rules.budget.budget import class_of, month_codes, placed
 from hausbuch.rules.errors import HOUSEHOLD_SCENARIO_BUDGET_INVALID
+from hausbuch.rules.household.taxonomy import RETIRED
 from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.levers import add_months
 from hausbuch.rules.recurring.series import joined_payees
@@ -613,14 +614,24 @@ def _refused(message: str) -> RuleViolationError:
 
 
 def legacy_keys(saved: SavedBudget | None, amounts: Iterable[C]) -> frozenset[C]:
-    """Phase 10 D658 (decision B on the review of 6b): the retired keys (hh_subscriptions) a
-    write may keep: those the amounts hold that the saved budget in force holds too. A budget
+    """Phase 10 D658 (decision B on the review of 6b): the legacy lines (FB.retired_in:
+    hh_subscriptions; since D671 a Lebensmittel line beside no Drogerie line) a write may keep:
+    those the amounts hold that the saved budget in force holds too. A budget
     saved before D658 is written on its own keys (Durchspielen's draft, „Als Budget
     übernehmen“), never with today's keys beside its old line; it moves to today's keys only
     when a save sends today's (the proposal's, „Budget prüfen“)."""
     if saved is None:
         return frozenset()
     return FB.retired_in(amounts) & FB.retired_in(saved.amounts)
+
+
+def written_legacy(r: BudgetReads, amounts: Iterable[C]) -> frozenset[C]:
+    """The legacy lines a write of `amounts` keeps (saved_from, collisions): a retired key
+    (hh_subscriptions, D658) the amounts hold (the saves refuse one the budget in force does
+    not hold), and a legacy Lebensmittel line (phase 10 D671) only while the budget in force
+    is a legacy one too, so a body that leaves the Drogerie line out of a budget already on
+    today's keys is filled as any other, never read as a Lebensmittel line saved before."""
+    return (FB.retired_in(amounts) & RETIRED) | legacy_keys(r.levers.budget, amounts)
 
 
 def budget_categories_wrong(
@@ -649,7 +660,7 @@ def saved_from(
     beside it."""
     assert r.income is not None and r.proposal is not None
     filled = dict(amounts)
-    retired = FB.retired_in(amounts)
+    retired = written_legacy(r, amounts)
     overrides = r.levers.budget_class_overrides
     for c in r.proposal.categories:
         if retired and FB.category_of(c.key, overrides, r.codes, retired) is not c.key:
@@ -799,7 +810,7 @@ def collisions(
     kept fixed payments. Compared as the line's whole month: the save's amount + the fixed
     payments it keeps on the line, against the changes' implied month (`implied`)."""
     overrides = r.levers.budget_class_overrides
-    retired = FB.retired_in(amounts)
+    retired = written_legacy(r, amounts)  # as saved_from reads them
     kept_on = kept_on_lines(r, cancelled, retired)
     keys = FB.line_keys(amounts, (f.category for f in r.fixed), overrides, r.codes)
     on: dict[C, list[SpendingChange]] = {}
