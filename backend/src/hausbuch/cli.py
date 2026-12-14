@@ -2036,7 +2036,7 @@ def elster_validate(args: argparse.Namespace, environ: Mapping[str, str]) -> int
             f"{len(built.issues)} to-do(s); {result.seconds:.2f} s"
         )
         synthetic = name != "workspace"  # invented data: ERiC's text may be shown (D706)
-        _print_eric_messages(answer, with_text=synthetic)
+        _print_eric_messages(answer, with_text=synthetic, secret=hersteller_id)
         if args.probe_header and synthetic:
             for variant, probe_xml in _header_probes(xml):
                 probe = process.run(
@@ -2048,26 +2048,32 @@ def elster_validate(args: argparse.Namespace, environ: Mapping[str, str]) -> int
                     f"{'accepted' if probe.ok else f'refused ({probe.error})'}; "
                     f"ERiC {pa.get('code', '–')} {pa.get('code_name') or ''}"
                 )
-                _print_eric_messages(pa, with_text=True)
+                _print_eric_messages(pa, with_text=True, secret=hersteller_id)
         for rule in args.rule or ():  # D705 (10): one rule's verdict, e.g. 1073 (church tax)
             print(f"{name} {args.year} rule {rule}: {_rule_verdict(rule, result, answer)}")
         all_pass &= passed
     return EXIT_OK if all_pass else EXIT_ERROR
 
 
-def _print_eric_messages(answer: dict, *, with_text: bool) -> None:
+def _print_eric_messages(answer: dict, *, with_text: bool, secret: str) -> None:
+    """ERiC's messages by field and rule; with_text (synthetic data only) adds ERiC's text, the
+    Hersteller-ID cut out of it (a header error may quote the header)."""
     for m in answer.get("messages") or []:
         print(
             f"  {m.get('kind')} field={m.get('field')} id={m.get('id')} rule={m.get('rule')} "
             f"form={m.get('form_index')} line={m.get('line')}"
         )
         if with_text and m.get("text"):
-            print(f"    text: {m['text']}")
+            text = m["text"].replace(secret, "<HERSTELLER-ID>") if secret else m["text"]
+            print(f"    text: {text}")
 
 
 def _header_probes(xml: str) -> list[tuple[str, str]]:
     """D706 (2): the same synthetic return with each header difference to the step-1 spike
-    (which ERiC accepted) undone, one at a time and all together, to find message 10150."""
+    (which ERiC accepted) undone, one at a time and all together, to find message 10150. The
+    spike that passed sent `Bescheid` 2 (no electronic notice); Q-O426 made it 1 since, and
+    10150 is documented for the notice-return block, so `Bescheid` 2 and `Bescheid` 1 with
+    „INTERNET“ as its kind are probed too."""
     import re
 
     def no_ids(x: str) -> str:
@@ -2080,7 +2086,19 @@ def _header_probes(xml: str) -> list[tuple[str, str]]:
         x = re.sub(r"<DatenLieferant>[^<]*</", "<DatenLieferant>Hausbuch Spike</", x)
         return re.sub(r"<NutzdatenTicket>[^<]*</", "<NutzdatenTicket>hausbuchspike2026</", x)
 
+    def bescheid_2(x: str) -> str:
+        return x.replace("<Bescheid>1</Bescheid>", "<Bescheid>2</Bescheid>")
+
+    def internet(x: str) -> str:
+        return re.sub(
+            r"(<Bescheid>1</Bescheid>)",
+            r"\1<ArtRueckuebermittlung>INTERNET</ArtRueckuebermittlung>",
+            x,
+        )
+
     return [
+        ("bescheid_2", bescheid_2(xml)),
+        ("bescheid_1_internet", internet(xml)),
         ("without_idnrs", no_ids(xml)),
         ("spike_copyright", copyright(xml)),
         ("spike_sender", sender(xml)),
@@ -2764,7 +2782,8 @@ def _parser() -> argparse.ArgumentParser:
         "--probe-header",
         action="store_true",
         help="synthetic households only: also validate the XML with each header difference to "
-        "the step-1 spike undone (the IdNrs, the copyright text, the sender), with ERiC's text",
+        "the step-1 spike undone (Bescheid 2, Bescheid 1 with INTERNET, the IdNrs, the copyright "
+        "text, the sender), with ERiC's text",
     )
     validate.set_defaults(command=elster_validate, command_name="elster-validate")
 

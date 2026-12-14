@@ -240,10 +240,10 @@ def test_a_rule_is_not_checked_when_eric_refused_before_its_check(environ, monke
 
 
 def test_the_header_probe_validates_each_variant_of_a_fixture(environ, monkeypatch, capsys):
-    """D706 (2): the probe sends the same XML four more times, each with a header difference
+    """D706 (2): the probe sends the same XML six more times, each with a header difference
     to the step-1 spike undone, and prints each answer with its text."""
     ok = RunResult(answer=runner.answer("validate", ok=True), error=None, seconds=0.1, peak_mb=None)
-    fake = FakeRunner([ok] * 5)
+    fake = FakeRunner([ok] * 7)
     monkeypatch.setattr(process, "run", fake)
     cli.main(
         ["elster-validate", "--fixture", "joint_two_employees_one_flat", "--probe-header"],
@@ -251,9 +251,41 @@ def test_the_header_probe_validates_each_variant_of_a_fixture(environ, monkeypat
     )
     out = capsys.readouterr().out
     sent = [r["xml"] for r in fake.requests]
-    assert len(sent) == 5 and "<ID>" in sent[0] and "<ID>" not in sent[1]
-    assert "<Copyright>Hausbuch</Copyright>" in sent[2]
-    assert "<DatenLieferant>Hausbuch Spike</DatenLieferant>" in sent[3]
-    assert "<ID>" not in sent[4] and "<Copyright>Hausbuch</Copyright>" in sent[4]
-    for variant in ("without_idnrs", "spike_copyright", "spike_sender", "all_three"):
+    assert len(sent) == 7 and "<ID>" in sent[0] and "<Bescheid>1</Bescheid>" in sent[0]
+    assert "<Bescheid>2</Bescheid>" in sent[1]
+    assert "<Bescheid>1</Bescheid><ArtRueckuebermittlung>INTERNET<" in sent[2]
+    assert "<ID>" not in sent[3] and "<IDEhefrau>" not in sent[3]
+    assert "<Copyright>Hausbuch</Copyright>" in sent[4]
+    assert "<DatenLieferant>Hausbuch Spike</DatenLieferant>" in sent[5]
+    assert "<ID>" not in sent[6] and "<Copyright>Hausbuch</Copyright>" in sent[6]
+    variants = ("bescheid_2", "bescheid_1_internet", "without_idnrs", "spike_copyright")
+    for variant in (*variants, "spike_sender", "all_three"):
         assert f"probe {variant}: accepted" in out
+    xsd = os.environ.get("HAUSBUCH_TEST_E10_XSD")  # the E10 2026 schema, where extracted
+    if xsd:
+        from lxml import etree
+
+        schema = etree.XMLSchema(etree.parse(xsd))
+        tag = "{http://finkonsens.de/elster/elstererklaerung/est/e10/v2026}E10"
+        for x in sent:
+            assert schema.validate(next(etree.fromstring(x.encode()).iter(tag)))
+
+
+def test_erics_text_never_shows_the_hersteller_id(environ, monkeypatch, capsys):
+    answer = runner.answer(
+        "validate",
+        ok=False,
+        error="elster.eric_error",
+        stage="process",
+        code=runner.ERIC_GLOBAL_PRUEF_FEHLER,
+        code_text="Fehler",
+        eric_version="fake",
+        messages=[{"kind": "error", "field": None, "id": "10150", "text": f"Hersteller {HID}"}],
+    )
+    fake = FakeRunner(
+        [RunResult(answer=answer, error="elster.eric_error", seconds=0.1, peak_mb=None)]
+    )
+    monkeypatch.setattr(process, "run", fake)
+    cli.main(["elster-validate", "--fixture", "one_owner_no_pay"], environ=environ)
+    out = capsys.readouterr().out
+    assert "text: Hersteller <HERSTELLER-ID>" in out and HID not in out
