@@ -50,7 +50,9 @@ def test_same_tables(reflected):
     # 0073 one (phase 10 §7.59 4: ai_health, D668),
     # 0074 one (phase 10 §7.55 3: payee_name, D660),
     # 0076 two (phase 11 §9: deduction_candidate, deduction_scan, D678)
-    assert len(metadata.tables) == 79
+    # 0077 four (phase 12 §8: elster_certificate, filer_identity, elster_transmission,
+    # elster_confirmation)
+    assert len(metadata.tables) == 83
 
 
 @pytest.mark.parametrize("table", sorted(metadata.tables))
@@ -64,7 +66,11 @@ def test_columns_match(reflected, table):
         where = f"{table}.{column.name}"
         assert _sql_type(column.type) == _sql_type(db["type"]), where
         assert column.nullable == db["nullable"], where
-        has_default = column.server_default is not None or column.identity is not None
+        # a generated column (SQLAlchemy's Computed) is no default: it is reflected as computed
+        assert (column.computed is not None) == bool(db.get("computed")), where
+        has_default = column.computed is None and (
+            column.server_default is not None or column.identity is not None
+        )
         db_has_default = db["default"] is not None or bool(db.get("identity"))
         assert has_default == db_has_default, where
     assert [c.name for c in defined.primary_key.columns] == db_pk

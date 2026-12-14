@@ -1128,6 +1128,8 @@ CODE_ONLY_SUBTYPES = frozenset(
         DocumentSubtype.CHAIN_SYNC,
         # Phase 11 D681 (migration 0076): the own home's statement, read from step 2 on.
         DocumentSubtype.OWN_HOME_COSTS_STATEMENT,
+        # Phase 12 D698 (migration 0077): a certificate fetched from ELSTER, read by code.
+        DocumentSubtype.ELSTER_BELEG,
     }
 )
 # The types with a reader of their own that no catalogue subtype overrides (D131, decided 10

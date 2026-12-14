@@ -63,6 +63,13 @@ from .common import (
     TaxYear,
     Year,
 )
+from .elster import (
+    ElsterCertificateChanged,
+    ElsterConfirmed,
+    ElsterLiveChanged,
+    ElsterNoticesSeen,
+    ElsterTransmitted,
+)
 from .enums import (
     AccountKind,
     AccountPurpose,
@@ -1834,6 +1841,22 @@ class EventType(StrEnum):
     DEDUCTION_LINKED = "deduction.linked"
     DEDUCTION_DISMISSED = "deduction.dismissed"
     DEDUCTION_REOPENED = "deduction.reopened"
+    # Phase 12 §8 (migration 0077): the certificate, every call to ELSTER, the confirmations
+    # (ids, codes and hashes only; never a PIN, a value or a message text)
+    ELSTER_CERTIFICATE_STORED = "elster.certificate_stored"
+    ELSTER_CERTIFICATE_REMOVED = "elster.certificate_removed"
+    ELSTER_VALIDATED = "elster.validated"
+    ELSTER_TEST_SENT = "elster.test_sent"
+    ELSTER_SENT = "elster.sent"
+    ELSTER_SEND_UNKNOWN = "elster.send_unknown"
+    ELSTER_SEND_RESOLVED = "elster.send_resolved"
+    ELSTER_PERMISSION_REQUESTED = "elster.permission_requested"
+    ELSTER_PERMISSION_UNLOCKED = "elster.permission_unlocked"
+    ELSTER_BELEGE_FETCHED = "elster.belege_fetched"
+    ELSTER_CONFIRMED = "elster.confirmed"
+    ELSTER_WAIVED = "elster.waived"
+    WORKSPACE_ELSTER_NOTICES_SEEN = "workspace.elster_notices_seen"  # D699
+    WORKSPACE_ELSTER_LIVE_CHANGED = "workspace.elster_live_changed"  # D689
 
 
 E = EventType
@@ -2196,6 +2219,45 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
     ),
     E.DEDUCTION_REOPENED: EventSpec(
         DeductionRecorded, "forbidden", "A dismissed deduction candidate brought back"
+    ),
+    # Phase 12 §8
+    E.ELSTER_CERTIFICATE_STORED: EventSpec(
+        ElsterCertificateChanged, "forbidden", "An owner's ELSTER certificate stored, encrypted"
+    ),
+    E.ELSTER_CERTIFICATE_REMOVED: EventSpec(
+        ElsterCertificateChanged, "forbidden", "An owner's ELSTER certificate removed"
+    ),
+    E.ELSTER_VALIDATED: EventSpec(ElsterTransmitted, "forbidden", "A return checked by ERiC"),
+    E.ELSTER_TEST_SENT: EventSpec(
+        ElsterTransmitted, "forbidden", "A return sent with the test mark (deleted by ELSTER)"
+    ),
+    E.ELSTER_SENT: EventSpec(ElsterTransmitted, "forbidden", "The tax return sent to ELSTER"),
+    E.ELSTER_SEND_UNKNOWN: EventSpec(
+        ElsterTransmitted, "forbidden", "A send whose outcome is unknown; never retried"
+    ),
+    E.ELSTER_SEND_RESOLVED: EventSpec(
+        ElsterTransmitted, "forbidden", "An unknown send answered from Mein ELSTER"
+    ),
+    E.ELSTER_PERMISSION_REQUESTED: EventSpec(
+        ElsterTransmitted, "forbidden", "Permission to fetch certificates requested"
+    ),
+    E.ELSTER_PERMISSION_UNLOCKED: EventSpec(
+        ElsterTransmitted, "forbidden", "Permission to fetch certificates unlocked with a code"
+    ),
+    E.ELSTER_BELEGE_FETCHED: EventSpec(
+        ElsterTransmitted, "forbidden", "Certificates fetched from ELSTER"
+    ),
+    E.ELSTER_CONFIRMED: EventSpec(
+        ElsterConfirmed, "forbidden", "A person confirmed the return as previewed"
+    ),
+    E.ELSTER_WAIVED: EventSpec(
+        ElsterConfirmed, "forbidden", "A claim given up for this year's return"
+    ),
+    E.WORKSPACE_ELSTER_NOTICES_SEEN: EventSpec(
+        ElsterNoticesSeen, "forbidden", "A member saw the ELSTER notices"
+    ),
+    E.WORKSPACE_ELSTER_LIVE_CHANGED: EventSpec(
+        ElsterLiveChanged, "forbidden", "Real filing through ELSTER allowed or not"
     ),
 }
 del E

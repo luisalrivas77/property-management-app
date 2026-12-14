@@ -14,6 +14,7 @@ import fixture_models_phase7 as phase7
 import fixture_models_phase9 as phase9
 import fixture_models_phase10 as phase10
 import fixture_models_phase11 as phase11
+import fixture_models_phase12 as phase12
 import pytest
 from fixture_models import RentFixture
 from pydantic import ValidationError
@@ -39,6 +40,7 @@ PHASES = {
     "phase9": phase9,
     "phase10": phase10,
     "phase11": phase11,
+    "phase12": phase12,
 }
 FIXTURE_FILES = [(p, name) for p, mod in PHASES.items() for name in sorted(mod.MODELS)]
 
@@ -1107,3 +1109,10 @@ def test_phase11_named_cases_present(name):
     more)."""
     names = {c["name"] for c in phase11.raw(name)["cases"]}
     assert phase11.CASES[name] <= names, phase11.CASES[name] - names
+
+
+@pytest.mark.parametrize("name", sorted(phase12.CASES))
+def test_phase12_named_cases_present(name):
+    """docs/phases/phase-12.md §14: the cases each phase 12 fixture must carry."""
+    names = {c["name"] for c in phase12.raw(name)["cases"]}
+    assert phase12.CASES[name] <= names, phase12.CASES[name] - names
