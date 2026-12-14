@@ -269,20 +269,20 @@ def test_a_dropped_answer_still_marks_its_line(world, private, app_engine, tmp_p
 
 @pytest.mark.parametrize("retryable", [True, False])
 def test_a_failed_call(world, private, app_engine, tmp_path, retryable):
-    """A retryable failure marks nothing, so the next run sends the line again; one that is
-    not retryable marks it, so it is never sent twice."""
+    """A failed call, retryable or not, marks nothing and ends the run: the next run sends the
+    line again (a request the provider refuses by its shape must not retire the lines unread)."""
     _consent(world)
     _lines(world, private)
     failure = ModelCallError(retryable=retryable, status=529 if retryable else 400)
     result = run_flag(
         _deps(app_engine, tmp_path, FakeModelClient([failure])), workspace_id=world.ws
     )
-    assert (result.failed, result.stopped) == (1, retryable)
+    assert (result.failed, result.stopped) == (1, True)
     assert _count(world, ai_call_table, ai_call_table.c.job == "flag_deductions") == 1
-    assert _count(world, scan_table) == (0 if retryable else 1)
+    assert _count(world, scan_table) == 0
     again = FakeModelClient([_flags()])
     sent = run_flag(_deps(app_engine, tmp_path, again), workspace_id=world.ws).sent
-    assert sent == (1 if retryable else 0)
+    assert sent == 1
 
 
 def test_unparsable_answer_and_max_tokens_stop(world, private, app_engine, tmp_path):
@@ -328,3 +328,51 @@ def test_the_button_queues_one_run_and_counts_the_lines(world, private):
     assert _queued(world) == 1
     world.cmd(deductions.scan, 2026)
     assert _queued(world) == 1  # one waiting run covers both
+
+
+def test_a_bill_arriving_for_a_flagged_line_is_one_card(world, private, app_engine, tmp_path):
+    """A line the model flagged as a craftsman's work later gets the §35a bill as its Beleg: one
+    card, not the model's and the bill's side by side."""
+    _consent(world)
+    tx = private.line(date(2026, 3, 20), "-850.00", name="Herr Muster", purpose="Rechnung 12")
+    _book(world, tx, "-850.00", "hh_other")
+    flag = _book_flag(
+        kind="services_handwerker", cited_text="Rechnung 12", reason_de="Handwerkerrechnung."
+    )
+    client = FakeModelClient([_flags(flag)])
+    assert run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws).flagged == 1
+    (before,) = [c for g in _overview(world).groups for c in g.cards]
+    assert (before.found_by, before.state) == ("model", "needs_input")
+    bill = world.document(
+        "invoice",
+        {
+            "title": "Rechnung Malerarbeiten",
+            "document_date": "2026-03-12",
+            "sender": "Herr Muster",
+            "service_text": "Malerarbeiten Wohnzimmer",
+            "labour_cost": "640.00",
+            "material_cost": "210.00",
+            "amount_total": "850.00",
+        },
+        type="invoice",
+        subtype="household_services_invoice",
+        link_property=False,
+    )
+    world.cmd(
+        allocations.record_set,
+        AllocationSet(
+            transaction_id=tx,
+            allocations=[
+                AllocationDraft(amount=Decimal("-850.00"), category="hh_other", document_id=bill)
+            ],
+            method=AllocationMethod.USER,
+            confidence=Decimal("1.000"),
+        ),
+        confirm=True,
+        auto=False,
+    )
+    over = _overview(world)
+    cards = [c for g in over.groups for c in g.cards]
+    assert over.open == 1 and len(cards) == 1
+    (card,) = cards
+    assert card.deduction_key == "services_handwerker" and card.document_ids == [bill]

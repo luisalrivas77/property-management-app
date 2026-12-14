@@ -46,6 +46,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
+from functools import cache
 from types import SimpleNamespace
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -624,13 +625,20 @@ def scan(ctx: CommandContext, tax_year: int) -> ScanAnswer:
     return ScanAnswer(queued=len(waiting), held_back=0)
 
 
+@cache
+def _first_catalogue_year() -> int:
+    """The first year with a deduction catalogue, read once per process (the confirm hook runs
+    on every confirmed line)."""
+    return min(registry.deduction_years())
+
+
 def after_confirmed(ctx: CommandContext, tx, rows) -> None:
     """Called by services.allocations when a set is confirmed (an import's lines are confirmed
     by the matching job, so this runs after each import, D684): a private debit in a year with
     a catalogue, with the switch on, queues the flag job for the workspace (once while one
     waits; the job reads the lines when it runs and sends only those not yet seen). Cheap
     checks first; the job decides which lines go."""
-    if tx.booking_date.year < min(registry.deduction_years()):
+    if tx.booking_date.year < _first_catalogue_year():
         return
     if not any(a.amount < 0 for a in rows):
         return

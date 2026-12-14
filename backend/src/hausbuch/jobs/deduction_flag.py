@@ -29,10 +29,12 @@ candidate found by the model (services.deductions.store_flags, event deduction.f
 the decision rule then decides exactly as code's (the model never sets a figure, D676).
 
 Marks: every line of an answered call is marked in deduction_scan, found or not, and so is
-every line of a refused or unparsable answer and of a failure that is not retryable: a line is
-sent once per catalogue version. A retryable failure (429, 5xx, a timeout), the spend limit and
+every line of a refused or unparsable answer: a line is sent once per catalogue version. A
+failed call of any kind (429, 5xx, a timeout, the spend limit, a 4xx the provider refuses) and
 a max_tokens stop (FLAG_MAX_TOKENS holds a full batch, so it means a broken answer, not a long
-one) mark nothing and end the run: those lines go with the next run. No log line carries a bank
+one) mark nothing and end the run: those lines go with the next run. So a request every call
+would fail with (a 400 for its shape) never retires the backlog unread; it costs one failed
+call per run. No log line carries a bank
 value, a model answer or an exception message: only counts and class names.
 """
 
@@ -142,8 +144,7 @@ def run_flag(deps: JobDeps, *, workspace_id: UUID, limit: int = FLAG_LIMIT) -> F
 
 
 def _send(deps, client, workspace_id: UUID, item: _Work, batch, result: FlagResult) -> bool:
-    """One call for `batch`; False when the run must stop (retryable failure, spend limit,
-    max_tokens stop)."""
+    """One call for `batch`; False when the run must stop (a failed call, a max_tokens stop)."""
     sent = [
         request_line(i, line, item.texts[line.transaction_id])
         for i, line in enumerate(batch, start=1)
@@ -156,20 +157,16 @@ def _send(deps, client, workspace_id: UUID, item: _Work, batch, result: FlagResu
     try:
         response = client.send(request)
     except ModelCallError as failure:
-        retry = failure.limit or failure.retryable
         with workspace_transaction(deps.engine, workspace_id) as conn:
             record_ai_call(
                 conn,
                 workspace_id=workspace_id,
                 request=request,
                 failure=failure,
-                output=output | {"flagged": 0, "marked": not retry},
+                output=output | {"flagged": 0, "marked": False},
             )
-            if not retry:
-                ctx = new_command(conn, workspace_id, SYSTEM_ACTOR, now=deps.clock())
-                deductions.mark_scanned(ctx, version, [x.transaction_id for x in batch])
         result.failed += len(batch)
-        return not retry
+        return False
     kept: list[KeptFlag] | None = None
     if response.stop_reason not in ("refusal", "max_tokens"):
         try:
