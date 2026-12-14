@@ -11,7 +11,7 @@ from uuid import uuid4
 import pytest
 from fixture_models_phase3 import load as load_phase3
 
-from hausbuch.elster import builder, households
+from hausbuch.elster import builder, households, render
 from hausbuch.rules.tax import registry
 from hausbuch.rules.tax.anlage_n._base import rules_for
 from hausbuch.rules.tax.anlage_n.draft import draft_n
@@ -205,3 +205,36 @@ def test_every_draft_line_is_placed_or_named(name):
             continue
         diff = abs(Decimal(value.value) - value.draft)
         assert diff < _sum_tolerance(built, value), (value.key, value.value, value.draft)
+
+
+def _eric_rules_found_on_the_vm(xml: str) -> list[str]:
+    """D706 (3): each ERiC plausibility rule a VM run found broken, checked on the rendered XML
+    of every coverage household (ERiC itself cannot run on this aarch64 box)."""
+    from xml.etree import ElementTree as ET
+
+    ns = {"e": "http://finkonsens.de/elster/elstererklaerung/est/e10/v2026"}
+    root = ET.fromstring(xml.encode("utf-8"))
+    broken = []
+    for n in root.iterfind(".//e:N", ns):  # 100200165: line 66 beside the training rows only
+        rows = n.findall("e:Wk/e:Fortb/e:Einz/e:E0204808", ns)
+        reimbursed = n.findall("e:Wk/e:Fortb/e:Stfrei_Erst/e:E0206305", ns)
+        if bool(rows) != bool(reimbursed):
+            broken.append("100200165")
+    for paid in root.iterfind(".//e:SA/e:KiSt/e:Gezahlt", ns):  # 1073: the sum within 1 €
+        rows = [Decimal(x.text.replace(",", ".")) for x in paid.iterfind("e:Einz/e:E0108004", ns)]
+        total = paid.find("e:Sum/e:E0107601", ns)
+        if rows and (total is None or abs(Decimal(total.text) - sum(rows)) > 1):
+            broken.append("1073")
+    return broken
+
+
+@pytest.mark.parametrize("name", [n for n, _ in PHASE3])
+def test_the_rules_erics_vm_run_found_hold(name):
+    built = builder.build(_inputs([(n, d) for n, d in PHASE3 if n == name]), MAPPING)
+    assert _eric_rules_found_on_the_vm(render.render(built.values, MAPPING)) == []
+
+
+@pytest.mark.parametrize("name", households.names())
+def test_the_rules_erics_vm_run_found_hold_for_each_household(name):
+    built = builder.build(households.household(name), MAPPING)
+    assert _eric_rules_found_on_the_vm(render.render(built.values, MAPPING)) == []
