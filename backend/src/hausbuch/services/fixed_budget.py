@@ -812,12 +812,12 @@ def collisions(
     overrides = r.levers.budget_class_overrides
     retired = written_legacy(r, amounts)  # as saved_from reads them
     kept_on = kept_on_lines(r, cancelled, retired)
-    keys = FB.line_keys(amounts, (f.category for f in r.fixed), overrides, r.codes)
+    keys = FB.line_keys(amounts, (f.category for f in r.fixed), overrides, r.codes, retired)
     on: dict[C, list[SpendingChange]] = {}
     for change in SP.in_play(r.levers.spending_changes, r.codes):
         if change.to_month is not None:
             continue
-        key = FB.on_line(change, keys, first, overrides, r.codes)
+        key = FB.on_line(change, keys, first, overrides, r.codes, retired)
         if key is not None:
             on.setdefault(key, []).append(change)
     found = []

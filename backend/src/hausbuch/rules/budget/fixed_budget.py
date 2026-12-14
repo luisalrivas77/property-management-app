@@ -1203,12 +1203,15 @@ def line_keys(
     fixed_codes: Iterable[C],
     overrides: Mapping[C, BudgetClass],
     one_off_codes: Collection[C] = ONE_OFF,
+    retired: Collection[C] | None = None,
 ) -> frozenset[C]:
     """The budget categories a budget holds a line for: those it gives an amount and those a
     fixed payment it lists is booked under (cancelled ones too: the budget decided them); a
-    fixed payment on a code a retired line stands for under that line (D658)."""
+    fixed payment on a code a retired line stands for under that line (D658). `retired`: the
+    legacy lines, by default those of the amounts (`retired_in`); a write passes the ones it
+    keeps (services.fixed_budget.written_legacy, D671)."""
     keys = set(amounts)
-    retired = retired_in(keys)
+    retired = retired_in(keys) if retired is None else retired
     for code in fixed_codes:
         key = category_of(code, overrides, one_off_codes, retired)
         if key is not None:
@@ -1248,11 +1251,13 @@ def on_line(
     from_month: str,
     overrides: Mapping[C, BudgetClass],
     one_off_codes: Collection[C] = ONE_OFF,
+    retired: Collection[C] | None = None,
 ) -> C | None:
     """The budget category of `keys` a change plans in a month the budget applies to (from
     `from_month` on), else None: a change of a code no line holds, or one that ends before. A
-    retired line among `keys` holds the codes it stood for (D658)."""
-    key = category_of(change.code, overrides, one_off_codes, retired_in(keys))
+    retired line among `keys` holds the codes it stood for (D658); `retired` as in line_keys."""
+    legacy = retired_in(keys) if retired is None else retired
+    key = category_of(change.code, overrides, one_off_codes, legacy)
     if key is None or key not in keys:
         return None
     if change.to_month is not None and change.to_month < from_month:

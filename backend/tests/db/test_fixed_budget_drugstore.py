@@ -18,6 +18,7 @@ from db.test_fixed_budget import (
     BAKERIES,
     _above_target_at_once,  # noqa: F401  (autouse fixture)
 )
+from db.test_goal_path import _save
 from db.test_goal_tracking import _follow, _series
 from db.test_household_goal import _goal
 from db.test_plan_inputs import _projected
@@ -27,7 +28,7 @@ from db.test_services_health_snapshots import NOW, TODAY
 from hausbuch.rules.budget import fixed_budget as FB
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.household_play import PlayDraft, PlaySave
-from hausbuch.schemas.plan import FixedBudgetSave, HouseholdScenarioCreate
+from hausbuch.schemas.plan import FixedBudgetSave, HouseholdScenarioCreate, SpendingChange
 from hausbuch.services import fixed_budget as service
 from hausbuch.services import household_play, household_scenarios, plan_inputs
 
@@ -183,3 +184,30 @@ def test_a_budget_on_todays_keys_is_never_read_as_a_legacy_one(world):
     amounts = {k: v for k, v in _play_start(view).items() if k is not C.HH_DRUGSTORE}
     row = world.cmd(household_play.save, PlaySave(**_draft(world, amounts)))
     assert row.levers.budget.amounts[C.HH_DRUGSTORE] == EUR("30.00")
+
+
+def test_als_budget_uebernehmen_folds_a_drugstore_change_onto_the_legacy_line(world):
+    """A lasting drugstore change of 20 € lands on the legacy Lebensmittel line, which becomes
+    the change's implied month (the drugstore's 20 + the bakery's variable 30 + the market's
+    fixed 100 € the budget keeps = 150) less that kept payment: 50. No Drogerie line is added
+    and no other line moves."""
+    before = _read(world).saved
+    drugstore = SpendingChange(code=C.HH_DRUGSTORE, monthly=EUR("20.00"), from_month="2027-04")
+    _save(world, spending_changes=[drugstore])
+    row = world.cmd(service.adopt_changes)
+    budget = row.levers.budget
+    assert budget.amounts == {**before.amounts, C.HH_GROCERIES: EUR("50.00")}
+    assert row.levers.spending_changes == []
+
+
+def test_a_body_with_a_drogerie_line_moves_the_budget_to_todays_keys(world):
+    """A body with a Drogerie line beside the Lebensmittel line (what „Budget prüfen“ sends:
+    the proposal holds both) is a budget on today's keys: its Lebensmittel line no longer
+    stands for the drugstore. The screens send it only as the proposal whole (fixedBudget.tsx)
+    or, in Durchspielen, without the categories `saved.covered` lists (householdPlayDraft.tsx),
+    so the old Lebensmittel amount never stands beside a Drogerie line from a screen."""
+    amounts = {**LEGACY, C.HH_GROCERIES: EUR("30.00"), C.HH_DRUGSTORE: EUR("30.00")}
+    row = world.cmd(service.save_budget, FixedBudgetSave(amounts=amounts))
+    assert row.levers.budget.amounts[C.HH_DRUGSTORE] == EUR("30.00")
+    plan_inputs.clear()
+    assert _read(world).saved.covered == []
