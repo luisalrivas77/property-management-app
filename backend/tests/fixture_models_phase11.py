@@ -58,11 +58,23 @@ def raw(name: str) -> Any:
     return yaml.safe_load((FIXTURES / f"{name}.yaml").read_text(encoding="utf-8"))
 
 
+def _id_or_key(label: str) -> str:
+    if not label.startswith("key:"):
+        return str(ident(label))
+    from hausbuch.rules.tax.deductions.matchers import candidate_key
+
+    _, kind, document, *year = label.split(":")
+    tax_year = int(year[0]) if year else TAX_YEAR
+    return str(candidate_key(tax_year, kind, f"doc:{ident(document)}"))
+
+
 def _ids(value: Any, keys: tuple[str, ...] = ("child_id", "candidate_id")) -> Any:
-    """Labels in a value's id fields become their UUIDs (recursively, for items)."""
+    """Labels in a value's id fields become their UUIDs (recursively, for items). A
+    `key:<kind>:<document>[:<year>]` is that document candidate's key (matchers.candidate_key
+    of the year, default TAX_YEAR, the kind and `doc:<document>`)."""
     if isinstance(value, dict):
         return {
-            k: (str(ident(v)) if k in keys and isinstance(v, str) else _ids(v, keys))
+            k: (_id_or_key(v) if k in keys and isinstance(v, str) else _ids(v, keys))
             for k, v in value.items()
         }
     if isinstance(value, list):
@@ -418,14 +430,22 @@ class StatementClass(Schema):
     its labour); `labour` null: asked (a Handwerker position holds material too, amended
     14 Dec 2026, step 2), and then no credit."""
 
-    service_class: Literal["handwerker", "haushaltsnah"]
+    service_class: Literal["handwerker", "haushaltsnah", "minijob"]
     share: NonNegativeMoney | None = None
     labour: NonNegativeMoney | None
     credit: NonNegativeMoney | None
     positions: list[str]
+    # Amended 14 Dec 2026 (step 2 review, C7): a class whose words are all `labour_only`
+    # proposes its share as the labour, which the person confirms or changes: a needs_input
+    # card (`deduction.labour_to_confirm`), no credit yet.
+    labour_to_confirm: bool = False
 
     @model_validator(mode="after")
     def _paired(self) -> StatementClass:
+        if self.labour_to_confirm:
+            if self.labour is None or self.credit is not None:
+                raise ValueError("a labour to confirm is proposed, without a credit yet")
+            return self
         if (self.labour is None) != (self.credit is None):
             raise ValueError("a class has its credit exactly when its labour is known")
         if self.share is None and self.labour is None:
@@ -456,7 +476,7 @@ class StatementCase(Schema):
                 total = sum((amounts[t] for t in c.positions), Decimal(0))
                 if total != share:
                     raise ValueError(f"{self.name}: {c.service_class} sums {total} ≠ {share}")
-            if c.labour is None or c.credit is None:
+            if c.labour is None or c.credit is None or c.labour_to_confirm:
                 continue
             # §35a: 20 % of the labour, to the cent (tariff household_services.rate)
             if (c.labour * Decimal("0.20")).quantize(Decimal("0.01")) != c.credit:
@@ -507,6 +527,18 @@ class DismissedIn(Schema):
     kind: str
 
 
+class DocStoredIn(Schema):
+    """A decision stored on a document's own candidate, of any year (its key: year, kind,
+    document, and an own-home statement's class)."""
+
+    document: str
+    kind: str
+    status: Literal["confirmed", "linked", "dismissed"]
+    year: int = TAX_YEAR
+    item: str | None = None
+    return_input: str | None = None
+
+
 class DocumentExpect(Schema):
     kind: str
     subject: Literal["document", "line", "group"]
@@ -516,17 +548,24 @@ class DocumentExpect(Schema):
     paid: NonNegativeMoney
     value: dict[str, Any] = Field(default_factory=dict)  # a subset, key by key
     insurance_type: str | None = None  # the first item's
+    payee: str | None = None
+    tax_year: int | None = None
+    item_key: str | None = None
     state: CandidateState
     state_code: str | None = None
+    state_params: dict[str, str] | None = None
     missing: list[str] | None = None
+    maybe_covered_by: list[str] | None = None
     amount: Money | None = None
 
 
 class DocumentsCase(Schema):
     name: str
     world: World = Field(default_factory=World)
+    year: int = TAX_YEAR  # the year read (a later year reuses the 2026 catalogue)
     documents: list[DocumentIn]
     dismissed: list[DismissedIn] = Field(default_factory=list)
+    stored: list[DocStoredIn] = Field(default_factory=list)
     expect: list[DocumentExpect]
 
 
@@ -633,6 +672,7 @@ CASES = {
         "reserve_contribution_never",
         "year_is_the_year_received",
         "second_statement_same_period_is_maybe_covered",
+        "certified_employment_line_is_the_minijob",
     },
     "deduction_documents": {
         "tradesman_bill_alone_asks_how_it_was_paid",
@@ -651,6 +691,22 @@ CASES = {
         "work_bill_for_a_course_is_training",
         "work_bill_for_a_laptop_asks_its_share",
         "dismissed_document_keeps_its_decision_once_its_line_arrives",
+        "statement_class_taken_in_another_year_is_covered",
+        "statement_year_without_rules_asks_the_year",
+        "insurer_premiums_after_its_certificate_was_taken_over_ask",
+        "insurer_certificate_uploaded_twice_asks",
+        "insurer_of_another_type_joins_the_row",
+        "insurer_name_read_is_the_payee",
+        "childcare_lines_with_their_bill_take_the_meals_off",
+        "childcare_bill_uploaded_twice_asks",
+        "childcare_lines_after_the_bill_was_taken_over_ask",
+        "kita_certificate_takes_the_year_it_covers",
+        "kita_bill_without_a_year_asks_it",
+        "donation_receipt_without_a_day_asks_the_year",
+        "membership_fee_receipt_is_asked",
+        "receipt_naming_both_choices_is_a_donation",
+        "health_certificate_with_its_zusatzbeitrag_is_the_wage_certificates",
+        "dismissed_bill_paid_next_year_stays_dismissed",
     },
     "deduction_flag_gate": {
         "private_line_consent_off_not_sent",
