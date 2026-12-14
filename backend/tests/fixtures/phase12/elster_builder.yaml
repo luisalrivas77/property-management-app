@@ -67,7 +67,8 @@ cases:
     # answers per property and year; without them nothing is placed and the question is open.
     household: joint_two_employees_one_flat
     set:
-      properties/0/answers: []
+      properties/0/answers:  # only „an Angehörige vermietet“ answered (D705 (16))
+        - {key: property.let_to_relatives, value: "no", answer_id: "@answer_relatives_1", confirmed: true}
     absent:
       - {key: header.holiday_flat, instance: 1}
       - {key: header.short_term, instance: 1}
@@ -83,6 +84,7 @@ cases:
       properties/0/answers:
         - {key: property.holiday_flat, value: "no", confirmed: false}
         - {key: property.short_term_letting, value: "no", confirmed: false}
+        - {key: property.let_to_relatives, value: "no", answer_id: "@answer_relatives_1", confirmed: true}
     absent:
       - {key: header.holiday_flat, instance: 1}
     issues:
