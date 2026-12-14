@@ -79,14 +79,16 @@ def _propose(world: World, tx, amount: str, category: str, *, method=AllocationM
 
 
 def _jobs(world: World):
-    """The queued jobs but the judge's and the name job's: a confirmed household line also
-    queues judge_spending_due (phase 10 §7.18 (e) 1) and name_payees (§7.55 3, D660) once the AI
-    gate is open, which these tests do not look at."""
+    """The queued jobs but the judge's, the name job's and the deduction flag's: a confirmed
+    household line also queues judge_spending_due (phase 10 §7.18 (e) 1), name_payees (§7.55 3,
+    D660) and flag_deductions (phase 11 step 3, D684) once the AI gate is open, which these
+    tests do not look at."""
     return world.query(
         lambda c: c.execute(
             text(
                 "SELECT task_name, args FROM procrastinate_jobs"
-                " WHERE task_name NOT LIKE 'judge_spending%' AND task_name <> 'name_payees'"
+                " WHERE task_name NOT LIKE 'judge_spending%'"
+                " AND task_name NOT IN ('name_payees', 'flag_deductions')"
                 " ORDER BY id"
             )
         ).all()
