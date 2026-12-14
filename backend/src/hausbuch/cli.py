@@ -1962,7 +1962,9 @@ def elster_validate(args: argparse.Namespace, environ: Mapping[str, str]) -> int
     inside the API container), and validate it through the real ERiC runner. Prints per return
     PASS or FAIL, the builder's to-dos by form, key and field, ERiC's code and its messages by
     field id and rule number only: never a value, ERiC's message text (it may quote one) or its
-    log, and never the Hersteller-ID."""
+    log, and never the Hersteller-ID. For a synthetic household (--fixture, invented data only)
+    ERiC's message text is printed too, so a run on the VM explains itself (D706), and
+    --probe-header validates the same XML with each header difference to the step-1 spike undone."""
     from hausbuch.elster import builder, households, process, render
     from hausbuch.rules.tax import registry
 
@@ -1974,6 +1976,8 @@ def elster_validate(args: argparse.Namespace, environ: Mapping[str, str]) -> int
         return EXIT_ERROR
     if args.fixture is None and args.workspace is None:
         raise CliError("name --fixture, or --workspace to build from the workspace's own data")
+    if args.probe_header and args.fixture is None:
+        raise CliError("--probe-header runs on a synthetic household only (--fixture)")
     hersteller_id = _elster_hersteller_id(args, environ)
     mapping = registry.elster_mapping(args.year)
 
@@ -2031,15 +2035,57 @@ def elster_validate(args: argparse.Namespace, environ: Mapping[str, str]) -> int
             f"ERiC {code if code is not None else '–'} {answer.get('code_name') or ''}; "
             f"{len(built.issues)} to-do(s); {result.seconds:.2f} s"
         )
-        for m in answer.get("messages") or []:
-            print(
-                f"  {m.get('kind')} field={m.get('field')} id={m.get('id')} rule={m.get('rule')} "
-                f"form={m.get('form_index')} line={m.get('line')}"
-            )
+        synthetic = name != "workspace"  # invented data: ERiC's text may be shown (D706)
+        _print_eric_messages(answer, with_text=synthetic)
+        if args.probe_header and synthetic:
+            for variant, probe_xml in _header_probes(xml):
+                probe = process.run(
+                    {**request, "xml": probe_xml}, timeout_s=args.timeout, environ=environ
+                )
+                pa = probe.answer or {}
+                print(
+                    f"{name} {args.year} probe {variant}: "
+                    f"{'accepted' if probe.ok else f'refused ({probe.error})'}; "
+                    f"ERiC {pa.get('code', '–')} {pa.get('code_name') or ''}"
+                )
+                _print_eric_messages(pa, with_text=True)
         for rule in args.rule or ():  # D705 (10): one rule's verdict, e.g. 1073 (church tax)
             print(f"{name} {args.year} rule {rule}: {_rule_verdict(rule, result, answer)}")
         all_pass &= passed
     return EXIT_OK if all_pass else EXIT_ERROR
+
+
+def _print_eric_messages(answer: dict, *, with_text: bool) -> None:
+    for m in answer.get("messages") or []:
+        print(
+            f"  {m.get('kind')} field={m.get('field')} id={m.get('id')} rule={m.get('rule')} "
+            f"form={m.get('form_index')} line={m.get('line')}"
+        )
+        if with_text and m.get("text"):
+            print(f"    text: {m['text']}")
+
+
+def _header_probes(xml: str) -> list[tuple[str, str]]:
+    """D706 (2): the same synthetic return with each header difference to the step-1 spike
+    (which ERiC accepted) undone, one at a time and all together, to find message 10150."""
+    import re
+
+    def no_ids(x: str) -> str:
+        return re.sub(r"\s*<(ID|IDEhefrau)>[^<]*</\1>", "", x)
+
+    def copyright(x: str) -> str:
+        return re.sub(r"<Copyright>[^<]*</Copyright>", "<Copyright>Hausbuch</Copyright>", x)
+
+    def sender(x: str) -> str:
+        x = re.sub(r"<DatenLieferant>[^<]*</", "<DatenLieferant>Hausbuch Spike</", x)
+        return re.sub(r"<NutzdatenTicket>[^<]*</", "<NutzdatenTicket>hausbuchspike2026</", x)
+
+    return [
+        ("without_idnrs", no_ids(xml)),
+        ("spike_copyright", copyright(xml)),
+        ("spike_sender", sender(xml)),
+        ("all_three", sender(copyright(no_ids(xml)))),
+    ]
 
 
 # The field a rule checks, where it is known (rule 1073: the church tax sum against its rows).
@@ -2713,6 +2759,12 @@ def _parser() -> argparse.ArgumentParser:
         action="append",
         help="print this ERiC rule's verdict per return (pass when no message names it); "
         "may be given more than once",
+    )
+    validate.add_argument(
+        "--probe-header",
+        action="store_true",
+        help="synthetic households only: also validate the XML with each header difference to "
+        "the step-1 spike undone (the IdNrs, the copyright text, the sender), with ERiC's text",
     )
     validate.set_defaults(command=elster_validate, command_name="elster-validate")
 
