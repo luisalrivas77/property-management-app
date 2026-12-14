@@ -18,6 +18,7 @@ statutory contributions of the Anlage Vorsorgeaufwand); a field of one person na
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date
@@ -70,12 +71,18 @@ REPLACEMENT_LABELS = {
     "other": "Lohnersatzleistung",
 }
 MOVABLE_LABELS = {"einbaukueche": "Einbauküche"}
+TELECOM_LABEL = "Telekommunikationskosten (Arbeitsanteil)"  # D705 (5)
 CHURCH_TAX_LINES = (
     "pay.church_tax",
     "pay.church_tax_spouse",
     "pay.church_tax_class_6",
     "pay.church_tax_spouse_class_6",
 )
+# D705 (1): a draft line two blocks of the form carry together: phase 4b's dues line holds the
+# union dues of line 58 too, so it is placed when the sums of both blocks add up to it.
+SPLIT_LINES = {"dues.associations": ("dues.associations", "dues.union")}
+# D705 (1): the Anlage N lines a derived value carries (the church tax rows of Anlage SA).
+DERIVED_LINES = {D.CHURCH_TAX_WITHHELD.value: CHURCH_TAX_LINES}
 # Required derived values whose missing source is its own to-do (an identity field's gap names
 # the others, the sender's name and street among them).
 DERIVED_GAPS = frozenset({"derived:let_to_relatives", "derived:property_street"})
@@ -86,6 +93,8 @@ UMLAGEN_KEYS = frozenset(
 PAY_UNKNOWN = {"form": "N", "key": "pay.gross", "field": "wage_certificate"}
 # The Anlage V lines whose rows the service reads from the line's sources (`v_rows:`).
 ROW_AMOUNT_FIELDS = ("amount", "total")
+# A row's describing values: missing on a placed row, each is a gap on that row (D705 (4)).
+DESCRIBING = frozenset({"label", "period", "address", "kind"})
 
 
 @dataclass(frozen=True)
@@ -189,10 +198,13 @@ def _matches(obj: Any, fname: str | None, allowed: set[str] | None) -> bool:
 
 def walk(root: Any, path: str, sources: list[ElsterSourceRef]) -> _Found:
     """The values at `path` below `root` (a list on the way makes rows), each with the sources
-    of the nearest item that names its record."""
+    of the nearest item that names its record; an item of a list without the value gives a
+    row of None (D705 (4))."""
     nodes: list[tuple[Any, list[ElsterSourceRef]]] = [(root, sources)]
     many = False
-    for name, fname, allowed in _segments(path):
+    segments = _segments(path)
+    for depth, (name, fname, allowed) in enumerate(segments):
+        last = depth == len(segments) - 1
         nxt: list[tuple[Any, list[ElsterSourceRef]]] = []
         for obj, src in nodes:
             if obj is None:
@@ -205,6 +217,10 @@ def walk(root: Any, path: str, sources: list[ElsterSourceRef]) -> _Found:
                         nxt.append((item, _carrier(item, src)))
             elif value is not None and _matches(value, fname, allowed):
                 nxt.append((value, _carrier(value, src) if isinstance(value, BaseModel) else src))
+            elif value is None and last and many:
+                # D705 (4): an item without the value keeps its place, so a row's fields
+                # stay together; the missing value is the row's own gap
+                nxt.append((None, src))
         nodes = nxt
     return _Found(rows=nodes, many=many)
 
@@ -223,6 +239,8 @@ class _Builder:
         self.by_value_key: dict[tuple, list[ElsterField]] = {}
         for f in mapping.fields:
             self.by_value_key.setdefault((f.key, f.part, f.row_field), []).append(f)
+        # D705 (1): the draft lines a placed value read, (form, person or instance, line key)
+        self.used: set[tuple[str, str | int | None, str]] = set()
         self.person_contexts = {
             (f.form, f.context)
             for f in mapping.fields
@@ -267,6 +285,7 @@ class _Builder:
         person = f.person
         if person is None and scope.owner is not None and self._personal(f):
             person = scope.owner.person
+        self._mark(f, scope)
         self.values.append(
             ElsterValue(
                 key=f.key,
@@ -280,6 +299,60 @@ class _Builder:
                 draft=draft,
             )
         )
+
+    def _mark(self, f: ElsterField, scope: _Scope) -> None:
+        """D705 (1): the draft lines this field reads count as carried into the return."""
+        for source in (f.source, f.draft_source):
+            ns, _, path = (source or "").partition(":")
+            if ns == "anlage_n" and scope.owner is not None:
+                self.used.add(("N", scope.owner.person, path))
+            elif ns in ("anlage_v", "v_rows") and scope.prop is not None:
+                self.used.add(("V", scope.instance, path.split("/")[0]))
+            elif ns == "derived":
+                for key in DERIVED_LINES.get(path, ()):
+                    for o in self.inputs.owners:
+                        self.used.add(("N", o.person, key))
+
+    def unplaced_lines(self) -> None:
+        """D705 (1), the safety net: a non-zero draft line that is neither placed, nor listed
+        in `not_sent`, nor e-Daten, is `elster.line_not_placed` naming the line."""
+        not_sent = {(n.sheet, n.key) for n in self.mapping.not_sent}
+        edaten = set()
+        for f in self.mapping.fields:
+            if f.edaten or f.with_edaten_sum:
+                for source in (f.source, f.draft_source):
+                    ns, _, path = (source or "").partition(":")
+                    if ns in ("anlage_n", "anlage_v"):
+                        edaten.add((ns, path))
+        drafts: list[tuple[str, str, str | int | None, Any]] = [
+            ("anlage_n", "N", o.person, o.anlage_n) for o in self.inputs.owners if o.anlage_n
+        ]
+        drafts += [
+            ("anlage_v", "V", n, p.draft) for n, p in enumerate(self.inputs.properties, start=1)
+        ]
+        for sheet, form, who, draft in drafts:
+            for line in draft.lines:
+                if not (line.amount if line.amount is not None else line.ticked):
+                    continue
+                key = line.key
+                pattern = re.sub(r"^commute\.route_[0-9]+\.", "commute.route_{row}.", key)
+                if (sheet, key) in not_sent or (sheet, pattern) in edaten or (sheet, key) in edaten:
+                    continue
+                if key in SPLIT_LINES and form == "N":
+                    if self._split_carried(key, str(who), line.amount):
+                        continue
+                elif (form, who, key) in self.used or (form, who, pattern) in self.used:
+                    continue
+                where = {"person": str(who)} if form == "N" else {"instance": str(who)}
+                self.issue("elster.line_not_placed", {"form": form, "key": key, **where})
+
+    def _split_carried(self, key: str, person: str, amount: Decimal | None) -> bool:
+        """A split line is carried when its blocks' sums add up to it within their rows."""
+        keys = SPLIT_LINES[key]
+        mine = [v for v in self.values if v.key in keys and v.person == person]
+        sums = [Decimal(v.value) for v in mine if v.part == "sum"]
+        rows = sum(1 for v in mine if v.part == "row" and v.row_field == "amount")
+        return bool(sums) and abs(sum(sums) - (amount or 0)) < max(rows, 1)
 
     def _personal(self, f: ElsterField) -> bool:
         if f.form is ElsterForm.N or f.person is not None:
@@ -395,14 +468,19 @@ class _Builder:
         lines = {line.key: line for line in draft.lines}
         if "{row}" in path:
             routes = draft.components.commute.routes if draft.components.commute else []
+            counted = {k.split(".")[1] for k in lines if k.startswith("commute.route_")}
             rows = []
             for n, route in enumerate(routes, start=1):
+                if f"route_{n}" not in counted:
+                    break  # review R8: a route the draft gives no line (too_many_routes)
                 key = path.replace("{row}", str(n))
                 line = lines.get(key)
                 if line is not None:
                     rows.append((line.amount, _refs(line.sources)))
                     continue
                 fact = self.facts_by_id.get(route.input_id)
+                if fact is not None and fact.withdrawn:
+                    fact = None
                 attr = key.rpartition(".")[2]
                 value = None
                 if fact is not None:
@@ -442,7 +520,9 @@ class _Builder:
         details = scope.prop.rows.get(key, [])
         if not details or sum(d.amount for d in details) != line.amount:
             sources = list(line.sources) or [SourceRef(kind="property", id=scope.prop.property_id)]
-            details = [VRowDetail(label=line.label, amount=line.amount, sources=sources)]
+            details = [
+                VRowDetail(label=line.label, total=line.amount, amount=line.amount, sources=sources)
+            ]
         attr_of = {"date": "dated"}.get(attr, attr)
         return _Found(rows=[(getattr(d, attr_of), _refs(d.sources)) for d in details], many=True)
 
@@ -459,7 +539,12 @@ class _Builder:
                 continue
             if not self._fact_in_scope(fact, scope):
                 continue
-            rows.extend(walk(fact.value, rest, _input(fact.id)).rows)
+            if fact.kind.value == "household_services" and not fact.value.paid_to_account:
+                continue  # §35a Abs. 5 S. 3: paid in cash it does not count (cash_services)
+            found = walk(fact.value, rest, _input(fact.id))
+            if not found.rows and not found.many and f.part == "row":
+                found.rows = [(None, _input(fact.id))]  # D705 (4): the fact keeps its row
+            rows.extend(found.rows)
         return _Found(rows=rows, many=f.part == "row")
 
     def _fact_in_scope(self, fact: ReturnInputFact, scope: _Scope) -> bool:
@@ -537,12 +622,31 @@ class _Builder:
             n = scope.owner.anlage_n if scope.owner else None
             room = n.components.work_room if n else None
             return one("Häusliches Arbeitszimmer", _input(room.input_id)) if room else _Found()
+        if d in (D.OTHER_ITEM_LABEL, D.OTHER_ITEM_AMOUNT):
+            n = scope.owner.anlage_n if scope.owner else None
+            if n is None:
+                return _Found(many=True)
+            rows = []
+            tel = n.components.telecom
+            if tel is not None and tel.amount:
+                value = TELECOM_LABEL if d is D.OTHER_ITEM_LABEL else tel.amount
+                rows.append((value, _input(tel.input_id)))
+            attr = "label" if d is D.OTHER_ITEM_LABEL else "amount"
+            items = walk(n, f"components.other.items.{attr}", [])
+            rows += [r for r in items.rows if not self._ferry(r[1])]
+            return _Found(rows=rows, many=True)
         if d is D.FERRY_FLIGHT_LABEL:
             found = self.anlage_n("other.ferry_flight", scope)
             return one("Flug- und Fährkosten", found.rows[0][1]) if found.rows else _Found()
         if d in (D.TRIP_DAY_TRIP_DAYS, D.TRIP_TRAVEL_DAYS, D.TRIP_FULL_DAYS, D.TRIP_BREAKFAST_CUT):
             n = scope.owner.anlage_n if scope.owner else None
-            trips = n.components.trips.trips if n and n.components.trips else []
+            trips = [  # D705 (3): phase 4b's Trips.lines() set, a trip paid back in full is none
+                t
+                for t in (n.components.trips.trips if n and n.components.trips else [])
+                if t.reimbursement != "full"
+            ]
+            if d is D.TRIP_BREAKFAST_CUT:  # with a hotel cost the cut is inside line 74
+                trips = [t for t in trips if t.hotel == 0]
             attr = {
                 D.TRIP_DAY_TRIP_DAYS: "day_trip_days",
                 D.TRIP_TRAVEL_DAYS: "travel_days",
@@ -703,9 +807,13 @@ class _Builder:
         return f.required and (f.namespace != "derived" or f.source in DERIVED_GAPS)
 
     def row_block(self, block: list[ElsterField], scope: _Scope) -> None:
+        self._other_insurance_gaps(block, scope)
         resolved = {f.row_field: (f, self.resolve(f, scope)) for f in block}
         lengths = [len(found.rows) for _, found in resolved.values() if found.many]
-        count = max(lengths, default=0)
+        if lengths:
+            count = max(lengths)
+        else:  # D705 (2): single values only (the work room) are one row
+            count = 1 if any(found.rows for _, found in resolved.values()) else 0
         if count == 0:
             return
         amount_field = next((rf for rf in ROW_AMOUNT_FIELDS if rf in resolved), None)
@@ -726,15 +834,14 @@ class _Builder:
             for rf, (f, _) in resolved.items():
                 value, refs = row.get(rf, (None, []))
                 if value is None or (f.type in ("count",) and _empty(value)):
-                    if rf == "label":
-                        self.gap(f, scope, {"field": "label", "row": str(n)})
+                    if rf in DESCRIBING:  # D705 (4): the row's own gap
+                        self.gap(f, scope, {"field": rf, "row": str(n)})
                     continue
                 if isinstance(value, str) and not value.strip():
                     continue
                 if f.type == "flag" and value is not True:
                     continue
                 self.place(f, scope, value, refs, row=n)
-        self._other_insurance_gaps(block, scope)
 
     def _other_insurance_gaps(self, block: list[ElsterField], scope: _Scope) -> None:
         if not block[0].key.startswith("vor.other."):
@@ -742,7 +849,11 @@ class _Builder:
         for fact in self.inputs.facts:
             if fact.kind.value != "other_insurance" or fact.withdrawn:
                 continue
-            if any(i.insurance_type == "other" for i in fact.value.items or []):
+            if scope.owner is not None and fact.owner_id not in (None, scope.owner.owner_id):
+                continue
+            items = fact.value.items or []
+            # Q-O425 as built: an item of type other, or a row without items, asks its kind
+            if not items or any(i.insurance_type == "other" for i in items):
                 self.issue(
                     "elster.gap",
                     {
@@ -797,6 +908,20 @@ class _Builder:
             return
         refs += [r for r in sub_refs if r not in refs]
         self.place(f, scope, total, refs or [RULE], draft=draft)
+        # D705 (1): each row moves the sum by less than a euro; more means a lost part
+        if (
+            f.source == "derived:rows_sum"
+            and draft is not None
+            and (f.draft_source or "").partition(":")[2] not in SPLIT_LINES
+            and abs(Decimal(total) - draft) >= max(len(adds) + len(subs), 1)
+        ):
+            ns, _, line = (f.draft_source or "").partition(":")
+            where = (
+                {"person": person}
+                if f.form is ElsterForm.N and person
+                else ({"instance": str(scope.instance)} if scope.instance else {})
+            )
+            self.issue("elster.line_not_placed", {"form": f.form.value, "key": line, **where})
 
     def share(self, f: ElsterField, scope: _Scope, placed, draft: Decimal | None) -> None:
         prop = scope.prop
@@ -880,8 +1005,24 @@ class _Builder:
             if o.pay == "none" and o.anlage_n is None:
                 self.issue("elster.gap", {**PAY_UNKNOWN, "person": o.person}, [o.owner_id])
 
+    def cash_services(self) -> None:
+        """§35a Abs. 5 S. 3: a cost paid in cash does not count; phase 4b's household summary
+        refuses it, so it is a to-do here too, and the row is not placed."""
+        for fact in self.inputs.facts:
+            if (
+                fact.kind.value == "household_services"
+                and not fact.withdrawn
+                and not fact.value.paid_to_account
+            ):
+                self.issue(
+                    "elster.gap",
+                    {"form": "HA_35a", "key": "ha.cash", "field": "paid_to_account"},
+                    [fact.id],
+                )
+
     def build(self) -> ElsterBuild:
         self.pay_unknown()
+        self.cash_services()
         for form in (
             ElsterForm.VORSATZ,
             ElsterForm.EST1A,
@@ -894,6 +1035,7 @@ class _Builder:
         ):
             if any(f.form is form for f in self.mapping.fields):
                 self.form(form)
+        self.unplaced_lines()
         header = self.header()
         values = (
             None

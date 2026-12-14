@@ -226,6 +226,10 @@ class DerivedValue(StrEnum):
     REPLACEMENT_BENEFIT_LABEL = "replacement_benefit_label"  # the benefit's German name
     WORK_ROOM_LABEL = "work_room_label"  # „Häusliches Arbeitszimmer“, flat or actual
     FERRY_FLIGHT_LABEL = "ferry_flight_label"  # „Flug- und Fährkosten“
+    # D705 (5): the rows of „Weitere Werbungskosten“: the telecom share first (its label
+    # „Telekommunikationskosten (Arbeitsanteil)“), then the draft's other items but ferry
+    OTHER_ITEM_LABEL = "other_item_label"
+    OTHER_ITEM_AMOUNT = "other_item_amount"
     # Σ over the owner's business trips (TripDetail): days of more than 8 hours, arrival and
     # departure days, days of 24 hours, the breakfast cut
     TRIP_DAY_TRIP_DAYS = "trip_day_trip_days"

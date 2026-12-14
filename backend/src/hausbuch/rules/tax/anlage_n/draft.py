@@ -449,6 +449,15 @@ def line_amounts(item: Itemised, facts_rows: list[ReturnInputFact]) -> dict[str,
             office.days_no_other_workplace if office else 0
         ),
         "training.total": c.training,
+        # phase 12 D705 (5): line 61, inside other.total as before
+        "other.ferry_flight": sum(
+            (
+                r.value.amount or ZERO
+                for r in facts_rows
+                if r.kind is K.OTHER_EXPENSE and r.value.expense_class == "ferry_flight"
+            ),
+            ZERO,
+        ),
         "other.total": c.telecom + c.other,
         **item.trips.lines(),
     }
@@ -465,6 +474,8 @@ _ROUTE_FIELDS = ("days", "km", "km_car", "km_collective", "km_other", "public_tr
 
 
 def _line_group(key: str) -> str:
+    if key == "other.ferry_flight":
+        return "ferry_flight"
     return "other_total" if key == "other.total" else key.split(".", 1)[0]
 
 
@@ -485,6 +496,13 @@ def draft_n(
         "home_office": s["home_office"],
         "training": s["training"],
         "other_total": unique(s["telecom"] + s["other"]),
+        "ferry_flight": row_sources(  # phase 12 D705 (5): line 61, its own rows
+            [
+                r
+                for r in year_rows
+                if r.kind is K.OTHER_EXPENSE and r.value.expense_class == "ferry_flight"
+            ]
+        ),
         "trips": s["trips"],
         "wk": every,
     }

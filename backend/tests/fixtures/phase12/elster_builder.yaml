@@ -235,6 +235,9 @@ cases:
     set:
       owners/0/anlage_n/components/work_room:
         {amount: "1800.00", input_id: "@work_room_a", months: 12, actual: "1800.00", flat: "1260.00", method: actual}
+      owners/0/anlage_n/wk_itemised: "4073.50"
+      owners/0/anlage_n/wk_applied: "4073.50"
+      owners/0/anlage_n/result: "47926.50"
     append:
       owners/0/anlage_n/lines:
         - {key: work_room.amount, label: Arbeitszimmer, amount: "1800.00", sources: [{kind: return_input, id: "@work_room_a"}]}
@@ -256,6 +259,9 @@ cases:
           - {input_id: "@trip_paid_back", label: Messe Beispielstadt, reimbursement: full, fares: "200.00", hotel: "150.00", breakfast_cut: "5.60", lodging: "144.40", other: "10.00", full_days: 1, travel_days: 2, day_trip_days: 0, meals: "50.40", total: "404.80", reimbursed: "404.80", deductible: "0.00"}
           - {input_id: "@trip_hotel", label: Schulung Musterstadt, reimbursement: none, fares: "120.50", hotel: "200.00", breakfast_cut: "5.60", lodging: "194.40", other: "0.00", full_days: 0, travel_days: 2, day_trip_days: 0, meals: "22.40", total: "337.30", reimbursed: "0.00", deductible: "337.30"}
           - {input_id: "@trip_no_hotel", label: Kundentermin Beispielort, reimbursement: none, fares: "30.00", hotel: "0.00", breakfast_cut: "5.60", lodging: "0.00", other: "0.00", full_days: 0, travel_days: 2, day_trip_days: 0, meals: "22.40", total: "52.40", reimbursed: "0.00", deductible: "52.40"}
+      owners/0/anlage_n/wk_itemised: "2663.20"
+      owners/0/anlage_n/wk_applied: "2663.20"
+      owners/0/anlage_n/result: "49336.80"
     append:
       owners/0/anlage_n/lines:
         - {key: trips.costs, label: Reisekosten, amount: "344.90", sources: [{kind: return_input, id: "@trip_hotel"}, {kind: return_input, id: "@trip_no_hotel"}]}
@@ -333,6 +339,9 @@ cases:
     set:
       owners/0/anlage_n/components/telecom:
         {amount: "144.00", input_id: "@telecom_a", bills_year: "720.00", share: "0.20", share_amount: "144.00", months: 12, cap_monthly: "20.00", cap: "240.00", employer_reimbursed: "0.00"}
+      owners/0/anlage_n/wk_itemised: "2417.50"
+      owners/0/anlage_n/wk_applied: "2417.50"
+      owners/0/anlage_n/result: "49582.50"
       owners/0/anlage_n/lines/11/amount: "160.00"
     present:
       - {key: other.items, part: row, row_field: label, person: A, row: 1, value: Telekommunikationskosten (Arbeitsanteil)}
@@ -351,6 +360,9 @@ cases:
         items:
           - {input_id: "@account_fee_a", label: Kontoführung, amount: "16.00", flat: true}
           - {input_id: "@ferry_a", label: Fähre zum Einsatzort, amount: "250.00"}
+      owners/0/anlage_n/wk_itemised: "2523.50"
+      owners/0/anlage_n/wk_applied: "2523.50"
+      owners/0/anlage_n/result: "49476.50"
       owners/0/anlage_n/lines/11/amount: "266.00"
     append:
       owners/0/anlage_n/lines:
