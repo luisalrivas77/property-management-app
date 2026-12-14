@@ -92,3 +92,20 @@ def test_a_removal_with_its_costs_recorded_blocks_nothing():
     assert [i.waiver_key for i in blockers.check(inputs, RULE_SET)] == ["job_move"]
     recorded = inputs.model_copy(update={"job_move_recorded": True})
     assert blockers.check(recorded, RULE_SET) == []
+
+
+def test_every_question_the_check_reads_is_asked():
+    """A „yes“ nobody can give blocks nothing: every key the check reads is a 2026 question."""
+    asked = {q.key for q in registry.questionnaire(2026).questions}
+    read = set(blockers.PLANNED_FORMS) | {
+        blockers.JOB_MOVE_QUESTION,
+        "household.capital_untaxed",
+        "household.other_income",
+    }
+    assert read <= asked
+    import inspect
+
+    source = inspect.getsource(blockers)
+    import re
+
+    assert set(re.findall(r'"((?:household|owner|property)\.[a-z_]+)"', source)) <= asked
