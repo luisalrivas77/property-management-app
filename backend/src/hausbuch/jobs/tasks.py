@@ -23,11 +23,14 @@ from procrastinate.retry import BaseRetryStrategy, RetryDecision
 from hausbuch.schemas.tax import TaxExportKind
 
 from .bank_sync_schedule import SCHEDULE_CRON, SCHEDULE_LOCK, SCHEDULE_TASK
+from .deduction_flag import run_flag
 from .document_read import TASK_NAME, JobDeps, RetryLater, run_document_read
 from .enqueue import (
     BANK_SYNC_TASK,
     EXPLAIN_PLAN_TASK,
     FILL_STATEMENT_PERIODS_TASK,
+    FLAG_LOCK,
+    FLAG_TASK,
     FOLLOW_ACCOUNTS_TASK,
     JUDGE_DUE_TASK,
     JUDGE_LOCK,
@@ -347,6 +350,14 @@ def name_payees(context: JobContext, *, workspace_id: str, rename_ai: str = "fal
     run_names(deps, workspace_id=UUID(workspace_id), rename_ai=rename_ai == "true")
 
 
+def flag_deductions(context: JobContext, *, workspace_id: str) -> None:
+    """Phase 11 §6.2, D684: queued when a private debit is confirmed (after each import) or by
+    the button „Absetzbares suchen“; the private lines not yet seen go to the model
+    (jobs.deduction_flag)."""
+    deps: JobDeps = context.additional_context[DEPS_KEY]
+    run_flag(deps, workspace_id=UUID(workspace_id))
+
+
 def name_payees_daily(context: JobContext, *, timestamp: int) -> None:
     """Phase 10 §7.55 3, D660, daily at 08:50: the payees without a name, at most 200 per
     workspace (jobs.payee_names)."""
@@ -501,6 +512,7 @@ def register_tasks(app: procrastinate.App) -> procrastinate.App:
     names = app.task(name=NAME_DAILY_TASK, pass_context=True, lock=NAME_LOCK)(name_payees_daily)
     app.periodic(cron=NAME_DAILY_CRON, periodic_id=NAME_DAILY_TASK)(names)
     app.task(name=NAME_TASK, pass_context=True, lock=NAME_LOCK)(name_payees)
+    app.task(name=FLAG_TASK, pass_context=True, lock=FLAG_LOCK)(flag_deductions)
     warm = app.task(name=WARM_TASK, pass_context=True, lock=WARM_LOCK)(warm_kept_answers)
     app.periodic(cron=WARM_CRON, periodic_id=WARM_TASK)(warm)
     app.task(name=WARM_NOW_TASK, pass_context=True, lock=WARM_LOCK)(warm_kept_answers_now)

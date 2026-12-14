@@ -29,8 +29,15 @@ on one candidate queue behind each other):
 
 Every write appends one deduction.* event with ids and codes only (never a line's text).
 
-The model flag is step 3: `scan` answers what it would queue and holds back (`queued` is 0
-until the job exists) and stores nothing.
+**The model flag** (phase 11 step 3, §6.2, D684; the gate is rules/tax/deductions/flag.py,
+the job jobs/deduction_flag.py): `flag_due` names the private lines the model may look at and
+has not seen for the catalogue version; while „Private Konten mit KI zuordnen“ is off they are
+only counted (`held_back`). `scan` (the button) and `after_confirmed` (a confirmed private
+debit, so after each import) queue the job once per workspace while one waits; the job stores
+each flag code keeps as an open candidate (`store_flags`, found_by model, event
+deduction.found) and marks every line it sent in `deduction_scan`. `read_year` rebuilds the
+model's candidates from their stored rows (flag.model_found), and the decision rule decides
+them exactly as code's.
 """
 
 from __future__ import annotations
@@ -39,9 +46,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
+from types import SimpleNamespace
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from sqlalchemy import Connection, and_, exists, func, insert, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import account_ownership as ownership_table
@@ -70,7 +79,14 @@ from hausbuch.rules.tax.deductions.decide import (
     proposal_row,
 )
 from hausbuch.rules.tax.deductions.documents import SUBTYPES, join_documents
-from hausbuch.rules.tax.deductions.matchers import candidate_key, find, model_lines
+from hausbuch.rules.tax.deductions.flag import (
+    DueLine,
+    KeptFlag,
+    due,
+    flag_key,
+    model_found,
+)
+from hausbuch.rules.tax.deductions.matchers import candidate_key, find
 from hausbuch.rules.tax.questionnaire import reminders
 from hausbuch.rules.tax.return_estimate import return_estimate
 from hausbuch.schemas.booked_inputs import BookedLine, BookedProposal
@@ -160,6 +176,7 @@ def finder_lines(
             t.booking_date,
             t.counterparty_name,
             t.purpose,
+            t.booking_text,
             t.counterparty_iban_hmac,
             t.account_id,
             acc.purpose.label("account_purpose"),
@@ -199,6 +216,7 @@ def finder_lines(
             purpose=r.purpose,
             iban_key=None if r.counterparty_iban_hmac is None else r.counterparty_iban_hmac.hex(),
             document_id=r.document_id,
+            booking_text=r.booking_text,
         )
         for r in rows
     ]
@@ -359,6 +377,8 @@ def read_year(conn: Connection, tax_year: int, *, gde: Decimal | None = None) ->
         values=values,
     )
     found = find(tax_year, catalogue, lines, facts.decided_lines())
+    # Phase 11 step 3 (§6.2): the model's candidates, from their stored rows and lines.
+    found += model_found(tax_year, catalogue, lines, found, facts.stored)
     # Phase 11 step 2 (§6.3): the documents, joined to the lines that paid them (D679).
     documents = finder_documents(conn)
     if documents:
@@ -543,32 +563,171 @@ def deduction_overview(conn: Connection, tax_year: int, *, today: date) -> Deduc
     )
 
 
-def _held_back(conn: Connection, year: Year, allowed: bool):
-    """(lines the model may not see while the switch is off, the last scan's time)."""
+def scanned_lines(conn: Connection, version: str) -> set[UUID]:
+    """The transactions deduction_scan lists for a catalogue version (D684)."""
     s = scan_table.c
-    version = year.catalogue.version
-    scanned = set(
+    return set(
         conn.execute(
             select(s.transaction_id).where(
                 s.catalogue_version == version, s.transaction_id.is_not(None)
             )
         ).scalars()
     )
-    last = conn.execute(select(func.max(s.scanned_at))).scalar_one_or_none()
-    eligible = model_lines(
-        year.tax_year, year.catalogue, year.lines, year.found, year.facts.decided_lines()
+
+
+def year_due(conn: Connection, year: Year) -> list[DueLine]:
+    """The year's lines the model may look at and has not seen for its catalogue version."""
+    return due(
+        year.tax_year,
+        year.catalogue,
+        year.lines,
+        year.found,
+        year.facts.decided_lines(),
+        scanned_lines(conn, year.catalogue.version),
     )
-    waiting = sum(1 for x in eligible if x.transaction_id not in scanned)
-    return (0 if allowed else waiting), last
+
+
+def flag_due(conn: Connection, tax_year: int) -> tuple[Year, list[DueLine]]:
+    """The year and its lines due for the model (the flag job's read). RuleError
+    tax.no_rule_set before the first catalogue or Anlage N rule set."""
+    year = read_year(conn, tax_year)
+    return year, year_due(conn, year)
+
+
+def flag_years(today: date) -> list[int]:
+    """The years the flag job looks at: each from the first catalogue's to today's."""
+    return list(range(min(registry.deduction_years()), today.year + 1))
+
+
+def _held_back(conn: Connection, year: Year, allowed: bool):
+    """(lines the model may not see while the switch is off, the last scan's time)."""
+    s = scan_table.c
+    last = conn.execute(select(func.max(s.scanned_at))).scalar_one_or_none()
+    if allowed:
+        return 0, last
+    return len(year_due(conn, year)), last
 
 
 def scan(ctx: CommandContext, tax_year: int) -> ScanAnswer:
-    """POST /tax/{year}/deductions/scan (§11): what the model flag would queue. The job is
-    phase 11 step 3; until then nothing is queued and nothing is written."""
+    """POST /tax/{year}/deductions/scan (§11, the button „Absetzbares suchen“): with the
+    switch on, the flag job is queued for the workspace (once while one waits; it looks at
+    every year with a catalogue up to today's) and `queued` counts the asked year's lines it
+    will send; with the switch off nothing is queued or written, and `held_back` counts them."""
+    from hausbuch.jobs.enqueue import enqueue_flag
+
     year = read_year(ctx.conn, tax_year)
-    allowed = private_ai_allowed(ctx.conn)
-    held, _ = _held_back(ctx.conn, year, allowed)
-    return ScanAnswer(queued=0, held_back=held)
+    waiting = year_due(ctx.conn, year)
+    if not private_ai_allowed(ctx.conn):
+        return ScanAnswer(queued=0, held_back=len(waiting))
+    if waiting:
+        enqueue_flag(ctx.conn, workspace_id=ctx.workspace_id)
+    return ScanAnswer(queued=len(waiting), held_back=0)
+
+
+def after_confirmed(ctx: CommandContext, tx, rows) -> None:
+    """Called by services.allocations when a set is confirmed (an import's lines are confirmed
+    by the matching job, so this runs after each import, D684): a private debit in a year with
+    a catalogue, with the switch on, queues the flag job for the workspace (once while one
+    waits; the job reads the lines when it runs and sends only those not yet seen). Cheap
+    checks first; the job decides which lines go."""
+    if tx.booking_date.year < min(registry.deduction_years()):
+        return
+    if not any(a.amount < 0 for a in rows):
+        return
+    from hausbuch.jobs.enqueue import enqueue_flag
+
+    from .allocations import account_purpose  # it calls this function
+
+    if account_purpose(ctx.conn, tx.account_id) is not AccountPurpose.PRIVATE:
+        return
+    if not private_ai_allowed(ctx.conn):
+        return
+    enqueue_flag(ctx.conn, workspace_id=ctx.workspace_id)
+
+
+def flag_texts(conn: Connection, lines: Sequence[DueLine]) -> dict[UUID, dict[str, str]]:
+    """Per transaction, its payee, purpose and booking text as the model may see them (D168):
+    every IBAN-like run and every tenant's name replaced, as the household categorise request
+    does (services.matching). The tenants' names are read once."""
+    from .matching import _tenant_names, _without, scrub
+
+    if not lines:
+        return {}
+    names, _ = _tenant_names(conn, SimpleNamespace(counterparty_iban_hmac=None))  # type: ignore[arg-type]
+    out: dict[UUID, dict[str, str]] = {}
+    for d in lines:
+        first = d.first
+        out[d.transaction_id] = {
+            "counterparty_name": _without(scrub(first.payee), names),
+            "purpose": _without(scrub(first.purpose), names),
+            "booking_text": _without(scrub(first.booking_text), names),
+        }
+    return out
+
+
+def store_flags(
+    ctx: CommandContext,
+    *,
+    tax_year: int,
+    catalogue_version: str,
+    sent: Sequence[DueLine],
+    kept: Sequence[KeptFlag],
+    call_id: UUID,
+    mark: bool = True,
+) -> int:
+    """One answered flag call (§6.2): each kept flag as an open candidate found by the model
+    (event deduction.found), unless its key already has a row; with `mark`, every line sent
+    in deduction_scan for the catalogue version, found or not (a mark already there is kept).
+    Returns the candidates stored."""
+    stored = 0
+    for flag in kept:
+        line = sent[flag.line - 1]
+        key = flag_key(tax_year, flag.kind, line.transaction_id)
+        if _stored_one(ctx.conn, key) is not None:
+            continue
+        _record(
+            ctx,
+            key=key,
+            tax_year=tax_year,
+            deduction_key=flag.kind,
+            subject={
+                "transaction_id": line.transaction_id,
+                "allocation_id": line.first.allocation_id,
+                "document_id": None,
+                "item_key": None,
+                "group_key": None,
+            },
+            found_by="model",
+            catalogue_version=catalogue_version,
+            reason=dict(flag.reason) | {"provenance_id": str(call_id)},
+            status="open",
+            event=EventType.DEDUCTION_FOUND,
+        )
+        stored += 1
+    if mark:
+        mark_scanned(ctx, catalogue_version, [x.transaction_id for x in sent])
+    return stored
+
+
+def mark_scanned(ctx: CommandContext, catalogue_version: str, transactions: Sequence[UUID]) -> None:
+    """The lines sent, marked once per catalogue version (D684)."""
+    if not transactions:
+        return
+    ctx.conn.execute(
+        pg_insert(scan_table)
+        .values(
+            [
+                {
+                    "workspace_id": ctx.workspace_id,
+                    "transaction_id": tx,
+                    "catalogue_version": catalogue_version,
+                    "scanned_at": ctx.now,
+                }
+                for tx in transactions
+            ]
+        )
+        .on_conflict_do_nothing()
+    )
 
 
 # --- Writes ------------------------------------------------------------------------------
@@ -621,8 +780,10 @@ def _record(
     dismissed_amount: Decimal | None = None,
     return_input_id: UUID | None = None,
     tax_input_id: UUID | None = None,
+    event: EventType | None = None,
 ) -> DeductionCandidate:
-    """One row superseding the candidate's current row (or its first), and its event."""
+    """One row superseding the candidate's current row (or its first), and its event (by its
+    status; `event` for the model's first row, deduction.found)."""
     current = _stored_one(ctx.conn, key)
     row = ctx.conn.execute(
         insert(candidate_table)
@@ -649,7 +810,7 @@ def _record(
     stored = DeductionCandidate.model_validate(row._asdict())
     append_event(
         ctx,
-        _EVENTS[status],
+        event or _EVENTS[status],
         stored.id,
         DeductionRecorded(
             candidate_key=key,

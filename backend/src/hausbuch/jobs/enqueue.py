@@ -461,3 +461,32 @@ def enqueue_names_due(conn: Connection, *, workspace_id: UUID, rename_ai: bool =
     else:
         _defer(conn, NAME_TASK, NAME_LOCK, workspace_id=str(workspace_id))
     return True
+
+
+# --- The deduction flag (phase 11 §6.2, D684) ----------------------------------------------------
+#
+# A confirmed private debit (services.deductions.after_confirmed, so after each import) and the
+# button „Absetzbares suchen“ (services.deductions.scan) queue one run for the workspace, in the
+# caller's transaction, once per workspace while it waits. One lock for every run
+# (jobs.deduction_flag): one at a time, so no line is sent twice at once. Ids only.
+
+FLAG_TASK = "flag_deductions"
+FLAG_LOCK = "flag:deductions"
+
+
+def enqueue_flag(conn: Connection, *, workspace_id: UUID) -> bool:
+    """Queue `flag_deductions` for the workspace unless one is already waiting to run (as
+    enqueue_judge_due: the waiting run reads the lines when it starts, so it covers every line
+    confirmed before); True when one was queued."""
+    queued = conn.execute(
+        text(
+            "SELECT 1 FROM procrastinate_jobs WHERE lock = :lock AND task_name = :task"
+            " AND status = 'todo' AND args->>'workspace_id' = :workspace_id"
+            " LIMIT 1 FOR KEY SHARE"
+        ),
+        {"lock": FLAG_LOCK, "task": FLAG_TASK, "workspace_id": str(workspace_id)},
+    ).first()
+    if queued is not None:
+        return False
+    _defer(conn, FLAG_TASK, FLAG_LOCK, workspace_id=str(workspace_id))
+    return True

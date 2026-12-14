@@ -12,7 +12,7 @@ the code under rules/tax/deductions has to meet them.
 
 The runners: tests/rules/test_phase11_deductions.py (catalogue, matchers, decide) and
 tests/rules/test_phase11_documents.py (own_home_statement.yaml and deduction_documents.yaml,
-step 2). deduction_flag_gate.yaml is step 3's: until then only its shape is checked here.
+step 2). deduction_flag_gate.yaml: tests/rules/test_phase11_flag.py (step 3).
 """
 
 from __future__ import annotations

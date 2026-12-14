@@ -412,6 +412,61 @@ def name_request(settings: Settings, data: dict[str, Any]) -> ModelRequest:
     )
 
 
+# Phase 11 §6.2 (D676, D684): up to 50 lines per call, an entry only for a line the model
+# points out; 6000 holds an entry for every one of them (about 80 tokens each), so a full batch
+# never stops at max_tokens.
+FLAG_MAX_TOKENS = 6000
+
+
+@cache
+def flag_schema(kinds: tuple[str, ...]) -> dict:
+    """The flag job's output schema: the entries of the lines the model points out, each
+    naming one of `kinds` (the catalogue's model_flag kinds). Written by hand, not from
+    schemas.deductions.FlagAnswer: the closed list of kinds is the catalogue's."""
+    entry = {
+        "type": "object",
+        "properties": {
+            "line": {"type": "integer"},
+            "kind": {"type": "string", "enum": list(kinds)},
+            "cited_text": {"type": "string"},
+            "reason_de": {"type": "string"},
+            "confidence": {"type": "number"},
+        },
+        "required": ["line", "kind", "cited_text", "reason_de", "confidence"],
+        "additionalProperties": False,
+    }
+    return anthropic.transform_schema(
+        {
+            "type": "object",
+            "properties": {"flags": {"type": "array", "items": entry}},
+            "required": ["flags"],
+            "additionalProperties": False,
+        }
+    )
+
+
+def flag_request(settings: Settings, data: dict[str, Any]) -> ModelRequest:
+    """One flag call for a batch of private lines (phase 11 §6.2): `data` is
+    rules.tax.deductions.flag.flag_data's (the catalogue's kinds, then the lines). Haiku, no
+    retry on a harder model; the system prompt is the same for every call (cached, D194)."""
+    prompt = load_prompt("flag_deductions")
+    kinds = tuple(k["key"] for k in data["kinds"])
+    return ModelRequest(
+        job=AiJob.FLAG,
+        model=settings.ai_model_classify,
+        prompt_version=prompt.version,
+        system=prompt.text,
+        content=[{"type": "text", "text": fenced(data)}],
+        max_tokens=FLAG_MAX_TOKENS,
+        inference_geo=settings.ai_inference_geo,
+        # Valid for Haiku 5.5 only; Sonnet/Opus 5.5 refuse it with a 400 (D50).
+        thinking={"type": "disabled"},
+        effort="low",
+        output_schema=flag_schema(kinds),
+        tier="classify",
+    )
+
+
 def explain_request(settings: Settings, data: dict[str, Any]) -> ModelRequest:
     prompt = load_prompt("explain")
     return ModelRequest(

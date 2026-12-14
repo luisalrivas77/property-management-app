@@ -287,6 +287,9 @@ class FinderLine(Schema):
     purpose: str | None = None
     iban_key: str | None = None
     document_id: UUID | None = None
+    # The bank's booking text (Lastschrift, Kartenzahlung): read for the model flag only (§6.2),
+    # which sends it with the payee and purpose; no code matcher reads it.
+    booking_text: str | None = None
 
 
 class FinderDocument(Schema):
