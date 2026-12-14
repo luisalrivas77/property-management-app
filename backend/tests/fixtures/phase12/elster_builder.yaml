@@ -482,3 +482,25 @@ cases:
       - {key: sa.church_tax_paid, part: row, row_field: amount, row: 2, value: "300.49"}
       - {key: sa.church_tax_paid, part: sum, value: "950"}
     issues: []
+
+  - name: typographic_punctuation_in_elsters_character_set
+    # ELSTER's character set (Standard_E_V2) has no „ “ or –: they are written as their ASCII
+    # twins (phase 3's own line labels carry an en dash; found by the coverage test of D705 (1)).
+    household: joint_two_employees_one_flat
+    set:
+      facts/2/value/recipient_label: "Verein „Beispiel“ – Ortsgruppe"
+    present:
+      - {key: sa.donations, part: row, row_field: label, row: 1, value: 'Verein "Beispiel" - Ortsgruppe'}
+    issues: []
+
+  - name: a_character_outside_elsters_set_is_a_gap
+    # A character the set has no twin for is not guessed at: the row's label is a gap.
+    household: joint_two_employees_one_flat
+    set:
+      facts/2/value/recipient_label: "Fundacja Łódź"
+    absent:
+      - {key: sa.donations, part: row, row_field: label}
+    present:
+      - {key: sa.donations, part: row, row_field: amount, row: 1, value: "150.00"}
+    issues:
+      - {code: elster.gap, params: {form: SA, key: sa.donations, field: label, reason: charset, row: "1"}}
