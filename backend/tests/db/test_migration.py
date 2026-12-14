@@ -128,6 +128,8 @@ MIGRATION_TABLES = {
     "filer_identity",
     "elster_transmission",
     "elster_confirmation",
+    # Phase 11 §9, D684 amended (migration 0078)
+    "deduction_scan_attempt",
 }
 # Procrastinate's own tables (0005): not RLS'd, no workspace_id (D20). The one exclusion.
 QUEUE_TABLE_PREFIX = "procrastinate_"

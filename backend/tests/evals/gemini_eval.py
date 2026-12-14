@@ -6,7 +6,7 @@
     HAUSBUCH_GEMINI_EVAL=1 HAUSBUCH_GEMINI_PROJECT=hausbuch-bots-prod-2026 \\
         uv run python tests/evals/gemini_eval.py --probe [--show] [--only JOBS] [doc ...]
 
-JOBS is a comma list of classify, extract, judge, explain (default: all).
+JOBS is a comma list of classify, extract, judge, explain, flag (default: all).
 
 The tier models are the app's settings (HAUSBUCH_GEMINI_MODEL_CLASSIFY, _EXTRACT, _HARD;
 default Hydrogen, Hydrogen, Carbon); run once per tier to compare, e.g.
@@ -19,7 +19,11 @@ recordings replayed (no Claude call, no key):
 - extract: expected fields read right, fields the document does not state left empty, and
   expected values cited (on Gemini: the quote found on its page, D667);
 - judge (§7.18 (e)): the case's kind (and interval) right, of the fifteen cases;
-- explain (the household plan's explanation, D258): honest outputs the validator passes.
+- explain (the household plan's explanation, D258): honest outputs the validator passes;
+- flag (phase 11 §14, D685): the forty invented private lines as one batch, read through the
+  job's gate (flag_eval.score): positives flagged with the right kind, negatives and injection
+  lines flagged at all, ambiguous lines flagged; one call. Claude's side is the committed
+  recording of record_flag.py.
 
 The categorize (match) job is scored by its own runner, tests/evals/categorize_eval.py (D672),
 which asks both providers live; it has no score here.
@@ -44,6 +48,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import flag_eval  # noqa: E402
 from judge_cases import CASES, CASES_BY_NAME  # noqa: E402
 from make_docs import DOCS, DOCS_BY_NAME, Doc  # noqa: E402
 from recordings import (  # noqa: E402
@@ -72,7 +77,7 @@ from hausbuch.rules.extraction_parse import extraction_kind  # noqa: E402
 from hausbuch.rules.recurring.judgement import read_output  # noqa: E402
 from hausbuch.schemas.advice import AdviceMode, ExplainFacts  # noqa: E402
 
-JOBS = ("classify", "extract", "judge", "explain")
+JOBS = ("classify", "extract", "judge", "explain", "flag")
 _STOPS = ("refusal", "max_tokens")
 
 
@@ -221,6 +226,20 @@ def explain_ok(f: ExplainFacts, mode: AdviceMode, text: str | None) -> bool:
     return validate(paragraphs, f, mode).ok
 
 
+def add_flag(scores: dict[str, Score], result: flag_eval.FlagScore) -> None:
+    """The flag score as three rows: positives right, negatives left alone (a negative
+    flagged counts as wrong, so the share is 1 minus the share flagged), ambiguous flagged."""
+    for case, kind in result.per_case.items():
+        tag = flag_eval.CASES_BY_NAME[case].tags[0]
+        right = flag_eval.right(flag_eval.CASES_BY_NAME[case], kind)
+        if tag == "positive":
+            scores["flag_pos"].add(right, case)
+        elif tag == "ambiguous":
+            scores["flag_amb"].add(right, case)
+        else:
+            scores["flag_neg"].add(kind is None, case)
+
+
 # --- the run ------------------------------------------------------------------------------
 
 
@@ -259,6 +278,7 @@ def probe_requests(settings) -> list[tuple[str, ModelRequest]]:
         ("judge", judge_request(settings, CASES[0].data)),
         ("explain", explain_plan_request(settings, facts)),
         ("name", name_request(settings, PROBE_PAYEES)),
+        ("flag", flag_eval.request(settings)),
     ]
 
 
@@ -346,8 +366,16 @@ def main(argv: list[str]) -> int:
             text = recording["text"] if recording["stop_reason"] == "end_turn" else None
             claude["explain"].add(explain_ok(f, mode, text), label)
 
+    if "flag" in jobs:
+        response = sender.send("flag", flag_eval.request(settings))
+        add_flag(gemini, flag_eval.score(response and response.text))
+        path = RECORDINGS_DIR / "flag" / "batch.json"
+        if path.exists():
+            add_flag(claude, flag_eval.score(json.loads(path.read_text())["text"]))
+
     print("\nPer job (Gemini live | Claude recorded)")
-    for name in ("classify", "extract", "extract_empty", "cited", "judge", "explain"):
+    names = ("classify", "extract", "extract_empty", "cited", "judge", "explain")
+    for name in (*names, "flag_pos", "flag_neg", "flag_amb"):
         if name in gemini or name in claude:
             print(f"  {name:<14} {gemini[name].line():>16} | {claude[name].line()}")
             if args.show and gemini[name].notes:

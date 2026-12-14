@@ -15,6 +15,7 @@ Gemini route's stored quotes and raw text, which must hold none.
 
 import json
 
+import flag_cases
 import pytest
 from gemini_answers import classify_answer, extract_answer, scripted_client
 from make_docs import DOCS, DOCS_BY_NAME, Doc
@@ -116,6 +117,21 @@ def test_the_live_eval_script_scores_each_job_beside_claude(monkeypatch, capsys)
         json.loads(p.read_text())["text"]
         for p in sorted((gemini_eval.RECORDINGS_DIR / "explain").glob("honest__*.json"))
     ]
+    flagged = json.dumps(
+        {
+            "flags": [
+                {
+                    "line": i,
+                    "kind": c.kind,
+                    "cited_text": c.line["counterparty_name"],
+                    "reason_de": "synthetic",
+                    "confidence": 0.9,
+                }
+                for i, c in enumerate(flag_cases.CASES, start=1)
+                if c.kind is not None
+            ]
+        }
+    )
     # --probe sends the first judge case and the first explanation once before the scoring
     judge_answers = iter([judged[0], *judged])
     explain_texts = iter([explained[0], *explained])
@@ -130,6 +146,8 @@ def test_the_live_eval_script_scores_each_job_beside_claude(monkeypatch, capsys)
             return 200, classify_answer(doc)
         if "names" in schema:  # --probe's payee name
             text = json.dumps({"names": [{"id": 1, "name": "Mustermarkt"}]})
+        elif "flags" in schema:  # the flag batch (probe and score): each case's own kind
+            text = flagged
         else:
             text = next(judge_answers) if "kind" in schema else next(explain_texts)
         return 200, {
@@ -146,7 +164,7 @@ def test_the_live_eval_script_scores_each_job_beside_claude(monkeypatch, capsys)
     assert gemini_eval.main(["gemini_eval.py", "--probe", doc.name]) == 0
     out = capsys.readouterr().out
     probe = out.split("Probe:")[1].split("Per job")[0]
-    for job in ("classify", "extract", "hard", "judge", "explain", "name"):
+    for job in ("classify", "extract", "hard", "judge", "explain", "name", "flag"):
         assert f"  {job}: gemini_vertex/" in probe and "HTTP 200" in probe, job
     # the hard tier's probe went to the hard model (Carbon by default)
     assert probed[2] == "gemini-4-carbon:generateContent"
@@ -157,6 +175,10 @@ def test_the_live_eval_script_scores_each_job_beside_claude(monkeypatch, capsys)
     assert lines["classify"].split("|")[0].strip().endswith("1/1 (100 %)")
     assert "15/15 (100 %)" in lines["judge"]
     assert "match" in lines and "categorize_eval.py" in lines["match"]
+    # the flag batch answered with each case's own kind: every positive, no negative flagged
+    assert lines["flag_pos"].split("|")[0].strip().endswith("20/20 (100 %)")
+    assert lines["flag_neg"].split("|")[0].strip().endswith("14/14 (100 %)")
+    assert lines["flag_amb"].split("|")[0].strip().endswith("6/6 (100 %)")
     # answered with Claude's own recorded texts, both sides score the same
     gemini_side, claude_side = lines["explain"].split("|")
     assert gemini_side.split()[1] == claude_side.split()[0]

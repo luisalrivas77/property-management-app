@@ -318,6 +318,10 @@ def _confirmed(
     from . import judgements  # it reads the household lines this module books
 
     judgements.after_confirmed(ctx, tx, rows)
+    # Phase 11 §6.2, D684: a confirmed private debit queues the deduction flag (after imports).
+    from . import deductions  # it imports this module
+
+    deductions.after_confirmed(ctx, tx, rows)
 
 
 def _part(a: Allocation) -> AllocatedPart:

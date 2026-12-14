@@ -4535,9 +4535,10 @@ export interface paths {
         put?: never;
         /**
          * Deductions Scan
-         * @description Asks the model to look at the private lines not yet seen (§6.2). Until phase 11 step 3
-         *     builds the job nothing is queued; `held_back` counts the lines the switch „Private Konten
-         *     mit KI zuordnen“ keeps from the model while it is off.
+         * @description Asks the model to look at the private lines not yet seen (§6.2, the button „Absetzbares
+         *     suchen“): with the switch „Private Konten mit KI zuordnen“ on, the flag job is queued once
+         *     for the workspace and `queued` counts the year's lines it will send; with it off nothing is
+         *     queued and `held_back` counts them.
          */
         post: operations["deductions_scan_api_tax__tax_year__deductions_scan_post"];
         delete?: never;
@@ -9790,6 +9791,13 @@ export interface components {
              * @default 0
              */
             held_back: number;
+            /** Held Back Reason */
+            held_back_reason?: ("consent_off" | "provider_not_evaluated") | null;
+            /**
+             * Unreadable
+             * @default 0
+             */
+            unreadable: number;
             /** Last Scan At */
             last_scan_at?: string | null;
         };
@@ -20876,13 +20884,16 @@ export interface components {
         /**
          * ScanAnswer
          * @description POST /tax/{year}/deductions/scan: the lines queued for the model and those held back
-         *     while „Private Konten mit KI zuordnen“ is off (§7).
+         *     while „Private Konten mit KI zuordnen“ is off or the provider has no recorded flag eval
+         *     (§7, D684 amended).
          */
         ScanAnswer: {
             /** Queued */
             queued: number;
             /** Held Back */
             held_back: number;
+            /** Held Back Reason */
+            held_back_reason?: ("consent_off" | "provider_not_evaluated") | null;
         };
         /** Scenario */
         Scenario: {
