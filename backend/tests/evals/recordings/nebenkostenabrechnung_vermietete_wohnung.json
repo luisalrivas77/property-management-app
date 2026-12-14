@@ -1,0 +1,183 @@
+{
+ "format": 1,
+ "doc": "nebenkostenabrechnung_vermietete_wohnung",
+ "synthetic": false,
+ "recorded_on": "2026-12-14",
+ "sdk_version": "2.6.0",
+ "classify": {
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "7d02093722e4b8950ea45e2268b05e690a3a7559a72904062cff888045104d2a",
+  "message": {
+   "id": "msg_011Ci1sLHog2ww1iFL8U5TwJ",
+   "container": null,
+   "content": [
+    {
+     "citations": null,
+     "text": "{\"type\":\"letter\",\"subtype\":\"operating_costs_statement\",\"contains_tenant_data\":true,\"language\":\"de\",\"confidence\":\"high\"}",
+     "type": "text"
+    }
+   ],
+   "diagnostics": null,
+   "model": "claude-haiku-5-5",
+   "role": "assistant",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "stop_sequence": null,
+   "type": "message",
+   "usage": {
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "us",
+    "input_tokens": 7781,
+    "output_tokens": 48,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": null,
+    "service_tier": "standard",
+    "speed": "standard"
+   }
+  }
+ },
+ "extract": [
+  {
+   "prompt_version": "5a4e4a41623c9f1a",
+   "request_sha256": "4d7a37651744ca0eb7fe9a0b0ded339cf12ebfb06493eff09070a7af2c7b7e2c",
+   "message": {
+    "id": "msg_011Ci1sLBRwmt1Hsv8MhB2PG",
+    "container": null,
+    "content": [
+     {
+      "citations": null,
+      "text": "title: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Hausverwaltung Beispiel GmbH, Verwalterweg 5, 12345 Musterstadt\r\nHerrn Tim Probe\r\nLindenstraße 7\r\n10115 Berlin\r\nNebenkostenabrechnung 2025 vom 20.06.2026\r\nAbrechnungszeitraum 01.01.2025 – 31.12.2025, Wohnung Lindenstraße 7, 10115 Berlin\r\nMieter: Tim Probe, Mietvertrag vom 01.09.2024\r\nKostenart Ihr Anteil\r\nHausmeister 186,40 EUR\r\nTreppenhausreinigung 92,10 EUR\r\nMüllabfuhr 210,00 EUR\r\nSumme 488,50 EUR\r\nVorauszahlungen 480,00 EUR\r\nNachzahlung 8,50 EUR",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Nebenkostenabrechnung 2025",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\ndocument_date: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Hausverwaltung Beispiel GmbH, Verwalterweg 5, 12345 Musterstadt\r\nHerrn Tim Probe\r\nLindenstraße 7\r\n10115 Berlin\r\nNebenkostenabrechnung 2025 vom 20.06.2026\r\nAbrechnungszeitraum 01.01.2025 – 31.12.2025, Wohnung Lindenstraße 7, 10115 Berlin\r\nMieter: Tim Probe, Mietvertrag vom 01.09.2024\r\nKostenart Ihr Anteil\r\nHausmeister 186,40 EUR\r\nTreppenhausreinigung 92,10 EUR\r\nMüllabfuhr 210,00 EUR\r\nSumme 488,50 EUR\r\nVorauszahlungen 480,00 EUR\r\nNachzahlung 8,50 EUR",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "20.06.2026",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nstreet: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Hausverwaltung Beispiel GmbH, Verwalterweg 5, 12345 Musterstadt\r\nHerrn Tim Probe\r\nLindenstraße 7\r\n10115 Berlin\r\nNebenkostenabrechnung 2025 vom 20.06.2026\r\nAbrechnungszeitraum 01.01.2025 – 31.12.2025, Wohnung Lindenstraße 7, 10115 Berlin\r\nMieter: Tim Probe, Mietvertrag vom 01.09.2024\r\nKostenart Ihr Anteil\r\nHausmeister 186,40 EUR\r\nTreppenhausreinigung 92,10 EUR\r\nMüllabfuhr 210,00 EUR\r\nSumme 488,50 EUR\r\nVorauszahlungen 480,00 EUR\r\nNachzahlung 8,50 EUR",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Lindenstraße",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nhouse_number: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Hausverwaltung Beispiel GmbH, Verwalterweg 5, 12345 Musterstadt\r\nHerrn Tim Probe\r\nLindenstraße 7\r\n10115 Berlin\r\nNebenkostenabrechnung 2025 vom 20.06.2026\r\nAbrechnungszeitraum 01.01.2025 – 31.12.2025, Wohnung Lindenstraße 7, 10115 Berlin\r\nMieter: Tim Probe, Mietvertrag vom 01.09.2024\r\nKostenart Ihr Anteil\r\nHausmeister 186,40 EUR\r\nTreppenhausreinigung 92,10 EUR\r\nMüllabfuhr 210,00 EUR\r\nSumme 488,50 EUR\r\nVorauszahlungen 480,00 EUR\r\nNachzahlung 8,50 EUR",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "7",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\npostal_code: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Hausverwaltung Beispiel GmbH, Verwalterweg 5, 12345 Musterstadt\r\nHerrn Tim Probe\r\nLindenstraße 7\r\n10115 Berlin\r\nNebenkostenabrechnung 2025 vom 20.06.2026\r\nAbrechnungszeitraum 01.01.2025 – 31.12.2025, Wohnung Lindenstraße 7, 10115 Berlin\r\nMieter: Tim Probe, Mietvertrag vom 01.09.2024\r\nKostenart Ihr Anteil\r\nHausmeister 186,40 EUR\r\nTreppenhausreinigung 92,10 EUR\r\nMüllabfuhr 210,00 EUR\r\nSumme 488,50 EUR\r\nVorauszahlungen 480,00 EUR\r\nNachzahlung 8,50 EUR",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "10115",
+      "type": "text"
+     }
+    ],
+    "diagnostics": null,
+    "model": "claude-sonnet-5-5",
+    "role": "assistant",
+    "stop_details": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "type": "message",
+    "usage": {
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "inference_geo": "us",
+     "input_tokens": 3714,
+     "output_tokens": 149,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": null,
+     "service_tier": "standard",
+     "speed": "standard"
+    }
+   },
+   "page_offset": 0
+  }
+ ]
+}

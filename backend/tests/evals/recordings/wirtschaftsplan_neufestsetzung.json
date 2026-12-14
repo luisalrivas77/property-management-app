@@ -5,10 +5,10 @@
  "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "4da187568b49d987",
-  "request_sha256": "433090eef6a8e29a3e4d8531b5fa635190af5fa6f4b689a6b391d554df5c48f5",
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "29bc1d696c2e48d4b54ea9fd8a9adbbf657242fce687ae9998c87671a2f64b93",
   "message": {
-   "id": "msg_011Ci1r6q4rs6uizyvbCnA6g",
+   "id": "msg_011Ci1sAgdLQrCZoAosTqB9K",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 7535,
+    "input_tokens": 7818,
     "output_tokens": 48,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "67a5934ebd89fa6b933b5973360618d28bb6acaf429a55bb722a51408314f4e0",
    "message": {
-    "id": "msg_011Ci1r6d9WQq6TfAjfFh9gK",
+    "id": "msg_011Ci1sAV5Z2e4xrgq8fVmRf",
     "container": null,
     "content": [
      {
@@ -68,32 +68,12 @@
         "type": "page_location"
        }
       ],
-      "text": "Einzelwirtschaftsplan Wohnung 2027",
+      "text": "Einzelwirtschaftsplan Wohnung",
       "type": "text"
      },
      {
       "citations": null,
-      "text": "\ndocument_date: ",
-      "type": "text"
-     },
-     {
-      "citations": [
-       {
-        "cited_text": "5\r\nBeschlossen in der Eigentümerversammlung vom 18.11.2026\r\nNeufestsetzung der Beträge (monatlich)\r\n bisher ab 01.01.2027 Differenz\r\nVorschuss auf Bewirtschaftung 198,00 € 214,00 € 16,00 €\r\nZugang Rücklage 36,00 € 42,00 € 6,00 €\r\nGesamt 234,00 € 256,00 € 22,00 €\r\nBitte zahlen Sie ab dem 01.01.2027 monatlich 256,00 € auf das Konto der\r\nGemeinschaft DE02 1203 0000 0000 2020 51.",
-        "document_index": 0,
-        "document_title": null,
-        "end_page_number": 2,
-        "file_id": null,
-        "start_page_number": 1,
-        "type": "page_location"
-       }
-      ],
-      "text": "18.11.2026",
-      "type": "text"
-     },
-     {
-      "citations": null,
-      "text": "\nstreet: ",
+      "text": "\ndocument_date: unbekannt\nstreet: ",
       "type": "text"
      },
      {
@@ -288,7 +268,7 @@
      "cache_read_input_tokens": 0,
      "inference_geo": "us",
      "input_tokens": 4493,
-     "output_tokens": 462,
+     "output_tokens": 439,
      "output_tokens_details": {
       "thinking_tokens": 0
      },

@@ -129,7 +129,7 @@ def read_document(
     as the workspace's addresses. No retry: a failed call or an unusable answer is reported
     with its code."""
     try:
-        classify = classify_request_for(settings, data, media_type)
+        classify = classify_request_for(settings, data, media_type, properties)
         response = _send(client, classify)
         if response is None:
             return Reading(error="ai.refused")

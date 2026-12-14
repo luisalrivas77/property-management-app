@@ -5,10 +5,10 @@
  "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "4da187568b49d987",
-  "request_sha256": "2a1723884d6088ef43b4ad656348bd1877026aee7b541da5029c186ce218e89a",
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "39ba04a3c8f87bb134d3a2a74edc006a092dadb27624e87752505fed1ba99f0a",
   "message": {
-   "id": "msg_011Ci1rBixtMxe54Ro1oVSGq",
+   "id": "msg_011Ci1sL6K7aSisR9BUTM1f2",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 7631,
+    "input_tokens": 7951,
     "output_tokens": 49,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -46,9 +46,9 @@
  "extract": [
   {
    "prompt_version": "5a4e4a41623c9f1a",
-   "request_sha256": "c8101f2bd9ca83eb6b2e6345a994661e663d7e049a506a50390304a5f6470e81",
+   "request_sha256": "5021658ece9a4673eb4e71bdc796877447cc205b21ef2188d9a2cf2408223700",
    "message": {
-    "id": "msg_011Ci1rBXWozHgnRTmyi75Fh",
+    "id": "msg_011Ci1sKto4z3JwAQcq9ibgF",
     "container": null,
     "content": [
      {
@@ -68,12 +68,12 @@
         "type": "page_location"
        }
       ],
-      "text": "Nebenkostenabrechnung",
+      "text": "Nebenkostenabrechnung 2025",
       "type": "text"
      },
      {
       "citations": null,
-      "text": "\ndocument_date: ",
+      "text": " → Nebenkostenabrechnung\ndocument_date: ",
       "type": "text"
      },
      {
@@ -159,7 +159,7 @@
      {
       "citations": [
        {
-        "cited_text": "OG links\r\nKostenart Gesamtkosten Ihr Anteil\r\nHausmeister 4.660,00 EUR 186,40 EUR\r\nTreppenhausreinigung 2.302,50 EUR 92,10 EUR\r\nSchornsteinfeger 615,00 EUR 24,60 EUR\r\nMüllabfuhr 5.250,00 EUR 210,00 EUR\r\nSumme 513,10 EUR\r\nVorauszahlungen 480,00 EUR\r\nNachzahlung 33,10 EUR\r\nBescheinigung nach § 35a EStG\r\nHaushaltsnahe Dienstleistungen (Hausmeister, Reinigung): 278,50 EUR\r\nHandwerkerleistungen (Arbeitskosten Schornsteinfeger): 18,40 EUR",
+        "cited_text": "OG links\r\nMieter: Jonas und Lea Beispielmann, Mietvertrag vom 01.03.2021\r\nKostenart Gesamtkosten Ihr Anteil\r\nHausmeister 4.660,00 EUR 186,40 EUR\r\nTreppenhausreinigung 2.302,50 EUR 92,10 EUR\r\nSchornsteinfeger 615,00 EUR 24,60 EUR\r\nMüllabfuhr 5.250,00 EUR 210,00 EUR\r\nSumme 513,10 EUR\r\nVorauszahlungen 480,00 EUR\r\nNachzahlung 33,10 EUR\r\nBescheinigung nach § 35a EStG\r\nHaushaltsnahe Dienstleistungen (Hausmeister, Reinigung): 278,50 EUR\r\nHandwerkerleistungen (Arbeitskosten Schornsteinfeger): 18,40 EUR",
         "document_index": 0,
         "document_title": null,
         "end_page_number": 2,
@@ -168,7 +168,7 @@
         "type": "page_location"
        }
       ],
-      "text": "Hausmeister | 186,40 EUR; Treppenhausreinigung | 92,10 EUR; Schornsteinfeger | 24,60 EUR; Müllabfuhr | 210,00 EUR",
+      "text": "Hausmeister | 186,40 €; Treppenhausreinigung | 92,10 €; Schornsteinfeger | 24,60 €; Müllabfuhr | 210,00 €",
       "type": "text"
      },
      {
@@ -179,7 +179,7 @@
      {
       "citations": [
        {
-        "cited_text": "OG links\r\nKostenart Gesamtkosten Ihr Anteil\r\nHausmeister 4.660,00 EUR 186,40 EUR\r\nTreppenhausreinigung 2.302,50 EUR 92,10 EUR\r\nSchornsteinfeger 615,00 EUR 24,60 EUR\r\nMüllabfuhr 5.250,00 EUR 210,00 EUR\r\nSumme 513,10 EUR\r\nVorauszahlungen 480,00 EUR\r\nNachzahlung 33,10 EUR\r\nBescheinigung nach § 35a EStG\r\nHaushaltsnahe Dienstleistungen (Hausmeister, Reinigung): 278,50 EUR\r\nHandwerkerleistungen (Arbeitskosten Schornsteinfeger): 18,40 EUR",
+        "cited_text": "OG links\r\nMieter: Jonas und Lea Beispielmann, Mietvertrag vom 01.03.2021\r\nKostenart Gesamtkosten Ihr Anteil\r\nHausmeister 4.660,00 EUR 186,40 EUR\r\nTreppenhausreinigung 2.302,50 EUR 92,10 EUR\r\nSchornsteinfeger 615,00 EUR 24,60 EUR\r\nMüllabfuhr 5.250,00 EUR 210,00 EUR\r\nSumme 513,10 EUR\r\nVorauszahlungen 480,00 EUR\r\nNachzahlung 33,10 EUR\r\nBescheinigung nach § 35a EStG\r\nHaushaltsnahe Dienstleistungen (Hausmeister, Reinigung): 278,50 EUR\r\nHandwerkerleistungen (Arbeitskosten Schornsteinfeger): 18,40 EUR",
         "document_index": 0,
         "document_title": null,
         "end_page_number": 2,
@@ -188,7 +188,7 @@
         "type": "page_location"
        }
       ],
-      "text": "Haushaltsnahe Dienstleistungen (Hausmeister, Reinigung) | 278,50 EUR | haushaltsnahe Dienstleistung; Handwerkerleistungen (Arbeitskosten Schornsteinfeger) | 18,40 EUR | Handwerkerleistung",
+      "text": "Haushaltsnahe Dienstleistungen (Hausmeister, Reinigung) | 278,50 € | haushaltsnahe Dienstleistung; Handwerkerleistungen (Arbeitskosten Schornsteinfeger) | 18,40 € | Handwerkerleistung",
       "type": "text"
      }
     ],
@@ -207,8 +207,8 @@
      "cache_creation_input_tokens": 0,
      "cache_read_input_tokens": 0,
      "inference_geo": "us",
-     "input_tokens": 4116,
-     "output_tokens": 395,
+     "input_tokens": 4153,
+     "output_tokens": 399,
      "output_tokens_details": {
       "thinking_tokens": 0
      },

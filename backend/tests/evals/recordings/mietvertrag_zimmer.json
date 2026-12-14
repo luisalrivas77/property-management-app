@@ -5,10 +5,10 @@
  "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "4da187568b49d987",
-  "request_sha256": "67aaf882a677a17c13bb0012b833eaf892281926d269b720fae27f5e42703bdc",
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "5446b6369fc0106f5db08ff11f95a6615f0d633267aad21887a60ff3cbd003eb",
   "message": {
-   "id": "msg_011Ci1r4YvSzHLnUGDB7HFSV",
+   "id": "msg_011Ci1s8TKqBoWSyHU234x6y",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 9179,
+    "input_tokens": 9462,
     "output_tokens": 42,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "2037fabc335e4900f8f6e056e176a2bb5edf2fd9ac0b2a72e4a266656fb00f8c",
    "message": {
-    "id": "msg_011Ci1r4F88eBXcz4P3492rh",
+    "id": "msg_011Ci1s8A5FKYo477Pp8LXQV",
     "container": null,
     "content": [
      {
@@ -268,7 +268,7 @@
         "type": "page_location"
        }
       ],
-      "text": "840,00 EUR",
+      "text": "840,00 €",
       "type": "text"
      },
      {
@@ -308,7 +308,7 @@
         "type": "page_location"
        }
       ],
-      "text": "420,00 Euro",
+      "text": "420,00 €",
       "type": "text"
      },
      {
@@ -319,7 +319,7 @@
      {
       "citations": [
        {
-        "cited_text": "§ 3 Miete\r\nKostenart Höhe in Euro\r\nKaltmiete 420,00 Euro\r\nNebenkosten inkl. Betriebs-, Heiz-, Warmwasser, Strom 90,00 Euro\r\nEine gesonderte Neben- oder Betriebskostenabrechnung erfolgt nicht.\r\n",
+        "cited_text": "Betriebs-, Heiz-, Warmwasser, Strom 90,00 Euro\r\nEine gesonderte Neben- oder Betriebskostenabrechnung erfolgt nicht.\r\n",
         "document_index": 0,
         "document_title": null,
         "end_page_number": 3,
@@ -328,7 +328,7 @@
         "type": "page_location"
        }
       ],
-      "text": "90,00 Euro",
+      "text": "90,00 €",
       "type": "text"
      },
      {
@@ -388,7 +388,7 @@
      "cache_read_input_tokens": 0,
      "inference_geo": "us",
      "input_tokens": 6195,
-     "output_tokens": 738,
+     "output_tokens": 728,
      "output_tokens_details": {
       "thinking_tokens": 0
      },

@@ -498,6 +498,10 @@ def test_a_property_group_subtype_asks_the_address(setup, recorder, app_engine):
         "house_number",
         "postal_code",
     ]
+    # D681 (amended 14 Dec 2026): the classifier is told the let properties, by address only.
+    assert client.requests[0].content[1]["text"] == (
+        "The household's let properties (the flats it rents out):\n- Lindenstraße 12, 10115"
+    )
 
 
 # --- answers that cannot be used (§5.3) ------------------------------------------------

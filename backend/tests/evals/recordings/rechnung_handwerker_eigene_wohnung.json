@@ -5,10 +5,10 @@
  "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "4da187568b49d987",
-  "request_sha256": "b6f6cb3a0cc6178139a53079213f8a0f507d1946e6801634dda41d8be55db03b",
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "13b30a6b2ae32c9c8a52ee603c716e77f0db2b429dc98746d1e6ef1bed014ea7",
   "message": {
-   "id": "msg_011Ci1rB1vL1b4XsUARJUeRF",
+   "id": "msg_011Ci1sErfgxJA9pC1h2BYQT",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 7461,
+    "input_tokens": 7744,
     "output_tokens": 48,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "5103e8991c64bb9ca6b49da2f18bb92ca28100b23258c1b8cd73d81814fcbb57",
    "message": {
-    "id": "msg_011Ci1rAncPFDBpUnxgfXR71",
+    "id": "msg_011Ci1sEd1uQEYbsKJh6AC8j",
     "container": null,
     "content": [
      {
@@ -228,7 +228,7 @@
         "type": "page_location"
        }
       ],
-      "text": "Arbeitskosten (Lohn) 16 Stunden | 640,00 € | renovation; Materialkosten Farbe und Abdeckung | 210,00 € | renovation",
+      "text": "Arbeitskosten (Lohn) 16 Stunden | 640,00 EUR | renovation; Materialkosten Farbe und Abdeckung | 210,00 EUR | renovation",
       "type": "text"
      },
      {
@@ -308,7 +308,7 @@
      "cache_read_input_tokens": 0,
      "inference_geo": "us",
      "input_tokens": 4294,
-     "output_tokens": 501,
+     "output_tokens": 505,
      "output_tokens_details": {
       "thinking_tokens": 0
      },

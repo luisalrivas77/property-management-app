@@ -1355,10 +1355,9 @@ DOCS: list[Doc] = [
         expected_candidates=[("other_insurance", "96.00")],
     ),
     # D681: the Nebenkostenabrechnung of the flat the household rents for itself, with the
-    # landlord's §35a statement printed; the household's address is never stored. A line
-    # „Mieter: <the household's names>“ made the classifier answer operating_costs_statement
-    # (recorded 14 Dec 2026): it cannot know who the household is. Open, phase-11.md § As built
-    # „Step 2“ item 6.
+    # landlord's §35a statement printed; the household's address is never stored. It names the
+    # household as Mieter: the classifier decides by the address, which is none of the let
+    # properties it is told (D681, amended 14 Dec 2026).
     Doc(
         name="nebenkostenabrechnung_eigene_wohnung",
         type="letter",
@@ -1373,6 +1372,7 @@ DOCS: list[Doc] = [
                 "",
                 "Nebenkostenabrechnung 2025 vom 20.06.2026",
                 "Abrechnungszeitraum 01.01.2025 – 31.12.2025, Wohnung Birkenweg 12, 2. OG links",
+                "Mieter: Jonas und Lea Beispielmann, Mietvertrag vom 01.03.2021",
                 "",
                 "Kostenart                Gesamtkosten     Ihr Anteil",
                 "Hausmeister              4.660,00 EUR     186,40 EUR",
@@ -1433,6 +1433,37 @@ DOCS: list[Doc] = [
             ]
         ],
         expected={"document_date": "2026-05-15"},
+    ),
+    # D681 (amended 14 Dec 2026): a Hausverwaltung's statement to the tenant of a let property
+    # (Lindenstraße 7, an EVAL_PROPERTIES address) is the rental one by its address, though the
+    # household is named nowhere.
+    Doc(
+        name="nebenkostenabrechnung_vermietete_wohnung",
+        type="letter",
+        subtype="operating_costs_statement",
+        kind="general",
+        contains_tenant_data=True,
+        pages=[
+            [
+                "Hausverwaltung Beispiel GmbH, Verwalterweg 5, 12345 Musterstadt",
+                "Herrn Tim Probe",
+                "Lindenstraße 7",
+                "10115 Berlin",
+                "",
+                "Nebenkostenabrechnung 2025 vom 20.06.2026",
+                "Abrechnungszeitraum 01.01.2025 – 31.12.2025, Wohnung Lindenstraße 7, 10115 Berlin",
+                "Mieter: Tim Probe, Mietvertrag vom 01.09.2024",
+                "",
+                "Kostenart                Ihr Anteil",
+                "Hausmeister              186,40 EUR",
+                "Treppenhausreinigung      92,10 EUR",
+                "Müllabfuhr               210,00 EUR",
+                "Summe                    488,50 EUR",
+                "Vorauszahlungen          480,00 EUR",
+                "Nachzahlung                8,50 EUR",
+            ]
+        ],
+        expected={"document_date": "2026-06-20"},
     ),
     # A work bill (§9 Abs. 1 Nr. 6): an online course is Fortbildung, by its words.
     Doc(

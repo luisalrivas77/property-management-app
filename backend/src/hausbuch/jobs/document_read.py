@@ -574,7 +574,7 @@ def _read(
             workspace_id,
             document_id,
             original.proposal_id,
-            classify_request(settings, block),
+            classify_request(settings, block, original.properties),
         )
 
     # D168: a depot document the text layer did not show (a photo, a scan) is stopped once the

@@ -18,6 +18,7 @@ from hausbuch.ai.requests import (
     load_prompt,
     parse_classification,
 )
+from hausbuch.rules.extraction_parse import PropertyAddress
 from hausbuch.schemas.ai import AiJob
 from hausbuch.schemas.enums import DocumentSubtype, DocumentType, ExtractionKind
 from hausbuch.schemas.extraction import (
@@ -103,7 +104,21 @@ def test_classify_request_shape_and_no_key():
     assert body["output_config"]["format"]["schema"] == classify_schema()
     content = body["messages"][0]["content"]
     assert content[0]["type"] == "document" and "citations" not in content[0]
+    assert content[1]["text"] == "The household's let properties: none recorded."
     assert KEY not in json.dumps(body)
+
+
+def test_classify_request_names_the_let_properties_only():
+    """D681 (amended 14 Dec 2026): the let properties' street, number and postal code, in the
+    order given, so the classifier tells a let flat's statement from the own home's."""
+    block = documents.document_block(_pdf(1), documents.PDF, citations=False)
+    flats = (PropertyAddress("Lindenstraße", "7", "10115"), PropertyAddress("Weg", "4a", "04109"))
+    content = classify_request(_settings(), block, flats).body()["messages"][0]["content"]
+    assert content[1]["text"] == (
+        "The household's let properties (the flats it rents out):\n"
+        "- Lindenstraße 7, 10115\n- Weg 4a, 04109"
+    )
+    assert content[2]["text"] == "Classify this document."
 
 
 def test_extract_request_has_citations_and_no_structured_output():

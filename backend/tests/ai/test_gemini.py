@@ -234,10 +234,11 @@ def test_body_maps_parts_schema_and_room_to_think():
     assert body["systemInstruction"] == {"parts": [{"text": load_prompt("classify").text}]}
     (turn,) = body["contents"]
     assert turn["role"] == "user"
-    pdf, text = turn["parts"]
+    pdf, properties, text = turn["parts"]
     assert pdf == {
         "inlineData": {"mimeType": "application/pdf", "data": base64.b64encode(data).decode()}
     }
+    assert properties == {"text": "The household's let properties: none recorded."}  # D681
     assert text == {"text": "Classify this document."}
     config = body["generationConfig"]
     # Claude's 300 tokens would be spent on thinking (Hydrogen, 13 Dec 2026)

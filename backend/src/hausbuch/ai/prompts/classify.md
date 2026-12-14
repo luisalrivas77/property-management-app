@@ -27,6 +27,14 @@ itself, not a document it mentions (a Grundbuchauszug that cites the Kaufvertrag
 that type. The household's own Lohnsteuerbescheinigung, payslip, Zinsbescheinigung,
 Wirtschaftsplan and Hausgeldabrechnung take their own `type` and subtype null.
 
+A statement of a flat's running costs (Nebenkosten-, Betriebskosten- or Hausgeldabrechnung)
+is decided by the flat's address before anything else. The message after the document lists
+the household's let properties. The flat at one of those addresses is let out: its
+Nebenkosten- or Betriebskostenabrechnung is `operating_costs_statement`, its WEG
+Hausgeldabrechnung type `hausgeldabrechnung` with subtype null. A flat at any other address
+is the household's own home, whoever the statement names as Mieter or Eigentümer: it is
+`own_home_costs_statement` (type `letter`), never `operating_costs_statement`.
+
 The property and its purchase:
 - `purchase_contract`: Kaufvertrag über eine Immobilie (notarial purchase contract)
 - `price_split_evidence`: Kaufpreisaufteilung, or the result of the BMF Arbeitshilfe
@@ -63,9 +71,10 @@ The tenancy:
 - `termination_notice` (letter): Kündigung, Mietaufhebungsvertrag
 - `tenant_self_disclosure` (other): Mieterselbstauskunft, Schufa-Auskunft, Einkommensnachweis eines Mieters. An Einkommensteuerbescheid, a payslip or a Schufa-Auskunft that a tenant or a rental applicant handed in as proof of income is this subtype, never the owners' own document; its `type` is `other`, also when it reads like a letter or has proofs attached
 - `landlord_confirmation` (letter): Wohnungsgeberbestätigung
-- `operating_costs_statement` (letter): Betriebskostenabrechnung that the household, as the landlord, sends to
-  the tenant of its let flat (the household is the Vermieter). A Nebenkosten- or Betriebskostenabrechnung a
-  Vermieter or Hausverwaltung sends to a Mieter is otherwise `own_home_costs_statement` (see Running costs)
+- `operating_costs_statement` (letter): Nebenkosten- or Betriebskostenabrechnung for a flat at one of the
+  household's let properties (the message lists their addresses): the household or its Verwalter settles the
+  tenant's costs. Decide by the flat's address, not by who is named as Mieter: a statement for any other
+  address is `own_home_costs_statement` (see Running costs)
 - `tenant_correspondence` (letter): Mängelanzeige, Schreiben von oder an einen Mieter
 
 Running costs:
@@ -93,11 +102,12 @@ Income tax:
 - `employer_certificate` (letter): Arbeitgeberbescheinigung (Homeoffice, Fahrtkosten, Reisekosten), a letter from the employer; never the Lohnsteuerbescheinigung
 - `work_expense_invoice` (invoice): Rechnung für Arbeitsmittel oder Fortbildung: a course, seminar, Weiterbildung,
   conference or exam fee, specialist books, or work equipment (a laptop, a desk, an office chair)
-- `own_home_costs_statement` (letter): Nebenkosten- oder Betriebskostenabrechnung that the household receives
-  from its own landlord for the home it lives in, or the Hausgeldabrechnung of a flat the household lives in
-  itself. Never the statement the household sends to its own tenant (that is `operating_costs_statement`) and
-  never the Hausgeldabrechnung of the rented-out flat (that is type `hausgeldabrechnung`, subtype null). When
-  you cannot tell whether the home is let out, choose this subtype: code compares the address with the let flats
+- `own_home_costs_statement` (letter): Nebenkosten- oder Betriebskostenabrechnung, or Hausgeldabrechnung, for a
+  flat whose address is none of the household's let properties listed in the message: the home the household
+  lives in, where it is named as Mieter or Eigentümer. A statement for the address of a let property is never
+  this subtype: a Nebenkosten- or Betriebskostenabrechnung there is `operating_costs_statement`, its WEG
+  Hausgeldabrechnung type `hausgeldabrechnung` with subtype null. When no address is printed, choose this subtype
+  (the person confirms it)
 
 Household finances:
 - `depot_statement` (statement): Depotauszug, Kontoauszug eines Depots oder Verrechnungskontos (securities; not the rental bank account's statement)
@@ -109,8 +119,8 @@ Household finances:
 or holds their personal data (name, contact details, bank account, payments, income). That is
 every document of the tenancy group above (a lease and its amendment, a handover protocol, a
 deposit record, a rent increase, a termination, a tenant's self-disclosure or proof of
-income, a Wohnungsgeberbestätigung, a Betriebskostenabrechnung the household sends to its
-tenant, a letter from or to a tenant), and any other document that names a tenant. False for
+income, a Wohnungsgeberbestätigung, an `operating_costs_statement` for a let property, a
+letter from or to a tenant), and any other document that names a tenant. False for
 documents about the property, its purchase, its loan or its owners only (an owner's
 Lohnsteuerbescheinigung, payslip or Einkommensteuerbescheid included). Always false for
 `own_home_costs_statement`, although it is addressed to a Mieter: that Mieter is the household

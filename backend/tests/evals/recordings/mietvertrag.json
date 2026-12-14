@@ -5,10 +5,10 @@
  "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "4da187568b49d987",
-  "request_sha256": "6e28db04c4799b88060a29039ac7b9297acd06eebd399a01037f28de2ad9fd80",
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "d14c4da56442c351fbaba5707c06a17f27e693bf1d365a5545ea5c2e9605c73b",
   "message": {
-   "id": "msg_011Ci1r4Ax7ErYCm2sjuXgoE",
+   "id": "msg_011Ci1s86NFh2PFH1NisQWUL",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 9105,
+    "input_tokens": 9388,
     "output_tokens": 42,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "cf58b30921441a2ee16885988fc4a0797bcfd5feee9fbab1e6c864e5cd07c611",
    "message": {
-    "id": "msg_011Ci1r3sh2wKSuHWD7gRVay",
+    "id": "msg_011Ci1s7nFqLTRNkv2y1rUpX",
     "container": null,
     "content": [
      {
@@ -288,7 +288,7 @@
         "type": "page_location"
        }
       ],
-      "text": "Barkaution",
+      "text": "2.940,00 EUR als Barkaution.",
       "type": "text"
      },
      {
@@ -408,7 +408,7 @@
      "cache_read_input_tokens": 0,
      "inference_geo": "us",
      "input_tokens": 6105,
-     "output_tokens": 717,
+     "output_tokens": 728,
      "output_tokens_details": {
       "thinking_tokens": 0
      },

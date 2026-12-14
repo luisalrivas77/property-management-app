@@ -5,10 +5,10 @@
  "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "4da187568b49d987",
-  "request_sha256": "9307082c20cfbe5fbb775e668f378f3ecf53944d20720fd288924e1bd6961fb1",
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "df0c236578c8339bb34c152874dd1640e643bcdba2d39d022152e445de45bdf0",
   "message": {
-   "id": "msg_011Ci1r6EYD8uKniVud5nNrX",
+   "id": "msg_011Ci1sA7J7uhN5ErfAkxK1V",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 9248,
+    "input_tokens": 9531,
     "output_tokens": 51,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "c39f26cb8c8d72bf86be0c6e5651023061c421ca671917927a00ad5d4a08ba2c",
    "message": {
-    "id": "msg_011Ci1r64Vy6GUZ8RbXo6mpj",
+    "id": "msg_011Ci1s9wBfTfPgQgoZhcnbw",
     "container": null,
     "content": [
      {
@@ -188,7 +188,7 @@
         "type": "page_location"
        }
       ],
-      "text": "Bescheid 1: 6,0 % von 140.000 | 8.400,00 € | acquisition_cost",
+      "text": "Bescheid 1, 6,0 % von 140.000 | 8.400,00 € | acquisition_cost",
       "type": "text"
      },
      {
@@ -208,7 +208,7 @@
         "type": "page_location"
        }
       ],
-      "text": "Bescheid 2: 6,0 % von 140.000 | 8.400,00 € | acquisition_cost",
+      "text": "Bescheid 2, 6,0 % von 140.000 | 8.400,00 € | acquisition_cost",
       "type": "text"
      }
     ],

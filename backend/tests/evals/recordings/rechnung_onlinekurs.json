@@ -5,10 +5,10 @@
  "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "4da187568b49d987",
-  "request_sha256": "384c7166209b8dfad6859afb449a296dd2c9737557a8da5ed2e41e6fb743ac3c",
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "78d9abc16516ed8d087f544115e2608a1f0e5891540a800f45929353da09b6ac",
   "message": {
-   "id": "msg_011Ci1rCCS8BZ4Mpq9TfgQew",
+   "id": "msg_011Ci1sGDpwy82jQXYvQtMEr",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 7376,
+    "input_tokens": 7659,
     "output_tokens": 49,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "49fae47a8a27d75c666246c5f72317cc96e201ba848fa1b1e2bcffbb1157e62b",
    "message": {
-    "id": "msg_011Ci1rBzGtX32jV6ANgnhpm",
+    "id": "msg_011Ci1sG261VfWPJEG9SETYn",
     "container": null,
     "content": [
      {
@@ -208,7 +208,7 @@
         "type": "page_location"
        }
       ],
-      "text": "Umsatzsteuer 19 % | 55,72 EUR | vat",
+      "text": "USt. 19 % | 55,72 EUR | vat",
       "type": "text"
      },
      {
@@ -253,7 +253,7 @@
      "cache_read_input_tokens": 0,
      "inference_geo": "us",
      "input_tokens": 4058,
-     "output_tokens": 448,
+     "output_tokens": 442,
      "output_tokens_details": {
       "thinking_tokens": 0
      },
