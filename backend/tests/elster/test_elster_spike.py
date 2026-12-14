@@ -116,3 +116,17 @@ def test_without_a_hersteller_id_the_command_refuses(through_fake, capsys):
     environ = {k: v for k, v in through_fake.items() if k != "HAUSBUCH_ELSTER_HERSTELLER_ID"}
     assert cli.main(["elster-spike", "validate"], environ=environ) == cli.EXIT_ERROR
     assert "HAUSBUCH_ELSTER_HERSTELLER_ID" in capsys.readouterr().err
+
+
+def test_a_refusal_counts_only_when_eric_itself_refused(monkeypatch, tmp_path, capsys):
+    # The real runner with no library: `broken` must not pass because nothing loaded.
+    monkeypatch.setattr(process, "available", lambda environ=os.environ: True)
+    environ = {
+        "PATH": os.environ["PATH"],
+        "HAUSBUCH_ELSTER_HERSTELLER_ID": HID,
+        process.ERIC_HOME_ENV: str(tmp_path),
+    }
+    argv = ["elster-spike", "validate", "--case", "broken", "--messages"]
+    assert cli.main(argv, environ=environ) == cli.EXIT_ERROR
+    out = capsys.readouterr().out
+    assert "FAIL" in out and "elster.unavailable" in out and "stopped at stage load" in out

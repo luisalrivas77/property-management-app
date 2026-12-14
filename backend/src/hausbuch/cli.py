@@ -2006,7 +2006,15 @@ def _elster_report(name: str, args: argparse.Namespace, expect_ok: bool, result)
         outcome = f"no answer ({result.error}, exit {result.exit_code})"
     else:
         outcome = "accepted" if result.ok else f"refused ({result.error})"
-    as_expected = result.answer is not None and result.ok == expect_ok
+    # A refusal is the expected outcome only when ERiC itself refused the return (the stage
+    # of its processing and a code of its own), never when the library did not load or run.
+    refused_by_eric = (
+        result.answer is not None
+        and not result.ok
+        and answer.get("stage") == "process"
+        and answer.get("code") not in (None, 0)
+    )
+    as_expected = result.ok if expect_ok else refused_by_eric
     code = answer.get("code")
     code_part = (
         f"ERiC {code} {answer.get('code_name') or ''} „{answer.get('code_text') or ''}“".strip()
@@ -2034,7 +2042,7 @@ def _elster_report(name: str, args: argparse.Namespace, expect_ok: bool, result)
             )
         for c in answer.get("server_codes") or []:
             print(f"  server code {c.get('code')}: {c.get('text')}")
-        if result.answer is None and result.stderr_tail:
+        if result.stderr_tail and (result.answer is None or answer.get("stage") != "process"):
             print("  runner stderr (tail):")
             print("    " + result.stderr_tail.strip().replace("\n", "\n    "))
     if answer.get("transfer_ticket"):

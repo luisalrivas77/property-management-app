@@ -98,6 +98,7 @@ const char *EricRueckgabepufferInhalt(Buffer *buffer) {
 
 uint32_t EricRueckgabepufferLaenge(Buffer *buffer) { return buffer != NULL ? buffer->length : 0; }
 
+#ifndef MOCK_WITHOUT_VERSION
 int EricVersion(Buffer *buffer) {
     if (!initialised || buffer == NULL) return ERIC_GLOBAL_UNGUELTIGER_PARAMETER;
     put(buffer,
@@ -106,6 +107,7 @@ int EricVersion(Buffer *buffer) {
         "</Bibliothek></EricVersion>");
     return ERIC_OK;
 }
+#endif /* MOCK_WITHOUT_VERSION: a library missing a symbol the runner binds */
 
 int EricHoleFehlerText(int code, Buffer *buffer) {
     char text[64];

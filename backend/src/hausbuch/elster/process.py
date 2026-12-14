@@ -48,7 +48,8 @@ _STDERR_TAIL = 2000
 class RunResult:
     """One call's outcome. `answer` is the runner's JSON answer (None when it gave none);
     `error` is the caller's own failure (unavailable, timeout, crashed, bad answer), else the
-    answer's error. `stderr_tail` is the child's last stderr lines, for a crash only."""
+    answer's error. `stderr_tail` is the end of the child's stderr (a Python traceback, the
+    library's own output): for diagnosing a crash by hand, never to be logged or answered."""
 
     answer: dict | None
     error: str | None
@@ -151,6 +152,7 @@ def run(
             peak_mb=max(peaks) if peaks else None,
             exit_code=child.returncode,
             pdfs=_read_pdfs(work_dir, answer.get("pdfs")),
+            stderr_tail=tail,
         )
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)

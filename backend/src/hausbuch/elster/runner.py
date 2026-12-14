@@ -69,6 +69,7 @@ import resource
 import sys
 import tempfile
 import time
+import traceback
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
@@ -613,6 +614,7 @@ def main() -> int:
         try:
             result = handle(raw)
         except Exception as exc:  # the one answer is always written
+            traceback.print_exc()  # to stderr: process.run keeps its tail, never logged
             result = answer(
                 raw.get("kind") if isinstance(raw, dict) else None,
                 ok=False,

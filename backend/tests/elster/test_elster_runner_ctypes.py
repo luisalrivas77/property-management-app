@@ -19,18 +19,21 @@ CC = shutil.which("cc") or shutil.which("gcc")
 pytestmark = pytest.mark.skipif(CC is None, reason="needs a C compiler for the stand-in library")
 
 
-@pytest.fixture(scope="module")
-def mock_home(tmp_path_factory):
-    home = tmp_path_factory.mktemp("eric") / "lib"
+def _compile(home: Path, *defines: str) -> Path:
     home.mkdir()
     source = Path(__file__).with_name("mock_ericapi.c")
     subprocess.run(
-        [CC, "-shared", "-fPIC", "-O0", "-o", str(home / "libericapi.so"), str(source)],
+        [CC, "-shared", "-fPIC", "-O0", *defines, "-o", str(home / "libericapi.so"), str(source)],
         check=True,
         capture_output=True,
         timeout=120,
     )
     return home
+
+
+@pytest.fixture(scope="module")
+def mock_home(tmp_path_factory):
+    return _compile(tmp_path_factory.mktemp("eric") / "lib")
 
 
 @pytest.fixture
@@ -141,3 +144,12 @@ def test_erics_log_is_deleted_with_the_call_unless_a_log_dir_is_kept(run, tmp_pa
     kept.mkdir()
     assert run(_validate(), **{process.ERIC_LOG_DIR_ENV: str(kept)}).ok
     assert (kept / "eric.log").read_text().startswith("mock eric.log")
+
+
+def test_a_missing_symbol_answers_runner_failed_with_a_traceback(monkeypatch, tmp_path):
+    home = _compile(tmp_path / "lib", "-DMOCK_WITHOUT_VERSION")
+    monkeypatch.setattr(process, "available", lambda environ=os.environ: True)
+    environ = {"PATH": os.environ["PATH"], process.ERIC_HOME_ENV: str(home)}
+    result = process.run(_validate(), timeout_s=60, environ=environ)
+    assert result.error == "elster.runner_failed" and result.answer["detail"] == "AttributeError"
+    assert "EricVersion" in result.stderr_tail

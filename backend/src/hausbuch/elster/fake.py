@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import resource
 import sys
 import tempfile
 import time
@@ -158,7 +159,7 @@ def main() -> int:
     else:
         result = answer(raw)
     result["seconds"] = 0.0
-    result["peak_rss_mb"] = None
+    result["peak_rss_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
     sys.stdout.write(json.dumps(result, ensure_ascii=False))
     del held
     return 0
