@@ -79,16 +79,21 @@ const ROWS_SHOWN = 5;
 
 // --- the data --------------------------------------------------------------------------------
 
-/** One read of the year's overview shared by the list and a card opened from it (the card's panel
- * finds its card in it), dropped after every write. */
+/** The year's overview read in flight, shared by the panels that ask it at once (the list and a
+ * card opened from it on a reload); never kept after its answer: every panel that mounts reads
+ * again, and the server's kept answer makes that cheap until a write (api/kept_answers.py). */
 const overviews = new Map<number, Promise<Overview>>();
 
 function loadOverview(year: number): Promise<Overview> {
   let pending = overviews.get(year);
   if (!pending) {
-    pending = ok(api.GET("/api/tax/{tax_year}/deductions", { params: { path: { tax_year: year } } }));
-    overviews.set(year, pending);
-    pending.catch(() => overviews.delete(year));
+    const read = ok(api.GET("/api/tax/{tax_year}/deductions", { params: { path: { tax_year: year } } }));
+    pending = read;
+    overviews.set(year, read);
+    const drop = () => {
+      if (overviews.get(year) === read) overviews.delete(year);
+    };
+    read.then(drop, drop);
   }
   return pending;
 }
@@ -1003,8 +1008,9 @@ function SameEntry({ card }: { card: CandidateCard }) {
 }
 
 /** The room left and the effect (frame 32), as the server computed them. */
-/** What the rule took (frame 32): „1.299,00 € × 60 %“ when a work share is in the value, else
- * what was paid; then the server's amount. Both euro figures are the server's. */
+/** What the rule took (frame 32): what was paid, the work share when the value has one, then
+ * the server's amount (the rule's, which may differ from paid × share: the line's own figure
+ * is never computed here). */
 function AmountCalc({ card, shown }: { card: CandidateCard; shown: CandidateCard }) {
   const t = useT(messages);
   const f = useFormat();
@@ -1014,7 +1020,8 @@ function AmountCalc({ card, shown }: { card: CandidateCard; shown: CandidateCard
   return (
     <Calc
       lines={[
-        { op: "", label: pct != null ? `${f.money(card.paid)} × ${pct} %` : t.paidOn, value: pct != null ? f.money(shown.amount) : f.money(card.paid) },
+        { op: "" as const, label: t.paidOn, value: f.money(card.paid) },
+        ...(pct != null ? [{ op: "" as const, label: t.field("professional_share"), value: `${pct} %` }] : []),
         { op: "=", label: (en ? card.label_en : card.label_de) ?? card.deduction_key, value: f.money(shown.amount) },
       ]}
     />
@@ -1034,9 +1041,9 @@ function Figures({ card, waiting }: { card: CandidateCard; waiting: boolean }) {
     <>
       {room ? <RoomCard room={room} /> : null}
       {card.effect_code === "deduction.below_allowance" ? (
-        <EffectCard figure={f.money("0")} line={t.belowAllowance(f.money(params.allowance ?? null), f.money(params.itemised ?? null))} />
+        <EffectCard line={t.belowAllowance(f.money(params.allowance ?? null), f.money(params.itemised ?? null))} />
       ) : card.effect_code === "deduction.cap_full" ? (
-        <EffectCard figure={f.money("0")} line={t.capFull} />
+        <EffectCard line={t.capFull} />
       ) : effect != null ? (
         <EffectCard
           figure={`≈ ${f.money(effect.replace(/^-/, ""))}`}
@@ -1067,11 +1074,13 @@ function RoomCard({ room }: { room: RoomLeft }) {
   );
 }
 
-function EffectCard({ figure, line }: { figure: string; line: string }) {
+/** The server's effect; with an effect code (below the allowance, the cap full) it sends no
+ * figure, so none is shown, only its sentence. */
+function EffectCard({ figure, line }: { figure?: string; line: string }) {
   const t = useT(messages);
   return (
     <section className="k-card k-top k-tone-up" aria-label={t.effect} data-testid="deductions-effect">
-      <CardHead icon="W" aside={<b>{figure}</b>}>
+      <CardHead icon="W" aside={figure ? <b>{figure}</b> : undefined}>
         {t.effect}
       </CardHead>
       <p className="k-oneline">{line}</p>
