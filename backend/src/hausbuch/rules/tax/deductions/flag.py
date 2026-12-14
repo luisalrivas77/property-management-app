@@ -5,8 +5,12 @@ its reasons and found nothing in (`matchers.model_lines`: never a rental-account
 a line in a never code, a D293 or D401 code, below `min_amount` or a credit; never a line a
 live decision names), less the transactions `deduction_scan` lists for this catalogue version
 (`due`). One entry per bank transaction (a split of one transaction into two eligible lines is
-one entry with their sum), because the scan mark is the transaction's. Whether the consent
-switch lets them go is the caller's: while it is off they are only counted (held back).
+one entry with their sum), because the scan mark is the transaction's. The texts sent are the
+transaction's, so a transaction goes whole or not at all (step 3 review, F2, F6): not when one
+of its private parts is in a never code or code found a candidate in one of its parts (a part
+below min_amount, a credit part or a D293/D401 part blocks nothing). Whether the consent
+switch and the provider let them go is the caller's: otherwise they are only counted (held
+back).
 
 What the job sends per line (`request_line`): exactly the fields D168 allows for categorising
 a private line, as FlagRequestLine names them: the payee, the purpose and the booking text
@@ -19,9 +23,13 @@ What code keeps of the answer (`read_flags`, `keep_flags`): an answer whose kind
 `model_flag` kind of the catalogue, whose `cited_text` is not found in the line's own texts as
 sent (rules/quote_check.normalized: case, whitespace and dashes folded, nothing else
 forgiven), whose reason is empty, or whose confidence is under `flag_min_confidence`, is
-dropped. Every other key of an answer (an amount, a share, a form line) is dropped by
-FlagAnswer, so no figure ever comes from the model (D676): the candidate's amount is the
-line's, the decision rule's figures are code's.
+dropped; so is a quote shorter than QUOTE_MIN characters. A reason that names an amount, a
+percentage or a currency (FIGURE) keeps the flag and loses the model's text: the card shows
+the catalogue's own wording (step 3 review, F5). An answer that is not `{"flags": [...]}`, or
+one of whose entries is not a valid entry, is malformed (`read_flags` raises ValueError; the
+job counts an attempt, D684 amended). Every other key of an answer (an amount, a share, a
+form line) is dropped by FlagAnswer, so no figure ever comes from the model (D676): the
+candidate's amount is the line's, the decision rule's figures are code's.
 
 A kept flag is stored as an open candidate (`found_by: model`) keyed like code's line
 candidates (`matchers.candidate_key` of year, kind and `tx:<transaction>`), and rebuilt on
@@ -33,6 +41,7 @@ the stored row's decision still follows the line (D679 (6)).
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -62,6 +71,11 @@ CITED_MAX = 120  # characters of the cited text kept
 # Rate is below 1 (numeric(7,6)); a model's „1.0“ is kept as the highest value Rate holds.
 _TOP_CONFIDENCE = Decimal("0.999999")
 TEXT_FIELDS = ("counterparty_name", "purpose", "booking_text")
+QUOTE_MIN = 4  # characters a cited_text has at least (step 3 review)
+FLAG_ATTEMPTS = 3  # failed attempts after which a line is marked unreadable (D684 amended)
+# An amount, a percentage or a currency in the model's reason (D676: no figure from the model;
+# the eval's „no figure“ bar uses the same pattern on the raw reason).
+FIGURE = re.compile(r"\d+[.,]\d{2}\b|\d\s*%|€|\bEUR\b|\bEuro\b")
 
 
 @dataclass(frozen=True)
@@ -93,9 +107,19 @@ def due(
     catalogue version (`scanned`: the transactions deduction_scan lists for it), in booking
     order."""
     seen = set(scanned)
+    # A transaction goes whole or not at all (the module docstring): one with a part in a
+    # never code or a part a candidate names (code's, the model's rebuilt one, a document's)
+    # is not sent.
+    taken = {a for f in found for a in f.allocation_ids}
+    blocked = {
+        x.transaction_id
+        for x in lines
+        if x.account_purpose is AccountPurpose.PRIVATE
+        and (x.category in catalogue.never_codes or x.allocation_id in taken)
+    }
     groups: dict[UUID, list[FinderLine]] = {}
     for x in model_lines(tax_year, catalogue, lines, found, decided):
-        if x.transaction_id not in seen:
+        if x.transaction_id not in seen and x.transaction_id not in blocked:
             groups.setdefault(x.transaction_id, []).append(x)
     out = [
         DueLine(tx, tuple(sorted(members, key=lambda x: str(x.allocation_id))))
@@ -149,9 +173,9 @@ def _confidence(value: Any) -> Any:
 
 
 def read_flags(text: str) -> list[FlagAnswer]:
-    """The answers of one response, each as FlagAnswer (unknown keys dropped); an answer
-    that does not validate is left out. ValueError when the response is not the object the
-    response format defines."""
+    """The answers of one response, each as FlagAnswer (unknown keys dropped). ValueError when
+    the response is not the object the response format defines or one of its entries is not a
+    valid entry (malformed: the job counts an attempt, D684 amended)."""
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
@@ -161,7 +185,7 @@ def read_flags(text: str) -> list[FlagAnswer]:
     out: list[FlagAnswer] = []
     for item in data["flags"]:
         if not isinstance(item, dict):
-            continue
+            raise ValueError("an entry is not an object")
         item = dict(item)
         if "confidence" in item:
             item["confidence"] = _confidence(item["confidence"])
@@ -169,8 +193,8 @@ def read_flags(text: str) -> list[FlagAnswer]:
             item["kind"] = None
         try:
             out.append(FlagAnswer.model_validate(item))
-        except ValidationError:
-            continue
+        except ValidationError as exc:
+            raise ValueError("an entry is not valid") from exc
     return out
 
 
@@ -178,14 +202,17 @@ def read_flags(text: str) -> list[FlagAnswer]:
 class KeptFlag:
     line: int
     kind: str
-    reason: dict[str, str]  # {text, cited_text, confidence}; the caller adds provenance_id
+    # {text, cited_text, confidence}, `text` left out when the model's reason names a figure;
+    # the caller adds provenance_id
+    reason: dict[str, str]
 
 
 def quoted(cited: str | None, line: FlagRequestLine) -> bool:
-    """Whether `cited` is found in one of the line's texts as sent (rules/quote_check)."""
-    if not cited or not normalized(cited):
+    """Whether `cited` (at least QUOTE_MIN characters) is found in one of the line's texts as
+    sent (rules/quote_check)."""
+    needle = normalized(cited or "")
+    if len(needle) < QUOTE_MIN:
         return False
-    needle = normalized(cited)
     return any(
         needle in normalized(text)
         for text in (getattr(line, f) for f in TEXT_FIELDS)
@@ -206,19 +233,17 @@ def keep_flags(
             continue
         if answer.confidence is None or answer.confidence < catalogue.flag_min_confidence:
             continue
-        reason = " ".join((answer.reason_de or "").split())[:REASON_MAX]
-        if not reason or not quoted(answer.cited_text, line):
+        full = " ".join((answer.reason_de or "").split())
+        if not full or not quoted(answer.cited_text, line):
             continue
         assert answer.cited_text is not None and answer.kind is not None
-        kept[answer.line] = KeptFlag(
-            line=answer.line,
-            kind=answer.kind,
-            reason={
-                "text": reason,
-                "cited_text": " ".join(answer.cited_text.split())[:CITED_MAX],
-                "confidence": format(answer.confidence.normalize(), "f"),
-            },
-        )
+        reason = {
+            "cited_text": " ".join(answer.cited_text.split())[:CITED_MAX],
+            "confidence": format(answer.confidence.normalize(), "f"),
+        }
+        if not FIGURE.search(full):  # a figure: the flag stays, the model's words go (F5)
+            reason = {"text": full[:REASON_MAX]} | reason
+        kept[answer.line] = KeptFlag(line=answer.line, kind=answer.kind, reason=reason)
     return [kept[n] for n in sorted(kept)]
 
 

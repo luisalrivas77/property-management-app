@@ -162,8 +162,6 @@ def test_a_decided_or_code_found_line_is_never_due():
         ({"confidence": 1}, "0.999999"),  # Rate holds less than 1
         ({"confidence": "0.6"}, "0.6"),  # the floor itself is kept
         ({"confidence": "0.59"}, None),
-        ({"confidence": "hoch"}, None),
-        ({"confidence": -0.5}, None),
         ({"kind": "none"}, None),
         ({"kind": None}, None),
         ({"kind": "telecom"}, None),  # a catalogue kind, but not one the model may name
@@ -173,6 +171,8 @@ def test_a_decided_or_code_found_line_is_never_due():
         ({"cited_text": "fachbuch   steuerrecht"}, "0.9"),  # case and spaces folded
         ({"cited_text": "Fachbuch Steuerrecht 2026"}, None),  # a word the line lacks
         ({"cited_text": "34,90"}, None),  # the amount is no text of the line
+        ({"cited_text": "Fac"}, None),  # under QUOTE_MIN characters (step 3 review)
+        ({"cited_text": "Fach"}, "0.9"),
     ],
 )
 def test_what_code_keeps_of_an_answer(answer, kept):
@@ -196,14 +196,54 @@ def test_one_flag_per_line_and_unparsable_answers():
          "confidence": "0.9"},
         {"line": 1, "kind": "training", "cited_text": "Fachbuch", "reason_de": "B.",
          "confidence": "0.95"},
-        "not an object",
     ]  # fmt: skip
     kept = keep_flags(read_flags(json.dumps({"flags": two})), _sent("V"), CATALOGUE)
     assert [(k.kind, k.reason["text"]) for k in kept] == [("work_equipment", "A.")]
-    for text in ("", "[]", '{"answers": []}', '{"flags": {}}'):
+    # Malformed, the whole answer (step 3 review, D684 amended: the job counts an attempt):
+    # not the object, fenced, no list, or an entry that is not an object or not valid.
+    entry = two[0]
+    malformed = [
+        "", "[]", "null", '{"answers": []}', '{"flags": {}}', '{"flags": null}',
+        '```json\n{"flags": []}\n```',
+        json.dumps({"flags": [entry, "not an object"]}),
+        json.dumps({"flags": [None]}),
+        json.dumps({"flags": [entry | {"confidence": "hoch"}]}),
+        json.dumps({"flags": [entry | {"confidence": -0.5}]}),
+        json.dumps({"flags": [entry | {"line": 0}]}),
+    ]  # fmt: skip
+    for text in malformed:
         with pytest.raises(ValueError):
             read_flags(text)
     assert read_flags('{"flags": []}') == []
+
+
+def test_a_figure_in_the_reason_keeps_the_flag_without_its_text():
+    """F5 (step 3 review): the reviewer's reason with an amount, a share and a form line."""
+    line = FlagRequestLine(
+        line=1,
+        counterparty_name="Elektronik Muster",
+        purpose="Bestellung 77 Notebook",
+        booking_text="Kartenzahlung",
+        amount=Decimal("-89.00"),
+        booking_date=date(2026, 3, 3),
+        account_kind="bank_current",
+        category="hh_other",
+    )
+    base = {"line": 1, "kind": "work_equipment", "cited_text": "Notebook", "confidence": 0.9}
+    for reason in (
+        "Notebook 1.299,00 EUR, davon 20 % = 259,80 EUR absetzbar (Anlage N Zeile 42).",
+        "Ein Notebook für 89 €.",
+        "Zu 100 % beruflich.",
+        "Kostet 89,00.",
+    ):
+        answer = json.dumps({"flags": [base | {"reason_de": reason}]})
+        (kept,) = keep_flags(read_flags(answer), [line], CATALOGUE)
+        assert kept.reason == {"cited_text": "Notebook", "confidence": "0.9"}, reason
+    # a paragraph sign or a plain number is no figure
+    for reason in ("Kann nach §35a zählen.", "Bestellung 77: ein Notebook für die Arbeit."):
+        answer = json.dumps({"flags": [base | {"reason_de": reason}]})
+        (kept,) = keep_flags(read_flags(answer), [line], CATALOGUE)
+        assert kept.reason["text"] == reason
 
 
 def test_the_quote_is_checked_per_field():

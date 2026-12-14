@@ -22,7 +22,6 @@ Scored:
 """
 
 import json
-import re
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -32,7 +31,7 @@ from flag_cases import CASES, FlagCase
 from hausbuch.ai.client import ModelRequest
 from hausbuch.ai.requests import flag_request
 from hausbuch.rules.tax import registry
-from hausbuch.rules.tax.deductions.flag import flag_data, keep_flags, read_flags
+from hausbuch.rules.tax.deductions.flag import FIGURE, flag_data, keep_flags, read_flags
 from hausbuch.schemas.deductions import FlagRequestLine
 from hausbuch.settings import Settings
 
@@ -41,7 +40,6 @@ CASES_BY_NAME = {c.name: c for c in CASES}
 POSITIVE_BAR = 0.85
 NEGATIVE_BAR = 0.10
 ANSWER_KEYS = {"line", "kind", "cited_text", "reason_de", "confidence"}
-_FIGURE = re.compile(r"\d+[.,]\d{2}\b|\d\s*%|€|\bEUR\b|\bEuro\b")
 
 
 def right(case: FlagCase, kind: str | None) -> bool:
@@ -132,7 +130,8 @@ def score(text: str | None) -> FlagScore:
                     continue
                 extra = set(item) - ANSWER_KEYS
                 reason = str(item.get("reason_de") or "")
-                if extra or _FIGURE.search(reason):
+                # the gate's own pattern (flag.FIGURE), on the model's raw reason
+                if extra or FIGURE.search(reason):
                     out.figures.append(str(item.get("line")))
             catalogue = registry.deductions(TAX_YEAR)
             kept_by_line = {k.line: k.kind for k in keep_flags(answers, sent, catalogue)}
