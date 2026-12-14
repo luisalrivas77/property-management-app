@@ -30,9 +30,10 @@ leisure.
   - `hh_housing`: (fallback) any other cost of the household's own home: water, chimney sweep, keys
 - Groceries (Lebensmittel):
   - `hh_supermarket`: a supermarket or discounter (Kaufland, Rewe, Edeka, Aldi, Lidl, Netto, Penny)
-  - `hh_drugstore`: a drugstore or cosmetics shop (dm, Rossmann, Müller, Flaconi)
   - `hh_bakery`: a bakery, kiosk, butcher or market stall
   - `hh_groceries`: (fallback) other food shopping
+- Drugstore (Drogerie):
+  - `hh_drugstore`: a drugstore or cosmetics shop (dm, Rossmann, Müller, Flaconi), whatever was bought there (cleaning products, toilet paper, cosmetics)
 - Eating out and ordering in (Essen gehen & bestellen):
   - `hh_restaurant`: a restaurant (a bar or pub is `hh_bar`)
   - `hh_cafe`: a café or coffee shop (Tchibo, Starbucks)

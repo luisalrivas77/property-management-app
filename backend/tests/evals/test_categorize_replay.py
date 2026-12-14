@@ -116,7 +116,8 @@ def test_scripted_run_scores_exact_group_auto_and_failures():
         [
             # p08 supermarket: right, high, a threshold code: would auto-confirm
             text_response(_answer(("hh_supermarket", "-63.27"))),
-            # p09 drugstore answered supermarket at high: right group, auto-confirmed, wrong
+            # p09 drugstore answered supermarket at high: wrong group since D671
+            # (Drogerie a group of its own), auto-confirmed, wrong
             text_response(_answer(("hh_supermarket", "-18.45"))),
             # p12 delivery: unparsable, then right at medium (the one retry; not auto)
             text_response("not json"),
@@ -155,7 +156,7 @@ def test_scripted_run_scores_exact_group_auto_and_failures():
     assert (main.lines, main.exact, main.group, main.auto, main.auto_wrong, main.unanswered) == (
         7,
         5,
-        6,
+        5,  # p09's supermarket answer is no longer the right group (D671)
         3,  # p08, p09 and p20's hard answer (streaming at high)
         1,
         1,

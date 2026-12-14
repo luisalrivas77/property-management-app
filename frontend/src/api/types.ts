@@ -13596,7 +13596,7 @@ export interface components {
          *     others; rules/household/taxonomy.py).
          * @enum {string}
          */
-        HouseholdGroup: "income" | "housing" | "groceries" | "family_child" | "mobility" | "insurance" | "leisure_travel" | "health" | "other" | "tax" | "movements" | "depot" | "personal_care" | "clothing" | "dining" | "home" | "electronics" | "online_shopping" | "fees" | "gifts" | "family_transfers" | "telecom" | "work_education" | "sport" | "travel" | "investment" | "refund" | "media" | "digital";
+        HouseholdGroup: "income" | "housing" | "groceries" | "family_child" | "mobility" | "insurance" | "leisure_travel" | "health" | "other" | "tax" | "movements" | "depot" | "personal_care" | "clothing" | "dining" | "home" | "electronics" | "online_shopping" | "fees" | "gifts" | "family_transfers" | "telecom" | "work_education" | "sport" | "travel" | "investment" | "refund" | "media" | "digital" | "drugstore";
         /**
          * HouseholdLevers
          * @description `household_scenario.levers` (D248). The defaults are the spec's (§18 Q1).

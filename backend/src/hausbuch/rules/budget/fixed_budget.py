@@ -5,8 +5,9 @@ tests/fixtures/phase10/budget_proposal.yaml, budget_identity.yaml. Pure: no I/O.
   the code that stands for its group (rules.plan.spending.group_code: a group's fallback, or a
   group's only code) when that code has the same class, else the code itself; `uncategorized`
   is its own category without a class; a one-off code in force has none (D307: it is never in
-  a budget). So Lebensmittel is one amount for hh_groceries, hh_supermarket, hh_bakery and
-  hh_drugstore, while hh_taxi (a want in the needs' Mobilität) keeps its own.
+  a budget). So Lebensmittel is one amount for hh_groceries, hh_supermarket and hh_bakery
+  (hh_drugstore is a group of its own since phase 10 D671), while hh_taxi (a want in the needs'
+  Mobilität) keeps its own.
 - **Usual month** (D322) of a category: Σ its codes' window means less the window means of the
   fixed payments booked on them (D300's variable part), half-up to whole euros, never below 0.
 - **The proposal** (`propose`, D322 amended 3 Dec 2026): fixed payments at their expected

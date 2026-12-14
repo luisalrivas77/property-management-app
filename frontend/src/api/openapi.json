@@ -35290,7 +35290,8 @@
           "investment",
           "refund",
           "media",
-          "digital"
+          "digital",
+          "drugstore"
         ],
         "title": "HouseholdGroup",
         "description": "The group a household code is shown under (mockup 10's spending groups and the\nothers; rules/household/taxonomy.py)."

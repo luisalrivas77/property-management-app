@@ -149,6 +149,13 @@ a gap (D172's to-dos, a loan's missing payout among them) is skipped with the ga
 nothing stored (D265 amended). The key figures' lock is taken before the month-end's, as the
 button and the daily task do. Insert-only; --dry-run rolls everything back.
 
+`budget-split-drugstore` runs services.budget_split.split_drugstore once for a workspace, with
+the same owner URL (phase 10 §7.60, D671, once after its deploy): every saved household budget
+with a Lebensmittel line and no Drogerie line is written again, a new row superseding the old
+one, with Drogerie = min(the drugstore's usual month, the Lebensmittel amount) taken out of the
+Lebensmittel line; its total and planned saving do not change. It prints each budget's two
+lines before and after, or why it was left. A second run writes nothing; --dry-run rolls back.
+
 `perf-overview` times every API read the Übersicht page makes (hausbuch.perf_probe), with the
 same owner URL on a pooled engine whose every connection is read-only (a write fails with
 SQLSTATE 25006 and its path is printed as WRITE-REFUSED). It drives the real app in process as
@@ -962,6 +969,52 @@ def perf_overview(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
         ) from None
     finally:
         engine.dispose()
+    return EXIT_OK
+
+
+# --- budget-split-drugstore -----------------------------------------------------------
+
+
+def budget_split_drugstore(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
+    """services.budget_split.split_drugstore once for a workspace (phase 10 §7.60, D671)."""
+    from hausbuch.db.session import workspace_transaction
+    from hausbuch.schemas.enums import ActorType
+    from hausbuch.services.budget_split import split_drugstore
+    from hausbuch.services.context import Actor, new_command
+
+    engine = owner_engine(environ)
+    try:
+        try:
+            with workspace_transaction(engine, args.workspace) as conn:
+                actor = Actor(ActorType.SYSTEM, "cli:budget-split-drugstore")
+                ctx = new_command(conn, args.workspace, actor, now=datetime.now(UTC))
+                results = split_drugstore(ctx)
+                if args.dry_run:
+                    raise _DryRun
+        except _DryRun:
+            pass
+    except SQLAlchemyError as exc:
+        detail = type(getattr(exc, "orig", None) or exc).__name__
+        raise CliError(
+            f"could not reach the database ({detail}); check HAUSBUCH_ADMIN_DATABASE_URL and "
+            "that the database accepts this computer's address"
+        ) from None
+    finally:
+        engine.dispose()
+    if not results:
+        print("no budget with a Lebensmittel line and no Drogerie line: nothing to split")
+    for s in results:
+        which = "default" if s.is_default else "other"
+        head = f"scenario {s.scenario_id} ({which}, {s.name!r}), total {s.total}"
+        if s.left_because is not None:
+            print(f"{head}: left as it is ({s.left_because})")
+            continue
+        verb = "would split" if args.dry_run else "split"
+        print(
+            f"{head}: {verb} hh_groceries {s.groceries_before} -> {s.groceries_after}, "
+            f"hh_drugstore -> {s.drugstore}"
+            + ("" if args.dry_run else f" (new row {s.written_id})")
+        )
     return EXIT_OK
 
 
@@ -2169,6 +2222,15 @@ def _parser() -> argparse.ArgumentParser:
     chain_links.add_argument("--workspace", type=UUID, required=True, help="the workspace id")
     chain_links.add_argument("--dry-run", action="store_true", help="count only, change nothing")
     chain_links.set_defaults(command=relink_chain, command_name="relink-chain")
+
+    split = commands.add_parser(
+        "budget-split-drugstore",
+        help="split a saved household budget's Lebensmittel line into Lebensmittel and Drogerie "
+        "(phase 10 D671; once, after its deploy); total and planned saving unchanged",
+    )
+    split.add_argument("--workspace", type=UUID, required=True, help="the workspace id")
+    split.add_argument("--dry-run", action="store_true", help="print only, change nothing")
+    split.set_defaults(command=budget_split_drugstore, command_name="budget-split-drugstore")
 
     surveyor = commands.add_parser(
         "survey-solana",

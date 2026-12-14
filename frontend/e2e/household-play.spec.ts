@@ -608,7 +608,7 @@ test("a typed category moves the goal and „Was das bewirkt“, and nothing but
   await dining(page).fill("100");
 
   // finding 5: needs and income are fields too
-  await page.getByLabel("Lebensmittel und Drogerie: Betrag im Monat").fill("600");
+  await page.getByLabel("Lebensmittel: Betrag im Monat").fill("600");
   await page.getByLabel("Netto im Monat").fill("5500");
   await expect(saveBar(page)).toContainText("3 Änderungen");
   await expect.poll(() => previews.at(-1)?.income_changes?.[0]?.monthly_net).toBe("300.00");
@@ -703,7 +703,7 @@ test("after a save every field stays changeable, and a collision is asked before
 
   // finding 7: the income, the needs and the one-offs are still fields
   await expect(page.getByLabel("Netto im Monat")).toBeEditable();
-  await expect(page.getByLabel("Lebensmittel und Drogerie: Betrag im Monat")).toBeEditable();
+  await expect(page.getByLabel("Lebensmittel: Betrag im Monat")).toBeEditable();
   await page.getByRole("button", { name: "+ Einmalige Ausgabe" }).click();
   await page.getByLabel("Wofür").fill("Küche");
   await page.getByLabel("Betrag", { exact: true }).fill("8000");

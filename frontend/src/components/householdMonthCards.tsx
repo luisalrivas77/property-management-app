@@ -111,6 +111,9 @@ const GROUP_TONE: Record<Exclude<HouseholdGroup, NonSpendingGroup>, Tone> = {
   health: "che",
   other: "cot",
   personal_care: "cdr",
+  // phase 10 D671: Drogerie, a group of its own, in the mockups' Drogerie colour, which
+  // Friseur & Körperpflege keeps too (as media and digital share cab)
+  drugstore: "cdr",
   clothing: "ckl",
   dining: "ces",
   home: "cho",
