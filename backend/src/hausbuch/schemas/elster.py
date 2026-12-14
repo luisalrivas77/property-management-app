@@ -253,8 +253,6 @@ class DerivedValue(StrEnum):
     TRAINING_REIMBURSED = "training_reimbursed"
     # D707: the supported person's identification number, never an owner's (rule 100120046)
     SUPPORTED_IDNR = "supported_idnr"
-    # D707 review fix 6: the contributors' names of the tax year, by position (line 46)
-    SUPPORTED_CONTRIBUTORS = "supported_contributors"
     # Σ over the owner's business trips (TripDetail): days of more than 8 hours, arrival and
     # departure days, days of 24 hours, the breakfast cut
     TRIP_DAY_TRIP_DAYS = "trip_day_trip_days"

@@ -263,6 +263,10 @@ def _unterhalt_rules(root, ns) -> list[str]:
     def yes(node, path: str) -> bool:
         return node.findtext(path, namespaces=ns) == "1"
 
+    def num(node, path: str, missing: int = 0) -> int:  # a whole-euro field, by its text
+        text = node.findtext(path, namespaces=ns)
+        return missing if text is None else int(text)
+
     for block in blocks:
         if not has(block, "e:HH_unt_P/e:E0120101"):
             broken.append("300000")
@@ -346,6 +350,15 @@ def _unterhalt_rules(root, ns) -> list[str]:
                     trio = [has(e, f) for f in ("e:E0120801", "e:E0120802", "e:E0120803")]
                     if any(trio) and not all(trio):
                         broken.append("301810")
+                    if num(e, "e:E0120804") > num(e, "e:E0120802", 10**12):
+                        broken.append("100120004")
+                    if num(e, "e:E0120805") > num(e, "e:E0120804", 10**12):
+                        broken.append("100120010")
+            if num(p, "e:KV_PV/e:E0124501") > num(p, "e:KV_PV/e:E0124401", 10**12):
+                broken.append("100190010")
+            for so in p.iterfind("e:Ek_Bez_u_P/e:So_Ek/e:Rent", ns):
+                if num(so, "e:E0122301") > num(so, "e:E0122101", 10**12):
+                    broken.append("100120028")
     return broken
 
 
@@ -375,6 +388,36 @@ def test_the_unterhalt_rules_check_catches_a_broken_block():
     xml = re.sub(r"<E0120104>[^<]*</E0120104>", "", xml)
     found = _eric_rules_found_on_the_vm(xml)
     assert "300000" in found and "300010" in found
+
+
+def test_rounding_by_effect_keeps_erics_orderings():
+    """D707 review fix 5: amounts that ERiC orders (a part within its whole: 100120004,
+    100120010, 100190010, 100120028) stay ordered after each rounds by its effect."""
+    data = households.raw_household("maintenance_parent")
+    person = next(f for f in data["facts"] if f["kind"] == "supported_person")["value"]
+    year = {"start": "2026-01-01", "end": "2026-12-31"}
+    person |= {
+        "health_insurance": "900.20",
+        "sick_pay_share": "900.10",
+        "has_income": True,
+        "income": [
+            {"kind": "pension", "period": year, "amount": "7200.40", "taxable_part": "7200.30"}
+        ],
+        "others_contributed": True,
+        "contributions": [
+            {
+                "period": year,
+                "amount": "900.50",
+                "health_insurance": "900.40",
+                "sick_pay_share": "900.30",
+            }
+        ],
+    }
+    data["supported_persons"][0]["identity"]["contributors"] = {2026: ["Muster, Pia"]}
+    built = builder.build(ElsterBuildInputs.model_validate(data), MAPPING)
+    assert built.issues == []
+    root = ElementTree.fromstring(render.render(built.values, MAPPING))
+    assert _unterhalt_rules(root, {"e": E10_NAMESPACE}) == []
 
 
 @pytest.mark.parametrize("name", [n for n, _ in PHASE3])
