@@ -1,4 +1,4 @@
-"""Migration 0078 (phase 12 D705 (11)): a waiver may name one draft finding,
+"""Migration 0079 (phase 12 D705 (11)): a waiver may name one draft finding,
 `draft:<N|V>:<subject>:<code>`, beside the four claim keys; nothing else is accepted, and a
 downgrade refuses while a draft waiver is stored."""
 
@@ -9,8 +9,8 @@ from db.test_phase12_elster_migration import _user
 from psycopg import errors
 from sqlalchemy.exc import DBAPIError
 
-HEAD = "0078_elster_draft_waivers"
-PREVIOUS = "0077_elster"
+HEAD = "0079_elster_draft_waivers"
+PREVIOUS = "0078_flag_deductions_job"
 
 
 def _waiver(conn, ws, key: str) -> dict:
@@ -48,7 +48,7 @@ def test_a_malformed_draft_key_is_refused(scope, key):
         _insert(conn, "elster_confirmation", _waiver(conn, a, key))
 
 
-def test_0078_downgrade_refuses_while_a_draft_waiver_is_stored():
+def test_0079_downgrade_refuses_while_a_draft_waiver_is_stored():
     name = create_database()
     try:
         alembic(name, "upgrade", HEAD)
@@ -63,7 +63,7 @@ def test_0078_downgrade_refuses_while_a_draft_waiver_is_stored():
         drop_database(name)
 
 
-def test_0078_runs_up_down_and_up_on_an_empty_database():
+def test_0079_runs_up_down_and_up_on_an_empty_database():
     name = create_database()
     try:
         alembic(name, "upgrade", HEAD)

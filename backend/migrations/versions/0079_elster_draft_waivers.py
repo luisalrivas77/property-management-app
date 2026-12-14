@@ -14,8 +14,8 @@ Downgrade refuses while a draft waiver is stored (a downgrade never drops data).
 
 from alembic import op
 
-revision = "0078_elster_draft_waivers"
-down_revision = "0077_elster"
+revision = "0079_elster_draft_waivers"
+down_revision = "0078_flag_deductions_job"
 branch_labels = None
 depends_on = None
 
