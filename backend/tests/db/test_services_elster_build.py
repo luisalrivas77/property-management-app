@@ -14,7 +14,7 @@ from hausbuch.db.session import workspace_transaction
 from hausbuch.db.tables import filer_identity as identity_table
 from hausbuch.elster import builder
 from hausbuch.rules.tax import registry
-from hausbuch.schemas.elster import HouseholdIdentity, OwnerIdentity
+from hausbuch.schemas.elster import HouseholdIdentity, OwnerIdentity, SupportedPersonIdentity
 from hausbuch.schemas.employment import ReturnInputCreate
 from hausbuch.schemas.property import OwnerCreate
 from hausbuch.services.elster_build import build_inputs, current_identities, seal_identity
@@ -41,7 +41,7 @@ def _identity(world: World, subject: str, subject_id, identity, supersedes=None)
                 workspace_id=world.ws,
                 subject=subject,
                 owner_id=subject_id if subject == "owner" else None,
-                child_input_id=subject_id if subject == "child" else None,
+                child_input_id=subject_id if subject in ("child", "supported_person") else None,
                 nonce=sealed.nonce,
                 ciphertext=sealed.ciphertext,
                 key_version=1,
@@ -246,3 +246,91 @@ def test_a_let_flat_is_read_with_the_letting_proposal_unconfirmed(world):
         "property.short_term_letting",
         "property.let_to_relatives",
     } <= open_questions
+
+
+def _person(year: int, **extra) -> ReturnInputCreate:
+    return ReturnInputCreate.model_validate(
+        {"kind": "supported_person", "tax_year": year, "value": {"relationship": "Mutter"}} | extra
+    )
+
+
+def _person_2025(world: World):
+    """Last year's row, written as stored (no 2025 rule set loads in this repository)."""
+    from hausbuch.db.tables import return_input as return_input_table
+
+    row_id = uuid.uuid4()
+    with workspace_transaction(world.engine, world.ws) as conn:
+        conn.execute(
+            insert(return_input_table).values(
+                id=row_id,
+                workspace_id=world.ws,
+                kind="supported_person",
+                tax_year=2025,
+                value={"relationship": "Mutter"},
+                recorded_at=world.now,
+            )
+        )
+    return SimpleNamespace(id=row_id)
+
+
+def test_a_carried_supported_person_keeps_its_identity_and_payments(world):
+    """D707 (1'): the 2026 row carried from 2025 is read under the person's first row, which
+    keys the identity and the payments; nothing booked, no Opfergrenze proposal."""
+    a = _owner(world, "Person A")
+    _identity(world, "owner", a.id, OwnerIdentity(first_name="Ada", last_name="Beispiel"))
+    first = _person_2025(world)
+    carried = world.cmd(create_input, _person(2026, carried_from_id=first.id), now=world.now)
+    world.cmd(
+        create_input,
+        ReturnInputCreate.model_validate(
+            {
+                "kind": "maintenance_payment",
+                "tax_year": 2026,
+                "value": {
+                    "supported_person_id": str(first.id),
+                    "support_period": {"start": "2026-01-01", "end": "2026-12-31"},
+                    "payment_period": {"start": "2026-01-05", "end": "2026-12-05"},
+                    "amount": "3600.00",
+                },
+            }
+        ),
+        now=world.now,
+    )
+    identity = _identity(
+        world, "supported_person", first.id, SupportedPersonIdentity(name="Beispiel, Erika")
+    )
+    _identity(world, "household", None, HouseholdIdentity(tax_office="9198"))
+    _build(world)  # the year's rule files load once per process
+    started = time.perf_counter()
+    inputs = _build(world)
+    built = builder.build(inputs, registry.elster_mapping(2026))
+    print(
+        f"read and build with a supported person: {(time.perf_counter() - started) * 1000:.0f} ms"
+    )
+    [person] = inputs.supported_persons
+    assert (person.person_input_id, person.input_id) == (first.id, carried.id)
+    assert (person.identity_id, person.identity.name) == (identity, "Beispiel, Erika")
+    assert inputs.means_proposal is None
+    placed = {(v.key, v.row_field) for v in built.values.values if v.instance == 1}
+    assert ("supported.name", None) in placed and ("maintenance.payments", "amount") in placed
+    keys = {i.params.get("key") for i in built.issues}
+    assert "household.maintenance_means" in keys  # the Opfergrenze row is not typed
+
+
+def test_a_payment_names_the_persons_first_row(world):
+    from hausbuch.services.errors import RuleViolationError
+
+    first = _person_2025(world)
+    carried = world.cmd(create_input, _person(2026, carried_from_id=first.id), now=world.now)
+    payment = {
+        "kind": "maintenance_payment",
+        "tax_year": 2026,
+        "value": {
+            "supported_person_id": str(carried.id),
+            "support_period": {"start": "2026-01-01", "end": "2026-12-31"},
+            "payment_period": {"start": "2026-01-05", "end": "2026-12-05"},
+            "amount": "100.00",
+        },
+    }
+    with pytest.raises(RuleViolationError, match="first row"):
+        world.cmd(create_input, ReturnInputCreate.model_validate(payment), now=world.now)

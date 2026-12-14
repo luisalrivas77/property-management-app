@@ -178,6 +178,9 @@ export const TOPIC_OF_KIND: Readonly<Record<string, AngabenTopic>> = {
   child: "children",
   childcare_cost: "children",
   household_services: "household",
+  supported_person: "household", // phase 12 D707 (Anlage Unterhalt)
+  maintenance_payment: "household",
+  maintenance_means: "household",
   special_expense: "household",
 };
 

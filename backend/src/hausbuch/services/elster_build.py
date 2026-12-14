@@ -37,6 +37,8 @@ from hausbuch.rules.tax import questionnaire as questions
 from hausbuch.rules.tax import registry
 from hausbuch.rules.tax.anlage_n._base import SPANNING_KINDS, rules_for
 from hausbuch.rules.tax.anlage_n.children import child_months, children_months
+from hausbuch.rules.tax.elster.maintenance import CODES as MEANS_CODES
+from hausbuch.rules.tax.elster.maintenance import means_proposal
 from hausbuch.rules.tax.elster.offices import state_of
 from hausbuch.schemas.elster import (
     ChildFiling,
@@ -48,6 +50,8 @@ from hausbuch.schemas.elster import (
     OwnerFiling,
     OwnerIdentity,
     PropertyFiling,
+    SupportedPersonFiling,
+    SupportedPersonIdentity,
 )
 from hausbuch.schemas.employment import ChildFact, ReturnInputFact
 from hausbuch.schemas.enums import ReturnInputKind
@@ -57,13 +61,18 @@ from .bank_credentials import Sealed, _aad, derive_key, seal, unseal
 from .owners import list_owners
 from .properties import list_properties
 from .questionnaire import current_answers, long_term_let
-from .return_inputs import anlage_n_draft, current_rows, owner_facts
+from .return_inputs import anlage_n_draft, booked_lines, current_rows, owner_facts
 from .tax import anlage_v_draft
 
 IDENTITY_INFO = b"hausbuch/elster-identity/v1"
 KEY_VERSION = 1
 COPYRIGHT = "Hausbuch"
-_IDENTITY = {"owner": OwnerIdentity, "household": HouseholdIdentity, "child": ChildIdentity}
+_IDENTITY = {
+    "owner": OwnerIdentity,
+    "household": HouseholdIdentity,
+    "child": ChildIdentity,
+    "supported_person": SupportedPersonIdentity,  # D707
+}
 
 
 def identity_key(settings: Settings) -> bytes:
@@ -127,13 +136,17 @@ def _year_facts(rows: list[ReturnInputFact], tax_year: int) -> list[ReturnInputF
     ]
 
 
-def _child_roots(conn: Connection) -> dict[UUID, UUID]:
-    """Every child row → the first row of its chain (filer_identity's key for a child)."""
+def _child_roots(
+    conn: Connection, kind: ReturnInputKind = ReturnInputKind.CHILD
+) -> dict[UUID, UUID]:
+    """Every row of `kind` → the first row of its chain (filer_identity's key for a child and
+    a supported person): through its corrections and, for a supported person carried from
+    the year before (D707), through `carried_from_id` too."""
     c = return_input_table.c
     rows = conn.execute(
-        select(c.id, c.supersedes_id).where(c.kind == ReturnInputKind.CHILD.value)
+        select(c.id, c.supersedes_id, c.carried_from_id).where(c.kind == kind.value)
     ).all()
-    parent = {r.id: r.supersedes_id for r in rows}
+    parent = {r.id: r.supersedes_id or r.carried_from_id for r in rows}
     roots = {}
     for row_id in parent:
         root = row_id
@@ -174,6 +187,30 @@ def _children(
                 else None,
                 period_from=date(tax_year, first, 1),
                 period_to=_month_end(tax_year, first + months - 1),
+            )
+        )
+    return out
+
+
+def _supported_persons(
+    conn: Connection, facts: list[ReturnInputFact], identities
+) -> list[SupportedPersonFiling]:
+    """D707: each supported person of the year, keyed by the first row of its chain, with the
+    identity keyed by it; read with one query whatever the number of persons."""
+    mine = [f for f in facts if f.kind is ReturnInputKind.SUPPORTED_PERSON]
+    if not mine:
+        return []
+    roots = _child_roots(conn, ReturnInputKind.SUPPORTED_PERSON)
+    out = []
+    for fact in mine:
+        root = roots.get(fact.id, fact.id)
+        found = identities.get(("supported_person", root))
+        out.append(
+            SupportedPersonFiling(
+                person_input_id=root,
+                input_id=fact.id,
+                identity_id=found[0] if found else None,
+                identity=found[1] if found else SupportedPersonIdentity(),
             )
         )
     return out
@@ -272,6 +309,8 @@ def build_inputs(
         owners=owners,
         properties=properties,
         children=_children(conn, facts, identities, tax_year),
+        supported_persons=_supported_persons(conn, facts, identities),
+        means_proposal=means_proposal(booked_lines(conn, tax_year, MEANS_CODES)),
         facts=facts,
         answers=general,
     )

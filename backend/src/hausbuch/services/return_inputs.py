@@ -93,6 +93,7 @@ from hausbuch.schemas.employment import (
     ChildFact,
     EquipmentFact,
     HouseholdServicesFact,
+    MaintenancePaymentFact,
     OwnerReturnFacts,
     Payslip,
     PropertyIncome,
@@ -353,12 +354,15 @@ def household_return_estimate(
     )
 
 
-def booked_lines(conn: Connection, tax_year: int) -> list[BookedLine]:
+def booked_lines(
+    conn: Connection, tax_year: int, codes: frozenset[AllocationCategory] = PROPOSING_CODES
+) -> list[BookedLine]:
     """The confirmed allocations on the private accounts booked in `tax_year` whose household
-    code proposes a return input (phase 10 §7.8 (a), D293; rules/tax/booked_inputs
-    PROPOSING_CODES), with the line's payee, purpose and the account's current owners; a line
-    marked as a duplicate is left out. Read for rules/tax/booked_inputs only: the payee name
-    reaches a proposal, the purpose never does."""
+    code is one of `codes`: by default the codes that propose a return input (phase 10 §7.8
+    (a), D293; rules/tax/booked_inputs PROPOSING_CODES); phase 12's Opfergrenze proposal reads
+    the Finanzamt codes (rules/tax/elster/maintenance.CODES). With the line's payee, purpose
+    and the account's current owners; a line marked as a duplicate is left out. Read for the
+    proposing rules only: the payee name reaches a proposal, the purpose never does."""
     a, t, acc = allocation_table.c, transaction_table.c, account_table.c
     rows = conn.execute(
         select(
@@ -373,7 +377,7 @@ def booked_lines(conn: Connection, tax_year: int) -> list[BookedLine]:
         .join(transaction_table, t.id == a.transaction_id)
         .join(account_table, acc.id == t.account_id)
         .where(
-            a.category.in_(sorted(c.value for c in PROPOSING_CODES)),
+            a.category.in_(sorted(c.value for c in codes)),
             a.status == AllocationStatus.CONFIRMED.value,
             acc.purpose == AccountPurpose.PRIVATE.value,
             t.excluded_as_duplicate_of.is_(None),
@@ -810,6 +814,18 @@ def _check_value(conn: Connection, data: ReturnInputCreate) -> None:
         )
     if isinstance(v, EquipmentFact) and v.item_class == "other" and v.useful_life_months is None:
         raise _violation(ANLAGE_N_USEFUL_LIFE_MISSING, "an `other` work item needs its useful life")
+    if isinstance(v, MaintenancePaymentFact):  # phase 12 D707: the person's first row
+        person = get_return_input(conn, v.supported_person_id)
+        if (
+            person is None
+            or person.kind is not K.SUPPORTED_PERSON
+            or person.supersedes_id is not None
+            or person.carried_from_id is not None
+        ):
+            raise _violation(
+                RETURN_INPUT_SCOPE_INVALID,
+                "a maintenance payment names a supported person's first row",
+            )
     if isinstance(v, ChildcareFact):
         children = {
             r.id: r

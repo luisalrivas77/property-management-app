@@ -16921,6 +16921,26 @@
         "title": "AssetsPerformance",
         "description": "The Anlagen tabs' figures on `as_of` (today, Berlin). Each portfolio's value is its\n`total_eur` on GET /assets/overview (positions, a depot's cash and money on its way);\n`etf` sums the depots, `crypto` the exchanges and wallets, `invested` both, each with the\nmoney from or to outside the set only. `total_eur` adds the property's equity (its\nestimated value less its loans, the net worth's own figures), an estimate."
       },
+      "AssetsRow": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/DatePeriod"
+          },
+          "value": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "period",
+          "value"
+        ],
+        "title": "AssetsRow",
+        "description": "Line 29: the assets' value while above the limit, and that period (up to three)."
+      },
       "AssociationFact": {
         "properties": {
           "name": {
@@ -23279,6 +23299,50 @@
         "title": "ConnectionState",
         "description": "GET /bank-connections: what the account's latest run says (phase 10 §7.40, D557)."
       },
+      "Contribution": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/DatePeriod"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "health_insurance": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Insurance"
+          },
+          "sick_pay_share": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sick Pay Share"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "period",
+          "amount"
+        ],
+        "title": "Contribution",
+        "description": "Lines 46–49: what another person paid (their name and address are the identity's\n`contributors`, by position)."
+      },
       "CostLevel": {
         "properties": {
           "as_of": {
@@ -24360,6 +24424,28 @@
         ],
         "title": "DateCorrection",
         "description": "Corrects a milestone date: purchase date (Übergang) or move-in."
+      },
+      "DatePeriod": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "DatePeriod",
+        "description": "A period within one year, as ELSTER's TT.MM-TT.MM fields take it; its text is\n`start/end` (the builder's form of a period)."
       },
       "DatedFlow": {
         "properties": {
@@ -29526,6 +29612,9 @@
                 "household_services",
                 "special_expense",
                 "business_trip",
+                "supported_person",
+                "maintenance_payment",
+                "maintenance_means",
                 "expected_gross_pay",
                 "owner"
               ]
@@ -40634,6 +40723,133 @@
           "unknown"
         ],
         "title": "LotSource"
+      },
+      "MaintenanceMeansFact": {
+        "properties": {
+          "training_aid": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Aid"
+          },
+          "social_benefits": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Social Benefits"
+          },
+          "other_receipts": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other Receipts"
+          },
+          "tax_paid": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Tax Paid"
+          },
+          "tax_refunded": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Tax Refunded"
+          },
+          "tax_free_label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Free Label"
+          },
+          "tax_free_amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Free Amount"
+          },
+          "allocation_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Allocation Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tax_paid",
+          "tax_refunded"
+        ],
+        "title": "MaintenanceMeansFact",
+        "description": "The Opfergrenze block (return_input kind maintenance_means, one per household and year,\nD707 (6'), Q-O439 (a)): the household's own tax-free receipts and the income tax (with\nchurch tax and Soli) paid and refunded in the year. The tax lines are proposed from the\nbooked Finanzamt lines (`allocation_ids` names them) and confirmed by saving the row."
+      },
+      "MaintenancePaymentFact": {
+        "properties": {
+          "supported_person_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Supported Person Id"
+          },
+          "support_period": {
+            "$ref": "#/components/schemas/DatePeriod"
+          },
+          "payment_period": {
+            "$ref": "#/components/schemas/DatePeriod"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "cash": {
+            "type": "boolean",
+            "title": "Cash",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "supported_person_id",
+          "support_period",
+          "payment_period",
+          "amount"
+        ],
+        "title": "MaintenancePaymentFact",
+        "description": "One maintenance payment period (return_input kind maintenance_payment, D707 (2)): the\nperson it went to (their first `supported_person` row), the support period, the period\nfrom the first to the last payment and the amount. Cash does not count (marked, it is a\ngap and not placed)."
       },
       "ManagementContractExtraction": {
         "properties": {
@@ -52725,6 +52941,15 @@
               },
               {
                 "$ref": "#/components/schemas/BusinessTripFact"
+              },
+              {
+                "$ref": "#/components/schemas/SupportedPersonFact"
+              },
+              {
+                "$ref": "#/components/schemas/MaintenancePaymentFact"
+              },
+              {
+                "$ref": "#/components/schemas/MaintenanceMeansFact"
               }
             ],
             "title": "Value"
@@ -52926,6 +53151,15 @@
               },
               {
                 "$ref": "#/components/schemas/BusinessTripFact"
+              },
+              {
+                "$ref": "#/components/schemas/SupportedPersonFact"
+              },
+              {
+                "$ref": "#/components/schemas/MaintenancePaymentFact"
+              },
+              {
+                "$ref": "#/components/schemas/MaintenanceMeansFact"
               }
             ],
             "title": "Value"
@@ -53221,6 +53455,15 @@
               },
               {
                 "$ref": "#/components/schemas/BusinessTripFact"
+              },
+              {
+                "$ref": "#/components/schemas/SupportedPersonFact"
+              },
+              {
+                "$ref": "#/components/schemas/MaintenancePaymentFact"
+              },
+              {
+                "$ref": "#/components/schemas/MaintenanceMeansFact"
               }
             ],
             "title": "Value"
@@ -53326,7 +53569,10 @@
           "household_services",
           "special_expense",
           "no_pay",
-          "business_trip"
+          "business_trip",
+          "supported_person",
+          "maintenance_payment",
+          "maintenance_means"
         ],
         "title": "ReturnInputKind",
         "description": "return_input.kind (migration 0018, phase 4b D97). Owner-scoped unless listed in\nHOUSEHOLD_KINDS; read per year unless listed in SPANNING_KINDS (D110)."
@@ -56589,6 +56835,391 @@
           "amount"
         ],
         "title": "SumComponent"
+      },
+      "SupportedIncomeRow": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "wages",
+              "civil_pension",
+              "pension",
+              "capital_tariff",
+              "capital_flat",
+              "other",
+              "benefits",
+              "training_aid",
+              "costs"
+            ],
+            "title": "Kind"
+          },
+          "period": {
+            "$ref": "#/components/schemas/DatePeriod"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "costs": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costs"
+          },
+          "taxable_part": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable Part"
+          },
+          "basis": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis"
+          },
+          "start_year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2100.0,
+                "minimum": 1900.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Year"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "period",
+          "amount"
+        ],
+        "title": "SupportedIncomeRow",
+        "description": "One row of the supported person's income (lines 32–40): its period and amount always\ntogether (ERiC's rules 303001–304201); the extras only on the rows that have them."
+      },
+      "SupportedPersonFact": {
+        "properties": {
+          "household_size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 99.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Household Size"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "relationship": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Bruder",
+                  "Cousin",
+                  "Cousine",
+                  "Enkel",
+                  "Enkelin",
+                  "Großmutter",
+                  "Großvater",
+                  "Kind",
+                  "Mutter",
+                  "Neffe",
+                  "Nichte",
+                  "Onkel",
+                  "Schwager",
+                  "Schwägerin",
+                  "Schwester",
+                  "Schwiegermutter",
+                  "Schwiegersohn",
+                  "Schwiegertochter",
+                  "Schwiegervater",
+                  "Sohn",
+                  "Stiefkind",
+                  "Stiefmutter",
+                  "Stiefvater",
+                  "Tante",
+                  "Tochter",
+                  "Urenkel",
+                  "Urenkelin",
+                  "Urgroßmutter",
+                  "Urgroßvater",
+                  "Vater"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relationship"
+          },
+          "lived_in_household": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lived In Household"
+          },
+          "lived_in_household_period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatePeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kindergeld_claim": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kindergeld Claim"
+          },
+          "kindergeld_claim_period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatePeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "divorced_spouse": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Divorced Spouse"
+          },
+          "divorced_spouse_period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatePeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "spouse_abroad": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spouse Abroad"
+          },
+          "spouse_abroad_period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatePeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parent_of_young_child": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Of Young Child"
+          },
+          "parent_of_young_child_period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatePeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "public_means_cut": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Means Cut"
+          },
+          "public_means_cut_period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatePeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assets_above_limit": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assets Above Limit"
+          },
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/AssetsRow"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Assets"
+          },
+          "needs_declaration": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needs Declaration"
+          },
+          "has_income": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Income"
+          },
+          "income": {
+            "items": {
+              "$ref": "#/components/schemas/SupportedIncomeRow"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Income"
+          },
+          "health_insurance": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Insurance"
+          },
+          "health_insurance_earmarked": {
+            "type": "boolean",
+            "title": "Health Insurance Earmarked",
+            "default": false
+          },
+          "sick_pay_share": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sick Pay Share"
+          },
+          "others_contributed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Others Contributed"
+          },
+          "contributions": {
+            "items": {
+              "$ref": "#/components/schemas/Contribution"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "title": "Contributions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SupportedPersonFact",
+        "description": "One supported person of a year (return_input kind supported_person, phase 12 D707): the\nanswers that identify nobody; the person's name, numbers and addresses are the\n`filer_identity` row of subject supported_person. Every yes/no box is None until a person\nanswers it (an open question, never proposed); a box's period and rows go only with its\n„Ja“ (ERiC's rules 100120069–100120091, 301210, 100120002, 301901)."
       },
       "Surplus": {
         "properties": {
