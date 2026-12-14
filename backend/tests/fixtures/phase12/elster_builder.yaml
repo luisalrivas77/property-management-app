@@ -252,6 +252,26 @@ cases:
       - {key: work_room.amount, part: sum, person: A, value: "1800", draft: "1800.00"}
     issues: []
 
+  - name: training_reimbursement_beside_its_rows
+    # D706 (1), ERiC rules 100200165 and 100200007: line 66 (tax-free reimbursement) goes out
+    # beside the training rows, 0 because phase 4b's amounts are already net of it; the line-67
+    # sum is the rows minus it.
+    household: joint_two_employees_one_flat
+    present:
+      - {key: training.items, part: row, row_field: amount, person: B, row: 1, value: "380"}
+      - {key: training.reimbursed, person: B, value: "0"}
+      - {key: training.total, part: sum, person: B, value: "380"}
+    absent:
+      - {key: training.reimbursed, person: A}
+    issues: []
+
+  - name: no_training_no_reimbursement_line
+    # D706 (1): never the reimbursement alone (rule 100200165).
+    household: one_owner_no_pay
+    absent:
+      - {key: training.reimbursed}
+    issues: []
+
   - name: trips_as_phase_4b_counts_them
     # D705 (3): the rows and days are exactly phase 4b's Trips.lines() set: the trip paid back
     # in full is no cost and is left out (no row, no days). Line 82's breakfast cut counts only
