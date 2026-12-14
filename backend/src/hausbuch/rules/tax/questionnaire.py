@@ -114,7 +114,7 @@ def _answer_of(
     )
 
 
-def _in_force(row: ReturnInputFact, tax_year: int, rs: AnlageNRuleSet) -> bool:
+def in_force(row: ReturnInputFact, tax_year: int, rs: AnlageNRuleSet) -> bool:
     """A spanning row still counting in `tax_year`: a child with months, an item with a slice."""
     if row.kind is K.CHILD:
         return child_months(row.value, tax_year)[0] > 0
@@ -263,7 +263,7 @@ def prefill(
                     and r.kind in SPANNING_KINDS
                     and r.owner_id == owner
                     and r.tax_year <= prior_year
-                    and _in_force(r, tax_year, rule_set)
+                    and in_force(r, tax_year, rule_set)
                 ]
         out.append(
             QuestionPrefill(

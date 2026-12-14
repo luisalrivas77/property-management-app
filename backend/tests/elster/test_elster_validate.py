@@ -109,3 +109,20 @@ def test_without_the_library_the_command_says_so(tmp_path, capsys):
     environ = {"PATH": os.environ["PATH"], process.ERIC_HOME_ENV: str(tmp_path)}
     assert cli.main(["elster-validate", "--fixture", "all"], environ=environ) == cli.EXIT_ERROR
     assert "elster.unavailable" in capsys.readouterr().out
+
+
+def test_a_refusal_of_the_apps_own_code_prints_its_type_never_its_text(
+    environ, monkeypatch, capsys
+):
+    """pydantic quotes the refused input (here an IdNr and a name): only the type is printed."""
+    from hausbuch.schemas.elster import OwnerIdentity
+
+    def refused(name, *, hersteller_id=None):
+        OwnerIdentity.model_validate({"idnr": "Ada Muster 0123", "first_name": "Ada"})
+
+    monkeypatch.setattr(households, "household", refused)
+    code = cli.main(["elster-validate", "--fixture", "one_owner_no_pay"], environ=environ)
+    out = capsys.readouterr().out
+    assert code == cli.EXIT_ERROR
+    assert "FAIL — not built (ValidationError" in out
+    assert _private(out) == [] and "0123" not in out

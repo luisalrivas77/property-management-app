@@ -33,7 +33,7 @@ from hausbuch.rules.errors import (
 )
 from hausbuch.rules.tax import questionnaire as questions
 from hausbuch.rules.tax import registry
-from hausbuch.rules.tax.anlage_n._base import SPANNING_KINDS
+from hausbuch.rules.tax.anlage_n._base import SPANNING_KINDS, rules_for
 from hausbuch.rules.tax.anlage_n.children import child_months, children_months
 from hausbuch.rules.tax.elster.offices import state_of
 from hausbuch.schemas.elster import (
@@ -101,16 +101,27 @@ def current_identities(
         )
         if text is None:
             continue
-        out[(r.subject, subject_id)] = (r.id, _IDENTITY[r.subject].model_validate(json.loads(text)))
+        try:
+            identity = _IDENTITY[r.subject].model_validate(json.loads(text))
+        except (ValueError, KeyError):  # pydantic's ValidationError is a ValueError
+            continue  # a row that no longer fits the schema is missing: a gap, never a guess
+        out[(r.subject, subject_id)] = (r.id, identity)
     return out
 
 
 def _year_facts(rows: list[ReturnInputFact], tax_year: int) -> list[ReturnInputFact]:
+    """The year's rows, and the spanning ones (a child, an item written off over years) still
+    counting in it by the rule the drafts use (questionnaire.in_force)."""
+    rule_set = rules_for(tax_year)
     return [
         r
         for r in rows
         if not r.withdrawn
-        and (r.tax_year == tax_year or (r.kind in SPANNING_KINDS and r.tax_year <= tax_year))
+        and (
+            r.tax_year == tax_year
+            if r.kind not in SPANNING_KINDS
+            else r.tax_year <= tax_year and questions.in_force(r, tax_year, rule_set)
+        )
     ]
 
 
@@ -201,15 +212,13 @@ def build_inputs(
     today: date,
     hersteller_id: str,
     test: bool = True,
-) -> ElsterBuildInputs | None:
-    """The workspace's return for `tax_year` as the builder takes it; None when the federal
-    state cannot be told (no tax office typed, or one of no known state: a gap of §6)."""
+) -> ElsterBuildInputs:
+    """The workspace's return for `tax_year` as the builder takes it. Without a tax office of
+    a known federal state the builder still runs and names every gap, but forms no XML."""
     identities = current_identities(conn, settings)
     household_found = identities.get(("household", None))
     household_identity = household_found[1] if household_found else HouseholdIdentity()
     state = state_of(household_identity.tax_office)
-    if state is None:
-        return None
     all_facts = owner_facts(conn, tax_year)
     owners = []
     for place, owner in zip(("A", "B"), list_owners(conn)[:2], strict=False):

@@ -999,7 +999,8 @@ class ChildFiling(Schema):
 class HouseholdFiling(Schema):
     identity_id: UUID | None = None
     identity: HouseholdIdentity = HouseholdIdentity()
-    state: str = Field(pattern=r"^[A-Z]{2}$")  # the federal state (Empfaenger/Ziel)
+    # the federal state (Empfaenger/Ziel); None: no tax office of a known state, no XML
+    state: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
     joint: bool = True  # Zusammenveranlagung (D687)
 
 

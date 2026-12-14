@@ -89,9 +89,62 @@ def _build(world: World, settings=SETTINGS):
         return build_inputs(conn, settings, 2026, today=date(2027, 3, 1), hersteller_id=HID)
 
 
-def test_no_tax_office_no_return(world):
+def test_no_tax_office_names_its_gaps_and_forms_no_xml(world):
     _owner(world, "Person A")
-    assert _build(world) is None
+    inputs = _build(world)
+    assert inputs.household.state is None
+    built = builder.build(inputs, registry.elster_mapping(2026))
+    assert built.values is None
+    assert {"field": "household.tax_office", "form": "Vorsatz", "key": "header.tax_office"} in [
+        i.params for i in built.issues
+    ]
+
+
+def test_an_identity_that_no_longer_fits_is_missing_not_an_error(world):
+    """A sealed row whose values the schema refuses (here an IdNr of letters) counts as not
+    typed: a gap, never an exception that could print the value."""
+    from hausbuch.services.bank_credentials import seal
+    from hausbuch.services.elster_build import identity_aad, identity_key
+
+    a = _owner(world, "Person A")
+    sealed = seal(
+        identity_key(SETTINGS), '{"idnr": "abcdefghijk"}', identity_aad(world.ws, "owner", a.id)
+    )
+    with workspace_transaction(world.engine, world.ws) as conn:
+        conn.execute(
+            insert(identity_table).values(
+                id=uuid.uuid4(),
+                workspace_id=world.ws,
+                subject="owner",
+                owner_id=a.id,
+                nonce=sealed.nonce,
+                ciphertext=sealed.ciphertext,
+                key_version=1,
+                source="typed",
+                recorded_at=world.now,
+            )
+        )
+        assert current_identities(conn, SETTINGS) == {}
+
+
+def test_a_child_no_longer_counting_is_not_a_fact_of_the_year(world):
+    _owner(world, "Person A")
+    for born in ("2001-05-01", "2026-03-10"):
+        world.cmd(
+            create_input,
+            ReturnInputCreate.model_validate(
+                {
+                    "kind": "child",
+                    "tax_year": 2026 if born.startswith("2026") else 2020,
+                    "value": {"born_on": born},
+                }
+            ),
+            now=world.now,
+        )
+    inputs = _build(world)
+    born = sorted(str(f.value.born_on) for f in inputs.facts if f.kind.value == "child")
+    assert born == ["2026-03-10"]  # 18 before 2026: no month in the year, as the drafts count
+    assert [str(c.period_from) for c in inputs.children] == ["2026-03-01"]
 
 
 def test_the_workspace_is_read_into_the_builders_inputs(world):
@@ -148,3 +201,21 @@ def test_the_letting_proposal_is_one_quick_read(world):
         view = time.perf_counter() - started
     print(f"long_term_let {lets * 1000:.1f} ms, questionnaire_view {view * 1000:.0f} ms")
     assert lets < 0.1
+
+
+def test_a_let_flat_is_read_with_the_letting_proposal_unconfirmed(world):
+    _owner(world, "Person A")
+    world.tenancy()  # open-ended since 2024: a long-term lease
+    _identity(world, "household", None, HouseholdIdentity(tax_office="9198"))
+    inputs = _build(world)
+    assert [p.property_id for p in inputs.properties] == [world.property_id]
+    flat = inputs.properties[0]
+    assert flat.draft.property_id == world.property_id
+    assert flat.let_to_relatives is None  # Q-O431: unknown, never „Nein“
+    assert sorted((a.key, a.value, a.confirmed) for a in flat.answers) == [
+        ("property.holiday_flat", "no", False),
+        ("property.short_term_letting", "no", False),
+    ]
+    built = builder.build(inputs, registry.elster_mapping(2026))
+    open_questions = {i.params["key"] for i in built.issues if i.code == "elster.questions_open"}
+    assert {"property.holiday_flat", "property.short_term_letting"} <= open_questions

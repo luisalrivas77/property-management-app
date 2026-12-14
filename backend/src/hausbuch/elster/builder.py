@@ -856,7 +856,12 @@ class _Builder:
                 "elster.gap",
                 {"form": "Vorsatz", "key": "header.tax_office", "field": "household.tax_office"},
             )
-        if office is None or not supplier:
+        elif hh.state is None:  # a tax office of no known federal state (rules/.../offices)
+            self.issue(
+                "elster.gap",
+                {"form": "Vorsatz", "key": "header.state", "field": "household.tax_office"},
+            )
+        if office is None or hh.state is None or not supplier:
             return None
         return ElsterHeader(
             test=self.inputs.test,

@@ -1976,27 +1976,44 @@ def elster_validate(args: argparse.Namespace, environ: Mapping[str, str]) -> int
         raise CliError("name --fixture, or --workspace to build from the workspace's own data")
     hersteller_id = _elster_hersteller_id(args, environ)
     mapping = registry.elster_mapping(args.year)
-    if args.fixture is not None:
-        names = households.names() if args.fixture == "all" else [args.fixture]
-        builds = [
-            (name, builder.build(households.household(name, hersteller_id=hersteller_id), mapping))
-            for name in names
-        ]
-    else:
-        builds = [("workspace", _elster_workspace_build(args, environ, hersteller_id, mapping))]
+
+    def build(name: str):
+        if name == "workspace":
+            return _elster_workspace_build(args, environ, hersteller_id, mapping)
+        return builder.build(households.household(name, hersteller_id=hersteller_id), mapping)
+
+    names = (
+        ["workspace"]
+        if args.fixture is None
+        else households.names()
+        if args.fixture == "all"
+        else [args.fixture]
+    )
     all_pass = True
-    for name, built in builds:
-        for issue in built.issues if built is not None else []:
+    for name in names:
+        # A refusal of the app's own code may quote a stored value (pydantic prints its input):
+        # only its type and code are printed.
+        try:
+            built = build(name)
+            xml = render.render(built.values, mapping) if built.values is not None else None
+        except CliError:
+            raise
+        except Exception as exc:  # noqa: BLE001  (any refusal: its type and code, never its text)
+            code = getattr(exc, "code", None)
+            print(f"{name} {args.year}: FAIL — not built ({type(exc).__name__} {code or ''})")
+            all_pass = False
+            continue
+        for issue in built.issues:
             params = " ".join(f"{k}={v}" for k, v in sorted(issue.params.items()))
             print(f"{name} {args.year} to-do: {issue.code} {params}".rstrip())
-        if built is None or built.values is None:
-            print(f"{name} {args.year}: FAIL — not built (no tax office of a known federal state)")
+        if xml is None:
+            print(f"{name} {args.year}: FAIL — no XML until the to-dos above are done")
             all_pass = False
             continue
         request = {
             "kind": "validate",
             "data_type_version": f"ESt_{args.year}",
-            "xml": render.render(built.values, mapping),
+            "xml": xml,
             "print": False,
             "release_date_check": args.release_date_check,
         }
@@ -2056,7 +2073,7 @@ def _elster_workspace_build(args, environ, hersteller_id: str, mapping):
         raise CliError(f"could not read the workspace ({detail})") from None
     finally:
         engine.dispose()
-    return None if inputs is None else builder.build(inputs, mapping)
+    return builder.build(inputs, mapping)
 
 
 def _elster_household_names() -> list[str]:
