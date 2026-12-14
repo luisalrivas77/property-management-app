@@ -83,6 +83,8 @@ fields:
   - {key: vorsatz.copyright, form: Vorsatz, context: "", feldkennung: Copyright, type: text, format: "C", max_length: 50, repeat: once, required: true, source: "derived:version_copyright"}
   - {key: vorsatz.number_kind, form: Vorsatz, context: "", feldkennung: OrdNrArt, type: code, format: "C", max_length: 1, repeat: once, required: true, source: "const:S"}
   - {key: vorsatz.notice_online, form: Vorsatz, context: "Rueckuebermittlung", feldkennung: Bescheid, type: yes_no, format: "Y", repeat: once, required: true, source: "const:true"}
+  # Q-O438 (a), ERiC message 10150: an electronic notice carries the delivery kind „INTERNET“
+  - {key: vorsatz.notice_kind, form: Vorsatz, context: "Rueckuebermittlung", feldkennung: ArtRueckuebermittlung, type: text, format: "C", max_length: 10, repeat: once, required: true, source: "const:INTERNET"}
   # --- ESt 1 A
   - {key: est1a.income_tax_return, form: ESt1A, context: "Art_Erkl", feldkennung: E0100001, line: 1, type: flag, format: "X", repeat: once, source: "const:true"}
   - {key: est1a.phone, form: ESt1A, context: "Allg", feldkennung: E0100008, line: 7, type: text, format: "C", max_length: 25, repeat: once, source: "identity:household.phone"}

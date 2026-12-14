@@ -225,6 +225,12 @@ def _eric_rules_found_on_the_vm(xml: str) -> list[str]:
         total = paid.find("e:Sum/e:E0107601", ns)
         if rows and (total is None or abs(Decimal(total.text) - sum(rows)) > 1):
             broken.append("1073")
+    for back in root.iterfind(".//e:Vorsatz/e:Rueckuebermittlung", ns):  # 10150 (Q-O438)
+        notice = back.findtext("e:Bescheid", namespaces=ns)
+        if notice == "1" and back.findtext("e:ArtRueckuebermittlung", namespaces=ns) != "INTERNET":
+            broken.append("10150")
+    if root.find(".//e:Vorsatz/e:Rueckuebermittlung", ns) is None:
+        broken.append("10438")  # the notice flag is ERiC's Pflichtfeld
     return broken
 
 

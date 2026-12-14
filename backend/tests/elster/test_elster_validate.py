@@ -252,7 +252,8 @@ def test_the_header_probe_validates_each_variant_of_a_fixture(environ, monkeypat
     out = capsys.readouterr().out
     sent = [r["xml"] for r in fake.requests]
     assert len(sent) == 7 and "<ID>" in sent[0] and "<Bescheid>1</Bescheid>" in sent[0]
-    assert "<Bescheid>2</Bescheid>" in sent[1]
+    assert "<Bescheid>2</Bescheid>" in sent[1] and "ArtRueckuebermittlung" not in sent[1]
+    assert sent[2].count("<ArtRueckuebermittlung>") == 1
     assert "<Bescheid>1</Bescheid><ArtRueckuebermittlung>INTERNET<" in sent[2]
     assert "<ID>" not in sent[3] and "<IDEhefrau>" not in sent[3]
     assert "<Copyright>Hausbuch</Copyright>" in sent[4]
