@@ -504,6 +504,81 @@ def test_a_property_group_subtype_asks_the_address(setup, recorder, app_engine):
     )
 
 
+def _let_flat(app_engine, ws) -> None:
+    with workspace_transaction(app_engine, ws) as conn:
+        create_property(
+            new_command(conn, ws, USER, now=NOW),
+            PropertyCreate(
+                label="Wohnung Lindenstraße",
+                kind=PropertyKind.ETW,
+                address=Address(
+                    street="Lindenstraße", house_number="12", postal_code="10115", city="Berlin"
+                ),
+                build_year=1994,
+                notarized_on=date(2026, 3, 10),
+                purchase_date=date(2026, 5, 1),
+                purchase_price=Decimal("289000.00"),
+            ),
+        )
+
+
+OWN_HOME = _classify("letter", "own_home_costs_statement")
+AT_THE_LET_FLAT = LETTER_ANSWER | {
+    "street": ("Lindenstraße", 1, "Wohnung Lindenstraße 12, 10115 Berlin"),
+    "positions": ("Hausmeister | 186,40 EUR", 1, "Hausmeister 186,40 EUR"),
+}
+
+
+def test_an_own_home_statement_at_a_let_flat_is_tenant_data(setup, recorder, app_engine):
+    """D681 S1 (review of 14 Dec 2026): typed as the own home's, but its address is a let
+    property's: with tenant documents off, no reading is handed over and the document is
+    flagged as tenant data, as an operating_costs_statement would be. No AI call: the
+    classifier's answer is a fake one."""
+    client = FakeModelClient([text_response(OWN_HOME), cited_response(AT_THE_LET_FLAT)])
+    deps, ws, doc, proposal = setup(_pdf(1), client)
+    _let_flat(app_engine, ws)
+    _run(deps, ws, doc, proposal)
+    [(_, _, kw)] = recorder.results
+    assert kw["blocked_tenant_data"] is True
+    assert kw["values"] is None and kw["extract_call_id"] is None
+    assert kw["classification"].subtype is DocumentSubtype.OPERATING_COSTS_STATEMENT
+    assert kw["classification"].contains_tenant_data is True
+
+
+def test_an_own_home_statement_at_a_let_flat_is_read_as_the_rentals(setup, recorder, app_engine):
+    """With tenant documents on it is re-typed and read again as operating_costs_statement."""
+    rental = LETTER_ANSWER | {"street": ("Lindenstraße", 1, "Lindenstraße 12, 10115 Berlin")}
+    client = FakeModelClient(
+        [
+            text_response(OWN_HOME),
+            cited_response(AT_THE_LET_FLAT),
+            cited_response(rental),
+        ]
+    )
+    deps, ws, doc, proposal = setup(_pdf(1), client)
+    _let_flat(app_engine, ws)
+    _allow_tenant_documents(app_engine, ws)
+    _run(deps, ws, doc, proposal)
+    [(_, _, kw)] = recorder.results
+    assert len(client.requests) == 3  # classify, the own-home reading, the rental reading
+    assert kw["blocked_tenant_data"] is False
+    assert kw["classification"].subtype is DocumentSubtype.OPERATING_COSTS_STATEMENT
+    assert kw["values"]["street"].value == "Lindenstraße"
+    assert "positions" not in client.requests[2].content[1]["text"]
+
+
+def test_an_own_home_statement_elsewhere_keeps_its_reading(setup, recorder, app_engine):
+    elsewhere = LETTER_ANSWER | {"positions": ("Hausmeister | 186,40 EUR", 1, "Hausmeister")}
+    client = FakeModelClient([text_response(OWN_HOME), cited_response(elsewhere)])
+    deps, ws, doc, proposal = setup(_pdf(1), client)
+    _let_flat(app_engine, ws)
+    _run(deps, ws, doc, proposal)
+    [(_, _, kw)] = recorder.results
+    assert kw["blocked_tenant_data"] is False
+    assert kw["classification"].subtype is DocumentSubtype.OWN_HOME_COSTS_STATEMENT
+    assert kw["values"]["positions"].value == ["Hausmeister | 186,40 EUR"]
+
+
 # --- answers that cannot be used (§5.3) ------------------------------------------------
 
 
