@@ -516,7 +516,7 @@ def create_input(ctx: CommandContext, data: ReturnInputCreate) -> ReturnInput:
             insert(return_input_table)
             .values(
                 workspace_id=ctx.workspace_id,
-                **data.model_dump(exclude={"value", "from_proposal"}),
+                **data.model_dump(exclude={"value", "from_proposal", "from_candidate"}),
                 value=data.value.model_dump(mode="json"),
                 recorded_at=ctx.now,
                 recorded_by=user_id(ctx),

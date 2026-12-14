@@ -1,0 +1,74 @@
+# Phase 11 D681, §6.3 (phase 11 step 2): the household's own Nebenkosten- or
+# Hausgeldabrechnung. Code sorts each position into Handwerker, haushaltsnah or „never“ by the
+# catalogue's statement_words (deductions/2026.yaml); a §35a certificate of the landlord or
+# Verwalter on the same document wins over the words; one household_services row per class
+# with source nebenkostenabrechnung. Credit = 20 % of the labour (tariffs/2026.yaml
+# household_services.rate), to the cent. The tax year is the year the statement arrived
+# (Q-O414 (a)). Invented addresses and amounts only. Until step 2 only the shape and the sums
+# are checked (tests/fixture_models_phase11.StatementCase).
+
+cases:
+  - name: tenant_statement_sorted
+    period: "2025"
+    positions:
+      - {text: Hausmeister, amount: "186.40"}
+      - {text: Treppenhausreinigung, amount: "92.10"}
+      - {text: Gartenpflege, amount: "61.75"}
+      - {text: Winterdienst, amount: "38.20"}
+      - {text: Schornsteinfeger, amount: "24.60"}
+      - {text: Aufzugswartung, amount: "71.30"}
+      - {text: Müllabfuhr, amount: "210.00"}
+      - {text: Wasser, amount: "340.00"}
+      - {text: Grundsteuer, amount: "98.00"}
+      - {text: Versicherung, amount: "77.00"}
+    expect_tax_year: 2026
+    expect_classes:
+      - {service_class: haushaltsnah, labour: "378.45", credit: "75.69", positions: [Hausmeister, Treppenhausreinigung, Gartenpflege, Winterdienst]}
+      - {service_class: handwerker, labour: "95.90", credit: "19.18", positions: [Schornsteinfeger, Aufzugswartung]}
+    expect_never: [Müllabfuhr, Wasser, Grundsteuer, Versicherung]
+
+  - name: certificate_wins_over_words
+    period: "2025"
+    positions:
+      - {text: Hausmeister, amount: "186.40"}
+      - {text: Gartenpflege, amount: "61.75"}
+    certified_35a:
+      - {text: "Hausmeister, Gartenpflege (Arbeitskosten)", amount: "150.00", service_class: haushaltsnah}
+    expect_classes:
+      - {service_class: haushaltsnah, labour: "150.00", credit: "30.00", positions: []}
+
+  - name: address_of_a_property_is_the_rental
+    address_is_property: true
+    positions:
+      - {text: Hausmeister, amount: "186.40"}
+    expect_flow: rental
+
+  - name: unknown_position_asks
+    positions:
+      - {text: Hausmeister, amount: "186.40"}
+      - {text: Sonderumlage Fassade, amount: "120.00"}
+    expect_classes:
+      - {service_class: haushaltsnah, labour: "186.40", credit: "37.28", positions: [Hausmeister]}
+    expect_ask: [Sonderumlage Fassade]
+
+  - name: reserve_contribution_never
+    positions:
+      - {text: Zuführung Instandhaltungsrücklage, amount: "600.00"}
+      - {text: Verwaltervergütung, amount: "300.00"}
+    expect_never: [Zuführung Instandhaltungsrücklage, Verwaltervergütung]
+
+  - name: year_is_the_year_received
+    period: "2025"
+    received_on: 2026-08-14
+    positions:
+      - {text: Treppenhausreinigung, amount: "92.10"}
+    expect_tax_year: 2026
+    expect_classes:
+      - {service_class: haushaltsnah, labour: "92.10", credit: "18.42", positions: [Treppenhausreinigung]}
+
+  - name: second_statement_same_period_is_maybe_covered
+    period: "2025"
+    earlier_statement_same_period: true
+    positions:
+      - {text: Hausmeister, amount: "186.40"}
+    expect_flow: maybe_covered

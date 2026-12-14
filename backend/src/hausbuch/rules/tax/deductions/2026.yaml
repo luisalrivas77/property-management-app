@@ -1,0 +1,402 @@
+# Deduction catalogue for tax year 2026 (docs/phases/phase-11.md §4, §5, D674).
+#
+# Rule data, not code: a new kind or a new payee word is a data PR. No figure is copied here:
+# each kind's `limits` are paths into tariffs/2026.yaml and anlage_n/2026.yaml, which the loader
+# (registry.deductions) resolves and refuses when one does not. Amounts below are thresholds of
+# the finder (when a line is looked at), never a tax figure.
+#
+# Legal bases read at gesetze-im-internet.de on 14 Dec 2026 (the sentence as read; a sentence
+# longer than the quote is cut with „…“). R 9.1 Abs. 5 LStR (telecom) is administrative
+# guidance, not on gesetze-im-internet.de: its 20 % / 20 € figures are already rule data in
+# anlage_n/2026.yaml (read for phase 4b, D112); the BMF's handbook site answered 503 on
+# 14 Dec 2026, so it was not read again here.
+#
+# §35a statement words (D681, §5): the spec asks for each entry's line in the BMF letter of
+# 9 Nov 2016 (BStBl I S. 1213, its Anlage 1). The BMF's handbook pages that carry the letter
+# (esth/ao/usth.bundesfinanzministerium.de, Anhang 17a / 27b II) answered HTTP 503 on
+# 14 Dec 2026, so NO word below is verified against the letter yet: each says so in its
+# `source`. They are used from phase 11 step 2 (the own-home statement); in step 1 only the
+# chimney sweep's `labour_only` reaches a bank line, as a pre-fill the person confirms. To be
+# read and each `source` replaced by its Anlage 1 line before step 2 ships.
+#
+# Not in this file (reminders, §4 „First build: Reminder“, no fact kind exists yet): illness
+# and health costs (§33), maintenance (§33a), disability and care flat amounts (§33b), school
+# fees (§10 Abs. 1 Nr. 9), Riester and Rürup (§10a, §10 Abs. 1 Nr. 2 b), church tax by
+# Bescheid (§10 Abs. 1 Nr. 4), energy renovation (§35c). Their codes are in never_codes where
+# the lines are health data, so the finder and the model never look at them for this job.
+
+tax_year: 2026
+version: "2026.1"
+flag_min_confidence: "0.6"
+min_amount: "10.00"
+
+# Lines the finder skips and the model never sees for this job (§5): transfers between own
+# accounts, the card settlement (a card's purchases are lines of the card's own account, so
+# they are found once), cash, the depot and investments, rent, energy, groceries and dining,
+# entertainment subscriptions, income and tax payments, and health (a §33 reminder, D112).
+# The D293 codes (donation, childcare, §35a, wage replacement) and Dienstreisen are skipped by
+# code (rules/tax/deductions/matchers.py, from rules/household/taxonomy.py), not listed here.
+never_codes:
+  - internal_transfer_in
+  - internal_transfer_out
+  - owner_transfer_in
+  - owner_transfer_out
+  - hh_credit_card
+  - hh_cash
+  - hh_investment
+  - hh_investment_property
+  - hh_investment_securities
+  - hh_investment_crypto
+  - hh_investment_savings
+  - security_purchase
+  - security_sale
+  - distribution
+  - capital_income_tax
+  - depot_fee
+  - hh_rent
+  - hh_energy
+  - hh_groceries
+  - hh_supermarket
+  - hh_bakery
+  - hh_drugstore
+  - hh_sweets
+  - hh_dining
+  - hh_restaurant
+  - hh_cafe
+  - hh_bar
+  - hh_fast_food
+  - hh_delivery
+  - hh_streaming
+  - hh_pay_tv
+  - hh_music_audio
+  - hh_gaming
+  - hh_salary
+  - hh_child_benefit
+  - hh_tax_refund
+  - hh_tax_payment
+  - hh_capital_income
+  - hh_other_income
+  - hh_refund
+  - hh_health
+  - hh_pharmacy
+  - hh_doctor
+  - hh_dental_optical
+
+# Positions of an own home's statement that never count (§5): waste, water, property tax,
+# insurance, administration, heating fuel, the reserve, electricity.
+statement_never: [müll, wasser, grundsteuer, versicherung, verwaltung, heizkosten, rücklage, strom]
+
+kinds:
+  # --- Arbeit (Anlage N) --------------------------------------------------------------------
+  - key: work_equipment
+    label_de: Arbeitsmittel
+    label_en: Work equipment
+    group: arbeit
+    basis:
+      paragraph: "§9 Abs. 1 S. 3 Nr. 6, 7 EStG"
+      sentence_de: "Aufwendungen für Arbeitsmittel, zum Beispiel für Werkzeuge und typische Berufskleidung. (Nr. 7:) Absetzungen für Abnutzung und für Substanzverringerung, …"
+      source_url: "https://www.gesetze-im-internet.de/estg/__9.html"
+      read_on: 2026-12-14
+    target: {table: return_input, kind: work_equipment}
+    scope: owner
+    signals:
+      # Weak: a general shop's code; a line from its min_amount on is proposed by code, below
+      # it the model may flag it (§6.1 step 5, §7).
+      - {codes: [hh_electronics], strength: weak, min_amount: "100.00"}
+      - {codes: [hh_software], strength: weak, min_amount: "50.00"}
+      - {codes: [hh_books_media], strength: weak, min_amount: "50.00"}
+      - {codes: [hh_home], strength: weak, min_amount: "150.00"}
+      - {codes: [hh_online_shopping], strength: weak, min_amount: "150.00"}
+    model_flag: true
+    model_hint_de: "Arbeitsmittel: Computer, Telefon, Schreibtisch, Bürostuhl, Software, Fachbücher, Werkzeug"
+    question_de: "Hast du das beruflich genutzt? Zu welchem Anteil?"
+    question_en: "Did you use this for work? For what share?"
+    needs: [professional_share, item_class]
+    form: {form: anlage_n, line_key: equipment.total}
+
+  - key: training
+    label_de: Fortbildung
+    label_en: Training
+    group: arbeit
+    basis:
+      paragraph: "§9 Abs. 1 S. 1 EStG"
+      sentence_de: "Werbungskosten sind Aufwendungen zur Erwerbung, Sicherung und Erhaltung der Einnahmen."
+      source_url: "https://www.gesetze-im-internet.de/estg/__9.html"
+      read_on: 2026-12-14
+    target: {table: return_input, kind: training}
+    scope: owner
+    signals:
+      - {codes: [hh_work_education], strength: strong}
+    model_flag: true
+    model_hint_de: "Fortbildung: Kurse, Prüfungen, Fachkonferenzen, Lernplattformen für den Beruf"
+    question_de: "War das eine Fortbildung für deinen Beruf?"
+    question_en: "Was this training for your job?"
+    form: {form: anlage_n, line_key: training.total}
+
+  - key: professional_association
+    label_de: Gewerkschaft und Berufsverband
+    label_en: Union and professional body
+    group: arbeit
+    basis:
+      paragraph: "§9 Abs. 1 S. 3 Nr. 3, §9a S. 3 EStG"
+      sentence_de: "Beiträge zu Berufsständen und sonstigen Berufsverbänden, deren Zweck nicht auf einen wirtschaftlichen Geschäftsbetrieb …"
+      source_url: "https://www.gesetze-im-internet.de/estg/__9.html"
+      read_on: 2026-12-14
+    target: {table: return_input, kind: professional_association}
+    scope: owner
+    signals:
+      - {payee_words: [gewerkschaft, verdi, ver.di, ig metall, ig bce, ig bau], per_payee: true, preset: {is_union: true}}
+      - {payee_words: [berufsverband, ingenieurkammer, architektenkammer], per_payee: true}
+      - {codes: [hh_memberships], payee_words: [verband, kammer], per_payee: true}
+    model_flag: true
+    model_hint_de: "Beiträge an eine Gewerkschaft, einen Berufsverband oder eine Kammer"
+    question_de: "Ist das ein Beitrag für deinen Beruf?"
+    question_en: "Is this a membership fee for your job?"
+    form: {form: anlage_n, line_key: dues.associations}
+
+  - key: telecom
+    label_de: Telefon und Internet
+    label_en: Phone and internet
+    group: arbeit
+    basis:
+      paragraph: "R 9.1 Abs. 5 LStR (with §9 Abs. 1 S. 1 EStG)"
+      sentence_de: "Werbungskosten sind Aufwendungen zur Erwerbung, Sicherung und Erhaltung der Einnahmen. (R 9.1 Abs. 5 S. 4 LStR: 20 % der Rechnungsbeträge, höchstens 20 € monatlich; the figures are anlage_n/2026.yaml's, D112.)"
+      source_url: "https://www.gesetze-im-internet.de/estg/__9.html"
+      read_on: 2026-12-14
+    target: {table: return_input, kind: telecom}
+    scope: owner
+    signals:
+      - {codes: [hh_mobile_phone, hh_internet, hh_telecom], sum_per_year: true}
+    question_de: "Nutzt du Telefon und Internet auch für die Arbeit? Dann zählen 20 % der Rechnungen, höchstens 20 € im Monat."
+    question_en: "Do you use phone and internet for work too? Then 20 % of the bills count, at most 20 € a month."
+    limits: {rate: anlage_n.telecom_share, cap: anlage_n.telecom_cap_monthly, unit: monthly}
+    form: {form: anlage_n, line_key: null}
+
+  - key: other_expense
+    label_de: Weitere Werbungskosten
+    label_en: Other work costs
+    group: arbeit
+    basis:
+      paragraph: "§9 Abs. 1 S. 1 EStG"
+      sentence_de: "Werbungskosten sind Aufwendungen zur Erwerbung, Sicherung und Erhaltung der Einnahmen."
+      source_url: "https://www.gesetze-im-internet.de/estg/__9.html"
+      read_on: 2026-12-14
+    target: {table: return_input, kind: other_expense, preset: {expense_class: other}}
+    scope: owner
+    signals:
+      # Tax advice and tax software (§4, last computed row): the person keeps the work share.
+      - {payee_words: [lohnsteuerhilfe, steuerberater, steuerberatung, smartsteuer, wiso steuer, taxfix]}
+    model_flag: true
+    model_hint_de: "Bewerbungskosten, typische Berufskleidung, berufliche Rechtsschutz- oder Haftpflichtversicherung, Steuerberatung"
+    question_de: "War das für deine Arbeit? Dann trag den beruflichen Teil ein."
+    question_en: "Was this for your job? Then enter the part for work."
+    form: {form: anlage_n, line_key: other.total}
+
+  # --- Haushalt und Handwerker (§35a) --------------------------------------------------------
+  - key: services_handwerker
+    label_de: Handwerker
+    label_en: Tradesmen
+    group: haushalt
+    basis:
+      paragraph: "§35a Abs. 3 EStG"
+      sentence_de: "Für die Inanspruchnahme von Handwerkerleistungen für Renovierungs-, Erhaltungs- und Modernisierungsmaßnahmen ermäßigt sich die tarifliche Einkommensteuer, vermindert um die sonstigen Steuerermäßigungen, auf Antrag um 20 Prozent der Aufwendungen des Steuerpflichtigen, höchstens jedoch um 1 200 Euro. (Abs. 5 S. 2:) Der Abzug von der tariflichen Einkommensteuer nach den Absätzen 2 und 3 gilt nur für Arbeitskosten."
+      source_url: "https://www.gesetze-im-internet.de/estg/__35a.html"
+      read_on: 2026-12-14
+    target:
+      table: return_input
+      kind: household_services
+      preset: {service_class: handwerker, paid_to_account: true, source: own_invoice}
+    scope: household
+    signals:
+      - {payee_words: [schornsteinfeger, kaminkehrer]}
+      - codes: [hh_housing, hh_home]
+        payee_words: [maler, sanitär, installateur, elektroinstallation, heizungsbau, dachdecker, fliesenleger, tischlerei, schreinerei, schlüsseldienst]
+    model_flag: true
+    model_hint_de: "Handwerker in der eigenen Wohnung: Maler, Installateur, Elektriker, Schornsteinfeger, Heizungswartung"
+    question_de: "Wie hoch sind die Arbeitskosten auf der Rechnung, ohne Material?"
+    question_en: "How much of the bill is labour, without material?"
+    needs: [labour_cost]
+    limits: {rate: tariff.household_services.rate, cap: tariff.household_services.handwerker, unit: credit}
+    form: {form: haushaltsnahe, line_key: null}
+    statement_words:
+      - {word: schornsteinfeger, labour_only: true, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
+      - {word: kaminkehrer, labour_only: true, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
+      - {word: aufzug, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
+      - {word: wartung, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
+
+  - key: services_haushaltsnah
+    label_de: Haushaltsnahe Dienstleistungen
+    label_en: Household services
+    group: haushalt
+    basis:
+      paragraph: "§35a Abs. 2 EStG"
+      sentence_de: "Für andere als in Absatz 1 aufgeführte haushaltsnahe Beschäftigungsverhältnisse oder für die Inanspruchnahme von haushaltsnahen Dienstleistungen, die nicht Dienstleistungen nach Absatz 3 sind, ermäßigt sich die tarifliche Einkommensteuer, vermindert um die sonstigen Steuerermäßigungen, auf Antrag um 20 Prozent, höchstens 4 000 Euro, der Aufwendungen des Steuerpflichtigen."
+      source_url: "https://www.gesetze-im-internet.de/estg/__35a.html"
+      read_on: 2026-12-14
+    target:
+      table: return_input
+      kind: household_services
+      preset: {service_class: haushaltsnah, paid_to_account: true, source: own_invoice}
+    scope: household
+    signals:
+      - codes: [hh_housing, hh_home]
+        payee_words: [gebäudereinigung, reinigungsservice, fensterreinigung, gartenpflege, gartenbau, hausmeisterservice, winterdienst, umzugsunternehmen, umzüge, pflegedienst]
+    model_flag: true
+    model_hint_de: "Haushaltsnahe Dienste: Reinigung, Gartenpflege, Winterdienst, Hausmeister, Pflege zu Hause, Umzugsfirma"
+    question_de: "Wie hoch sind die Arbeitskosten auf der Rechnung, ohne Material?"
+    question_en: "How much of the bill is labour, without material?"
+    needs: [labour_cost]
+    limits: {rate: tariff.household_services.rate, cap: tariff.household_services.haushaltsnah, unit: credit}
+    form: {form: haushaltsnahe, line_key: null}
+    statement_words:
+      - {word: hausmeister, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
+      - {word: treppenhausreinigung, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
+      - {word: gartenpflege, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
+      - {word: winterdienst, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
+
+  - key: services_minijob
+    label_de: Minijob im Haushalt
+    label_en: Mini-job at home
+    group: haushalt
+    basis:
+      paragraph: "§35a Abs. 1 EStG"
+      sentence_de: "Für haushaltsnahe Beschäftigungsverhältnisse, bei denen es sich um eine geringfügige Beschäftigung im Sinne des § 8a des Vierten Buches Sozialgesetzbuch handelt, ermäßigt sich die tarifliche Einkommensteuer, vermindert um die sonstigen Steuerermäßigungen, auf Antrag um 20 Prozent, höchstens 510 Euro, der Aufwendungen des Steuerpflichtigen."
+      source_url: "https://www.gesetze-im-internet.de/estg/__35a.html"
+      read_on: 2026-12-14
+    target:
+      table: return_input
+      kind: household_services
+      preset: {service_class: minijob, paid_to_account: true, source: own_invoice}
+    scope: household
+    signals:
+      - {payee_words: [minijob-zentrale, minijob zentrale, knappschaft-bahn-see, knappschaft bahn see], per_payee: true}
+    question_de: "Wie viel hast du der Haushaltshilfe im Jahr gezahlt, mit den Abgaben an die Minijob-Zentrale?"
+    question_en: "How much did you pay your household help this year, including the Minijob-Zentrale's dues?"
+    needs: [labour_cost]
+    limits: {rate: tariff.household_services.rate, cap: tariff.household_services.minijob, unit: credit}
+    form: {form: haushaltsnahe, line_key: null}
+
+  # --- Spenden -----------------------------------------------------------------------------
+  - key: donation
+    label_de: Spenden und Mitgliedsbeiträge
+    label_en: Donations
+    group: spenden
+    basis:
+      paragraph: "§10b Abs. 1 S. 1 EStG"
+      sentence_de: "Zuwendungen (Spenden und Mitgliedsbeiträge) zur Förderung steuerbegünstigter Zwecke … können insgesamt bis zu 20 Prozent des Gesamtbetrags der Einkünfte … als Sonderausgaben abgezogen werden."
+      source_url: "https://www.gesetze-im-internet.de/estg/__10b.html"
+      read_on: 2026-12-14
+    target: {table: return_input, kind: special_expense, preset: {expense_class: donation}}
+    scope: household
+    signals:
+      - payee_words: [unicef, caritas, diakonie, deutsches rotes kreuz, ärzte ohne grenzen, misereor, brot für die welt, sos-kinderdorf, welthungerhilfe, aktion deutschland hilft, save the children, amnesty international]
+    model_flag: true
+    model_hint_de: "Spenden und Mitgliedsbeiträge an gemeinnützige Organisationen (keine Parteien)"
+    question_de: "War das eine Spende? Dann bitte den Empfänger bestätigen."
+    question_en: "Was this a donation? Then please confirm the recipient."
+    needs: [recipient_label]
+    limits: {cap: tariff.donation_cap_share}
+    form: {form: sonderausgaben, line_key: null}
+
+  # --- Versicherungen ----------------------------------------------------------------------
+  - key: other_insurance
+    label_de: Weitere Versicherungen
+    label_en: Other insurance
+    group: versicherung
+    basis:
+      paragraph: "§10 Abs. 1 Nr. 3a, Abs. 4 EStG"
+      sentence_de: "Beiträge zu Kranken- und Pflegeversicherungen, soweit diese nicht nach Nummer 3 zu berücksichtigen sind; … (Abs. 4 S. 2:) Der Höchstbetrag beträgt 1 900 Euro bei Steuerpflichtigen, …"
+      source_url: "https://www.gesetze-im-internet.de/estg/__10.html"
+      read_on: 2026-12-14
+    target: {table: return_input, kind: other_insurance}
+    scope: owner
+    signals:
+      - {codes: [hh_ins_car, hh_ins_liability_contents, hh_ins_life, hh_insurance, hh_ins_health], per_payee: true}
+    model_flag: true
+    model_hint_de: "Haftpflicht, Kfz-Haftpflicht, Unfall, Berufsunfähigkeit, Risikolebensversicherung, Zusatzkrankenversicherung"
+    question_de: "Welche Versicherung ist das?"
+    question_en: "Which insurance is this?"
+    needs: [insurance_type]
+    limits: {cap: anlage_n.other_vorsorge_cap_employee}
+    form: {form: vorsorgeaufwand, line_key: null}
+
+  # --- Kinder ------------------------------------------------------------------------------
+  - key: childcare
+    label_de: Kinderbetreuung
+    label_en: Childcare
+    group: kinder
+    basis:
+      paragraph: "§10 Abs. 1 Nr. 5 EStG"
+      sentence_de: "80 Prozent der Aufwendungen, höchstens 4 800 Euro je Kind, für Dienstleistungen zur Betreuung eines zum Haushalt … gehörenden Kindes …, welches das 14. Lebensjahr noch nicht vollendet hat …"
+      source_url: "https://www.gesetze-im-internet.de/estg/__10.html"
+      read_on: 2026-12-14
+    target: {table: return_input, kind: childcare_cost, preset: {paid_to_account: true}}
+    scope: household
+    signals:
+      - {payee_words: [kita, kindertagesstätte, kindergarten, kinderkrippe, tagesmutter, tagesvater, kinderhort], per_payee: true}
+    model_flag: true
+    model_hint_de: "Kinderbetreuung: Kita, Kindergarten, Hort, Tagesmutter, Babysitter mit Rechnung"
+    question_de: "War das die Betreuung eines Kindes unter 14? Für welches Kind?"
+    question_en: "Was this care for a child under 14? For which child?"
+    needs: [child_id]
+    limits: {rate: tariff.childcare.share, cap: tariff.childcare.cap_per_child}
+    form: {form: kind, line_key: null}
+
+  # --- Vermietung --------------------------------------------------------------------------
+  - key: rental_private_cost
+    label_de: Kosten der Wohnung, privat bezahlt
+    label_en: Rental cost paid privately
+    group: vermietung
+    basis:
+      paragraph: "§9 Abs. 1 S. 1, §21 Abs. 1 S. 1 Nr. 1 EStG"
+      sentence_de: "Werbungskosten sind Aufwendungen zur Erwerbung, Sicherung und Erhaltung der Einnahmen. (§21:) Einkünfte aus Vermietung und Verpachtung von unbeweglichem Vermögen, insbesondere von Grundstücken, Gebäuden, …"
+      source_url: "https://www.gesetze-im-internet.de/estg/__21.html"
+      read_on: 2026-12-14
+    target: {table: tax_input, kind: private_cost}
+    scope: property
+    signals:
+      - {known_rental_payee: true}
+      # A private line booked as a cost of the flat that pays no recorded bill (D161 takes
+      # those that do, so they are covered by the bill's own row).
+      - {codes: [hh_property_cost]}
+    model_flag: true
+    model_hint_de: "Kosten der vermieteten Wohnung, privat bezahlt: Baumarkt, Handwerker, Porto, Fahrten zur Wohnung, Vermieterverein"
+    question_de: "War das für die vermietete Wohnung?"
+    question_en: "Was this for the rented-out flat?"
+    needs: [cost_class, property_id]
+    form: {form: anlage_v, line_key: wk.other}
+
+  - key: rental_uncounted
+    label_de: Zahlung des Mietkontos ohne Kategorie
+    label_en: Rental-account payment without a category
+    group: vermietung
+    basis:
+      paragraph: "§9 Abs. 1 S. 1, §21 Abs. 1 S. 1 Nr. 1 EStG"
+      sentence_de: "Werbungskosten sind Aufwendungen zur Erwerbung, Sicherung und Erhaltung der Einnahmen."
+      source_url: "https://www.gesetze-im-internet.de/estg/__9.html"
+      read_on: 2026-12-14
+    target: {action: rebook}
+    scope: property
+    signals:
+      - {codes: [other_expense, uncategorized], account: rental}
+    question_de: "Wofür war diese Zahlung?"
+    question_en: "What was this payment for?"
+    form: {form: anlage_v, line_key: null}
+
+  - key: rental_reimbursed_outlay
+    label_de: Auslage für die Wohnung, vom Mietkonto erstattet
+    label_en: Outlay paid back from the rental account
+    group: vermietung
+    basis:
+      paragraph: "§9 Abs. 1 S. 1, §21 Abs. 1 S. 1 Nr. 1 EStG"
+      sentence_de: "Werbungskosten sind Aufwendungen zur Erwerbung, Sicherung und Erhaltung der Einnahmen."
+      source_url: "https://www.gesetze-im-internet.de/estg/__9.html"
+      read_on: 2026-12-14
+    target: {table: tax_input, kind: private_cost}
+    scope: property
+    signals:
+      - {codes: [owner_transfer_out], purpose_words: [erstattung, auslage, rückzahlung], account: rental}
+    question_de: "War das die Erstattung einer Auslage für die Wohnung? Dann bitte die Auslage eintragen."
+    question_en: "Was this a refund of an outlay for the flat? Then please enter the outlay."
+    needs: [cost_class]
+    form: {form: anlage_v, line_key: wk.other}

@@ -114,6 +114,7 @@ SECTION_BY_SUBTYPE: dict[DocumentSubtype, DocumentSection] = {
     DocumentSubtype.EMPLOYMENT_CONTRACT: _T,
     DocumentSubtype.EMPLOYER_CERTIFICATE: _T,
     DocumentSubtype.WORK_EXPENSE_INVOICE: _T,
+    DocumentSubtype.OWN_HOME_COSTS_STATEMENT: _T,  # phase 11 D681: the own home, never _P
     # Household finances: the depot's and the exchanges' documents, the wallet's raw records.
     # The Jahressteuerbescheinigung stays with its depot (the catalogue's household-finances
     # group) until phase 8 reads it for the Anlage KAP.
@@ -274,6 +275,10 @@ SUBTYPE_LABELS: dict[DocumentSubtype, tuple[str, str]] = {
     DocumentSubtype.EMPLOYMENT_CONTRACT: ("Arbeitsvertrag", "Employment contract"),
     DocumentSubtype.EMPLOYER_CERTIFICATE: ("Arbeitgeberbescheinigung", "Employer certificate"),
     DocumentSubtype.WORK_EXPENSE_INVOICE: ("Arbeitsmittel, Fortbildung", "Work equipment"),
+    DocumentSubtype.OWN_HOME_COSTS_STATEMENT: (
+        "Nebenkostenabrechnung der eigenen Wohnung",
+        "Own home's service charge statement",
+    ),
     DocumentSubtype.DEPOT_STATEMENT: ("Depotauszug", "Depot statement"),
     DocumentSubtype.DEPOT_REPORT: ("Depotbericht", "Depot report"),
     DocumentSubtype.TRADE_CONFIRMATION: ("Wertpapierabrechnung", "Trade confirmation"),

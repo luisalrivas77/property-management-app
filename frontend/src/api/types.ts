@@ -9944,7 +9944,7 @@ export interface components {
          * @description Finer typing where retention or the AfA basis depends on it.
          * @enum {string}
          */
-        DocumentSubtype: "purchase_contract" | "price_split_evidence" | "appraisal" | "loan_contract" | "lease" | "handover_protocol" | "deposit_record" | "cost_basis_evidence" | "grundsteuerbescheid" | "einkommensteuerbescheid" | "land_register_extract" | "declaration_of_division" | "land_charge_deed" | "energy_certificate" | "building_records" | "insurance_policy" | "management_contract" | "service_contract" | "weg_minutes" | "weg_invitation" | "special_levy" | "repayment_schedule" | "loan_terms_change" | "loan_statement" | "financing_invoice" | "lease_amendment" | "rent_increase" | "termination_notice" | "tenant_self_disclosure" | "landlord_confirmation" | "operating_costs_statement" | "tenant_correspondence" | "utility_bill" | "quote" | "chimney_sweep_notice" | "payment_proof" | "prepayment_notice" | "tax_return_copy" | "donation_receipt" | "childcare_invoice" | "household_services_invoice" | "insurance_contribution_certificate" | "pension_contribution_certificate" | "benefit_notice" | "child_benefit_notice" | "employment_contract" | "employer_certificate" | "work_expense_invoice" | "depot_statement" | "depot_report" | "trade_confirmation" | "capital_income_tax_certificate" | "exchange_export" | "distribution_note" | "securities_transfer" | "chain_sync";
+        DocumentSubtype: "purchase_contract" | "price_split_evidence" | "appraisal" | "loan_contract" | "lease" | "handover_protocol" | "deposit_record" | "cost_basis_evidence" | "grundsteuerbescheid" | "einkommensteuerbescheid" | "land_register_extract" | "declaration_of_division" | "land_charge_deed" | "energy_certificate" | "building_records" | "insurance_policy" | "management_contract" | "service_contract" | "weg_minutes" | "weg_invitation" | "special_levy" | "repayment_schedule" | "loan_terms_change" | "loan_statement" | "financing_invoice" | "lease_amendment" | "rent_increase" | "termination_notice" | "tenant_self_disclosure" | "landlord_confirmation" | "operating_costs_statement" | "tenant_correspondence" | "utility_bill" | "quote" | "chimney_sweep_notice" | "payment_proof" | "prepayment_notice" | "tax_return_copy" | "donation_receipt" | "childcare_invoice" | "household_services_invoice" | "insurance_contribution_certificate" | "pension_contribution_certificate" | "benefit_notice" | "child_benefit_notice" | "employment_contract" | "employer_certificate" | "work_expense_invoice" | "depot_statement" | "depot_report" | "trade_confirmation" | "capital_income_tax_certificate" | "exchange_export" | "distribution_note" | "securities_transfer" | "chain_sync" | "own_home_costs_statement";
         /**
          * DocumentType
          * @description The classifier's output set (AI layer). Phase 1 sets it by hand.
@@ -10149,7 +10149,7 @@ export interface components {
          * @description Entities that carry events. Also the prefix of every event type.
          * @enum {string}
          */
-        EntityType: "owner" | "property" | "unit" | "tenant" | "tenancy" | "loan" | "document" | "user" | "proposal" | "account" | "statement" | "transaction" | "rule" | "workspace" | "asset" | "movement" | "transfer" | "wallet" | "wallet_address" | "movement_group" | "household_scenario" | "health" | "plan" | "household";
+        EntityType: "owner" | "property" | "unit" | "tenant" | "tenancy" | "loan" | "document" | "user" | "proposal" | "account" | "statement" | "transaction" | "rule" | "workspace" | "asset" | "movement" | "transfer" | "wallet" | "wallet_address" | "movement_group" | "household_scenario" | "health" | "plan" | "household" | "deduction";
         /** EquipmentComponent */
         EquipmentComponent: {
             /** Amount */
@@ -10697,7 +10697,7 @@ export interface components {
          * EventType
          * @enum {string}
          */
-        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "workspace.ai_provider_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.iban_learned" | "account.iban_forgotten" | "account.iban_added" | "account.iban_removed" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_chosen" | "asset.price_source_failed" | "asset.sell_ready" | "asset.sell_unready" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "movement.answer_undone" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "transaction.portfolio_chosen" | "rule.created" | "rule.disabled" | "rule.enabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged" | "household.budget_keep_recorded" | "household.payee_named";
+        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "workspace.ai_provider_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.iban_learned" | "account.iban_forgotten" | "account.iban_added" | "account.iban_removed" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_chosen" | "asset.price_source_failed" | "asset.sell_ready" | "asset.sell_unready" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "movement.answer_undone" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "transaction.portfolio_chosen" | "rule.created" | "rule.disabled" | "rule.enabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged" | "household.budget_keep_recorded" | "household.payee_named" | "deduction.found" | "deduction.confirmed" | "deduction.linked" | "deduction.dismissed" | "deduction.reopened";
         /**
          * ExchangeAccountBody
          * @description POST /documents/{id}/exchange-account, „Konto anlegen und einlesen“ for an exchange's
@@ -13929,6 +13929,10 @@ export interface components {
             source: "own_invoice" | "nebenkostenabrechnung";
             /** Payee Label */
             payee_label?: string | null;
+            /** Items */
+            items?: components["schemas"]["ServiceItem"][] | null;
+            /** Service Text */
+            service_text?: string | null;
         };
         /**
          * HouseholdTaxContext
@@ -14322,6 +14326,26 @@ export interface components {
             effective_from?: string | null;
             /** Document Id */
             document_id?: string | null;
+        };
+        /**
+         * InsuranceItem
+         * @description One insurer's premium inside the owner's yearly `other_insurance` row (phase 11 D675,
+         *     §10): a confirmed candidate adds one, a sum typed by hand before is kept as one of type
+         *     `other`. `candidate_id` is the candidate's stable key (services.deductions), None for a
+         *     sum typed by hand.
+         */
+        InsuranceItem: {
+            /**
+             * Insurance Type
+             * @enum {string}
+             */
+            insurance_type: "liability" | "car_liability" | "accident" | "disability" | "term_life" | "supplementary_health" | "other";
+            /** Payee Label */
+            payee_label?: string | null;
+            /** Amount */
+            amount: string;
+            /** Candidate Id */
+            candidate_id?: string | null;
         };
         /** InterestCertified */
         InterestCertified: {
@@ -16342,6 +16366,8 @@ export interface components {
         OtherInsuranceFact: {
             /** Amount */
             amount: string;
+            /** Items */
+            items?: components["schemas"]["InsuranceItem"][] | null;
         };
         /** OverviewAccount */
         OverviewAccount: {
@@ -19934,6 +19960,8 @@ export interface components {
              */
             withdrawn: boolean;
             from_proposal?: components["schemas"]["ProposalOrigin"] | null;
+            /** From Candidate */
+            from_candidate?: string | null;
             /**
              * Id
              * Format: uuid
@@ -19980,6 +20008,8 @@ export interface components {
              */
             withdrawn: boolean;
             from_proposal?: components["schemas"]["ProposalOrigin"] | null;
+            /** From Candidate */
+            from_candidate?: string | null;
         };
         /**
          * ReturnInputEvidence
@@ -20054,6 +20084,8 @@ export interface components {
              */
             withdrawn: boolean;
             from_proposal?: components["schemas"]["ProposalOrigin"] | null;
+            /** From Candidate */
+            from_candidate?: string | null;
             /**
              * Id
              * Format: uuid
@@ -20685,6 +20717,16 @@ export interface components {
          * @enum {string}
          */
         SeriesSource: "code" | "ai" | "mark";
+        /**
+         * ServiceItem
+         * @description One position of a §35a row (phase 11 §10): its label as printed and its amount.
+         */
+        ServiceItem: {
+            /** Label */
+            label: string;
+            /** Amount */
+            amount: string;
+        };
         /** ServicePeriod */
         ServicePeriod: {
             /**
@@ -21676,6 +21718,8 @@ export interface components {
              * @default false
              */
             withdrawn: boolean;
+            /** From Candidate */
+            from_candidate?: string | null;
             /**
              * Id
              * Format: uuid
@@ -21730,6 +21774,8 @@ export interface components {
              * @default false
              */
             withdrawn: boolean;
+            /** From Candidate */
+            from_candidate?: string | null;
         };
         /**
          * TaxInputKind

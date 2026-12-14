@@ -256,7 +256,7 @@ def create_tax_input(ctx: CommandContext, property_id: UUID, data: TaxInputCreat
             insert(tax_input_table)
             .values(
                 workspace_id=ctx.workspace_id,
-                **data.model_dump(exclude={"value"}),
+                **data.model_dump(exclude={"value", "from_candidate"}),
                 value=data.value.model_dump(mode="json"),
                 recorded_at=ctx.now,
                 recorded_by=user_id(ctx),

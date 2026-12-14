@@ -609,6 +609,10 @@ class TaxInputCreate(Schema):
     # phase 4b D110: the previous year's row this one was confirmed from (private_cost only)
     carried_from_id: UUID | None = None
     withdrawn: bool = False
+    # Phase 11 §11 (D675): the deduction candidate (its stable key) this row confirms, a
+    # private_cost only. Checked and recorded on the candidate under the workspace lock, never
+    # stored on the row.
+    from_candidate: UUID | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="before")
     @classmethod
@@ -641,6 +645,10 @@ class TaxInputCreate(Schema):
             )
         if self.withdrawn and self.supersedes_id is None:
             problems.append("a withdrawal supersedes the row it withdraws")
+        if self.from_candidate is not None and (
+            k is not TaxInputKind.PRIVATE_COST or self.withdrawn
+        ):
+            problems.append("from_candidate belongs to a new private_cost row only")
         if problems:
             raise ValueError(f"{TAX_INPUT_SCOPE_INVALID}: {'; '.join(problems)}")
         if (

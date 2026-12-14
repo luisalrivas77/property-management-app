@@ -17,14 +17,21 @@ Phase 4b (docs/phases/phase-4b.md §4, D99, D110): the Anlage N rule set of a ye
 `tax.no_rule_set`); and the yearly questions, from `questionnaire/<year>.yaml`, with the
 tariff's latest-year fallback marked `reused_from` (the screen then shows
 `questionnaire_provisional`).
+
+Phase 11 (docs/phases/phase-11.md §5, D674): the deduction catalogue of a year, from
+`deductions/<year>.yaml`, with the tariff's latest-year fallback marked `reused_from`. Each
+kind's `limits` are paths into the year's tariff and Anlage N rule set; the loader resolves
+every one and fails (ValueError `deduction.limit_path_missing`) when one does not.
 """
 
+from decimal import Decimal
 from functools import cache
 from importlib.resources import files
 
 import yaml
 
 from hausbuch.rules.errors import PROJECTION_NO_RULE_SET, TARIFF_NO_FILE, TAX_NO_RULE_SET, RuleError
+from hausbuch.schemas.deductions import DeductionCatalogue
 from hausbuch.schemas.employment import AnlageNRuleSet, Questionnaire
 from hausbuch.schemas.field_help import FieldHelp
 from hausbuch.schemas.performance import Tariff
@@ -35,6 +42,7 @@ _TARIFFS = files("hausbuch.rules.tax") / "tariffs"
 _ANLAGE_N = files("hausbuch.rules.tax") / "anlage_n"
 _QUESTIONNAIRES = files("hausbuch.rules.tax") / "questionnaire"
 _FIELD_HELP = files("hausbuch.rules.tax") / "field_help"
+_DEDUCTIONS = files("hausbuch.rules.tax") / "deductions"
 
 
 def _years(directory) -> tuple[int, ...]:
@@ -186,3 +194,62 @@ def field_help(tax_year: int) -> FieldHelp:
     if year == tax_year:
         return own
     return FieldHelp.model_validate(own.model_dump() | {"tax_year": tax_year, "reused_from": year})
+
+
+def deduction_years() -> tuple[int, ...]:
+    """The tax years that have a deduction catalogue file, ascending."""
+    return _years(_DEDUCTIONS)
+
+
+LIMIT_PATH_MISSING = "deduction.limit_path_missing"
+
+
+def resolve_limit(path: str, tax_year: int):
+    """The figure a catalogue path names (`tariff.<field>...` or `anlage_n.<field>...`) in
+    `tax_year`'s files, the Anlage N rule set's latest-year fallback included. ValueError
+    deduction.limit_path_missing when the path names no figure."""
+    root, _, rest = path.partition(".")
+    if root == "tariff":
+        node: object = tariff(tax_year)
+    elif root == "anlage_n":
+        node = anlage_n_or_latest(tax_year)
+    else:
+        raise ValueError(f"{LIMIT_PATH_MISSING}: {path!r} starts with neither tariff nor anlage_n")
+    for name in rest.split(".") if rest else []:
+        node = getattr(node, name, None)
+        if node is None:
+            raise ValueError(f"{LIMIT_PATH_MISSING}: {path!r} names nothing in {tax_year}")
+    if isinstance(node, bool) or not isinstance(node, Decimal):
+        raise ValueError(f"{LIMIT_PATH_MISSING}: {path!r} is no figure in {tax_year}")
+    return node
+
+
+def check_limits(catalogue: DeductionCatalogue) -> DeductionCatalogue:
+    """Every kind's limit paths resolve in the catalogue's year (D674); returns it."""
+    for kind in catalogue.kinds:
+        if kind.limits is None:
+            continue
+        for path in (kind.limits.rate, kind.limits.cap):
+            if path is not None:
+                resolve_limit(path, catalogue.tax_year)
+    return catalogue
+
+
+@cache
+def deductions(tax_year: int) -> DeductionCatalogue:
+    """The deduction catalogue of `tax_year` (D674); for a year without a file, the latest
+    earlier file with tax_year set to the year asked for and reused_from to the file's year,
+    as the tariff (D81). Before every file: RuleError tax.no_rule_set. Cached."""
+    earlier = [y for y in deduction_years() if y <= tax_year]
+    if not earlier:
+        raise RuleError(TAX_NO_RULE_SET, f"no deduction catalogue for {tax_year} or earlier")
+    year = earlier[-1]
+    data = yaml.safe_load((_DEDUCTIONS / f"{year}.yaml").read_text(encoding="utf-8"))
+    own = DeductionCatalogue.model_validate(data)
+    if own.tax_year != year or own.reused_from is not None:
+        raise ValueError(f"deductions/{year}.yaml declares tax_year {own.tax_year}")
+    if year != tax_year:
+        own = DeductionCatalogue.model_validate(
+            own.model_dump() | {"tax_year": tax_year, "reused_from": year}
+        )
+    return check_limits(own)

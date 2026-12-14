@@ -1,10 +1,10 @@
 # Phase 11 spec: Absetzbares finden — the app looks for costs that lower the tax
 
-Dec 14, 2026 · **Status: spec drafted 14 Dec 2026 by the architect on Luis's go of that day (build plan from 14 Dec 2026, point 2; the parked idea „Help finding deductible costs“ of 19 Nov 2026). Nothing is built: no schema, migration, rule data, fixture or eval case exists yet; this file names them and step 0 writes them.**
+Dec 14, 2026 · **Status: spec drafted 14 Dec 2026 by the architect on Luis's go of that day (build plan from 14 Dec 2026, point 2; the parked idea „Help finding deductible costs“ of 19 Nov 2026). Luis's go for steps 0 and 1 came the same day; step 0 is written (see its row and § As built at the end).**
 
 | Step | What | State |
 | --- | --- | --- |
-| 0 | Spec PR: `schemas/deductions.py`, migration `0076_deduction_candidate` (the next free number on 14 Dec 2026; check again when the PR is opened), `rules/tax/deductions/2026.yaml`, the five fixture files of §13, the eval cases of §14 without recordings | not started |
+| 0 | Spec PR: `schemas/deductions.py`, migration `0076_deduction_candidate` (the next free number on 14 Dec 2026; check again when the PR is opened), `rules/tax/deductions/2026.yaml`, the five fixture files of §13, the eval cases of §14 without recordings | **built 14 Dec 2026** (migration 0076; the readings of the spec it took are in § As built) |
 | 1 | Rules and reads without a model: catalogue loader, code matchers, the decision rule, the stored decisions, the API | not started |
 | 2 | Documents: the extra fields of five document kinds, the own-home statement, candidates from documents | not started |
 | 3 | The model flag behind the consent switch, its eval recorded for both providers | not started |
@@ -268,3 +268,22 @@ Phase 12's questions continue from Q-O415.
 - Q-O413: superseded by Luis's answer to phase 12 Q-O420: everything that applies to the household is built, so illness and health costs, church tax and the other reminders become computed deductions in the order the filing needs them, not one after another by choice.
 - Q-O414: (a), the year the statement arrived (orchestrator's default; one rule).
 
+
+
+## As built
+
+### Step 0 (14 Dec 2026)
+
+Written: `schemas/deductions.py`; migration `0076_deduction_candidate` (with `deduction_scan`); `rules/tax/deductions/2026.yaml` with its loader `registry.deductions` (a year without a file reuses the latest, marked `reused_from`; every `limits` path is resolved on load, `deduction.limit_path_missing`); `ReturnInputCreate.from_candidate`, `TaxInputCreate.from_candidate`, `OtherInsuranceFact.items`, `HouseholdServicesFact.items` and `service_text`; `DocumentSubtype.own_home_costs_statement` (code-only until step 2, so the classifier's schema and its recordings stay as they are); `EntityType.deduction` and the five `deduction.*` events; the five fixtures in `backend/tests/fixtures/phase11/` with their shapes in `tests/fixture_models_phase11.py`; the eval cases in `tests/evals/flag_cases.py` (40, no recordings).
+
+Readings of the spec this step took (each is a choice the spec left open; change the spec to change them):
+
+1. **Candidate identity.** A candidate's key is a uuid5 of its tax year, kind and subject (`rules/tax/deductions/matchers.candidate_key`). Code finds candidates on every read and stores nothing until a person decides; the key ties a decision to the candidate found again. One root row per key (a partial unique index); a row supersedes only a row of its own key.
+2. **The subject of a bank line is its transaction**, stored with the allocation it was decided on (`transaction_id` and `allocation_id`; §9 names `allocation_id` only). A re-booking supersedes the allocation and books a new one, so a key built from the allocation would bring a dismissed candidate back after every re-booking.
+3. **`group_key` also names the two summed candidates of code**: the telecom bills of an owner's year (`telecom:<owner>`) and an insurer's premiums of the year (`payee:<payee key>:<owner>`), besides the D293 group and payee of §9 (`booked:<group>:<payee key>`, with `deduction_key` `d293_<group>`).
+4. **A document's rows go with the document.** The table is append-only like `return_input`, but „Dokument löschen“ (phase 2 D193) cascades to its rows: the new trigger function `forbid_mutation_unless_cascade` lets a DELETE through only inside a foreign key's cascade (`pg_trigger_depth() > 1`); a direct DELETE, UPDATE or TRUNCATE stays refused, for the owner too.
+5. **`needs` of `weak_signal_above_threshold`** is `professional_share`, not `work_share`: §5 and `EquipmentFact` call the field so, and the loader refuses a name the target lacks (`needs_name_must_exist_on_target`).
+6. **Room left is after the candidate** (`handwerker_cap_reached` shows 0.00 once the cap is reached), in the cap's own unit (`credit`, `deduction`, `monthly`).
+7. **The reminder kinds of §4** (außergewöhnliche Belastungen and the rest) are not in the YAML: they have no target fact, and the catalogue refuses a kind without one. They stay the guide's points.
+8. **The weak signals' thresholds** in `2026.yaml` (electronics 100 €, software and books 50 €, home and online shopping 150 €) are first guesses, data to be tuned on the closing (§16).
+9. **§35a word lists not verified against the BMF letter.** The BMF's handbook sites answered HTTP 503 on 14 Dec 2026, so Anlage 1 of the BMF letter of 9 Nov 2016 could not be read; every `statement_words` entry carries `UNVERIFIED` in its source. The laws the catalogue quotes (`basis.sentence_de`) were read on gesetze-im-internet.de that day. §150 Abs. 7 S. 2 AO is not used by this phase.

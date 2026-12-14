@@ -1,0 +1,71 @@
+# Phase 11 §5, §13 (D674): the deduction catalogue as rule data per tax year, loaded by
+# rules/tax/registry.deductions. A case with `add_kinds` validates `base` with those kinds
+# added (and resolves their limit paths in `year`); a case without loads the registry's file.
+# `error` is the code the refusal's message carries.
+
+base:
+  tax_year: 2026
+  version: "fixture.1"
+  flag_min_confidence: "0.6"
+  min_amount: "10.00"
+  never_codes: [hh_credit_card]
+  kinds:
+    - key: training
+      label_de: Fortbildung
+      label_en: Training
+      group: arbeit
+      basis: {paragraph: "§9 Abs. 1 S. 1 EStG", sentence_de: "Werbungskosten sind …", source_url: "https://www.gesetze-im-internet.de/estg/__9.html", read_on: 2026-12-14}
+      target: {table: return_input, kind: training}
+      scope: owner
+      signals: [{codes: [hh_work_education]}]
+      form: {form: anlage_n, line_key: training.total}
+
+cases:
+  - name: catalogue_loads_2026
+    year: 2026
+    kinds_at_least: 14
+
+  - name: unknown_target_refused
+    add_kinds:
+      - key: laptop_bonus
+        label_de: Laptop
+        label_en: Laptop
+        group: arbeit
+        basis: {paragraph: "§9", sentence_de: "…", source_url: "https://www.gesetze-im-internet.de/estg/__9.html", read_on: 2026-12-14}
+        target: {table: return_input, kind: laptop}
+        scope: owner
+        form: {form: anlage_n}
+    error: deduction.unknown_target
+
+  - name: limit_path_missing_refused
+    add_kinds:
+      - key: services_handwerker
+        label_de: Handwerker
+        label_en: Tradesmen
+        group: haushalt
+        basis: {paragraph: "§35a Abs. 3", sentence_de: "…", source_url: "https://www.gesetze-im-internet.de/estg/__35a.html", read_on: 2026-12-14}
+        target: {table: return_input, kind: household_services, preset: {service_class: handwerker}}
+        scope: household
+        needs: [labour_cost]
+        limits: {rate: tariff.household_services.rate, cap: tariff.household_services.craftsmen, unit: credit}
+        form: {form: haushaltsnahe}
+    error: deduction.limit_path_missing
+
+  - name: model_kind_without_question_refused
+    add_kinds:
+      - key: other_expense
+        label_de: Weitere Werbungskosten
+        label_en: Other work costs
+        group: arbeit
+        basis: {paragraph: "§9 Abs. 1 S. 1", sentence_de: "…", source_url: "https://www.gesetze-im-internet.de/estg/__9.html", read_on: 2026-12-14}
+        target: {table: return_input, kind: other_expense, preset: {expense_class: other}}
+        scope: owner
+        model_flag: true
+        model_hint_de: "Bewerbungskosten"
+        form: {form: anlage_n}
+    error: deduction.model_kind_without_question
+
+  - name: year_without_file_reuses_latest_marked
+    year: 2027
+    reused_from: 2026
+    kinds_at_least: 14

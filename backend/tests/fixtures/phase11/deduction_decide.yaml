@@ -1,0 +1,265 @@
+# Phase 11 §8, D679, D680, §10: the decision rule (rules/tax/deductions/decide.py) and the
+# pure pieces beside it. Invented owners, payees and amounts only.
+#
+# `rule: decide` (the default): each candidate as the finder found it, with what the person
+# filled in its value, against the world's current rows (`pay`: the owner's expected gross
+# pay, the pay source Anlage N needs), the stored decisions and `gde` (the donation ceiling).
+# A case without candidates runs the finder on its lines first. `amount` is what the rule
+# counts for the candidate (the Werbungskosten item, the §35a credit, the Vorsorge part, the
+# Anlage V line's amount) as the rule run with minus without it; `room_left` the room under
+# the kind's cap after it (§8.3, read as „after“: handwerker_cap_reached shows 0.00 once the
+# cap is reached); `effect` only where the rule's own figure does not move (0.00 with its
+# code). Every figure is from tariffs/2026.yaml and anlage_n/2026.yaml:
+#   §35a Handwerker: 20 % of the labour, credit at most 1,200.00.
+#   Work equipment: computer full in the year; furniture 156 months, gross over 800 € net →
+#     1,190.00 × 10 ÷ 156 = 76.28 (bought March: 10 months of 2026).
+#   Telecom: min(479.88 × 20 % = 95.98, 12 × 20.00 = 240.00) = 95.98, room 144.02.
+#   Arbeitnehmer-Pauschbetrag 1,230.00: 500.00 typed + 370.00 = 870.00 → gap 360.00.
+#   Other insurance: cap 1,900.00; KV basis cents(4,000.00 × 0.96) + 900.00 = 4,740.00 fills it.
+
+cases:
+  # --- §35a -----------------------------------------------------------------------------
+  - name: handwerker_within_cap
+    candidates:
+      - {id: c1, kind: services_handwerker, payee: Malerbetrieb Muster, paid: "2400.00",
+         value: {service_class: handwerker, labour_cost: "1800.00", paid_to_account: true, source: own_invoice, payee_label: Malerbetrieb Muster}}
+    expect:
+      - {state: ready, missing: [], amount: "360.00", room_left: {cap: "1200.00", rate: "0.20", left: "840.00", unit: credit}}
+
+  - name: handwerker_cap_reached
+    world:
+      rows:
+        - {id: r1, kind: household_services, value: {service_class: handwerker, labour_cost: "5500.00", paid_to_account: true, source: own_invoice, payee_label: Dachdecker Beispiel}}
+    candidates:
+      - {id: c1, kind: services_handwerker, payee: Malerbetrieb Muster, paid: "1300.00",
+         value: {service_class: handwerker, labour_cost: "1000.00", paid_to_account: true, source: own_invoice, payee_label: Malerbetrieb Muster}}
+    expect:
+      - {state: ready, amount: "100.00", room_left: {cap: "1200.00", rate: "0.20", left: "0.00", unit: credit}}
+
+  - name: handwerker_cash_not_deductible
+    candidates:
+      - {id: c1, kind: services_handwerker, payee: Fliesenleger Muster, paid: "650.00", paid_in_cash: true,
+         value: {service_class: handwerker, labour_cost: "400.00", paid_to_account: true, source: own_invoice, payee_label: Fliesenleger Muster}}
+    expect:
+      - {state: not_deductible, state_code: deduction.cash_payment}
+
+  # --- Work equipment and the Pauschbetrag -----------------------------------------------
+  - name: equipment_computer_full_in_year
+    world: {pay: {A: "52000.00"}}
+    candidates:
+      - {id: c1, kind: work_equipment, owner: A, payee: Elektronikmarkt Beispiel, paid: "1299.00",
+         value: {label: Laptop, item_class: computer, gross: "1299.00", bought_on: "2026-03-13", professional_share: {numerator: 1, denominator: 1}}}
+    expect:
+      - {state: ready, missing: [], amount: "1299.00", line_key: equipment.total}
+
+  - name: equipment_desk_spread
+    world: {pay: {A: "52000.00"}}
+    candidates:
+      - {id: c1, kind: work_equipment, owner: A, payee: Büromöbel Beispiel, paid: "1190.00", first_date: 2026-03-05,
+         value: {label: Schreibtisch, item_class: furniture, gross: "1190.00", bought_on: "2026-03-05", professional_share: {numerator: 1, denominator: 1}}}
+    expect:
+      - {state: ready, amount: "76.28", effect: "0.00", effect_code: deduction.below_allowance,
+         effect_params: {allowance: "1230.00", itemised: "76.28", gap: "1153.72"}}
+
+  - name: equipment_work_share
+    world: {pay: {A: "52000.00"}}
+    candidates:
+      - {id: c1, kind: work_equipment, owner: A, payee: Elektronikmarkt Beispiel, paid: "1299.00",
+         value: {label: Laptop, item_class: computer, gross: "1299.00", bought_on: "2026-03-13", professional_share: {numerator: 3, denominator: 5}}}
+    expect:
+      - {state: ready, amount: "779.40", effect: "0.00", effect_code: deduction.below_allowance,
+         effect_params: {allowance: "1230.00", itemised: "779.40", gap: "450.60"}}
+
+  - name: werbungskosten_below_allowance
+    world:
+      pay: {A: "52000.00"}
+      rows:
+        - {id: r1, owner: A, kind: training, value: {label: Sprachkurs, amount: "500.00"}}
+    candidates:
+      - {id: c1, kind: work_equipment, owner: A, payee: Elektronikmarkt Beispiel, paid: "370.00",
+         value: {label: Monitor, item_class: computer, gross: "370.00", bought_on: "2026-03-13", professional_share: {numerator: 1, denominator: 1}}}
+    expect:
+      - {state: ready, amount: "370.00", effect: "0.00", effect_code: deduction.below_allowance,
+         effect_params: {allowance: "1230.00", itemised: "870.00", gap: "360.00"}}
+
+  - name: telecom_rule
+    world: {pay: {A: "52000.00"}}
+    candidates:
+      - {id: c1, kind: telecom, owner: A, payee: Mobilfunk Muster GmbH, paid: "479.88", value: {bills_year: "479.88", months: 12}}
+    expect:
+      - {state: ready, amount: "95.98", room_left: {cap: "240.00", rate: "0.20", left: "144.02", unit: monthly},
+         effect: "0.00", effect_code: deduction.below_allowance, effect_params: {allowance: "1230.00", itemised: "95.98", gap: "1134.02"}}
+
+  # --- Insurance --------------------------------------------------------------------------
+  - name: other_insurance_cap_full
+    world:
+      rows:
+        - {id: w1, owner: A, kind: wage_certificate, document: lstb,
+           value: {period_from: "2026-01-01", period_to: "2026-12-31", employer: Arbeitgeber Muster GmbH, tax_class: 4,
+                   gross: "52000.00", income_tax: "8000.00", health_employee: "4000.00", care_employee: "900.00", pension_employee: "4836.00"}}
+    candidates:
+      - {id: c1, kind: other_insurance, owner: A, payee: Haftpflicht Muster Versicherung AG, paid: "96.00",
+         value: {amount: "96.00", items: [{insurance_type: liability, payee_label: Haftpflicht Muster Versicherung AG, amount: "96.00", candidate_id: c1}]}}
+    expect:
+      - {state: ready, amount: "0.00", room_left: {cap: "1900.00", left: "0.00", unit: deduction},
+         effect: "0.00", effect_code: deduction.cap_full}
+
+  - name: insurance_typed_total_asks_first
+    world:
+      rows:
+        - {id: r1, owner: A, kind: other_insurance, value: {amount: "420.00"}}
+    candidates:
+      - {id: c1, kind: other_insurance, owner: A, payee: Kfz Versicherung Beispiel, paid: "54.30",
+         value: {amount: "54.30", items: [{insurance_type: car_liability, payee_label: Kfz Versicherung Beispiel, amount: "54.30", candidate_id: c1}]}}
+    expect:
+      - {state: maybe_covered, maybe_covered_by: [r1], state_params: {typed: "420.00"}}
+
+  - name: insurance_second_payee_joins_the_row
+    world:
+      rows:
+        - {id: r1, owner: A, kind: other_insurance,
+           value: {amount: "96.00", items: [{insurance_type: liability, payee_label: Haftpflicht Muster Versicherung AG, amount: "96.00", candidate_id: c1}]}}
+        - {id: r2, owner: A, kind: other_insurance, supersedes: r1,
+           value: {amount: "150.30", items: [{insurance_type: liability, payee_label: Haftpflicht Muster Versicherung AG, amount: "96.00", candidate_id: c1},
+                                             {insurance_type: car_liability, payee_label: Kfz Versicherung Beispiel, amount: "54.30", candidate_id: c2}]}}
+    stored:
+      - {candidate: c1, kind: other_insurance, status: confirmed, return_input: r1}
+      - {candidate: c2, kind: other_insurance, status: confirmed, return_input: r2}
+    candidates:
+      - {id: c1, kind: other_insurance, owner: A, payee: Haftpflicht Muster Versicherung AG, paid: "96.00",
+         value: {amount: "96.00", items: [{payee_label: Haftpflicht Muster Versicherung AG, amount: "96.00", candidate_id: c1}]}}
+      - {id: c2, kind: other_insurance, owner: A, payee: Kfz Versicherung Beispiel, paid: "54.30",
+         value: {amount: "54.30", items: [{payee_label: Kfz Versicherung Beispiel, amount: "54.30", candidate_id: c2}]}}
+    expect:
+      - {state: confirmed, return_input: r1}
+      - {state: confirmed, return_input: r2}
+
+  - name: insurance_second_payee_merge
+    rule: merge_insurance
+    row: {id: r1, owner: A, kind: other_insurance,
+          value: {amount: "96.00", items: [{insurance_type: liability, payee_label: Haftpflicht Muster Versicherung AG, amount: "96.00", candidate_id: c1}]}}
+    item: {insurance_type: car_liability, payee_label: Kfz Versicherung Beispiel, amount: "54.30", candidate_id: c2}
+    expect:
+      amount: "150.30"
+      items:
+        - {insurance_type: liability, payee_label: Haftpflicht Muster Versicherung AG, amount: "96.00", candidate_id: c1}
+        - {insurance_type: car_liability, payee_label: Kfz Versicherung Beispiel, amount: "54.30", candidate_id: c2}
+
+  - name: insurance_typed_total_kept_as_other
+    rule: merge_insurance
+    row: {id: r1, owner: A, kind: other_insurance, value: {amount: "420.00"}}
+    item: {insurance_type: car_liability, payee_label: Kfz Versicherung Beispiel, amount: "54.30", candidate_id: c2}
+    expect:
+      amount: "474.30"
+      items:
+        - {insurance_type: other, amount: "420.00"}
+        - {insurance_type: car_liability, payee_label: Kfz Versicherung Beispiel, amount: "54.30", candidate_id: c2}
+
+  # --- Donations, children ----------------------------------------------------------------
+  - name: donation_over_300_needs_receipt
+    candidates:
+      - {id: c1, kind: donation, payee: Welthungerhilfe Beispiel, paid: "350.00",
+         value: {expense_class: donation, amount: "350.00", recipient_label: Welthungerhilfe Beispiel}}
+    expect:
+      - {state: needs_input, state_code: deduction.receipt_needed, state_params: {limit: "300.00"}, missing: [document_id]}
+
+  - name: childcare_child_too_old
+    world:
+      rows:
+        - {id: k1, kind: child, tax_year: 2010, value: {born_on: "2010-05-01"}}
+    candidates:
+      - {id: c1, kind: childcare, payee: Hort Muster, paid: "180.00",
+         value: {amount: "180.00", paid_to_account: true, payee_label: Hort Muster}}
+    expect:
+      - {state: not_deductible, state_code: deduction.child_too_old}
+
+  # --- D679 and the stored decisions -------------------------------------------------------
+  - name: maybe_covered_same_amount
+    world:
+      rows:
+        - {id: r1, owner: A, kind: work_equipment, value: {label: Laptop, item_class: computer, gross: "1299.00", bought_on: "2026-03-12"}}
+    candidates:
+      - {id: c1, kind: work_equipment, owner: A, payee: Elektronikmarkt Beispiel, paid: "1299.00", first_date: 2026-03-13,
+         value: {label: Elektronikmarkt Beispiel, gross: "1299.00", bought_on: "2026-03-13"}}
+    expect:
+      - {state: maybe_covered, maybe_covered_by: [r1]}
+
+  - name: link_writes_no_fact
+    world:
+      rows:
+        - {id: r1, owner: A, kind: training, value: {label: Sprachkurs, amount: "500.00"}}
+    stored:
+      - {candidate: c1, kind: training, status: linked, return_input: r1}
+    candidates:
+      - {id: c1, kind: training, owner: A, payee: Sprachschule Muster, paid: "500.00", value: {label: Sprachschule Muster, amount: "500.00"}}
+    expect:
+      - {state: linked, return_input: r1}
+
+  - name: confirmed_then_fact_withdrawn_reopens
+    world:
+      rows:
+        - {id: r1, owner: A, kind: training, value: {label: Sprachschule Muster, amount: "500.00"}}
+        - {id: r2, owner: A, kind: training, supersedes: r1, withdrawn: true, value: {label: Sprachschule Muster, amount: "500.00"}}
+    stored:
+      - {candidate: c1, kind: training, status: confirmed, return_input: r1}
+    candidates:
+      - {id: c1, kind: training, owner: A, payee: Sprachschule Muster, paid: "500.00", value: {label: Sprachschule Muster, amount: "500.00"}}
+    expect:
+      - {state: ready, missing: []}
+
+  - name: dismissed_does_not_return
+    stored:
+      - {candidate: c1, kind: work_equipment, status: dismissed, dismiss_reason: private}
+    candidates:
+      - {id: c1, kind: work_equipment, owner: A, payee: Elektronikmarkt Beispiel, paid: "1299.00",
+         value: {label: Elektronikmarkt Beispiel, gross: "1299.00", bought_on: "2026-03-13"}}
+    expect:
+      - {state: dismissed, dismiss_reason: private}
+
+  - name: dismissed_booked_group_returns_with_growth
+    rule: booked_dismissal
+    proposals:
+      - {group: donation, payee: Kinderhilfe Muster e.V., difference: "180.00"}
+      - {group: childcare, payee: Kita Sonnenschein, difference: "400.00"}
+    dismissed:
+      - {group: donation, payee: Kinderhilfe Muster e.V., difference: "120.00"}
+      - {group: childcare, payee: Kita Sonnenschein, difference: "400.00"}
+    expect: ["60.00", "0.00"]
+
+  # --- The rental -------------------------------------------------------------------------
+  - name: rental_private_cost_lands_on_anlage_v
+    candidates:
+      - {id: c1, kind: rental_private_cost, property: P, payee: Gebaeudeversicherung Nord, paid: "142.80",
+         value: {cost_class: other, label: Gebaeudeversicherung Nord, amount: "142.80"}}
+    expect:
+      - {state: ready, missing: [], amount: "142.80", line_key: wk.other}
+
+  - name: rental_uncounted_covered_after_rebook
+    world:
+      accounts: [{id: miete, purpose: rental, owners: [A, B]}]
+      lines:
+        # the 64.90 of rental_uncounted_other_expense, re-booked from other_expense to repairs
+        - {id: o1, account: miete, booked_on: 2026-09-12, amount: "-64.90", category: repairs, payee: Baumarkt Beispiel, property: P}
+    expect: []
+
+  # --- The catalogue and the year ---------------------------------------------------------
+  - name: needs_name_must_exist_on_target
+    rule: catalogue_kind
+    kind:
+      key: work_equipment
+      label_de: Arbeitsmittel
+      label_en: Work equipment
+      group: arbeit
+      basis: {paragraph: "§9 Abs. 1 S. 3 Nr. 6", sentence_de: "…", source_url: "https://www.gesetze-im-internet.de/estg/__9.html", read_on: 2026-12-14}
+      target: {table: return_input, kind: work_equipment}
+      scope: owner
+      needs: [work_share, item_class]
+      form: {form: anlage_n}
+    error: deduction.needs_unknown
+
+  - name: tax_year_is_payment_year
+    rule: tax_year
+    document_date: 2025-12-28
+    paid_on: 2026-01-04
+    received_on: 2026-01-10
+    expect: 2026

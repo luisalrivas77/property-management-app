@@ -48,8 +48,9 @@ def test_same_tables(reflected):
     # 0070 one (phase 10 §7.41 (a): tenant_iban, D575),
     # 0071 one (phase 10 §7.47 2: account_extra_iban, D635),
     # 0073 one (phase 10 §7.59 4: ai_health, D668),
-    # 0074 one (phase 10 §7.55 3: payee_name, D660)
-    assert len(metadata.tables) == 77
+    # 0074 one (phase 10 §7.55 3: payee_name, D660),
+    # 0076 two (phase 11 §9: deduction_candidate, deduction_scan, D678)
+    assert len(metadata.tables) == 79
 
 
 @pytest.mark.parametrize("table", sorted(metadata.tables))

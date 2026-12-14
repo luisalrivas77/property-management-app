@@ -25014,7 +25014,8 @@
           "exchange_export",
           "distribution_note",
           "securities_transfer",
-          "chain_sync"
+          "chain_sync",
+          "own_home_costs_statement"
         ],
         "title": "DocumentSubtype",
         "description": "Finer typing where retention or the AfA basis depends on it."
@@ -25617,7 +25618,8 @@
           "household_scenario",
           "health",
           "plan",
-          "household"
+          "household",
+          "deduction"
         ],
         "title": "EntityType",
         "description": "Entities that carry events. Also the prefix of every event type."
@@ -27332,7 +27334,12 @@
           "household.mark_recorded",
           "household.spending_judged",
           "household.budget_keep_recorded",
-          "household.payee_named"
+          "household.payee_named",
+          "deduction.found",
+          "deduction.confirmed",
+          "deduction.linked",
+          "deduction.dismissed",
+          "deduction.reopened"
         ],
         "title": "EventType"
       },
@@ -36204,6 +36211,34 @@
               }
             ],
             "title": "Payee Label"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ServiceItem"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          },
+          "service_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Text"
           }
         },
         "additionalProperties": false,
@@ -37327,6 +37362,61 @@
         ],
         "title": "InitialRent",
         "description": "The first rent row, recorded with the tenancy (reason 'initial')."
+      },
+      "InsuranceItem": {
+        "properties": {
+          "insurance_type": {
+            "type": "string",
+            "enum": [
+              "liability",
+              "car_liability",
+              "accident",
+              "disability",
+              "term_life",
+              "supplementary_health",
+              "other"
+            ],
+            "title": "Insurance Type"
+          },
+          "payee_label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee Label"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "candidate_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "insurance_type",
+          "amount"
+        ],
+        "title": "InsuranceItem",
+        "description": "One insurer's premium inside the owner's yearly `other_insurance` row (phase 11 D675,\n§10): a confirmed candidate adds one, a sum typed by hand before is kept as one of type\n`other`. `candidate_id` is the candidate's stable key (services.deductions), None for a\nsum typed by hand."
       },
       "InterestCertified": {
         "properties": {
@@ -42150,6 +42240,21 @@
             "type": "string",
             "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Amount"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/InsuranceItem"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
           }
         },
         "additionalProperties": false,
@@ -51449,6 +51554,18 @@
               }
             ]
           },
+          "from_candidate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Candidate"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -51637,6 +51754,18 @@
                 "type": "null"
               }
             ]
+          },
+          "from_candidate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Candidate"
           }
         },
         "additionalProperties": false,
@@ -51920,6 +52049,18 @@
                 "type": "null"
               }
             ]
+          },
+          "from_candidate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Candidate"
           },
           "id": {
             "type": "string",
@@ -53466,6 +53607,29 @@
         ],
         "title": "SeriesSource",
         "description": "Who found a series (phase 10 §7.18 (f) 3, D335): `code` D296's detection, `ai` a\nsubscription the AI recognised on a payee the code finds no series for („KI: Abo“)."
+      },
+      "ServiceItem": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "amount"
+        ],
+        "title": "ServiceItem",
+        "description": "One position of a §35a row (phase 11 §10): its label as printed and its amount."
       },
       "ServicePeriod": {
         "properties": {
@@ -55920,6 +56084,18 @@
             "title": "Withdrawn",
             "default": false
           },
+          "from_candidate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Candidate"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -56113,6 +56289,18 @@
             "type": "boolean",
             "title": "Withdrawn",
             "default": false
+          },
+          "from_candidate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Candidate"
           }
         },
         "additionalProperties": false,
