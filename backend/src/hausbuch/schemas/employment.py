@@ -486,8 +486,44 @@ class OtherExpenseFact(Schema):
         return self
 
 
+InsuranceType = Literal[
+    "liability",
+    "car_liability",
+    "accident",
+    "disability",
+    "term_life",
+    "supplementary_health",
+    "other",
+]
+
+
+class InsuranceItem(Schema):
+    """One insurer's premium inside the owner's yearly `other_insurance` row (phase 11 D675,
+    §10): a confirmed candidate adds one, a sum typed by hand before is kept as one of type
+    `other`. `candidate_id` is the candidate's stable key (services.deductions), None for a
+    sum typed by hand."""
+
+    insurance_type: InsuranceType
+    payee_label: str | None = Field(
+        default=None, min_length=1, max_length=120, exclude_if=lambda v: v is None
+    )
+    amount: NonNegativeMoney
+    candidate_id: UUID | None = Field(default=None, exclude_if=lambda v: v is None)
+
+
 class OtherInsuranceFact(Schema):
     amount: NonNegativeMoney  # §10 Abs. 1 Nr. 3a premiums beyond health, care and AV
+    # Phase 11 §10: the insurers the sum is made of. When present, `amount` is their sum, so
+    # the rule of phase 4b §5.7 reads `amount` as before; a row without items is a typed sum.
+    items: list[InsuranceItem] | None = Field(
+        default=None, max_length=50, exclude_if=lambda v: v is None
+    )
+
+    @model_validator(mode="after")
+    def _items_sum(self) -> Self:
+        if self.items is not None and sum((i.amount for i in self.items), _ZERO) != self.amount:
+            raise ValueError("amount is the sum of the items")
+        return self
 
 
 class ReplacementFact(Schema):
@@ -524,6 +560,13 @@ class VorsorgeOverride(Schema):
     krankengeld_entitlement: bool = True
 
 
+class ServiceItem(Schema):
+    """One position of a §35a row (phase 11 §10): its label as printed and its amount."""
+
+    label: str = Field(min_length=1, max_length=120)
+    amount: NonNegativeMoney
+
+
 class ChildcareFact(Schema):
     child_id: UUID  # the child's return_input row
     amount: NonNegativeMoney
@@ -542,6 +585,15 @@ class HouseholdServicesFact(Schema):
     source: Literal["own_invoice", "nebenkostenabrechnung"]
     payee_label: str | None = Field(
         default=None, min_length=1, max_length=120, exclude_if=lambda v: v is None
+    )
+    # Phase 11 §10 (D681): the positions of an own-home statement a row sums (label, the
+    # household's share), and the bill's service text a candidate read; both optional, never
+    # computed with (the rule reads labour_cost).
+    items: list[ServiceItem] | None = Field(
+        default=None, max_length=50, exclude_if=lambda v: v is None
+    )
+    service_text: str | None = Field(
+        default=None, min_length=1, max_length=200, exclude_if=lambda v: v is None
     )
 
 
@@ -757,6 +809,9 @@ class ReturnInputCreate(Schema):
     withdrawn: bool = False
     # Sent by a booked proposal's card only; checked, never stored (create_input leaves it out).
     from_proposal: ProposalOrigin | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Phase 11 §11 (D675): the deduction candidate (its stable key) this row confirms. Checked
+    # and recorded on the candidate under the workspace lock, never stored on the row.
+    from_candidate: UUID | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="before")
     @classmethod
@@ -777,6 +832,8 @@ class ReturnInputCreate(Schema):
             problems.append("a „Kein Arbeitslohn“ row has no document (D195)")
         if self.withdrawn and self.supersedes_id is None:
             problems.append("a withdrawal supersedes the row it withdraws")
+        if self.from_candidate is not None and (self.from_proposal is not None or self.withdrawn):
+            problems.append("a row confirms one candidate or one proposal, never a withdrawal")
         v = self.value
         if isinstance(v, WageCertificate) and v.period_from.year != self.tax_year:
             problems.append("the certificate's period lies in tax_year")

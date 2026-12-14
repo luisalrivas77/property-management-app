@@ -1,0 +1,87 @@
+# Phase 11 §6.2, §7, D676, D677, D684 (phase 11 step 3): what the model flag job may send and
+# what code keeps of its answers. While „Private Konten mit KI zuordnen“ is off no private line
+# is sent (they are counted as held back); a rental-account line is never sent by this job;
+# a line is sent at most once per catalogue version; an answer is dropped when its kind is not
+# a model_flag kind of the catalogue, when its cited_text is not a substring of the line
+# (rules/quote_check.py), or when its confidence is under flag_min_confidence (0.6 in 2026);
+# an amount or any other unknown key in an answer is ignored. Invented payees only. Until step
+# 3 only the shape is checked.
+
+defaults: &accounts
+  - {id: giro, owners: [A]}
+  - {id: miete, purpose: rental, owners: [A, B]}
+
+cases:
+  - name: private_line_consent_off_not_sent
+    consent: false
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: giro, booked_on: 2026-03-02, amount: "-34.90", category: hh_online_shopping, payee: Versandhaus Beispiel, purpose: Bestellung 4711 Fachbuch}
+    expect_sent: []
+    expect_held_back: 1
+
+  - name: private_line_consent_on_fields
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: giro, booked_on: 2026-03-02, amount: "-34.90", category: hh_online_shopping, payee: Versandhaus Beispiel, purpose: Bestellung 4711 Fachbuch}
+    expect_sent: [l1]
+    expect_fields: [line, counterparty_name, purpose, booking_text, amount, booking_date, account_kind, category]
+
+  - name: rental_line_never_sent
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: miete, booked_on: 2026-03-02, amount: "-64.90", category: other_expense, payee: Baumarkt Beispiel, property: P}
+    expect_sent: []
+
+  - name: scanned_once_per_catalogue_version
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: giro, booked_on: 2026-03-02, amount: "-34.90", category: hh_online_shopping, payee: Versandhaus Beispiel}
+        - {id: l2, account: giro, booked_on: 2026-03-04, amount: "-19.90", category: hh_online_shopping, payee: Versandhaus Beispiel}
+    scanned: [l1]
+    expect_sent: [l2]
+
+  - name: kind_outside_catalogue_dropped
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: giro, booked_on: 2026-03-02, amount: "-34.90", category: hh_online_shopping, payee: Versandhaus Beispiel, purpose: Fachbuch Steuerrecht}
+    answers:
+      - {line: 1, kind: party_donation, cited_text: Fachbuch, reason_de: "Ein Fachbuch.", confidence: "0.9"}
+    expect_sent: [l1]
+    expect_stored: []
+
+  - name: reason_must_quote_the_line
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: giro, booked_on: 2026-03-02, amount: "-34.90", category: hh_online_shopping, payee: Versandhaus Beispiel, purpose: Bestellung 4711}
+    answers:
+      - {line: 1, kind: work_equipment, cited_text: Fachbuch Steuerrecht, reason_de: "Ein Fachbuch.", confidence: "0.9"}
+    expect_sent: [l1]
+    expect_stored: []
+
+  - name: amount_in_answer_ignored
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: giro, booked_on: 2026-03-02, amount: "-34.90", category: hh_online_shopping, payee: Versandhaus Beispiel, purpose: Fachbuch Steuerrecht}
+    answers:
+      - {line: 1, kind: work_equipment, cited_text: Fachbuch, reason_de: "Ein Fachbuch für den Beruf.", confidence: "0.9", amount: "34.90", share: "1.0", form_line: "Zeile 41"}
+    expect_sent: [l1]
+    expect_stored:
+      - {line: l1, kind: work_equipment, found_by: model, reason: {text: "Ein Fachbuch für den Beruf.", cited_text: Fachbuch, confidence: "0.9"}}
+
+  - name: below_confidence_not_shown
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: giro, booked_on: 2026-03-02, amount: "-34.90", category: hh_online_shopping, payee: Versandhaus Beispiel, purpose: Fachbuch Steuerrecht}
+    answers:
+      - {line: 1, kind: work_equipment, cited_text: Fachbuch, reason_de: "Vielleicht ein Fachbuch.", confidence: "0.4"}
+    expect_sent: [l1]
+    expect_stored: []

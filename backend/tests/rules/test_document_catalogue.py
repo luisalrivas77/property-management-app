@@ -95,6 +95,10 @@ CATALOGUE = [
     # phase 7 (migration 0041, D182 (3)): a wallet sync's stored original, written by code,
     # never read or classified; kept like an exchange export
     (S.CHAIN_SYNC, T.OTHER, HOLD, None, K.GENERAL),
+    # phase 11 D681 (migration 0076): the household's own Nebenkosten- or Hausgeldabrechnung,
+    # typed by code only (not offered to the classifier) and filed with the tax papers, never
+    # with a flat; its positions are read from phase 11 step 2 on, the general reader till then
+    (S.OWN_HOME_COSTS_STATEMENT, T.LETTER, TAX, None, K.GENERAL),
 ]
 # The subtypes before the catalogue: (subtype, type, reader).
 EXISTING = [
@@ -123,8 +127,9 @@ def test_the_table_covers_every_subtype():
     assert {row[0] for table in tables for row in table} == set(S)
     # 40 new subtypes, the Einkommensteuerbescheid and the payment proof (phase 3 D143), and
     # phase 6's exchange export and distribution note (migration 0025) and securities transfer
-    # (migration 0027), and phase 7's chain sync (migration 0041)
-    assert len(CATALOGUE) == 46
+    # (migration 0027), and phase 7's chain sync (migration 0041), and phase 11's own-home
+    # statement (migration 0076)
+    assert len(CATALOGUE) == 47
 
 
 @pytest.mark.parametrize(("subtype", "type_", "retention", "link", "reader"), CATALOGUE)
@@ -310,8 +315,9 @@ def test_a_catalogue_subtype_still_overrides_the_other_types(type_, subtype, rea
 def test_the_catalogue_is_the_forty_new_subtypes_and_the_financing_bill():
     # 40 from D131, financing_invoice from D138, payment_proof from phase 3 D143,
     # exchange_export and distribution_note from phase 6 (migration 0025), securities_transfer
-    # (migration 0027), chain_sync from phase 7 (migration 0041)
-    assert len(CATALOGUE_SUBTYPES) == 46
+    # (migration 0027), chain_sync from phase 7 (migration 0041), own_home_costs_statement from
+    # phase 11 (migration 0076)
+    assert len(CATALOGUE_SUBTYPES) == 47
     catalogue = {row[0] for row in CATALOGUE} - {S.EINKOMMENSTEUERBESCHEID}
     assert catalogue | {S.FINANCING_INVOICE} == CATALOGUE_SUBTYPES
 

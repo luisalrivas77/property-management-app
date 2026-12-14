@@ -202,6 +202,7 @@ export const DOCUMENT_SUBTYPE_EN: Record<DocumentSubtype, string> = {
   employment_contract: "Employment contract",
   employer_certificate: "Employer certificate",
   work_expense_invoice: "Work equipment",
+  own_home_costs_statement: "Running costs of your own home",
   depot_statement: "Depot statement",
   depot_report: "Depot report",
   trade_confirmation: "Trade confirmation",

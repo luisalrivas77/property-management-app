@@ -191,6 +191,11 @@ class DocumentSubtype(StrEnum):
     # never shown, never classified, never read, never sent to the model (it holds every
     # address in clear); retention holding_records (the lots rest on it).
     CHAIN_SYNC = "chain_sync"
+    # Phase 11 D681 (migration 0076): the Nebenkosten- or Hausgeldabrechnung of the home the
+    # household lives in (not one of the properties). Code-only until phase 11 step 2 gives it
+    # its reading (rules.extraction_parse CODE_ONLY_SUBTYPES), so the classify request and the
+    # recorded evals stay as they are.
+    OWN_HOME_COSTS_STATEMENT = "own_home_costs_statement"
 
 
 class DocumentSection(StrEnum):
@@ -273,6 +278,8 @@ class EntityType(StrEnum):
     PLAN = "plan"  # plan.explanation_stored (entity_id = plan_explanation.id)
     # Phase 10 wave 3 (migration 0056, §7.9 (f)).
     HOUSEHOLD = "household"  # household.mark_recorded (entity_id = spending_mark.id)
+    # Phase 11 (migration 0076, §9): a deduction_candidate row's decision events.
+    DEDUCTION = "deduction"
 
 
 class LinkTarget(StrEnum):

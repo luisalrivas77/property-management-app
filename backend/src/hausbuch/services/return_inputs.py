@@ -445,22 +445,35 @@ def _check_proposal_current(conn: Connection, data: ReturnInputCreate) -> None:
 def booked_input_proposals(conn: Connection, tax_year: int) -> list[BookedProposal]:
     """The year's proposed return inputs from the bookings (phase 10 §7.8 (a), D293): pure
     rules/tax/booked_inputs over the owners' and household's current rows and the year's
-    lines. Writes nothing; „Übernehmen“ posts the proposal's payload to /return-inputs."""
+    lines. Writes nothing; „Übernehmen“ posts the proposal's payload to /return-inputs.
+    A proposal dismissed on Steuern (phase 11 §9, `deduction_candidate`) returns only with
+    the part above its dismissed amount (services/deductions.apply_dismissals)."""
+    from .deductions import apply_dismissals, booked_dismissals, booked_feed, dismiss_key
+
     care = registry.tariff(tax_year).childcare
-    lines = booked_lines(conn, tax_year)
-    proposals = booked_proposals(
+    # Phase 11's part left out (services/deductions.booked_feed): the lines a phase 11
+    # decision names and the facts written from its candidates.
+    lines, owners, household = booked_feed(
+        conn,
         tax_year,
+        booked_lines(conn, tax_year),
         owner_facts(conn, tax_year),
         household_rows(conn),
+    )
+    proposals = booked_proposals(
+        tax_year,
+        owners,
+        household,
         lines,
         childcare_max_age=CHILDCARE_MAX_AGE if care is None else care.max_age,
     )
     # „Zahlungen ansehen“: each proposal's payments by date, amount and payee (never the
     # purpose text, which may name people or account numbers).
     by_id = {line.allocation_id: line for line in lines}
-    return [
+    shown = [
         p.model_copy(
             update={
+                "dismiss_key": dismiss_key(p, by_id),
                 "lines": [
                     BookedPayment(
                         allocation_id=line.allocation_id,
@@ -472,11 +485,12 @@ def booked_input_proposals(conn: Connection, tax_year: int) -> list[BookedPropos
                         (by_id[i] for i in p.allocation_ids if i in by_id),
                         key=lambda x: (x.booking_date, str(x.allocation_id)),
                     )
-                ]
+                ],
             }
         )
         for p in proposals
     ]
+    return apply_dismissals(shown, booked_dismissals(conn, tax_year)) if shown else shown
 
 
 # --- Writes ------------------------------------------------------------------------------
@@ -499,6 +513,15 @@ def create_input(ctx: CommandContext, data: ReturnInputCreate) -> ReturnInput:
     _lock_workspace(ctx.conn, ctx.workspace_id)
     if data.from_proposal is not None:
         _check_proposal_current(ctx.conn, data)
+    candidate = None
+    if data.from_candidate is not None:
+        # Phase 11 §11: the card's candidate must still be open; an insurer's item joins the
+        # owner's row of the year (the body becomes that row's successor).
+        from .deductions import check_from_candidate
+
+        year, found, merged = check_from_candidate(ctx, data)
+        assert isinstance(merged, ReturnInputCreate)
+        data, candidate = merged, (year, found)
     if data.owner_id is not None:
         require_row(ctx.conn, owner_table, EntityType.OWNER, data.owner_id)
     _check_document(ctx.conn, data)
@@ -516,7 +539,7 @@ def create_input(ctx: CommandContext, data: ReturnInputCreate) -> ReturnInput:
             insert(return_input_table)
             .values(
                 workspace_id=ctx.workspace_id,
-                **data.model_dump(exclude={"value", "from_proposal"}),
+                **data.model_dump(exclude={"value", "from_proposal", "from_candidate"}),
                 value=data.value.model_dump(mode="json"),
                 recorded_at=ctx.now,
                 recorded_by=user_id(ctx),
@@ -548,6 +571,10 @@ def create_input(ctx: CommandContext, data: ReturnInputCreate) -> ReturnInput:
     else:
         assert created.owner_id is not None
         append_event(ctx, EventType.OWNER_RETURN_INPUT_RECORDED, created.owner_id, payload)
+    if candidate is not None:
+        from .deductions import record_confirmed
+
+        record_confirmed(ctx, *candidate, return_input_id=created.id)
     return created
 
 

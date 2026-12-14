@@ -1126,6 +1126,8 @@ CODE_ONLY_SUBTYPES = frozenset(
         DocumentSubtype.SECURITIES_TRANSFER,
         # Phase 7 (migration 0041, D182 (3)): a wallet sync's stored original, written by code.
         DocumentSubtype.CHAIN_SYNC,
+        # Phase 11 D681 (migration 0076): the own home's statement, read from step 2 on.
+        DocumentSubtype.OWN_HOME_COSTS_STATEMENT,
     }
 )
 # The types with a reader of their own that no catalogue subtype overrides (D131, decided 10

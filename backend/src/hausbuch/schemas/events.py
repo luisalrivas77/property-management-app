@@ -1583,6 +1583,26 @@ class AiProviderChanged(Schema):
     to_provider: AiProvider
 
 
+class DeductionRecorded(Schema):
+    """deduction.found, .confirmed, .linked, .dismissed, .reopened (phase 11 §9; migration
+    0076; entity_id = the deduction_candidate row): ids and codes only, never a line's text,
+    a payee or an amount of a line. `candidate_key` is the candidate's stable key, `subject`
+    which column names its subject."""
+
+    candidate_key: UUID
+    tax_year: int
+    deduction_key: str = Field(min_length=1, max_length=40)
+    subject: Literal["transaction", "document", "group"]
+    found_by: Literal["rule", "model"]
+    status: Literal["open", "confirmed", "linked", "dismissed"]
+    supersedes_id: UUID | None = None
+    dismiss_reason: (
+        Literal["private", "reimbursed", "already_claimed", "not_ours", "other"] | None
+    ) = None
+    return_input_id: UUID | None = None
+    tax_input_id: UUID | None = None
+
+
 class PlanExplanationStored(Schema):
     """plan.explanation_stored (phase 9 D257, §11.6; entity_id = plan_explanation.id): one
     explanation stored. Status, reason, mode and the violation codes of the rejected attempts
@@ -1807,6 +1827,13 @@ class EventType(StrEnum):
     HOUSEHOLD_SPENDING_JUDGED = "household.spending_judged"  # phase 10 §7.18 (e), D333
     HOUSEHOLD_BUDGET_KEEP_RECORDED = "household.budget_keep_recorded"  # phase 10 §7.18, D331
     HOUSEHOLD_PAYEE_NAMED = "household.payee_named"  # phase 10 §7.55 3, D660
+
+    # Phase 11 §9 (migration 0076): a deduction candidate's rows
+    DEDUCTION_FOUND = "deduction.found"
+    DEDUCTION_CONFIRMED = "deduction.confirmed"
+    DEDUCTION_LINKED = "deduction.linked"
+    DEDUCTION_DISMISSED = "deduction.dismissed"
+    DEDUCTION_REOPENED = "deduction.reopened"
 
 
 E = EventType
@@ -2155,6 +2182,20 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
     ),
     E.HOUSEHOLD_PAYEE_NAMED: EventSpec(
         PayeeNamedEvent, "forbidden", "A payee named or its suggested name confirmed (D660)"
+    ),
+    # Phase 11 §9
+    E.DEDUCTION_FOUND: EventSpec(DeductionRecorded, "forbidden", "A deduction candidate found"),
+    E.DEDUCTION_CONFIRMED: EventSpec(
+        DeductionRecorded, "forbidden", "A deduction candidate taken over as a fact"
+    ),
+    E.DEDUCTION_LINKED: EventSpec(
+        DeductionRecorded, "forbidden", "A deduction candidate linked to a fact already there"
+    ),
+    E.DEDUCTION_DISMISSED: EventSpec(
+        DeductionRecorded, "forbidden", "A deduction candidate dismissed as not deductible"
+    ),
+    E.DEDUCTION_REOPENED: EventSpec(
+        DeductionRecorded, "forbidden", "A dismissed deduction candidate brought back"
     ),
 }
 del E

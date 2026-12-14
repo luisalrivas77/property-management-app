@@ -120,6 +120,9 @@ MIGRATION_TABLES = {
     "ai_health",
     # Phase 10 §7.55 3, D660 (migration 0074)
     "payee_name",
+    # Phase 11 §9, D678 (migration 0076)
+    "deduction_candidate",
+    "deduction_scan",
 }
 # Procrastinate's own tables (0005): not RLS'd, no workspace_id (D20). The one exclusion.
 QUEUE_TABLE_PREFIX = "procrastinate_"

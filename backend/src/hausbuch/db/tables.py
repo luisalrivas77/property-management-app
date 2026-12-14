@@ -1445,3 +1445,41 @@ payee_name = Table(
     _uuid("ai_call_id", nullable=True),
     _timestamp("set_at"),
 )
+
+# Phase 11 §9, D678 (migration 0076): a deduction candidate and the decisions on it, append-only
+# (the row nothing supersedes is current); and the model's scan marks (D684).
+deduction_candidate = Table(
+    "deduction_candidate",
+    metadata,
+    _id(),
+    _workspace_id(),
+    _uuid("candidate_key"),
+    Column("tax_year", SmallInteger, nullable=False),
+    _text("deduction_key"),
+    _uuid("allocation_id", nullable=True),
+    _uuid("transaction_id", nullable=True),
+    _uuid("document_id", nullable=True),
+    _text("item_key", nullable=True),
+    _text("group_key", nullable=True),
+    _text("found_by"),
+    _text("catalogue_version"),
+    Column("reason", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    _text("status"),
+    _text("dismiss_reason", nullable=True),
+    _money("dismissed_amount", nullable=True),
+    _uuid("return_input_id", nullable=True),
+    _uuid("tax_input_id", nullable=True),
+    _uuid("supersedes_id", nullable=True),
+    _timestamp("recorded_at"),
+    _uuid("recorded_by", nullable=True),
+)
+deduction_scan = Table(
+    "deduction_scan",
+    metadata,
+    _id(),
+    _workspace_id(),
+    _uuid("transaction_id", nullable=True),
+    _uuid("document_id", nullable=True),
+    _text("catalogue_version"),
+    _timestamp("scanned_at"),
+)

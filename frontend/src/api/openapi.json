@@ -4104,7 +4104,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LinkBody"
+                "$ref": "#/components/schemas/hausbuch__schemas__api__LinkBody"
               }
             }
           }
@@ -11319,6 +11319,285 @@
         }
       }
     },
+    "/api/tax/{tax_year}/deductions": {
+      "get": {
+        "summary": "Deductions Get",
+        "description": "The year's candidates by group with their state (maybe_covered, not_deductible,\nneeds_input, ready), the confirmed, linked and dismissed ones apart, the counts per state\nand whether the model may look at private lines (`ai_private_active`, `held_back`). Each\ncard carries the create body „Übernehmen“ posts, the room left under its cap and, when\nready, the estimate's change (`effect`). 422 tax.no_rule_set before the first catalogue.",
+        "operationId": "deductions_get_api_tax__tax_year__deductions_get",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/deductions/scan": {
+      "post": {
+        "summary": "Deductions Scan",
+        "description": "Asks the model to look at the private lines not yet seen (§6.2). Until phase 11 step 3\nbuilds the job nothing is queued; `held_back` counts the lines the switch „Private Konten\nmit KI zuordnen“ keeps from the model while it is off.",
+        "operationId": "deductions_scan_api_tax__tax_year__deductions_scan_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/deductions/dismiss-booked": {
+      "post": {
+        "summary": "Deductions Dismiss Booked",
+        "description": "A proposal from the bookings (phase 10 D293) dismissed at the difference its card\nshowed: it returns only with the part above it. 409 deduction.candidate_stale when no\ncurrent proposal has this group, payee and difference.",
+        "operationId": "deductions_dismiss_booked_api_tax__tax_year__deductions_dismiss_booked_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissBookedBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionCandidate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/deduction-candidates/{key}/link": {
+      "post": {
+        "summary": "Deduction Link",
+        "description": "„Ja, ist schon drin“: the candidate is the named current fact; nothing else is\nwritten. 409 deduction.candidate_stale (not open, or the fact is of another kind or\nyear); 404 for an unknown fact.",
+        "operationId": "deduction_link_api_deduction_candidates__key__link_post",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/hausbuch__schemas__deductions__LinkBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateCard"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/deduction-candidates/{key}/dismiss": {
+      "post": {
+        "summary": "Deduction Dismiss",
+        "description": "„Nicht absetzbar“ with its reason; the candidate does not come back on its own. 409\ndeduction.candidate_stale when it is not open.",
+        "operationId": "deduction_dismiss_api_deduction_candidates__key__dismiss_post",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateCard"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/deduction-candidates/{key}/reopen": {
+      "post": {
+        "summary": "Deduction Reopen",
+        "description": "A dismissed or linked candidate open again. 409 deduction.candidate_stale otherwise.",
+        "operationId": "deduction_reopen_api_deduction_candidates__key__reopen_post",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionCandidate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tax/year-end": {
       "get": {
         "summary": "Tax Year End",
@@ -18191,6 +18470,18 @@
             "type": "boolean",
             "title": "Blocking",
             "default": false
+          },
+          "dismiss_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dismiss Key"
           }
         },
         "additionalProperties": false,
@@ -20743,6 +21034,385 @@
         ],
         "title": "BusinessTrips",
         "description": "GET /business-trips?tax_year= (D403): the year's trips of every owner, the proposals\nfrom the open bookings, the paybacks no trip took, and the bookings they name."
+      },
+      "CandidateCard": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Key"
+          },
+          "deduction_key": {
+            "type": "string",
+            "title": "Deduction Key"
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "arbeit",
+              "haushalt",
+              "spenden",
+              "versicherung",
+              "kinder",
+              "vermietung"
+            ],
+            "title": "Group"
+          },
+          "tax_year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Tax Year"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "covered",
+              "maybe_covered",
+              "not_deductible",
+              "needs_input",
+              "ready",
+              "needs_update",
+              "confirmed",
+              "linked",
+              "dismissed"
+            ],
+            "title": "State"
+          },
+          "state_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Code"
+          },
+          "state_params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "State Params"
+          },
+          "found_by": {
+            "type": "string",
+            "enum": [
+              "rule",
+              "model"
+            ],
+            "title": "Found By",
+            "default": "rule"
+          },
+          "reason": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Reason"
+          },
+          "question_de": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question De"
+          },
+          "question_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question En"
+          },
+          "needs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Needs"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "return_input",
+              "tax_input",
+              "rebook"
+            ],
+            "title": "Target"
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal"
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee"
+          },
+          "paid": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Paid"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "line_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Key"
+          },
+          "room_left": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoomLeft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effect": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effect"
+          },
+          "effect_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "deduction.below_allowance",
+                  "deduction.cap_full"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effect Code"
+          },
+          "effect_params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Effect Params"
+          },
+          "maybe_covered_by": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Maybe Covered By"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateSource"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "document_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Document Ids"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "confirmed",
+              "linked",
+              "dismissed"
+            ],
+            "title": "Status",
+            "default": "open"
+          },
+          "dismiss_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "private",
+                  "reimbursed",
+                  "already_claimed",
+                  "not_ours",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dismiss Reason"
+          },
+          "return_input_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Input Id"
+          },
+          "tax_input_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Input Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "deduction_key",
+          "group",
+          "tax_year",
+          "state",
+          "target",
+          "paid"
+        ],
+        "title": "CandidateCard"
+      },
+      "CandidateGroup": {
+        "properties": {
+          "group": {
+            "type": "string",
+            "enum": [
+              "arbeit",
+              "haushalt",
+              "spenden",
+              "versicherung",
+              "kinder",
+              "vermietung"
+            ],
+            "title": "Group"
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateCard"
+            },
+            "type": "array",
+            "title": "Cards"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "group",
+          "cards"
+        ],
+        "title": "CandidateGroup"
+      },
+      "CandidateSource": {
+        "properties": {
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Allocation Id"
+          },
+          "booking_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Booking Date"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allocation_id",
+          "booking_date",
+          "amount"
+        ],
+        "title": "CandidateSource",
+        "description": "A payment behind a candidate: date, amount and payee, never the purpose text."
       },
       "CardLoan": {
         "properties": {
@@ -23837,6 +24507,309 @@
         "title": "DeclareHoldingsBody",
         "description": "POST /movement-imports/{id}/holdings: the balance per asset the exchange shows, typed\nonce per import (the pending_balance precedent of D21)."
       },
+      "DeductionCandidate": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "candidate_key": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Candidate Key"
+          },
+          "tax_year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Tax Year"
+          },
+          "deduction_key": {
+            "type": "string",
+            "title": "Deduction Key"
+          },
+          "allocation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allocation Id"
+          },
+          "transaction_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Id"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "item_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Key"
+          },
+          "group_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Key"
+          },
+          "found_by": {
+            "type": "string",
+            "enum": [
+              "rule",
+              "model"
+            ],
+            "title": "Found By"
+          },
+          "catalogue_version": {
+            "type": "string",
+            "title": "Catalogue Version"
+          },
+          "reason": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Reason"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "confirmed",
+              "linked",
+              "dismissed"
+            ],
+            "title": "Status"
+          },
+          "dismiss_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "private",
+                  "reimbursed",
+                  "already_claimed",
+                  "not_ours",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dismiss Reason"
+          },
+          "dismissed_amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dismissed Amount"
+          },
+          "return_input_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Input Id"
+          },
+          "tax_input_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Input Id"
+          },
+          "supersedes_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Id"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          },
+          "recorded_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded By"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_id",
+          "candidate_key",
+          "tax_year",
+          "deduction_key",
+          "found_by",
+          "catalogue_version",
+          "status",
+          "recorded_at"
+        ],
+        "title": "DeductionCandidate",
+        "description": "One row of `deduction_candidate`: a found candidate (`open`) or a decision on it.\nRows are never changed; a decision supersedes the candidate's current row. The subject\nis exactly one of: a bank line (`transaction_id`, with the allocation it was decided on),\na document (with `item_key` for a class of an own-home statement), or a group\n(`group_key`: a D293 group and payee, a telecom year, an insurer's year)."
+      },
+      "DeductionOverview": {
+        "properties": {
+          "tax_year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Tax Year"
+          },
+          "catalogue_version": {
+            "type": "string",
+            "title": "Catalogue Version"
+          },
+          "reused_from": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2100.0,
+                "minimum": 2000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reused From"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "confirmed": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateCard"
+            },
+            "type": "array",
+            "title": "Confirmed"
+          },
+          "dismissed": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateCard"
+            },
+            "type": "array",
+            "title": "Dismissed"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counts"
+          },
+          "open": {
+            "type": "integer",
+            "title": "Open",
+            "default": 0
+          },
+          "ai_private_active": {
+            "type": "boolean",
+            "title": "Ai Private Active"
+          },
+          "held_back": {
+            "type": "integer",
+            "title": "Held Back",
+            "default": 0
+          },
+          "last_scan_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Scan At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tax_year",
+          "catalogue_version",
+          "ai_private_active"
+        ],
+        "title": "DeductionOverview"
+      },
       "DeductionsOverride": {
         "properties": {
           "amount": {
@@ -24249,6 +25222,72 @@
         "type": "object",
         "title": "DisbursementCorrection",
         "description": "POST /loans/{id}/corrections/disbursement: the payout date and/or the principal; an\nabsent (or null) field keeps the recorded value."
+      },
+      "DismissBody": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "private",
+              "reimbursed",
+              "already_claimed",
+              "not_ours",
+              "other"
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "DismissBody"
+      },
+      "DismissBookedBody": {
+        "properties": {
+          "group": {
+            "type": "string",
+            "enum": [
+              "donation",
+              "childcare",
+              "household_services"
+            ],
+            "title": "Group"
+          },
+          "dismiss_key": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Dismiss Key"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "private",
+              "reimbursed",
+              "already_claimed",
+              "not_ours",
+              "other"
+            ],
+            "title": "Reason",
+            "default": "other"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "group",
+          "dismiss_key",
+          "amount"
+        ],
+        "title": "DismissBookedBody",
+        "description": "POST /tax/{year}/deductions/dismiss-booked: a D293 proposal dismissed as it stands\n(`group`, its `dismiss_key` as the proposal carries it, `amount` its difference). The\nhousehold's groups only, so the key needs no owner."
       },
       "DistributionNoteExtraction": {
         "properties": {
@@ -25014,7 +26053,8 @@
           "exchange_export",
           "distribution_note",
           "securities_transfer",
-          "chain_sync"
+          "chain_sync",
+          "own_home_costs_statement"
         ],
         "title": "DocumentSubtype",
         "description": "Finer typing where retention or the AfA basis depends on it."
@@ -25617,7 +26657,8 @@
           "household_scenario",
           "health",
           "plan",
-          "household"
+          "household",
+          "deduction"
         ],
         "title": "EntityType",
         "description": "Entities that carry events. Also the prefix of every event type."
@@ -27332,7 +28373,12 @@
           "household.mark_recorded",
           "household.spending_judged",
           "household.budget_keep_recorded",
-          "household.payee_named"
+          "household.payee_named",
+          "deduction.found",
+          "deduction.confirmed",
+          "deduction.linked",
+          "deduction.dismissed",
+          "deduction.reopened"
         ],
         "title": "EventType"
       },
@@ -36205,6 +37251,34 @@
               }
             ],
             "title": "Payee Label"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ServiceItem"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          },
+          "service_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Text"
           }
         },
         "additionalProperties": false,
@@ -37328,6 +38402,61 @@
         ],
         "title": "InitialRent",
         "description": "The first rent row, recorded with the tenancy (reason 'initial')."
+      },
+      "InsuranceItem": {
+        "properties": {
+          "insurance_type": {
+            "type": "string",
+            "enum": [
+              "liability",
+              "car_liability",
+              "accident",
+              "disability",
+              "term_life",
+              "supplementary_health",
+              "other"
+            ],
+            "title": "Insurance Type"
+          },
+          "payee_label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee Label"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "candidate_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "insurance_type",
+          "amount"
+        ],
+        "title": "InsuranceItem",
+        "description": "One insurer's premium inside the owner's yearly `other_insurance` row (phase 11 D675,\n§10): a confirmed candidate adds one, a sum typed by hand before is kept as one of type\n`other`. `candidate_id` is the candidate's stable key (services.deductions), None for a\nsum typed by hand."
       },
       "InterestCertified": {
         "properties": {
@@ -38488,25 +39617,6 @@
           "exceeded"
         ],
         "title": "LimitStatus"
-      },
-      "LinkBody": {
-        "properties": {
-          "target_type": {
-            "$ref": "#/components/schemas/LinkTarget"
-          },
-          "target_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Target Id"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "target_type",
-          "target_id"
-        ],
-        "title": "LinkBody"
       },
       "LinkTarget": {
         "type": "string",
@@ -42151,6 +43261,21 @@
             "type": "string",
             "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Amount"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/InsuranceItem"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
           }
         },
         "additionalProperties": false,
@@ -51450,6 +52575,18 @@
               }
             ]
           },
+          "from_candidate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Candidate"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -51638,6 +52775,18 @@
                 "type": "null"
               }
             ]
+          },
+          "from_candidate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Candidate"
           }
         },
         "additionalProperties": false,
@@ -51922,6 +53071,18 @@
               }
             ]
           },
+          "from_candidate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Candidate"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -52014,6 +53175,50 @@
         ],
         "title": "ReturnedPaymentCreate",
         "description": "POST /returns' body (D162 amended (7)): the debit that left and the credit that brought\nit back, both bank lines of one private account. Both are booked as transfer parts by the\nperson's answer and linked to each other (a transfer_link on one account), so together they\ncount as nothing."
+      },
+      "RoomLeft": {
+        "properties": {
+          "cap": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Cap"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
+          "left": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Left"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "credit",
+              "deduction",
+              "monthly"
+            ],
+            "title": "Unit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cap",
+          "left",
+          "unit"
+        ],
+        "title": "RoomLeft",
+        "description": "The room under the kind's cap after the candidate (§8.3), in the cap's own unit:\n`credit` for §35a (the tax credit), `deduction` for a deduction cap."
       },
       "RoomRent": {
         "properties": {
@@ -52808,6 +54013,28 @@
         "title": "SavingsRate",
         "description": "D235, §5.1. Every ratio None when income ≤ 0."
       },
+      "ScanAnswer": {
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Queued"
+          },
+          "held_back": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Held Back"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "queued",
+          "held_back"
+        ],
+        "title": "ScanAnswer",
+        "description": "POST /tax/{year}/deductions/scan: the lines queued for the model and those held back\nwhile „Private Konten mit KI zuordnen“ is off (§7)."
+      },
       "Scenario": {
         "properties": {
           "property_id": {
@@ -53467,6 +54694,29 @@
         ],
         "title": "SeriesSource",
         "description": "Who found a series (phase 10 §7.18 (f) 3, D335): `code` D296's detection, `ai` a\nsubscription the AI recognised on a payee the code finds no series for („KI: Abo“)."
+      },
+      "ServiceItem": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "amount"
+        ],
+        "title": "ServiceItem",
+        "description": "One position of a §35a row (phase 11 §10): its label as printed and its amount."
       },
       "ServicePeriod": {
         "properties": {
@@ -55921,6 +57171,18 @@
             "title": "Withdrawn",
             "default": false
           },
+          "from_candidate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Candidate"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -56114,6 +57376,18 @@
             "type": "boolean",
             "title": "Withdrawn",
             "default": false
+          },
+          "from_candidate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Candidate"
           }
         },
         "additionalProperties": false,
@@ -62225,6 +63499,56 @@
         ],
         "title": "SourceRef",
         "description": "Where a value came from: the page (1-indexed, page offset of a split PDF already\nadded) and the cited text, verbatim."
+      },
+      "hausbuch__schemas__api__LinkBody": {
+        "properties": {
+          "target_type": {
+            "$ref": "#/components/schemas/LinkTarget"
+          },
+          "target_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Target Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target_type",
+          "target_id"
+        ],
+        "title": "LinkBody"
+      },
+      "hausbuch__schemas__deductions__LinkBody": {
+        "properties": {
+          "return_input_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Input Id"
+          },
+          "tax_input_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Input Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "LinkBody"
       },
       "hausbuch__schemas__tax__SourceRef": {
         "properties": {

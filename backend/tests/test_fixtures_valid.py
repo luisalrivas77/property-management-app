@@ -13,6 +13,7 @@ import fixture_models_phase6 as phase6
 import fixture_models_phase7 as phase7
 import fixture_models_phase9 as phase9
 import fixture_models_phase10 as phase10
+import fixture_models_phase11 as phase11
 import pytest
 from fixture_models import RentFixture
 from pydantic import ValidationError
@@ -37,6 +38,7 @@ PHASES = {
     "phase7": phase7,
     "phase9": phase9,
     "phase10": phase10,
+    "phase11": phase11,
 }
 FIXTURE_FILES = [(p, name) for p, mod in PHASES.items() for name in sorted(mod.MODELS)]
 
@@ -1097,3 +1099,11 @@ def test_only_a_disabled_rule_reads_with_an_empty_matcher():
             MatchingRule.model_validate(stored | {"enabled": True})
         tx = MatchTransaction(id=uuid4(), booking_date=date(2026, 11, 2), amount="1400.00")
         assert rule_hits(RuleMatcher.model_validate(matcher), tx) is False
+
+
+@pytest.mark.parametrize("name", sorted(phase11.CASES))
+def test_phase11_named_cases_present(name):
+    """docs/phases/phase-11.md §13: every named case is in its fixture (a file may carry
+    more)."""
+    names = {c["name"] for c in phase11.raw(name)["cases"]}
+    assert phase11.CASES[name] <= names, phase11.CASES[name] - names
