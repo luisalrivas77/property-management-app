@@ -804,6 +804,17 @@ def mark_scanned(
     )
 
 
+def attempted_lines(conn: Connection, catalogue_version: str) -> set[UUID]:
+    """The transactions with a failed attempt for a catalogue version (D684 amended): the flag
+    job sends each of them alone."""
+    a = attempt_table.c
+    return set(
+        conn.execute(
+            select(a.transaction_id).where(a.catalogue_version == catalogue_version).distinct()
+        ).scalars()
+    )
+
+
 def record_attempts(
     ctx: CommandContext,
     catalogue_version: str,

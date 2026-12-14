@@ -7,7 +7,7 @@ through the existing route. Invented names, IBANs and amounts only."""
 
 import dataclasses
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -612,3 +612,54 @@ def test_a_flag_whose_reason_names_a_figure_is_a_card_without_the_models_words(
     (card,) = [c for g in _overview(world).groups for c in g.cards if c.found_by == "model"]
     assert card.state == "needs_input" and "text" not in card.reason
     assert "34,90" not in json.dumps(card.model_dump(mode="json")["reason"])
+
+
+POISON = "Prüfzeile 13"
+
+
+class _Poisoned(FakeModelClient):
+    """Refuses every request that carries the poison line, answers the others with no flag."""
+
+    def send(self, request):
+        self.requests.append(request)
+        if POISON in request.content[0]["text"]:
+            return text_response("", stop_reason="refusal")
+        return text_response(json.dumps({"flags": []}))
+
+
+def _fifty_with_one_poison(world, private) -> tuple[object, list]:
+    others = []
+    poison = None
+    for i in range(50):
+        purpose = POISON if i == 10 else f"Ware {i}"
+        tx = private.line(date(2026, 1, 1) + timedelta(days=i), "-20.00", name=f"Laden {i}",
+                          purpose=purpose)  # fmt: skip
+        _book(world, tx, "-20.00", "hh_online_shopping")
+        if i == 10:
+            poison = tx
+        else:
+            others.append(tx)
+    return poison, others
+
+
+def test_one_line_the_model_refuses_never_takes_its_neighbours_with_it(
+    world, private, app_engine, tmp_path
+):
+    """D684 amended (step 3 review): after a refused batch of 50, each of its lines is tried
+    alone; the 49 the model reads are marked read, and only the poison line reaches
+    unreadable at its third attempt."""
+    _consent(world)
+    poison, others = _fifty_with_one_poison(world, private)
+    runs = []
+    for _ in range(3):
+        client = _Poisoned()
+        result = run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws)
+        runs.append((len(client.requests), result.sent, result.bad_batches))
+    # 1: one batch of 50, refused; 2: each alone (the poison refused, 49 read); 3: the poison
+    assert runs == [(1, 50, 1), (50, 50, 1), (1, 1, 1)]
+    outcomes = _outcomes(world)
+    assert outcomes[poison] == "unreadable"
+    assert {outcomes[t] for t in others} == {"read"} and len(outcomes) == 50
+    over = _overview(world)
+    assert (over.unreadable, over.held_back) == (1, 0)
+    assert run_flag(_deps(app_engine, tmp_path, FakeModelClient()), workspace_id=world.ws).sent == 0

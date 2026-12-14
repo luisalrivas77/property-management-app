@@ -16,6 +16,7 @@ from hausbuch.evals.reading import eval_settings
 from hausbuch.rules.tax import registry
 from hausbuch.rules.tax.deductions.flag import (
     DueLine,
+    batches,
     due,
     flag_data,
     flag_key,
@@ -289,3 +290,18 @@ def test_the_request_is_the_classify_tier_with_the_closed_list_of_kinds():
     assert entry["properties"]["kind"]["enum"] == kinds
     assert "amount" not in entry["properties"]  # the model is never asked for a figure
     assert request.sha256() == flag_request(settings, data).sha256()
+
+
+def test_a_line_with_a_failed_attempt_goes_alone():
+    """D684 amended (step 3 review): a line with a failed attempt is sent alone, first; the
+    others batch as before, in order."""
+    lines = [DueLine(ident(f"tx:{i}"), (_line(str(i), "-20.00", tx=str(i)),)) for i in range(5)]
+    retried = {ident("tx:1"), ident("tx:3")}
+    got = [[d.transaction_id for d in b] for b in batches(lines, retried, size=2)]
+    assert got == [
+        [ident("tx:1")],
+        [ident("tx:3")],
+        [ident("tx:0"), ident("tx:2")],
+        [ident("tx:4")],
+    ]
+    assert [len(b) for b in batches(lines, set(), size=2)] == [2, 2, 1]

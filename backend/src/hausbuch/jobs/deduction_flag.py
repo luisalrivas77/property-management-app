@@ -36,12 +36,14 @@ answer is refused, malformed (flag.read_flags) or cut (a max_tokens stop: FLAG_M
 a full batch, so it means a broken answer, not a long one), or whose call failed for good (a
 400, 413 or 422: the request's own fault), is a bad batch: nothing is marked read, each of its
 lines gets one attempt row (services.deductions.record_attempts), and a line's FLAG_ATTEMPTS-th
-attempt marks it `unreadable`, never sent again for the catalogue version and counted apart. The
-run goes on after a bad batch and ends at its second. A call that failed for a passing reason
-(429, 5xx, a timeout) or at the spend limit records no attempt and ends the run: those lines go
-with the next run; so does any other failure (a wrong key, a missing permission, an unknown
-model), which is the account's, not the lines'. No log line carries a bank value, a model answer
-or an exception message: only counts and class names.
+attempt marks it `unreadable`, never sent again for the catalogue version and counted apart. A
+line with a failed attempt is sent alone from then on (flag.batches), so one line the model
+cannot read never takes its batch neighbours to `unreadable` with it. The run goes on after a
+bad batch and ends at its second. A call that failed for a passing reason (429, 5xx, a timeout)
+or at the spend limit records no attempt and ends the run: those lines go with the next run; so
+does any other failure (a wrong key, a missing permission, an unknown model), which is the
+account's, not the lines'. No log line carries a bank value, a model answer or an exception
+message: only counts and class names.
 """
 
 import logging
@@ -57,6 +59,7 @@ from hausbuch.rules.tax.deductions.flag import (
     FLAG_BATCH,
     DueLine,
     KeptFlag,
+    batches,
     flag_data,
     keep_flags,
     read_flags,
@@ -103,6 +106,7 @@ class _Work:
     catalogue: DeductionCatalogue
     lines: list[DueLine]
     texts: dict[UUID, dict[str, str]]
+    retried: frozenset[UUID]  # lines with a failed attempt: each is sent alone
 
 
 def _allowed(deps: JobDeps, workspace_id: UUID) -> bool:
@@ -134,11 +138,11 @@ def run_flag(deps: JobDeps, *, workspace_id: UUID, limit: int = FLAG_LIMIT) -> F
             left -= len(due)
             if due:
                 texts = deductions.flag_texts(conn, due)
-                work.append(_Work(tax_year, year.catalogue, due, texts))
+                tried = deductions.attempted_lines(conn, year.catalogue.version)
+                work.append(_Work(tax_year, year.catalogue, due, texts, frozenset(tried)))
     client = deps.model_client
     for item in work:
-        for start in range(0, len(item.lines), FLAG_BATCH):
-            batch = item.lines[start : start + FLAG_BATCH]
+        for batch in batches(item.lines, item.retried, FLAG_BATCH):
             if result.sent and not _allowed(deps, workspace_id):
                 result.stopped = True
                 break

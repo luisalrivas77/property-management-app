@@ -128,6 +128,18 @@ def due(
     return sorted(out, key=lambda d: (d.first.booking_date, str(d.transaction_id)))
 
 
+def batches(
+    lines: Sequence[DueLine], retried: Iterable[UUID], size: int = FLAG_BATCH
+) -> list[list[DueLine]]:
+    """The calls for `lines`: each line that already failed an attempt for this catalogue
+    version (`retried`) alone, first, so only a line the model cannot read ever reaches
+    `unreadable` (D684 amended, step 3 review); the others in batches of `size`, in order."""
+    again = set(retried)
+    alone = [[x] for x in lines if x.transaction_id in again]
+    fresh = [x for x in lines if x.transaction_id not in again]
+    return alone + [fresh[i : i + size] for i in range(0, len(fresh), size)]
+
+
 def request_line(number: int, line: DueLine, texts: dict[str, str | None]) -> FlagRequestLine:
     """The line as the request carries it (the module docstring). `texts`: the payee,
     purpose and booking text, already scrubbed by the caller. The code is the one of the
