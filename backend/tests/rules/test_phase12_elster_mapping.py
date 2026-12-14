@@ -31,7 +31,8 @@ def _changed(change) -> dict:
     fields = data["fields"]
     if change.set is not None:
         (field,) = [f for f in fields if _matches(f, change.set)]
-        field[change.set.field] = change.set.value
+        value = change.set.value
+        field[change.set.field] = value.split(",") if change.set.field == "adds" else value
     elif change.copy_ is not None:
         (field,) = [f for f in fields if _matches(f, change.copy_)]
         fields.append(copy.deepcopy(field))
@@ -112,9 +113,16 @@ def test_edaten_marked_as_released():
 def test_every_source_resolves_and_a_wrong_one_does_not():
     v_lines = set(registry.rule_set(2026).form.lines)
     n_lines = set(registry.anlage_n(2026).form.lines)
-    for field in registry.elster_mapping(2026).fields:
-        assert resolves(field.source, v_lines, n_lines), field.source
+    mapping = registry.elster_mapping(2026)
+    questions = frozenset(q.key for q in registry.questionnaire(2026).questions) | {
+        q.key for q in mapping.questions_planned
+    }
+    for field in mapping.fields:
+        for source in (field.source, field.draft_source):
+            if source is not None:
+                assert resolves(source, v_lines, n_lines, questions), source
     for wrong in (
+        "answer:property.colour_of_the_door",
         "n_draft:components.dues.items[is_union=maybe].label",
         "n_draft:components.dues.nothing",
         "v_rows:wk.maintenance/colour",

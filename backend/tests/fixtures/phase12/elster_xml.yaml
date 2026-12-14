@@ -14,6 +14,11 @@
 # files were checked against the E10 2026 schema of ERiC 45.2.6.0 with shape-valid stand-ins
 # for the placeholders; ERiC's plausibility rules see them first in step 1.
 #
+# A derived sum or total carries the draft's own figure as `draft` (Q-O424 as answered: the
+# placed value is the sum of the rounded rows; the preview shows the draft's beside it); the
+# test checks every such value against its rows. `conversions` pins the named conversions of
+# rules/tax/elster/convert.py.
+#
 # A case either names a `golden` file (the whole document, byte for byte after the
 # placeholders) or derives from `base` with `drop`/`add`/`header` and states `expect`:
 # `present` (path → text), `absent` (paths) and `count` (path → number). Paths start with
@@ -69,16 +74,16 @@ base_values: &base
   - {key: commute.route, part: row, row_field: km_car, person: A, row: 1, value: "18", src: commute_a}
   - {key: dues.associations, part: row, row_field: label, person: A, row: 1, value: "Berufsverband A", src: dues_a}
   - {key: dues.associations, part: row, row_field: amount, person: A, row: 1, value: "120.00", src: dues_a}
-  - {key: dues.associations, part: sum, person: A, value: "120", src: dues_a}
+  - {key: dues.associations, part: sum, person: A, value: "120", draft: "120.00", src: dues_a}
   - {key: equipment.items, part: row, row_field: label, person: A, row: 1, value: "Computer", src: laptop_a}
   - {key: equipment.items, part: row, row_field: amount, person: A, row: 1, value: "449.50", src: laptop_a}
   - {key: equipment.items, part: row, row_field: label, person: A, row: 2, value: "Fachbücher", src: books_a}
   - {key: equipment.items, part: row, row_field: amount, person: A, row: 2, value: "80.00", src: books_a}
-  - {key: equipment.total, part: sum, person: A, value: "530", src: laptop_a}
+  - {key: equipment.total, part: sum, person: A, value: "530", draft: "529.50", src: [laptop_a, books_a]}
   - {key: home_office.days_other_workplace, person: A, value: "40", src: home_office_a}
   - {key: other.items, part: row, row_field: label, person: A, row: 1, value: "Kontoführung", src: account_fee_a}
   - {key: other.items, part: row, row_field: amount, person: A, row: 1, value: "16.00", src: account_fee_a}
-  - {key: other.total, part: sum, person: A, value: "16", src: account_fee_a}
+  - {key: other.total, part: sum, person: A, value: "16", draft: "16.00", src: account_fee_a}
   # Anlage N, owner B
   - {key: n.person, person: B, value: "B", src: owner_b}
   - {key: header.tax_class, person: B, value: "4", src: wage_b}
@@ -96,7 +101,7 @@ base_values: &base
   - {key: dues.union, part: sum, person: B, value: "240", src: union_b}
   - {key: training.items, part: row, row_field: label, person: B, row: 1, value: "Kursgebühren", src: training_b}
   - {key: training.items, part: row, row_field: amount, person: B, row: 1, value: "380.00", src: training_b}
-  - {key: training.total, part: sum, person: B, value: "380", src: training_b}
+  - {key: training.total, part: sum, person: B, value: "380", draft: "380.00", src: training_b}
   # Anlage V, the one flat (a loss)
   - {key: v.sequence, instance: 1, value: "1", src: property_1}
   - {key: header.address.street, instance: 1, value: "Beispielallee 5", src: property_1}
@@ -104,40 +109,40 @@ base_values: &base
   - {key: header.address.city, instance: 1, value: "Musterstadt", src: property_1}
   - {key: header.contract_date, instance: 1, value: "2023-03-15", src: property_1}
   - {key: header.transfer_date, instance: 1, value: "2023-05-01", src: property_1}
-  - {key: header.holiday_flat, instance: 1, value: false, src: rule}
-  - {key: header.short_term, instance: 1, value: false, src: rule}
+  - {key: header.holiday_flat, instance: 1, value: false, src: answer_holiday_flat_1}
+  - {key: header.short_term, instance: 1, value: false, src: answer_short_term_1}
   - {key: header.let_to_relatives, instance: 1, value: false, src: property_1}
   - {key: header.living_area, instance: 1, value: "62", src: property_1}
   - {key: income.rent_units, part: row, row_field: label, instance: 1, row: 1, value: "2. OG links", src: property_1}
   - {key: income.rent_units, part: row, row_field: area, instance: 1, row: 1, value: "62.00", src: property_1}
   - {key: income.rent_units, part: row, row_field: amount, instance: 1, row: 1, value: "9600.00", src: rent_1}
-  - {key: income.rent_total, part: sum, instance: 1, value: "9600.00", src: rent_1}
+  - {key: income.rent_total, part: sum, instance: 1, value: "9600", draft: "9600.00", src: rent_1}
   - {key: income.umlagen, instance: 1, value: "1800.00", src: rent_1}
-  - {key: income.total, instance: 1, value: "11400.00", src: rent_1}
+  - {key: income.total, instance: 1, value: "11400", draft: "11400.00", src: rent_1}
   - {key: wk.afa.kind, instance: 1, value: "1", src: afa_1}
   - {key: wk.afa.percent, instance: 1, value: "2.00", src: afa_1}
   - {key: wk.afa.as_before, instance: 1, value: "1", src: afa_1}
   - {key: wk.afa.amount, instance: 1, value: "4200.00", src: afa_1}
-  - {key: wk.afa, part: sum, instance: 1, value: "4200.00", src: afa_1}
+  - {key: wk.afa, part: sum, instance: 1, value: "4200", draft: "4200.00", src: afa_1}
   - {key: wk.interest, part: row, row_field: label, instance: 1, row: 1, value: "Bank A", src: loan_1}
   - {key: wk.interest, part: row, row_field: amount, instance: 1, row: 1, value: "7300.40", src: loan_1}
-  - {key: wk.interest, part: sum, instance: 1, value: "7300.40", src: loan_1}
+  - {key: wk.interest, part: sum, instance: 1, value: "7301", draft: "7300.40", src: loan_1}
   - {key: wk.maintenance, part: row, row_field: label, instance: 1, row: 1, value: "Austausch Badarmaturen", src: invoice_m1}
   - {key: wk.maintenance, part: row, row_field: issuer, instance: 1, row: 1, value: "Sanitär Beispiel GmbH", src: invoice_m1}
   - {key: wk.maintenance, part: row, row_field: date, instance: 1, row: 1, value: "2026-04-10", src: invoice_m1}
   - {key: wk.maintenance, part: row, row_field: total, instance: 1, row: 1, value: "2380.00", src: invoice_m1}
   - {key: wk.maintenance, part: row, row_field: amount, instance: 1, row: 1, value: "2380.00", src: invoice_m1}
-  - {key: wk.maintenance, part: sum, instance: 1, value: "2380.00", src: invoice_m1}
+  - {key: wk.maintenance, part: sum, instance: 1, value: "2380", draft: "2380.00", src: invoice_m1}
   - {key: wk.allocable_costs, part: row, row_field: label, instance: 1, row: 1, value: "Hausgeld, umlagefähig", src: hausgeld_1}
   - {key: wk.allocable_costs, part: row, row_field: amount, instance: 1, row: 1, value: "1800.00", src: hausgeld_1}
-  - {key: wk.allocable_costs, part: sum, instance: 1, value: "1800.00", src: hausgeld_1}
+  - {key: wk.allocable_costs, part: sum, instance: 1, value: "1800", draft: "1800.00", src: hausgeld_1}
   - {key: wk.non_allocable_costs, part: row, row_field: label, instance: 1, row: 1, value: "Verwaltung", src: hausgeld_1}
   - {key: wk.non_allocable_costs, part: row, row_field: amount, instance: 1, row: 1, value: "360.00", src: hausgeld_1}
-  - {key: wk.non_allocable_costs, part: sum, instance: 1, value: "360.00", src: hausgeld_1}
-  - {key: wk.total, instance: 1, value: "16041", src: draft_v1}
-  - {key: result.surplus, instance: 1, value: "-4641", src: draft_v1}
-  - {key: result.owner_a, instance: 1, value: "-2321", src: draft_v1}
-  - {key: result.owner_b, instance: 1, value: "-2320", src: draft_v1}
+  - {key: wk.non_allocable_costs, part: sum, instance: 1, value: "360", draft: "360.00", src: hausgeld_1}
+  - {key: wk.total, instance: 1, value: "16041", draft: "16040.40", src: draft_v1}
+  - {key: result.surplus, instance: 1, value: "-4641", draft: "-4640.40", src: draft_v1}
+  - {key: result.owner_a, instance: 1, value: "-2321", draft: "-2320.20", src: draft_v1}
+  - {key: result.owner_b, instance: 1, value: "-2320", draft: "-2320.20", src: draft_v1}
   # Anlage Sonderausgaben: one donation
   - {key: sa.donations, part: row, row_field: label, row: 1, value: "Gemeinnütziger Verein e. V.", src: donation_1}
   - {key: sa.donations, part: row, row_field: amount, row: 1, value: "150.00", src: donation_1}
@@ -186,7 +191,15 @@ cases:
       - {key: child.relation_a_period, instance: 1, value: "2026-03-14/2026-12-31", src: child_c}
       - {key: child.relation_b, instance: 1, value: "1", src: identity_c}
       - {key: child.relation_b_period, instance: 1, value: "2026-03-14/2026-12-31", src: child_c}
+      # Elterngeld of owner B: the rows go with their e-Daten sum (with_edaten_sum, ERiC rule
+      # 724), so neither is sent while the agency's transmission stands; nor is the context's
+      # index alone
+      - {key: est1a.replacement.person, person: B, value: "B", src: owner_b}
+      - {key: est1a.replacement, part: row, row_field: label, person: B, row: 1, value: "Elterngeld", src: benefit_b}
+      - {key: est1a.replacement, part: row, row_field: amount, person: B, row: 1, value: "8400.00", src: benefit_b}
+      - {key: est1a.replacement, part: sum, person: B, value: "8400", src: benefit_b}
     expect:
+      absent: ["E10/ESt1A/Eink_Ers"]
       count: {"E10/Kind": 1}
       present:
         "E10/Kind/Ang_Kind/Allg/E0500701": "14.03.2026"
@@ -225,8 +238,13 @@ cases:
   - name: whole_euro_fields_rounded_as_the_draft
     # Costs round up, income down (phase 3 D60), on the field the mapping says.
     base: joint_two_employees_one_flat
+    drop: [{key: income.total}, {key: result.surplus}, {key: result.owner_a}, {key: result.owner_b}]
     add:
       - {key: income.other, instance: 1, value: "120.99", src: rent_1}
+      - {key: income.total, instance: 1, value: "11520", draft: "11520.99", src: rent_1}
+      - {key: result.surplus, instance: 1, value: "-4521", draft: "-4519.41", src: draft_v1}
+      - {key: result.owner_a, instance: 1, value: "-2261", draft: "-2259.71", src: draft_v1}
+      - {key: result.owner_b, instance: 1, value: "-2260", draft: "-2259.70", src: draft_v1}
     expect:
       present:
         "E10/V/Wk/Schuldzins/Direkt/E0704508": "7301"
@@ -253,7 +271,7 @@ cases:
       - {key: vorsatz.sender_name, value: "Ada Muster-Beispiel & Bo Muster-Beispiel <Haushalt>", src: identity_a}
       - {key: other.items, part: row, row_field: label, person: A, row: 2, value: "Porto & Kopien <Bewerbung>", src: postage_a}
       - {key: other.items, part: row, row_field: amount, person: A, row: 2, value: "4.00", src: postage_a}
-      - {key: other.total, part: sum, person: A, value: "20", src: account_fee_a}
+      - {key: other.total, part: sum, person: A, value: "20", draft: "20.00", src: [account_fee_a, postage_a]}
     expect:
       present:
         "E10/Vorsatz/AbsName": "Ada Muster-Beispiel & Bo Muster-Beispiel <Hau"
@@ -265,3 +283,84 @@ cases:
     add:
       - {key: household.phone, value: "0123 456789"}
     error: elster.value_without_source
+
+  - name: replacement_rows_sent_without_edaten
+    # Owner B has no transmitted benefit (no e-Daten): the sum is sent, and its rows with it.
+    base: joint_two_employees_one_flat
+    add:
+      - {key: est1a.replacement.person, person: B, value: "B", src: owner_b}
+      - {key: est1a.replacement, part: row, row_field: label, person: B, row: 1, value: "Elterngeld", src: benefit_b}
+      - {key: est1a.replacement, part: row, row_field: amount, person: B, row: 1, value: "8400.00", src: benefit_b}
+      - {key: est1a.replacement, part: sum, person: B, value: "8400", src: benefit_b, send_edaten: true}
+    expect:
+      present:
+        "E10/ESt1A/Eink_Ers/Person": "PersonB"
+        "E10/ESt1A/Eink_Ers/Inl/Einz/E0104113": "8400"
+        "E10/ESt1A/Eink_Ers/Inl/Sum/E0104801": "8400"
+
+  - name: v_sum_of_rounded_rows
+    # Two flats' rents at x.50 (income rounds down): the rent sum is 4800 + 4800 = 9600, the
+    # draft's 9601,00 beside it; the totals and the surplus add the placed sums (Q-O424).
+    base: joint_two_employees_one_flat
+    drop: [{key: income.rent_units}, {key: income.rent_total}, {key: income.total},
+           {key: result.surplus}, {key: result.owner_a}, {key: result.owner_b}]
+    add:
+      - {key: income.rent_units, part: row, row_field: label, instance: 1, row: 1, value: "EG links", src: lease_1}
+      - {key: income.rent_units, part: row, row_field: area, instance: 1, row: 1, value: "31.00", src: property_1}
+      - {key: income.rent_units, part: row, row_field: amount, instance: 1, row: 1, value: "4800.50", src: rent_1}
+      - {key: income.rent_units, part: row, row_field: label, instance: 1, row: 2, value: "EG rechts", src: lease_2}
+      - {key: income.rent_units, part: row, row_field: area, instance: 1, row: 2, value: "31.00", src: property_1}
+      - {key: income.rent_units, part: row, row_field: amount, instance: 1, row: 2, value: "4800.50", src: rent_2}
+      - {key: income.rent_total, part: sum, instance: 1, value: "9600", draft: "9601.00", src: [rent_1, rent_2]}
+      - {key: income.total, instance: 1, value: "11400", draft: "11401.00", src: [rent_1, rent_2]}
+      - {key: result.surplus, instance: 1, value: "-4641", draft: "-4639.40", src: draft_v1}
+      - {key: result.owner_a, instance: 1, value: "-2321", draft: "-2319.70", src: draft_v1}
+      - {key: result.owner_b, instance: 1, value: "-2320", draft: "-2319.70", src: draft_v1}
+    expect:
+      count: {"E10/V/Einn/Mieteinn/Whg/Einz": 2}
+      present:
+        "E10/V/Einn/Mieteinn/Whg/Einz[1]/E0700201": "4800"
+        "E10/V/Einn/Mieteinn/Whg/Sum/E0700206": "9600"
+        "E10/V/Einn/Sum/E0701401": "11400"
+
+  - name: n_sum_of_rounded_rows
+    # Q-O424's own example: 449,50 € and 79,50 € (costs round up) give 450 + 80 = 530 against
+    # the draft's 529,00.
+    base: joint_two_employees_one_flat
+    drop: [{key: equipment.items, row: 2}, {key: equipment.total}]
+    add:
+      - {key: equipment.items, part: row, row_field: label, person: A, row: 2, value: "Fachbücher", src: books_a}
+      - {key: equipment.items, part: row, row_field: amount, person: A, row: 2, value: "79.50", src: books_a}
+      - {key: equipment.total, part: sum, person: A, value: "530", draft: "529.00", src: [laptop_a, books_a]}
+    expect:
+      present:
+        "E10/N[Person='PersonA']/Wk/Arbeitsmittel/Einz[2]/E0204402": "80"
+        "E10/N[Person='PersonA']/Wk/Arbeitsmittel/Sum/E0204403": "530"
+
+  - name: living_area_in_whole_square_metres
+    # 68,40 m² become 68 (half up; conversions below pin 68,50 → 69).
+    base: joint_two_employees_one_flat
+    drop: [{key: header.living_area}]
+    add:
+      - {key: header.living_area, instance: 1, value: "68", src: property_1}
+    expect:
+      present: {"E10/V/Allg/Flaechen/E0700702": "68"}
+
+  - name: holiday_flat_answered
+    # Not constants: each is a person's answer per property and year (property.holiday_flat,
+    # property.short_term_letting), proposed „Nein“ for long-term leases; unanswered blocks.
+    base: joint_two_employees_one_flat
+    expect:
+      present:
+        "E10/V/Allg/Nutzung/E0700703": "2"
+        "E10/V/Allg/Nutzung/E0700705": "2"
+
+conversions:
+  - {name: afa_percent, input: ["0.02"], output: ["2.00"]}
+  - {name: afa_percent, input: ["0.025"], output: ["2.50"]}
+  - {name: living_area_whole, input: ["68.40"], output: ["68"]}
+  - {name: living_area_whole, input: ["68.50"], output: ["69"]}
+  - {name: rows_sum, rounding: up, input: ["449.50", "79.50"], output: ["530"]}
+  - {name: rows_sum, rounding: down, input: ["4800.50", "4800.50"], output: ["9600"]}
+  - {name: placed_shares, input: ["-4641"], shares: ["1/2", "1/2"], output: ["-2321", "-2320"]}
+  - {name: placed_shares, input: ["1000"], shares: ["1/3", "2/3"], output: ["333", "667"]}

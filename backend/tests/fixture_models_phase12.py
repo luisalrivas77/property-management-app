@@ -50,8 +50,10 @@ class FieldRef(Schema):
 
 
 class SetChange(FieldRef):
-    field: Literal["source", "feldkennung", "format", "type", "context", "repeat"]
-    value: str
+    field: Literal[
+        "source", "feldkennung", "format", "type", "context", "repeat", "draft_source", "adds"
+    ]
+    value: str  # for `adds`, field ids separated by commas
 
 
 class MappingChange(Schema):
@@ -108,6 +110,7 @@ class XmlValue(Schema):
     value: bool | str
     src: str | list[str] | None = None
     send_edaten: bool = False
+    draft: str | None = None  # the draft's own figure beside a derived sum (Q-O424)
 
     @model_validator(mode="after")
     def _row(self) -> XmlValue:
@@ -119,6 +122,7 @@ class XmlValue(Schema):
 class XmlDrop(Schema):
     key: str | None = None
     person: Literal["A", "B"] | None = None
+    row: int | None = None
     form: ElsterForm | None = None
 
 
@@ -159,10 +163,29 @@ class XmlCase(Schema):
         return self
 
 
+class Conversion(Schema):
+    """One named conversion of rules/tax/elster/convert.py, input to output."""
+
+    name: Literal["afa_percent", "living_area_whole", "rows_sum", "placed_shares"]
+    input: list[str] = Field(min_length=1)
+    output: list[str] = Field(min_length=1)
+    rounding: Literal["down", "up"] | None = None
+    shares: list[str] = Field(default_factory=list)  # fractions, "1/2"
+
+    @model_validator(mode="after")
+    def _shape(self) -> Conversion:
+        if (self.name == "rows_sum") != (self.rounding is not None):
+            raise ValueError("a sum of rows names its rows' rounding, nothing else does")
+        if (self.name == "placed_shares") != bool(self.shares):
+            raise ValueError("a split names the shares, nothing else does")
+        return self
+
+
 class XmlFixture(Schema):
     model_config = {"extra": "ignore", "frozen": True}  # the YAML anchors base_values/header
 
     cases: list[XmlCase]
+    conversions: list[Conversion] = Field(min_length=1)
 
     @model_validator(mode="after")
     def _bases(self) -> XmlFixture:
@@ -207,6 +230,8 @@ class BlockerYear(Schema):
     properties_sold: list[Disposal] = Field(default_factory=list)
     answers: dict[str, Literal["yes", "no"]] = Field(default_factory=dict)
     unanswered: list[str] = Field(default_factory=list)
+    # proposed by the app (property.holiday_flat „Nein“ for long-term leases), not confirmed
+    proposed_unconfirmed: list[str] = Field(default_factory=list)
     waivers: list[WaiverKey] = Field(default_factory=list)
     mapping_status: Literal["provisional", "final"] = "final"
     rule_files_provisional: bool = False
@@ -473,6 +498,12 @@ CASES = {
         "test_mark_only_when_test",
         "texts_escaped_and_cut_to_field_length",
         "no_field_without_a_source",
+        # review of 14 Dec 2026 (Q-O424 as answered, findings 2 to 7, S1)
+        "replacement_rows_sent_without_edaten",
+        "v_sum_of_rounded_rows",
+        "n_sum_of_rounded_rows",
+        "living_area_in_whole_square_metres",
+        "holiday_flat_answered",
     },
     "elster_blockers": {
         "clean_year_no_blockers",
@@ -491,6 +522,8 @@ CASES = {
         "prepayments_never_block",
         "open_deduction_proposals_warn_only",
         "private_insurance_blocks",
+        "holiday_flat_unanswered_blocks",
+        "holiday_flat_proposed_not_confirmed_blocks",
     },
     "elster_belege": {
         "wage_certificate_agrees_is_confirmed",

@@ -147,3 +147,22 @@ cases:
     year: {today: 2026-12-20}
     purpose: test_send
     blockers: [elster.before_year_end]
+
+  - name: holiday_flat_unanswered_blocks
+    # Review of 14 Dec 2026, finding 6: holiday flat and short-term letting are a person's
+    # answers per property and year, not constants; an open one blocks.
+    year:
+      unanswered: [property.holiday_flat]
+    blockers: [elster.questions_open]
+
+  - name: holiday_flat_proposed_not_confirmed_blocks
+    # Every tenancy of the year is a long-term lease: the app proposes „Nein“; until a
+    # person confirms it, the question is open.
+    year:
+      proposed_unconfirmed: [property.holiday_flat, property.short_term_letting]
+    blockers: [elster.questions_open]
+
+  - name: holiday_flat_confirmed_no_ok
+    year:
+      answers: {property.holiday_flat: "no", property.short_term_letting: "no"}
+    blockers: []

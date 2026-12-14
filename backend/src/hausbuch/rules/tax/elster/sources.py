@@ -8,6 +8,8 @@ A source is `<namespace>:<path>` (schemas.elster.SOURCE_PATTERN):
 - `v_draft:<path>`, `n_draft:<path>`: a path through AnlageVDraft or AnlageNDraft.
 - `v_rows:<Anlage V line key>/<label|issuer|date|total|amount>`: the line's sources as rows.
 - `fact:<return_input kind>.<path>`: a field of a stored fact (RETURN_INPUT_VALUES).
+- `answer:<question key>`: a yearly question's stored answer (the year's questionnaire, or a
+  question the mapping lists as planned for step 2).
 - `identity:<IdentityField>`, `derived:<DerivedValue>`, `const:<value>`.
 
 A path segment may filter a list, `items[insurance_type=liability,accident]`: the field must
@@ -103,10 +105,14 @@ def _fact(path: str) -> bool:
     return walk(model, rest)
 
 
-def resolves(source: str, v_lines: set[str], n_lines: set[str]) -> bool:
+def resolves(
+    source: str, v_lines: set[str], n_lines: set[str], questions: frozenset[str] = frozenset()
+) -> bool:
     """Whether a mapping source names something that exists, given the year's Anlage V and
-    Anlage N line keys."""
+    Anlage N line keys and question keys."""
     namespace, _, path = source.partition(":")
+    if namespace == "answer":
+        return path in questions
     if namespace == "anlage_v":
         return path in v_lines
     if namespace == "anlage_n":
@@ -129,15 +135,26 @@ def resolves(source: str, v_lines: set[str], n_lines: set[str]) -> bool:
     return namespace == "const" and bool(path)
 
 
-def check_sources(mapping: ElsterMapping, v_lines: set[str], n_lines: set[str]) -> ElsterMapping:
-    """Every field's source resolves, and every not-sent key is a line of its sheet; returns
-    the mapping. ValueError elster.source_unresolved names the first that does not."""
+def check_sources(
+    mapping: ElsterMapping,
+    v_lines: set[str],
+    n_lines: set[str],
+    questions: frozenset[str] = frozenset(),
+) -> ElsterMapping:
+    """Every field's source and draft figure resolves, and every not-sent key is a line of
+    its sheet; returns the mapping. ValueError elster.source_unresolved names the first that
+    does not. A planned question is no question the questionnaire already asks."""
+    planned = frozenset(q.key for q in mapping.questions_planned)
+    if planned & questions:
+        raise ValueError(f"{SOURCE_UNRESOLVED}: planned and asked: {sorted(planned & questions)}")
+    known = questions | planned
     for field in mapping.fields:
-        if not resolves(field.source, v_lines, n_lines):
-            raise ValueError(
-                f"{SOURCE_UNRESOLVED}: {field.form.value} {field.feldkennung} "
-                f"({field.key}): {field.source!r} names nothing"
-            )
+        for source in (field.source, field.draft_source):
+            if source is not None and not resolves(source, v_lines, n_lines, known):
+                raise ValueError(
+                    f"{SOURCE_UNRESOLVED}: {field.form.value} {field.feldkennung} "
+                    f"({field.key}): {source!r} names nothing"
+                )
     for entry in mapping.not_sent:
         lines = v_lines if entry.sheet == "anlage_v" else n_lines
         if entry.key not in lines:

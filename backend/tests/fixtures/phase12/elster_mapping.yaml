@@ -45,6 +45,17 @@ cases:
     change: {drop_rows_of: dues.associations}
     error: elster.mapping_invalid
 
+  - name: sum_adds_only_its_block
+    # Every sum is the sum of its own rounded rows (Q-O424): the interest sum cannot add the
+    # rows of the other costs.
+    change: {set: {key: wk.interest, part: sum, field: adds, value: "E0704508,E0707902"}}
+    error: elster.mapping_invalid
+
+  - name: draft_figure_must_resolve
+    # The draft's figure shown beside a sum names a line that exists.
+    change: {set: {key: income.total, field: draft_source, value: "anlage_v:income.totall"}}
+    error: elster.source_unresolved
+
   - name: year_without_file_refused
     year: 2025
     error: tax.no_rule_set

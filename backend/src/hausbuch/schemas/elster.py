@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Literal, Self, get_args
 from uuid import UUID
@@ -157,7 +158,7 @@ SourceNamespace = Literal[
 # A path segment may filter a list: `items[insurance_type=liability,accident]` keeps the items
 # whose field has one of the values.
 SOURCE_PATTERN = re.compile(
-    r"^(anlage_v|anlage_n|v_draft|n_draft|v_rows|fact|identity|derived|const):(\S+)$"
+    r"^(anlage_v|anlage_n|v_draft|n_draft|v_rows|fact|answer|identity|derived|const):(\S+)$"
 )
 V_ROW_FIELDS = frozenset({"label", "issuer", "date", "total", "amount"})
 
@@ -206,11 +207,22 @@ class DerivedValue(StrEnum):
     JOINT_ASSESSMENT = "joint_assessment"  # the Zusammenveranlagung box (D687)
     ACCOUNT_HOLDER_A = "account_holder_a"  # household.account_holder names A
     ACCOUNT_HOLDER_B = "account_holder_b"  # household.account_holder names B
-    # Σ of the amount fields of the rows placed under the sum's parent context (or of their
-    # `total` where the rows carry no amount): ERiC requires a sum to equal its rows (rule
-    # 201010 and kin, §3a). Step 2 compares it with the draft's line; a difference beyond the
-    # rows' rounding blocks.
+    # Σ of the rounded amounts placed under the sum's parent context: the rows' amount (or
+    # `total` where the rows carry no amount), or the block's „Direkt“ value. Every sum on
+    # every form is the sum of its rounded rows (Q-O424 as answered); the draft's own figure
+    # (`draft_source`) goes beside it so the preview shows the difference (ElsterValue.draft).
     ROWS_SUM = "rows_sum"
+    # Σ of the placed values of the fields `adds` names, less those `subtracts` names (the
+    # Anlage V's income and cost totals, ERiC rules 100700001 and 100700002; its surplus,
+    # rule 3153), so a total agrees with the rounded sums it is made of.
+    PLACED_TOTAL = "placed_total"
+    # An owner's share of the placed surplus, in the property's ownership shares the draft
+    # applies, split by largest remainder (ties to the first owner, D60), so the shares add
+    # up to the surplus (ERiC rule 2619).
+    PLACED_SHARE = "placed_share"
+    AFA_PERCENT = "afa_percent"  # AfaLine.rate (a fraction, 0.02) as the form's percent 2.00
+    # header.living_area in whole square metres, half up (68.40 → 68, 68.50 → 69)
+    LIVING_AREA_WHOLE = "living_area_whole"
     REPLACEMENT_BENEFIT_LABEL = "replacement_benefit_label"  # the benefit's German name
     WORK_ROOM_LABEL = "work_room_label"  # „Häusliches Arbeitszimmer“, flat or actual
     FERRY_FLIGHT_LABEL = "ferry_flight_label"  # „Flug- und Fährkosten“
@@ -265,6 +277,16 @@ class ElsterField(Schema):
     source: str = Field(pattern=SOURCE_PATTERN.pattern, max_length=160)
     # A code field whose source holds Hausbuch's value: the ELSTER code for each value.
     codes: dict[str, str] | None = None
+    # A derived sum or total: the draft's own figure for the same line, shown beside the
+    # placed value in the preview (Q-O424).
+    draft_source: str | None = Field(default=None, pattern=SOURCE_PATTERN.pattern, max_length=160)
+    # derived:rows_sum and derived:placed_total: the field ids of the same form whose placed
+    # values it adds (every row's, for a row field) and, for a total, subtracts.
+    adds: list[str] = Field(default_factory=list)
+    subtracts: list[str] = Field(default_factory=list)
+    # A row sent only together with its block's sum, which is e-Daten: when the sum is left to
+    # the Finanzamt, the rows are too (ERiC rule 724 refuses rows without their sum).
+    with_edaten_sum: bool = False
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -287,6 +309,20 @@ class ElsterField(Schema):
             problems.append("only a code field translates values")
         if self.person is not None and self.repeat != "once":
             problems.append("a field of one person occurs once")
+        derived_sum = self.source in (
+            "derived:rows_sum",
+            "derived:placed_total",
+            "derived:placed_share",
+        )
+        if self.draft_source is not None and not derived_sum:
+            problems.append("only a derived sum names the draft's figure beside it")
+        adds_named = self.source in ("derived:rows_sum", "derived:placed_total")
+        if adds_named != bool(self.adds):
+            problems.append("a sum or a placed total names what it adds, nothing else does")
+        if self.subtracts and self.source != "derived:placed_total":
+            problems.append("only a placed total subtracts")
+        if self.with_edaten_sum and (self.part != "row" or self.edaten):
+            problems.append("a row, not itself e-Daten, goes with its e-Daten sum")
         if problems:
             raise ValueError(f"elster.field_invalid: {self.key}: {'; '.join(problems)}")
         return self
@@ -335,6 +371,16 @@ class ElsterNotSent(Schema):
     note: str = Field(min_length=1, max_length=300)
 
 
+class PlannedQuestion(Schema):
+    """A yearly question an `answer:` source names that the questionnaire does not ask yet;
+    step 2 adds it to `questionnaire/<year>.yaml` and removes it here."""
+
+    key: str = Field(pattern=KEY.pattern)
+    scope: Literal["owner", "household", "property"]
+    step: Literal["2", "2b"]
+    note: str = Field(min_length=1, max_length=400)
+
+
 class ElsterMapping(Schema):
     """The field mapping of one form year (`rules/tax/elster/<year>.yaml`, §7). The schema
     checks the file alone; rules/tax/registry.elster_mapping resolves every source against
@@ -351,6 +397,7 @@ class ElsterMapping(Schema):
     forms: list[ElsterFormEntry]
     fields: list[ElsterField]
     not_sent: list[ElsterNotSent] = Field(default_factory=list)
+    questions_planned: list[PlannedQuestion] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _complete(self) -> Self:
@@ -392,18 +439,39 @@ class ElsterMapping(Schema):
             if role in seen_keys:
                 problems.append(f"key mapped twice: {f.key} ({f.part} {f.row_field or ''})")
             seen_keys.add(role)
-        # A sum of its rows (D702) has amount rows under the same parent context.
+        # A sum of its rows (D702) adds the amounts of its own block: fields under the same
+        # parent context, rows or the block's „Direkt“ value.
+        by_place = {(f.form, f.feldkennung): f for f in self.fields}
         for f in self.fields:
-            if f.part == "sum" and f.source == "derived:rows_sum":
+            if f.source == "derived:rows_sum":
                 parent = f.context.rpartition("/")[0]
-                if not any(
-                    r.form == f.form
-                    and r.part == "row"
-                    and r.row_field in ("amount", "total")
-                    and r.context.startswith(parent + "/")
-                    for r in self.fields
-                ):
-                    problems.append(f"a sum of rows without rows: {f.form.value} {f.feldkennung}")
+                for named in f.adds:
+                    r = by_place.get((f.form, named))
+                    if r is not None and not (
+                        r.context.startswith(parent + "/")
+                        and r.context != f.context
+                        and r.type in ("euro_whole", "euro_cent")
+                    ):
+                        problems.append(
+                            f"{f.form.value} {f.feldkennung} adds {named}, not of its block"
+                        )
+        # A placed total adds and subtracts fields of its own form that are mapped.
+        ids_of = {(f.form, f.feldkennung) for f in self.fields}
+        for f in self.fields:
+            for named in (*f.adds, *f.subtracts):
+                if (f.form, named) not in ids_of:
+                    problems.append(f"{f.form.value} {f.feldkennung} names unmapped {named}")
+        # A row that goes with its e-Daten sum has that sum in its block.
+        for f in self.fields:
+            if f.with_edaten_sum and not any(
+                s.form == f.form
+                and s.key == f.key
+                and s.part == "sum"
+                and s.edaten
+                and s.person == f.person
+                for s in self.fields
+            ):
+                problems.append(f"{f.form.value} {f.feldkennung}: no e-Daten sum of its block")
         # An E-number is unique within its form whatever the context.
         ids_by_form: dict[str, set[str]] = {}
         for f in self.fields:
@@ -776,8 +844,12 @@ class ElsterValue(Schema):
     row: int | None = Field(default=None, ge=1, le=99)
     value: ElsterScalar
     sources: list[ElsterSourceRef] = Field(min_length=1)
-    # D693: an e-Daten field is sent only when a person kept a differing value (§11)
+    # D693: an e-Daten field is sent only when a person kept a differing value (§11) or has
+    # no e-Daten for it; rows `with_edaten_sum` follow their sum
     send_edaten: bool = False
+    # A derived sum or total: the draft's own figure for the line (`draft_source`), so the
+    # preview shows where the rounded rows differ from it (Q-O424). Never sent.
+    draft: Decimal | None = None
 
 
 class ElsterHeader(Schema):

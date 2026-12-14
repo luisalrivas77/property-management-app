@@ -281,5 +281,8 @@ def elster_mapping(tax_year: int) -> ElsterMapping:
     if loaded.form_year != tax_year:
         raise ValueError(f"elster/{tax_year}.yaml declares form_year {loaded.form_year}")
     return check_sources(
-        loaded, set(rule_set(tax_year).form.lines), set(anlage_n(tax_year).form.lines)
+        loaded,
+        set(rule_set(tax_year).form.lines),
+        set(anlage_n(tax_year).form.lines),
+        frozenset(q.key for q in questionnaire(tax_year).questions),
     )

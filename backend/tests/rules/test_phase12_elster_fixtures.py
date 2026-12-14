@@ -11,11 +11,15 @@ written; ERiC's own plausibility check runs on them in step 1.
 
 import re
 import xml.etree.ElementTree as ET
+from decimal import Decimal
+from fractions import Fraction
 
 import fixture_models_phase12 as phase12
 import pytest
 
 from hausbuch.rules.tax import registry
+from hausbuch.rules.tax.elster import convert
+from hausbuch.rules.tax.rounding import whole_euros
 
 MAPPING = registry.elster_mapping(2026)
 XML = phase12.load("elster_xml")
@@ -41,10 +45,21 @@ def _field(value):
     return None
 
 
+def _dropped(value, drop) -> bool:
+    if drop.form is not None:
+        field = _field(value)
+        return field is not None and field.form == drop.form and value.person == drop.person
+    return all(
+        getattr(drop, name) is None or getattr(value, name) == getattr(drop, name)
+        for name in ("key", "person", "row")
+    )
+
+
 def _values(case):
     if case.values is not None:
         return case.values
-    return CASES[case.base].values + case.add
+    kept = [v for v in CASES[case.base].values if not any(_dropped(v, d) for d in case.drop)]
+    return kept + case.add
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
@@ -113,3 +128,57 @@ def test_derived_cases_point_at_a_case_with_values():
     for case in XML.cases:
         if case.base is not None:
             assert CASES[case.base].values is not None
+
+
+def _placed(field, value) -> int:
+    """A whole-euro value as the XML carries it."""
+    return whole_euros(Decimal(value.value), field.rounding)
+
+
+@pytest.mark.parametrize("name", sorted(CASES))
+def test_every_sum_is_the_sum_of_its_rounded_rows(name):
+    """Q-O424 as answered: a sum is the sum of its rows as placed, a total adds the placed
+    sums, the owners' shares add up to the surplus; the draft's figure rides beside."""
+    case = CASES[name]
+    values = [v for v in _values(case) if v.src]
+    by_id = {f.feldkennung: f for f in MAPPING.fields}
+    for v in values:
+        field = _field(v)
+        if field.draft_source is not None:
+            assert v.draft is not None, (name, v.key)
+        if field.source not in ("derived:rows_sum", "derived:placed_total"):
+            continue
+        same = [w for w in values if (w.person, w.instance) == (v.person, v.instance)]
+
+        def total(ids, same=same):
+            return sum(
+                _placed(by_id[i], w)
+                for i in ids
+                for w in same
+                if _field(w) is not None and _field(w).feldkennung == i
+            )
+
+        expected = total(field.adds) - total(field.subtracts)
+        assert int(v.value) == expected, (name, v.key, v.value, expected)
+    shares = [v for v in values if _field(v).source == "derived:placed_share"]
+    for instance in {v.instance for v in shares}:
+        parts = [int(v.value) for v in shares if v.instance == instance]
+        (surplus,) = [
+            int(v.value) for v in values if v.key == "result.surplus" and v.instance == instance
+        ]
+        assert sum(parts) == surplus, (name, instance)
+
+
+@pytest.mark.parametrize("conversion", XML.conversions, ids=lambda c: f"{c.name}-{c.input}")
+def test_named_conversions(conversion):
+    numbers = [Decimal(i) for i in conversion.input]
+    if conversion.name == "afa_percent":
+        got = [convert.afa_percent(numbers[0])]
+    elif conversion.name == "living_area_whole":
+        got = [convert.living_area_whole(numbers[0])]
+    elif conversion.name == "rows_sum":
+        got = [convert.rows_sum(numbers, conversion.rounding)]
+    else:
+        shares = [Fraction(s) for s in conversion.shares]
+        got = convert.placed_shares(int(numbers[0]), shares)
+    assert [str(g) for g in got] == conversion.output
