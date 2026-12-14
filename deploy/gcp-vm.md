@@ -1,9 +1,15 @@
 # Production on a Google VM (since 12 Dec 2026)
 
 Hausbuch moved from Scaleway to one Google Compute Engine VM on 12 Dec 2026. This replaces
-`deploy/scaleway.md` for production: the Scaleway containers and database are no longer
-served (they were left running at the move, frozen at 12 Dec 2026 07:00 UTC). Email still
-goes through Scaleway Transactional Email (`HAUSBUCH_TEM_*`), so the Scaleway account stays.
+`deploy/scaleway.md` for production. The Scaleway containers, database, document bucket,
+image registry, secrets and the two unused access apps were deleted on 14 Dec 2026 at Luis's
+word, after checking that the VM holds every row (all 5,352 events, Google ≥ Scaleway in every
+table) and all 131 originals (same keys and sizes). A last dump of the Scaleway database is in
+`gs://hausbuch-backups-hausbuch-bots-prod-2026/archive/scaleway-final-2026-12-14.dump`; the
+bucket's lifecycle deletes it after 30 days. (Until 14 Dec 2026 this said they were left
+running at the move, frozen at 12 Dec 2026 07:00 UTC, and still billed.) Email still goes
+through Scaleway Transactional Email (`HAUSBUCH_TEM_*`, access app `hausbuch-tem`), so the
+Scaleway account stays.
 
 ## What runs where
 
