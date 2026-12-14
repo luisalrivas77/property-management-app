@@ -82,6 +82,8 @@ _STOPS = frozenset({"refusal", "max_tokens"})  # the job's refusal / truncation 
 _ENV_SETTINGS = {
     "HAUSBUCH_AI_MODEL_CLASSIFY": ("ai_model_classify", str),
     "HAUSBUCH_AI_MODEL_EXTRACT": ("ai_model_extract", str),
+    # D672: the categorisation eval asks an ambiguous rental line again on the hard model.
+    "HAUSBUCH_AI_MODEL_HARD": ("ai_model_hard", str),
     "HAUSBUCH_AI_INFERENCE_GEO": ("ai_inference_geo", str),
     "HAUSBUCH_AI_MAX_PAGES": ("ai_max_pages", int),
     "HAUSBUCH_AI_TIMEOUT_S": ("ai_timeout_s", int),

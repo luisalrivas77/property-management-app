@@ -156,7 +156,7 @@ def test_the_live_eval_script_scores_each_job_beside_claude(monkeypatch, capsys)
     assert f"{total}/{total} (100 %)" in lines["extract"]
     assert lines["classify"].split("|")[0].strip().endswith("1/1 (100 %)")
     assert "15/15 (100 %)" in lines["judge"]
-    assert "match" in lines and "(no eval set)" in lines["match"]
+    assert "match" in lines and "categorize_eval.py" in lines["match"]
     # answered with Claude's own recorded texts, both sides score the same
     gemini_side, claude_side = lines["explain"].split("|")
     assert gemini_side.split()[1] == claude_side.split()[0]
