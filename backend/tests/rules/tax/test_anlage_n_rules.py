@@ -22,7 +22,7 @@ from hausbuch.rules.tax.anlage_n.payslip import pay_certificates
 from hausbuch.rules.tax.anlage_n.telecom import telecom_line
 from hausbuch.rules.tax.anlage_n.vorsorge import vorsorge
 from hausbuch.rules.tax.anlage_n.work_room import work_room_line
-from hausbuch.rules.tax.questionnaire import _in_force
+from hausbuch.rules.tax.questionnaire import in_force
 from hausbuch.schemas.common import Fraction
 from hausbuch.schemas.employment import (
     EquipmentFact,
@@ -232,8 +232,8 @@ def test_a_disposal_after_the_plan_ended_adds_no_slice():
         tax_year=2025,
         value=disposed,
     )
-    assert _in_force(row, 2030, rs)
-    assert not _in_force(row, 2031, rs)
+    assert in_force(row, 2030, rs)
+    assert not in_force(row, 2031, rs)
 
 
 @pytest.mark.rule
