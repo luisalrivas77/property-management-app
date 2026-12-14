@@ -1290,7 +1290,7 @@ export const TAX_RELEVANT_CATEGORIES: ReadonlySet<AllocationCategory> = new Set<
 const HOUSEHOLD_GROUP_DE: Record<HouseholdGroup, string> = {
   income: "Einnahmen",
   housing: "Wohnen",
-  groceries: "Lebensmittel und Drogerie",
+  groceries: "Lebensmittel",
   family_child: "Familie und Kind",
   mobility: "Mobilität",
   insurance: "Versicherungen",
@@ -1319,11 +1319,13 @@ const HOUSEHOLD_GROUP_DE: Record<HouseholdGroup, string> = {
   // phase 10 D658 (§7.55 1): „Abos und Verträge“ split into two Wünsche groups
   media: "Medien & Unterhaltung",
   digital: "Software & Digitales",
+  // phase 10 D671 (§7.60): Drogerie leaves Lebensmittel, a group of its own
+  drugstore: "Drogerie",
 };
 const HOUSEHOLD_GROUP_EN: Record<HouseholdGroup, string> = {
   income: "Income",
   housing: "Housing",
-  groceries: "Groceries and drugstore",
+  groceries: "Groceries",
   family_child: "Family and children",
   mobility: "Mobility",
   insurance: "Insurance",
@@ -1350,6 +1352,7 @@ const HOUSEHOLD_GROUP_EN: Record<HouseholdGroup, string> = {
   refund: "Refund",
   media: "Media & entertainment",
   digital: "Software & digital",
+  drugstore: "Drugstore",
 };
 export const HOUSEHOLD_GROUP: Record<HouseholdGroup, string> = localized(HOUSEHOLD_GROUP_DE, HOUSEHOLD_GROUP_EN);
 
@@ -1359,7 +1362,7 @@ export const HOUSEHOLD_GROUP: Record<HouseholdGroup, string> = localized(HOUSEHO
  * the Haushalt screen lists a group's codes under its row in this order. */
 export const HOUSEHOLD_SPENDING_GROUPS: { group: HouseholdGroup; categories: AllocationCategory[] }[] = [
   { group: "housing", categories: ["hh_rent", "hh_energy", "hh_broadcast_fee", "hh_flat_search", "hh_housing"] },
-  { group: "groceries", categories: ["hh_supermarket", "hh_drugstore", "hh_bakery", "hh_groceries"] },
+  { group: "groceries", categories: ["hh_supermarket", "hh_bakery", "hh_groceries"] },
   { group: "dining", categories: ["hh_restaurant", "hh_cafe", "hh_bar", "hh_sweets", "hh_fast_food", "hh_delivery", "hh_dining"] },
   {
     group: "mobility",
@@ -1391,17 +1394,22 @@ export const HOUSEHOLD_SPENDING_GROUPS: { group: HouseholdGroup; categories: All
 /** The household codes in the groups of rules/household/taxonomy.py (phase 6 D159), for the
  * category picker of a private line; the API's allowed set per purpose decides. Spending is one
  * block per group with subcategories (HOUSEHOLD_SPENDING_GROUPS), and the spending codes that
- * are a group of their own (0029's finer codes) share one block „Weitere Ausgaben“; „Sonstiges“
- * comes last among the spending blocks. */
+ * are a group of their own (0029's finer codes) share one block „Weitere Ausgaben“, but for
+ * Drogerie (phase 10 D671), a block of its own after Lebensmittel; „Sonstiges“ comes last among
+ * the spending blocks. */
 const HOUSEHOLD_GROUPS: { label: () => string; categories: AllocationCategory[] }[] = [
   {
     label: () => HOUSEHOLD_GROUP.income,
     categories: ["hh_salary", "hh_child_benefit", "hh_wage_replacement", "hh_tax_refund", "hh_capital_income", "hh_other_income"],
   },
-  ...HOUSEHOLD_SPENDING_GROUPS.filter((entry) => entry.group !== "other").map((entry) => ({
-    label: () => HOUSEHOLD_GROUP[entry.group],
-    categories: entry.categories,
-  })),
+  ...HOUSEHOLD_SPENDING_GROUPS.filter((entry) => entry.group !== "other").flatMap((entry) => [
+    { label: () => HOUSEHOLD_GROUP[entry.group], categories: entry.categories },
+    // phase 10 D671 (§7.60): Drogerie, a group of one code, keeps its place right after
+    // Lebensmittel, where it was a subcategory until then
+    ...(entry.group === "groceries"
+      ? [{ label: () => HOUSEHOLD_GROUP.drugstore, categories: ["hh_drugstore"] as AllocationCategory[] }]
+      : []),
+  ]),
   {
     label: () => (english() ? "Other spending" : "Weitere Ausgaben"),
     categories: [

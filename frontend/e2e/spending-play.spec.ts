@@ -113,7 +113,7 @@ const LEVERS: HouseholdLevers = {
 };
 
 /** The play: „Essen gehen & bestellen“ with Restaurant (200 €) and its fallback (100 €), and
- * „Lebensmittel und Drogerie“ with Supermarkt; with a change, the rate and „Anlegbar“ of the
+ * „Lebensmittel“ with Supermarkt; with a change, the rate and „Anlegbar“ of the
  * months it is in force. */
 function play(levers: HouseholdLevers): SpendingPlay {
   const change = (levers.spending_changes ?? [])[0];
@@ -529,7 +529,7 @@ test("a saved class move set back to its default shows the default pressed, and 
   // „Kategorien verschieben“ (33a v12 frame 17): each group with its class, saved by „Speichern“
   // there (no draft: the move counts once saved).
   await page.getByRole("complementary", { name: "Euer Budget" }).getByRole("link", { name: "Kategorien verschieben" }).click();
-  const switcher = page.getByRole("radiogroup", { name: "Lebensmittel und Drogerie: notwendig oder Wunsch" });
+  const switcher = page.getByRole("radiogroup", { name: "Lebensmittel: notwendig oder Wunsch" });
   await expect(switcher.getByRole("radio", { name: "Wunsch" })).toHaveAttribute("aria-checked", "true");
   const save = page.getByRole("button", { name: "Speichern", exact: true });
   await expect(save).toBeDisabled();
@@ -563,7 +563,7 @@ test("a new class move is saved as an override", async ({ page, signedIn }) => {
   await expect(panel.getByRole("link", { name: "Durchspielen ›" })).toHaveAttribute("href", "/household?tab=durchspielen");
   // Its „Kategorien verschieben“ (33a v12 frame 17) moves a group and saves it there.
   await panel.getByRole("link", { name: "Kategorien verschieben" }).click();
-  const switcher = page.getByRole("radiogroup", { name: "Lebensmittel und Drogerie: notwendig oder Wunsch" });
+  const switcher = page.getByRole("radiogroup", { name: "Lebensmittel: notwendig oder Wunsch" });
   await expect(switcher.getByRole("radio", { name: "Notwendig" })).toHaveAttribute("aria-checked", "true");
   await switcher.getByRole("radio", { name: "Wunsch" }).click();
   await expect(switcher.getByRole("radio", { name: "Wunsch" })).toHaveAttribute("aria-checked", "true");

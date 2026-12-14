@@ -110,7 +110,10 @@ const GROUP_TONE: Record<Exclude<HouseholdGroup, NonSpendingGroup>, Tone> = {
   leisure_travel: "cfr",
   health: "che",
   other: "cot",
-  personal_care: "cdr",
+  // phase 10 D671: Drogerie a group of its own in the mockups' Drogerie colour; Friseur &
+  // Körperpflege, which had it while it was the only group near it, its own
+  personal_care: "cpc",
+  drugstore: "cdr",
   clothing: "ckl",
   dining: "ces",
   home: "cho",

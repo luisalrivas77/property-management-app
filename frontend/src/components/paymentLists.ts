@@ -9,8 +9,8 @@
 export const COLLAPSED_SHOWN = 3;
 
 /** The spending codes of everyday purchases, which are never one-off: the groceries group
- * (rules/household/taxonomy.py: Supermarkt, Drogerie, Bäckerei and the group's fallback
- * „Sonstige Lebensmittel“), fuel and public transport. Luis on his test of Haushalt › Monat,
+ * (rules/household/taxonomy.py: Supermarkt, Bäckerei and the group's fallback „Sonstige
+ * Lebensmittel“), Drogerie (its own group since phase 10 D671), fuel and public transport. Luis on his test of Haushalt › Monat,
  * 1 Dec 2026: „Als einmalig markieren“ made no sense on a supermarket or a petrol station. Since
  * phase 10 D334 the server's own list is `rules/health/one_offs.EVERYDAY_CODES` (a mark there
  * still counts first, so a payment already marked keeps its „Doch normal zählen“); this copy only
