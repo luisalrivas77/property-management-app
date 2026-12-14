@@ -378,7 +378,13 @@ def document_kind(
 
 # Code reads the insurer's printed type (§10 Abs. 1 Nr. 3a); basic health and care cover is the
 # wage certificate's (Nr. 3), never a candidate. Checked in order, on the lower-case text.
-_SUPPLEMENTARY = ("zahnzusatz", "krankenzusatz", "zusatzversicherung", "pflegezusatz")
+_SUPPLEMENTARY = (
+    "zahnzusatz",
+    "krankenzusatz",
+    "zusatzversicherung",
+    "pflegezusatz",
+    "auslandsreisekranken",
+)
 _INSURANCE_TYPES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("kfz", "haftpflicht"), "car_liability"),
     (("kraftfahrzeug", "haftpflicht"), "car_liability"),
@@ -388,22 +394,22 @@ _INSURANCE_TYPES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("erwerbsunfähig",), "disability"),
     (("risikoleben",), "term_life"),
 )
-_BASIC_HEALTH = ("kranken", "pflege", "basis")
+_BASIC_HEALTH = ("kranken", "pflege")
 
 
 def insurance_type(printed: object) -> tuple[str | None, bool]:
     """(the InsuranceType, whether the certificate is basic health or care cover only). A
-    supplementary health cover is named as one (Zahnzusatz, Krankenzusatz); any other health
-    or care word is the basic cover, a „Zusatzbeitrag“ included (C8)."""
+    supplementary health cover is named as one (Zahnzusatz, Krankenzusatz, a travel health
+    cover); then the other types' words (an accident cover with a hospital allowance is the
+    accident one); any other health or care word is the basic cover, a „Zusatzbeitrag“
+    included (C8)."""
     low = (str(printed) if printed else "").lower()
     if any(w in low for w in _SUPPLEMENTARY):
         return "supplementary_health", False
-    if any(w in low for w in _BASIC_HEALTH):
-        return None, True
     for words, kind in _INSURANCE_TYPES:
         if all(w in low for w in words):
             return kind, False
-    return None, False
+    return None, any(w in low for w in _BASIC_HEALTH)
 
 
 def _owner(doc: FinderDocument, kind: DeductionKind) -> UUID | None:
@@ -476,8 +482,11 @@ def _document_found(doc: FinderDocument, catalogue: DeductionCatalogue) -> list[
                 value["amount"] = str(paid)
             if payee:
                 value["recipient_label"] = payee
-            # C1/S2: the year of the donation day, else asked
-            year_asked = paid_on is None
+            # C1/S2: the year of the donation day; a Sammelbestätigung's period read in its
+            # place („01.01.2026 – 31.12.2026“) is the year it covers; else asked
+            if paid_on is None:
+                covered_year = covered(f.get("donation_date"))
+            year_asked = paid_on is None and covered_year is None
             if is_membership_fee(f.get("is_membership_fee")):
                 ask_code, ask_fields = MEMBERSHIP_FEE, ["membership_fee_deductible"]  # C6
         case "childcare_cost":

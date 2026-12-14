@@ -4,8 +4,9 @@ finder, the document join and the decision rule run as the service runs them
 (services/deductions.read_year); every figure is the rules' own. The fixtures are the
 contract."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 from fixture_models_phase11 import (
@@ -271,7 +272,35 @@ def test_documents(case: DocumentsCase):
         ("Krankenzusatzversicherung", ("supplementary_health", False)),
         ("Kranken- und Pflegeversicherung", (None, True)),
         ("Hausratversicherung", (None, False)),
+        # C8 (review of 14 Dec 2026): a Zusatzbeitrag is the basic cover's; the other types'
+        # words still come before the health words
+        ("Kranken- und Pflegeversicherung einschließlich Zusatzbeitrag", (None, True)),
+        ("Gesetzliche Krankenversicherung, Zusatzbeitrag 1,7 %", (None, True)),
+        ("Privathaftpflicht Basis", ("liability", False)),
+        ("Kfz-Haftpflicht Basis-Tarif", ("car_liability", False)),
+        ("Unfallversicherung mit Krankenhaustagegeld", ("accident", False)),
+        ("Auslandsreisekrankenversicherung", ("supplementary_health", False)),
     ],
 )
 def test_the_insurers_printed_type_is_read_by_code(printed, expected):
     assert insurance_type(printed) == expected
+
+
+def test_a_collective_receipts_period_is_its_year():
+    """C1/S2 (review of 14 Dec 2026): a Sammelbestätigung issued in January whose period was
+    read in place of a day is the year it covers, not the year it arrived."""
+    doc = FinderDocument(
+        document_id=uuid4(),
+        subtype=DocumentSubtype.DONATION_RECEIPT,
+        title="Sammelbestätigung",
+        document_date=date(2027, 1, 20),
+        received_on=date(2027, 1, 22),
+        fields={
+            "amount": "240.00",
+            "recipient": "Beispielhilfe e.V.",
+            "donation_date": "01.01.2026 – 31.12.2026",
+        },
+    )
+    (found,) = join_documents(2026, CATALOGUE, [], [doc], [], [])
+    assert found.tax_year == 2026 and found.ask_fields == []
+    assert join_documents(2027, registry.deductions(2027), [], [doc], [], []) == []

@@ -224,3 +224,55 @@ def test_a_bill_taken_over_is_not_proposed_again_by_d293(world, private, bank_na
     assert over.open == 0 and len(over.confirmed) == 1
     assert world.query(booked_input_proposals, 2026) == []
     assert len(world.query(list_return_inputs)) == 1
+
+
+def test_a_december_bill_dismissed_stays_dismissed_when_paid_in_january(world, private):
+    """C10 (review of 14 Dec 2026): the dismissal stored in 2026 is read in 2027, where the
+    bill's line is paid; the card shows there as dismissed, never open."""
+    bill = world.document(
+        "invoice",
+        {
+            "title": "Rechnung Malerarbeiten",
+            "document_date": "2026-12-28",
+            "sender": "Malerbetrieb Beispiel",
+            "labour_cost": "640.00",
+            "amount_total": "850.00",
+        },
+        type="invoice",
+        subtype="household_services_invoice",
+        link_property=False,
+    )
+    (card,) = _open(world)
+    world.cmd(deductions.dismiss_candidate, card.key, DismissBody(reason="private"))
+    tx = private.line(date(2027, 1, 4), "-850.00", name="Malerbetrieb Beispiel")
+    _book(world, tx, "-850.00", "hh_housing", document_id=bill)
+    over27 = world.query(deductions.deduction_overview, 2027, today=TODAY)
+    assert over27.open == 0
+    assert [c.key for c in over27.dismissed] == [card.key]
+    assert _overview(world).open == 0
+
+
+def test_a_membership_fee_is_asked_and_no_dismisses_it(world):
+    """C6 (review of 14 Dec 2026): a receipt naming only a Mitgliedsbeitrag is a question
+    card; „Nein“ dismisses it with reason `other` and it stays gone. „Ja“ is the card's
+    proposal taken over as a donation (the screen asks it, step 4)."""
+    world.document(
+        "general",
+        {
+            "title": "Bestätigung über Mitgliedsbeiträge",
+            "amount": "120.00",
+            "donation_date": "2026-05-02",
+            "recipient": "Sportverein Beispiel e.V.",
+            "is_membership_fee": "Mitgliedsbeitrag",
+        },
+        type="letter",
+        subtype="donation_receipt",
+        link_property=False,
+    )
+    (card,) = _open(world)
+    assert (card.state, card.state_code) == ("needs_input", "deduction.membership_fee")
+    assert card.missing == ["membership_fee_deductible"]
+    world.cmd(deductions.dismiss_candidate, card.key, DismissBody(reason="other"))
+    over = _overview(world)
+    assert over.open == 0 and [c.key for c in over.dismissed] == [card.key]
+    assert world.query(list_return_inputs) == []

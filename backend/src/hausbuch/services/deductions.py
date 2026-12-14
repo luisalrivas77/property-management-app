@@ -893,8 +893,10 @@ def booked_feed(
     found by its payee no longer hides an 80 € proposal of another payee). A linked fact stays:
     it was there before the candidate. (3) The lines whose Beleg is a document a live phase 11
     decision or a current fact names (C3, review of 14 Dec 2026): a §35a bill taken over on its
-    own card, whose payment is then booked into a D293 code, is not proposed again. No extra
-    query when the year has no stored row and no fact names a document."""
+    own card, whose payment is then booked into a D293 code, is not proposed again. (3) reads
+    the documents' stored rows (one query) whenever there are lines, and the allocations only
+    when a document is claimed; (1) and (2) need no extra query when the year has no stored
+    row."""
     lines = _without_claimed_belege(conn, lines, owners, household)
     rows = [
         r

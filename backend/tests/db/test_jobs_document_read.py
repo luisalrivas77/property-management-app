@@ -568,7 +568,13 @@ def test_an_own_home_statement_at_a_let_flat_is_read_as_the_rentals(setup, recor
 
 
 def test_an_own_home_statement_elsewhere_keeps_its_reading(setup, recorder, app_engine):
-    elsewhere = LETTER_ANSWER | {"positions": ("Hausmeister | 186,40 EUR", 1, "Hausmeister")}
+    """The own home's address read is no property's: the reading drops it (D131), so the
+    backstop never fires on it."""
+    elsewhere = LETTER_ANSWER | {
+        "street": ("Ahornweg", 1, "Wohnung Ahornweg 3, 20095 Hamburg"),
+        "postal_code": ("20095", 1, "Wohnung Ahornweg 3, 20095 Hamburg"),
+        "positions": ("Hausmeister | 186,40 EUR", 1, "Hausmeister"),
+    }
     client = FakeModelClient([text_response(OWN_HOME), cited_response(elsewhere)])
     deps, ws, doc, proposal = setup(_pdf(1), client)
     _let_flat(app_engine, ws)
@@ -577,6 +583,7 @@ def test_an_own_home_statement_elsewhere_keeps_its_reading(setup, recorder, app_
     assert kw["blocked_tenant_data"] is False
     assert kw["classification"].subtype is DocumentSubtype.OWN_HOME_COSTS_STATEMENT
     assert kw["values"]["positions"].value == ["Hausmeister | 186,40 EUR"]
+    assert kw["values"]["street"].value is None
 
 
 # --- answers that cannot be used (§5.3) ------------------------------------------------
