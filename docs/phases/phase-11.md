@@ -6,7 +6,7 @@ Dec 14, 2026 · **Status: spec drafted 14 Dec 2026 by the architect on Luis's go
 | --- | --- | --- |
 | 0 | Spec PR: `schemas/deductions.py`, migration `0076_deduction_candidate` (the next free number on 14 Dec 2026; check again when the PR is opened), `rules/tax/deductions/2026.yaml`, the five fixture files of §13, the eval cases of §14 without recordings | **live 14 Dec 2026** (PR #1119, image 7188284e5323; migration 0076 applied on production) |
 | 1 | Rules and reads without a model: catalogue loader, code matchers, the decision rule, the stored decisions, the API | **live 14 Dec 2026** (PR #1119, image 7188284e5323; inert until the step 4 screens call it): the consent-off mode of §7 is complete; the review's fixes the same day (§ As built, review round) |
-| 2 | Documents: the extra fields of five document kinds, the own-home statement, candidates from documents | **built 14 Dec 2026, not merged** (§ As built „Step 2“): no migration; the classify prompt and request changed (the let properties' addresses, D681 amended) and every document recording was made again on Claude (38 of 38 pass) |
+| 2 | Documents: the extra fields of five document kinds, the own-home statement, candidates from documents | **live 14 Dec 2026** (PR #1124, image b10c2ca71982; reviewed once: six double-count paths, three pre-filled figures and the tenant gate fixed, see § As built „Step 2, review round“; no migration; inert until the screens of step 4) |
 | 3 | The model flag behind the consent switch, its eval recorded for both providers | not started |
 | 4 | Screens: the Steuern card and panel, the Zu prüfen card, the guide points (from the mockup of §12) | not started |
 | 5 | Closing on the household's real 2026 data (§16) | not started |
