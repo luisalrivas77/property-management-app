@@ -249,3 +249,60 @@ def test_scan_holds_the_private_lines_back_while_the_switch_is_off(world, privat
     assert (answer.queued, answer.held_back) == (0, 1)
     over = _overview(world)
     assert (over.ai_private_active, over.held_back) == (False, 1)
+
+
+def test_a_corrected_fact_keeps_its_candidate_taken(world, private, owner):
+    """D679 (4): only a withdrawal opens the candidate again; a correction (a new row that
+    supersedes the fact with another amount) keeps it confirmed, so it is not proposed a
+    second time and counted twice."""
+    _, card, body = _training(world, private, owner)
+    created = world.cmd(create_input, body)
+    corrected = body.model_dump(mode="json", exclude={"from_candidate"})
+    corrected["value"]["amount"] = "199.00"
+    world.cmd(
+        create_input,
+        ReturnInputCreate.model_validate(corrected | {"supersedes_id": str(created.id)}),
+    )
+    over = _overview(world)
+    assert over.groups == [] and [c.key for c in over.confirmed] == [card.key]
+    with pytest.raises(ConflictError):
+        world.cmd(create_input, body)
+
+
+def test_an_insurer_linked_to_a_typed_total_stays_linked_after_another_joins(world, private, owner):
+    """The typed sum without items (420.00) holds insurer A („Ja, ist schon drin“: link);
+    taking insurer B over supersedes that row with the sum kept as an item `other` and B's
+    item. A stays linked: its fact was corrected, not withdrawn."""
+    world.cmd(
+        create_input,
+        ReturnInputCreate.model_validate(
+            {
+                "owner_id": str(owner),
+                "kind": "other_insurance",
+                "tax_year": 2026,
+                "value": {"amount": "420.00"},
+            }
+        ),
+    )
+    a = private.line(date(2026, 1, 2), "-96.00", name="Haftpflicht Muster Versicherung AG")
+    b = private.line(date(2026, 1, 5), "-54.30", name="Kfz Versicherung Beispiel")
+    _book(world, a, "-96.00", "hh_ins_liability_contents")
+    _book(world, b, "-54.30", "hh_ins_car")
+    cards = {c.payee: c for c in _open(world)}
+    assert {c.state for c in cards.values()} == {"maybe_covered"}
+    typed = cards["Haftpflicht Muster Versicherung AG"].maybe_covered_by[0]
+    world.cmd(
+        deductions.link_candidate,
+        cards["Haftpflicht Muster Versicherung AG"].key,
+        LinkBody(return_input_id=typed),
+    )
+    other = cards["Kfz Versicherung Beispiel"]
+    value = other.proposal["value"]
+    value["items"][0]["insurance_type"] = "car_liability"
+    world.cmd(
+        create_input,
+        ReturnInputCreate.model_validate(other.proposal | {"owner_id": str(owner), "value": value}),
+    )
+    over = _overview(world)
+    assert over.groups == []
+    assert sorted(c.state for c in over.confirmed) == ["confirmed", "linked"]

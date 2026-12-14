@@ -23,7 +23,7 @@ from pydantic import Field, JsonValue, model_validator
 
 from .allocation import AllocationCategory
 from .common import Money, NonNegativeMoney, Rate, Schema, TaxYear
-from .employment import RETURN_INPUT_VALUES, BookedGroup
+from .employment import RETURN_INPUT_VALUES
 from .enums import AccountPurpose, DocumentSubtype, ReturnInputKind
 from .tax import TAX_INPUT_VALUES, TaxInputKind
 
@@ -490,9 +490,12 @@ class LinkBody(Schema):
 
 class DismissBookedBody(Schema):
     """POST /tax/{year}/deductions/dismiss-booked: a D293 proposal dismissed as it stands
-    (`group`, its `payee` as the card showed it, `amount` its difference)."""
+    (`group`, its `payee` as the card showed it, `amount` its difference). The household's
+    groups only, so the key needs no owner."""
 
-    group: BookedGroup
+    # Not `benefit`: a wage-replacement benefit is income the return must show (it raises the
+    # tax rate), no deduction; its to-do blocks the year and is never dismissed here.
+    group: Literal["donation", "childcare", "household_services"]
     payee: str | None = Field(default=None, max_length=120)
     amount: NonNegativeMoney
     reason: DismissReason = "other"

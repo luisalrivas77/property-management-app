@@ -84,7 +84,10 @@ class DecideFacts:
     years, with the expected pay that applies), the household's current rows, the current
     private_cost rows of every property, the current stored row per candidate key, and the
     year's rule files. `gde`: the Gesamtbetrag der Einkünfte when the caller has the
-    estimate (the donation ceiling), else None."""
+    estimate (the donation ceiling), else None. `history`: every return_input and private_cost
+    row of the workspace as id → (supersedes_id, withdrawn), so a decided candidate's fact can
+    be followed to its newest row; None takes it from the rows given (the fixtures give the
+    whole history)."""
 
     owner_facts: list[OwnerReturnFacts]
     household_rows: list[ReturnInputFact]
@@ -94,6 +97,29 @@ class DecideFacts:
     rule_set: RuleSet | None = None
     stored: dict[UUID, DeductionCandidate] = field(default_factory=dict)
     gde: Decimal | None = None
+    history: dict[UUID, tuple[UUID | None, bool]] | None = None
+    _successor: dict[UUID, UUID] | None = field(default=None, repr=False)
+
+    def _chain(self) -> tuple[dict[UUID, tuple[UUID | None, bool]], dict[UUID, UUID]]:
+        if self.history is None:
+            rows = [r for f in self.owner_facts for r in f.inputs]
+            rows += [*self.household_rows, *self.private_costs]
+            self.history = {r.id: (r.supersedes_id, r.withdrawn) for r in rows}
+        if self._successor is None:
+            self._successor = {
+                sup: row for row, (sup, _) in self.history.items() if sup is not None
+            }
+        return self.history, self._successor
+
+    def fact_alive(self, fact_id: UUID) -> bool:
+        """Whether the newest row of `fact_id`'s chain is not withdrawn: a correction keeps
+        the fact (D679 (4) reopens a candidate only when its fact is withdrawn)."""
+        history, successor = self._chain()
+        head, seen = fact_id, {fact_id}
+        while head in successor and successor[head] not in seen:
+            head = successor[head]
+            seen.add(head)
+        return head in history and not history[head][1]
 
     def return_rows(self) -> list[ReturnInputFact]:
         rows = [r for f in self.owner_facts for r in f.inputs] + list(self.household_rows)
@@ -130,16 +156,15 @@ def insurance_item_current(facts: DecideFacts, key: UUID, year: int):
     return None
 
 
-def fact_current(stored: DeductionCandidate, facts: DecideFacts, owner_id: UUID | None) -> bool:
-    """Whether a confirmed or linked candidate's fact is still in force (D679 (4))."""
+def fact_current(stored: DeductionCandidate, facts: DecideFacts) -> bool:
+    """Whether a confirmed or linked candidate's fact is still in force (D679 (4)): its row,
+    or the row that corrected it, is not withdrawn. An insurer taken over as an item: a
+    current row of the year still holds an item naming it."""
     if stored.deduction_key == "other_insurance" and stored.status == "confirmed":
         found = insurance_item_current(facts, stored.candidate_key, stored.tax_year)
         return found is not None
-    if stored.return_input_id is not None:
-        return any(r.id == stored.return_input_id for r in facts.return_rows())
-    if stored.tax_input_id is not None:
-        return any(r.id == stored.tax_input_id for r in in_force(facts.private_costs))
-    return False
+    fact = stored.return_input_id or stored.tax_input_id
+    return fact is not None and facts.fact_alive(fact)
 
 
 # --- The proposed value --------------------------------------------------------------------
@@ -504,7 +529,7 @@ def decide(found: Found, catalogue: DeductionCatalogue, facts: DecideFacts) -> C
                     "dismiss_reason": stored.dismiss_reason,
                 }
             )
-        if stored.status in ("confirmed", "linked") and fact_current(stored, facts, owner_id):
+        if stored.status in ("confirmed", "linked") and fact_current(stored, facts):
             return card.model_copy(
                 update={
                     "state": stored.status,

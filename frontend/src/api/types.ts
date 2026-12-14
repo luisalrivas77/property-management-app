@@ -10012,14 +10012,15 @@ export interface components {
         /**
          * DismissBookedBody
          * @description POST /tax/{year}/deductions/dismiss-booked: a D293 proposal dismissed as it stands
-         *     (`group`, its `payee` as the card showed it, `amount` its difference).
+         *     (`group`, its `payee` as the card showed it, `amount` its difference). The household's
+         *     groups only, so the key needs no owner.
          */
         DismissBookedBody: {
             /**
              * Group
              * @enum {string}
              */
-            group: "benefit" | "donation" | "childcare" | "household_services";
+            group: "donation" | "childcare" | "household_services";
             /** Payee */
             payee?: string | null;
             /** Amount */

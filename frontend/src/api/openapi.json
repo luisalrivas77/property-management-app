@@ -25236,7 +25236,6 @@
           "group": {
             "type": "string",
             "enum": [
-              "benefit",
               "donation",
               "childcare",
               "household_services"
@@ -25280,7 +25279,7 @@
           "amount"
         ],
         "title": "DismissBookedBody",
-        "description": "POST /tax/{year}/deductions/dismiss-booked: a D293 proposal dismissed as it stands\n(`group`, its `payee` as the card showed it, `amount` its difference)."
+        "description": "POST /tax/{year}/deductions/dismiss-booked: a D293 proposal dismissed as it stands\n(`group`, its `payee` as the card showed it, `amount` its difference). The household's\ngroups only, so the key needs no owner."
       },
       "DistributionNoteExtraction": {
         "properties": {

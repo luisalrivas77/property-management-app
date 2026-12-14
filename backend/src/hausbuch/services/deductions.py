@@ -48,6 +48,8 @@ from hausbuch.db.tables import account_ownership as ownership_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import deduction_candidate as candidate_table
 from hausbuch.db.tables import deduction_scan as scan_table
+from hausbuch.db.tables import return_input as return_input_table
+from hausbuch.db.tables import tax_input as tax_input_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.rules.errors import RuleError
 from hausbuch.rules.matching import payee_key
@@ -202,6 +204,26 @@ def _stored_one(conn: Connection, key: UUID) -> DeductionCandidate | None:
     return None if row is None else DeductionCandidate.model_validate(row._asdict())
 
 
+def fact_history(conn: Connection) -> dict[UUID, tuple[UUID | None, bool]]:
+    """Every return_input and private_cost row as id → (supersedes_id, withdrawn): a decided
+    candidate's fact followed to its newest row (a correction keeps it, a withdrawal opens
+    the candidate again, D679 (4)). Two small queries, ids only."""
+    r, t = return_input_table.c, tax_input_table.c
+    out = {
+        row.id: (row.supersedes_id, row.withdrawn)
+        for row in conn.execute(select(r.id, r.supersedes_id, r.withdrawn))
+    }
+    out |= {
+        row.id: (row.supersedes_id, row.withdrawn)
+        for row in conn.execute(
+            select(t.id, t.supersedes_id, t.withdrawn).where(
+                t.kind == TaxInputKind.PRIVATE_COST.value
+            )
+        )
+    }
+    return out
+
+
 @dataclass
 class Year:
     """One year's candidates and what the decision rule reads, read once per request."""
@@ -237,6 +259,7 @@ def read_year(conn: Connection, tax_year: int, *, gde: Decimal | None = None) ->
         rule_set=registry.rule_set_or_latest(tax_year),
         stored=stored_rows(conn, tax_year),
         gde=gde,
+        history=fact_history(conn),
     )
     return Year(tax_year, catalogue, lines, found, facts, {f.key: f for f in found})
 
@@ -665,7 +688,7 @@ def link_candidate(ctx: CommandContext, key: UUID, body: LinkBody) -> CandidateC
         ok = target.table == "tax_input"
     if not ok or row.tax_year != found.tax_year:
         raise _stale("the fact is not of this deduction candidate's kind and year")
-    _record_found(
+    year.facts.stored[key] = _record_found(
         ctx,
         year,
         found,
@@ -673,7 +696,7 @@ def link_candidate(ctx: CommandContext, key: UUID, body: LinkBody) -> CandidateC
         return_input_id=body.return_input_id,
         tax_input_id=body.tax_input_id,
     )
-    return _card_now(ctx, key)
+    return _card_after(year, key)
 
 
 def dismiss_candidate(ctx: CommandContext, key: UUID, body: DismissBody) -> CandidateCard:
@@ -685,8 +708,10 @@ def dismiss_candidate(ctx: CommandContext, key: UUID, body: DismissBody) -> Cand
     card = year.card(key)
     if card is None or card.state in ("confirmed", "linked", "dismissed", "covered"):
         raise _stale("the deduction candidate is not open; reload the list")
-    _record_found(ctx, year, year.by_key[key], "dismissed", dismiss_reason=body.reason)
-    return _card_now(ctx, key)
+    year.facts.stored[key] = _record_found(
+        ctx, year, year.by_key[key], "dismissed", dismiss_reason=body.reason
+    )
+    return _card_after(year, key)
 
 
 def reopen_candidate(ctx: CommandContext, key: UUID) -> DeductionCandidate:
@@ -710,8 +735,9 @@ def reopen_candidate(ctx: CommandContext, key: UUID) -> DeductionCandidate:
     )
 
 
-def _card_now(ctx: CommandContext, key: UUID) -> CandidateCard:
-    card = _find_year(ctx, key).card(key)
+def _card_after(year: Year, key: UUID) -> CandidateCard:
+    """The candidate's card with the decision just stored (no second read of the year)."""
+    card = year.card(key)
     assert card is not None
     return card
 

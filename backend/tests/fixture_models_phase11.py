@@ -4,9 +4,11 @@ Loading a fixture through these models is itself a test (tests/test_fixtures_val
 (A, B, P, l1, r1, c1, ...) become fixed UUIDs through `ident`; return_input rows are built as
 ReturnInputFact and private costs as TaxInputFact, so a row the write would refuse by its shape
 fails on load. Every euro figure a fixture expects was worked out by hand from the 2026 rule
-files and is recomputed on load where an existing rule computes it
-(tests/test_phase11_fixture_arithmetic.py): the fixtures are the contract, the code under
-rules/tax/deductions has to meet them.
+files and is checked against the existing rules by the runner
+(tests/rules/test_phase11_deductions.py runs the decision rule, which computes them with the
+phase 3 and 4b rules); the own-home
+statement's credits are checked on load (StatementCase._sums). The fixtures are the contract,
+the code under rules/tax/deductions has to meet them.
 
 The runners: tests/rules/test_phase11_deductions.py (catalogue, matchers, decide).
 own_home_statement.yaml is phase 11 step 2's and deduction_flag_gate.yaml step 3's: until then
