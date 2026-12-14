@@ -21,6 +21,7 @@ _rule_set_v: &rs_v {tax_year: 2026, version: "2026.1", form_year: 2026, form_sta
 _owner_a: &owner_a
   owner_id: "@owner_a"
   person: A
+  pay: certificate
   identity_id: "@identity_a"
   identity: {idnr: "{IDNR_A}", birth_date: 1988-04-12, last_name: Muster, first_name: Ada, religion: "11", occupation: Ingenieurin}
   anlage_n:
@@ -76,6 +77,7 @@ _owner_a: &owner_a
 _owner_b: &owner_b
   owner_id: "@owner_b"
   person: B
+  pay: certificate
   identity_id: "@identity_b"
   identity: {idnr: "{IDNR_B}", birth_date: 1987-09-03, last_name: Muster, first_name: Bo, religion: "11", occupation: Lehrer}
   anlage_n:
@@ -193,7 +195,7 @@ households:
   # D195: owner B had no pay in the year; no Anlage N for B.
   one_owner_no_pay:
     <<: *base
-    owners: [*owner_a, {owner_id: "@owner_b", person: B, identity_id: "@identity_b", identity: {idnr: "{IDNR_B}", birth_date: 1987-09-03, last_name: Muster, first_name: Bo, religion: "11", occupation: Lehrer}}]
+    owners: [*owner_a, {owner_id: "@owner_b", person: B, pay: declared_none, identity_id: "@identity_b", identity: {idnr: "{IDNR_B}", birth_date: 1987-09-03, last_name: Muster, first_name: Bo, religion: "11", occupation: Lehrer}}]
 
   # A child born on 14 Mar 2026; owner B's Elterngeld is the agency's e-Daten (not sent).
   child_born_in_year:

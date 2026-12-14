@@ -82,6 +82,8 @@ DERIVED_GAPS = frozenset({"derived:let_to_relatives", "derived:property_street"}
 UMLAGEN_KEYS = frozenset(
     {"income.umlagen", "income.umlagen_settlement", "income.umlagen_not_agreed"}
 )
+# D705 (6): the to-do „Lohnsteuerbescheinigung fehlt“ (the check names it alike).
+PAY_UNKNOWN = {"form": "N", "key": "pay.gross", "field": "wage_certificate"}
 # The Anlage V lines whose rows the service reads from the line's sources (`v_rows:`).
 ROW_AMOUNT_FIELDS = ("amount", "total")
 
@@ -871,7 +873,15 @@ class _Builder:
             data_supplier=supplier[:45],
         )
 
+    def pay_unknown(self) -> None:
+        """D705 (6): an owner without pay leaves the Anlage N out only when „Kein Arbeitslohn“
+        was declared; with nothing known it is the to-do „Lohnsteuerbescheinigung fehlt“."""
+        for o in self.inputs.owners:
+            if o.pay == "none" and o.anlage_n is None:
+                self.issue("elster.gap", {**PAY_UNKNOWN, "person": o.person}, [o.owner_id])
+
     def build(self) -> ElsterBuild:
+        self.pay_unknown()
         for form in (
             ElsterForm.VORSATZ,
             ElsterForm.EST1A,

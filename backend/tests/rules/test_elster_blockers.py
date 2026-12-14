@@ -7,7 +7,7 @@ import pytest
 
 from hausbuch.rules.tax import registry
 from hausbuch.rules.tax.elster import blockers
-from hausbuch.schemas.elster import CapitalIncome, ElsterCheckInputs, HeldDisposal
+from hausbuch.schemas.elster import CapitalIncome, DraftFinding, ElsterCheckInputs, HeldDisposal
 
 FIXTURE = phase12.load("elster_blockers")
 CASES = {c.name: c for c in FIXTURE.cases}
@@ -30,18 +30,25 @@ def inputs_of(case) -> ElsterCheckInputs:
             HeldDisposal(bought_on=p.bought_on, sold_on=p.sold_on) for p in y.properties_sold
         ],
         answers=y.answers,
+        owner_answers=y.owner_answers,
         open_questions=y.unanswered + y.proposed_unconfirmed,
         waivers=y.waivers,
+        job_move_recorded=y.job_move_recorded,
         mapping_status=y.mapping_status,
         rule_files_provisional=y.rule_files_provisional,
         insurance=y.insurance,
+        draft_findings=[DraftFinding(**f.model_dump()) for f in y.draft_findings],
         deduction_proposals_open=y.deduction_proposals_open,
+        beleg_differs_kept=False,
+        refund_changed=False,
+        build_issues=[],
         live=y.live,
         library_beta=y.library_beta,
         certificate_valid=y.certificate_valid,
         notices_seen=y.notices_seen,
         other_owner_confirmed=y.other_owner_confirmed,
         already_sent=y.already_sent,
+        outcome_unknown=False,
     )
 
 
@@ -87,11 +94,31 @@ def test_the_builders_gaps_are_merged_once():
 
 def test_a_removal_with_its_costs_recorded_blocks_nothing():
     inputs = inputs_of(CASES["clean_year_no_blockers"]).model_copy(
-        update={"answers": {"owner.job_move": "yes"}}
+        update={"owner_answers": {"A": {"owner.job_move": "yes"}}}
     )
     assert [i.waiver_key for i in blockers.check(inputs, RULE_SET)] == ["job_move"]
-    recorded = inputs.model_copy(update={"job_move_recorded": True})
+    recorded = inputs.model_copy(update={"job_move_recorded": {"A": True}})
     assert blockers.check(recorded, RULE_SET) == []
+
+
+def test_the_check_inputs_have_no_defaults_for_what_the_service_gathers():
+    """D705 (12): an input the service forgot is an error, never a clean year."""
+    import pydantic
+
+    with pytest.raises(pydantic.ValidationError) as err:
+        ElsterCheckInputs.model_validate({"tax_year": 2026})
+    missing = {e["loc"][0] for e in err.value.errors() if e["type"] == "missing"}
+    assert {
+        "build_issues",
+        "open_questions",
+        "answers",
+        "owner_answers",
+        "insurance",
+        "draft_findings",
+        "job_move_recorded",
+        "pay",
+        "purpose",
+    } <= missing
 
 
 def test_every_question_the_check_reads_is_asked():

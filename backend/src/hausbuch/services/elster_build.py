@@ -5,9 +5,11 @@ yearly answers and the decrypted identities (`filer_identity`, D692), read once 
 
 The drafts are the ones the tax pages compute (services.return_inputs.anlage_n_draft,
 services.tax.anlage_v_draft), from one read of the owners' facts. An owner without pay
-(anlage_n.no_pay, or „Kein Arbeitslohn“, D195) has no Anlage N; a property outside the year
-has no Anlage V. The Anlage V's rows (`VRowDetail`) are not read yet: each line goes out as
-one row under its label (D702's fallback), so no figure differs from the draft.
+has no Anlage N: „Kein Arbeitslohn“ (D195) says so, while no pay source at all
+(anlage_n.no_pay) is the builder's gap „Lohnsteuerbescheinigung fehlt“ (D705 (6)). A
+property outside the year has no Anlage V. The Anlage V's rows (`VRowDetail`) are not read
+yet: each line goes out as one row under its label (D702's fallback), so no figure differs
+from the draft.
 
 Identity values are sealed like the bank PIN (D691): AES-256-GCM, the key derived from the
 session key with its own label, the AAD binding the workspace, the subject and its record. A
@@ -224,10 +226,13 @@ def build_inputs(
     for place, owner in zip(("A", "B"), list_owners(conn)[:2], strict=False):
         try:
             draft = anlage_n_draft(conn, owner.id, tax_year=tax_year, facts=all_facts)
+            pay = draft.gross_source or "none"
         except RuleError as err:
             if err.code not in (ANLAGE_N_NO_PAY, ANLAGE_N_NO_PAY_DECLARED):
                 raise
             draft = None
+            # D705 (6): „Kein Arbeitslohn“ is declared; no pay source at all is a gap
+            pay = "declared_none" if err.code == ANLAGE_N_NO_PAY_DECLARED else "none"
         if draft is not None and draft.gross_source == "declared_none":
             draft = None
         found = identities.get(("owner", owner.id))
@@ -237,6 +242,7 @@ def build_inputs(
                 person=place,
                 identity_id=found[0] if found else None,
                 identity=found[1] if found else OwnerIdentity(),
+                pay=pay,
                 anlage_n=draft,
             )
         )

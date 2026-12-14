@@ -177,6 +177,29 @@ def test_the_workspace_is_read_into_the_builders_inputs(world):
     # what nobody typed is a to-do naming the field, never a value
     gaps = {(i.params.get("key"), i.params.get("person")) for i in built.issues}
     assert ("vorsatz.idnr", "A") in gaps and ("vorsatz.tax_number", None) in gaps
+    # D705 (6): B's pay is not known and „Kein Arbeitslohn“ was not declared: a to-do
+    assert (mine.pay, other.pay) == ("certificate", "none")
+    assert ("pay.gross", "B") in gaps
+
+
+def test_no_pay_declared_leaves_the_anlage_n_out_without_a_todo(world):
+    """D705 (6): only „Kein Arbeitslohn“ (D195) means no Anlage N and nothing to do."""
+    a = _owner(world, "Person A")
+    b = _owner(world, "Person B")
+    world.cmd(create_input, _certificate(world, a.id), now=world.now)
+    world.cmd(
+        create_input,
+        ReturnInputCreate.model_validate(
+            {"owner_id": b.id, "kind": "no_pay", "tax_year": 2026, "value": {}}
+        ),
+        now=world.now,
+    )
+    _identity(world, "household", None, HouseholdIdentity(tax_office="9198", city="Beispielstadt"))
+    inputs = _build(world)
+    other = next(o for o in inputs.owners if o.owner_id == b.id)
+    assert (other.pay, other.anlage_n) == ("declared_none", None)
+    built = builder.build(inputs, registry.elster_mapping(2026))
+    assert not [i for i in built.issues if i.params.get("key") == "pay.gross"]
 
 
 def test_an_identity_sealed_under_another_key_does_not_open(world):

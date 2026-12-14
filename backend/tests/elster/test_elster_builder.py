@@ -13,6 +13,7 @@ from test_elster_render import fixture_values
 
 from hausbuch.elster import builder, households, render
 from hausbuch.rules.tax import registry
+from hausbuch.rules.tax.elster import blockers
 from hausbuch.schemas.elster import ElsterBuildInputs
 
 MAPPING = registry.elster_mapping(2026)
@@ -98,6 +99,12 @@ def test_builder_meets_elster_builder(name):
         got = sorted((i.code, sorted(i.params.items())) for i in built.issues)
         want = sorted((i.code, sorted(i.params.items())) for i in case.issues)
         assert got == want
+    if case.findings is not None:
+        got = [
+            (f.form, f.subject, f.kind, f.code) for f in blockers.draft_findings(inputs_of(case))
+        ]
+        want = [(f.form, str(households.resolve(f.subject)), f.kind, f.code) for f in case.findings]
+        assert sorted(got) == sorted(want)
 
 
 def test_every_household_is_built_without_gaps_and_fast():

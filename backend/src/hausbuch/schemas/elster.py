@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Literal, Self, get_args
+from typing import Annotated, Literal, Self, get_args
 from uuid import UUID
 
 from pydantic import Field, model_validator
@@ -709,6 +709,10 @@ class ElsterTransmission(Schema):
 ConfirmationRole = Literal["sender", "other_owner", "waiver"]
 # The claims the household may give up for a year (D700, the safety net of D703).
 WaiverKey = Literal["extraordinary", "riester", "maintenance", "job_move"]
+# D705 (11): one draft finding given up for the year: `draft:<form>:<owner or property>:<code>`.
+DRAFT_WAIVER_PATTERN = r"^draft:(N|V):[A-Za-z0-9-]{1,36}:[a-z0-9_.]{1,64}$"
+DraftWaiverKey = Annotated[str, Field(pattern=DRAFT_WAIVER_PATTERN)]
+AnyWaiverKey = WaiverKey | DraftWaiverKey
 
 
 class ElsterConfirmation(Schema):
@@ -716,7 +720,7 @@ class ElsterConfirmation(Schema):
     tax_year: TaxYear
     xml_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     role: ConfirmationRole
-    waiver_key: WaiverKey | None = None
+    waiver_key: AnyWaiverKey | None = None
     note: str | None = Field(default=None, max_length=500)
     recorded_at: datetime
     recorded_by: UUID  # a person's act (0077)
@@ -747,6 +751,10 @@ BlockerCode = Literal[
     "elster.gap",
     "elster.validation_failed",
     "elster.private_insurance",
+    # D705 (1): a non-zero draft line the return does not carry
+    "elster.line_not_placed",
+    # D705 (11): a draft warning, a provisional line or an estimate (waivable one by one)
+    "elster.draft_warning",
     # D700 / D703: a form or line not built yet (waivable)
     "elster.form_planned",
     # state
@@ -792,7 +800,7 @@ class ElsterIssue(Schema):
 
     code: BlockerCode | WarningCode
     severity: Literal["blocker", "warning"]
-    waiver_key: WaiverKey | None = None
+    waiver_key: AnyWaiverKey | None = None
     params: dict[str, str] = Field(default_factory=dict)
     refs: list[UUID] = Field(default_factory=list)
 
@@ -801,8 +809,10 @@ class ElsterIssue(Schema):
         blocker = self.code in get_args(BlockerCode)
         if blocker != (self.severity == "blocker"):
             raise ValueError("a blocker code is a blocker, a warning code a warning")
-        if self.waiver_key is not None and self.code != "elster.form_planned":
-            raise ValueError("only a planned form's claim can be waived")
+        if self.waiver_key is not None:
+            draft = self.waiver_key.startswith("draft:")
+            if self.code != ("elster.draft_warning" if draft else "elster.form_planned"):
+                raise ValueError("only a planned form's claim or a draft finding can be waived")
         return self
 
 
@@ -935,6 +945,9 @@ class OwnerFiling(Schema):
     person: Literal["A", "B"]
     identity_id: UUID | None = None
     identity: OwnerIdentity = OwnerIdentity()
+    # D705 (6): where the pay comes from; only declared_none („Kein Arbeitslohn“) leaves the
+    # Anlage N out without a word, none (nothing known) is a gap
+    pay: Literal["certificate", "payslip", "expected", "declared_none", "none"]
     anlage_n: AnlageNDraft | None = None
 
 
@@ -1058,38 +1071,64 @@ class CapitalIncome(Schema):
     tax_withheld: bool
 
 
+class DraftFinding(Schema):
+    """D705 (11): what in a draft is not final enough to send: a warning of severity
+    `warning` (its code and params, the to-do's text), a `provisional` line (its key) or an
+    Anlage N of status `estimate` (code `anlage_n.estimate`). `subject` is the owner's letter
+    or the property's id; with the form and code it is the waiver's key."""
+
+    form: Literal["N", "V"]
+    subject: str = Field(pattern=r"^[A-Za-z0-9-]{1,36}$")
+    kind: Literal["warning", "provisional_line", "estimate"]
+    code: str = Field(pattern=r"^[a-z0-9_.]{1,64}$")
+    params: dict[str, str] = Field(default_factory=dict)
+
+    @property
+    def waiver_key(self) -> str:
+        return f"draft:{self.form}:{self.subject}:{self.code}"
+
+
+Person = Literal["A", "B"]
+AnswerYesNo = Literal["yes", "no", "not_applicable"]
+
+
 class ElsterCheckInputs(Schema):
     """What the check before sending reads (§9), as the service gathers it once: the year's
-    facts as the blocking rules need them, the builder's gaps and the send state."""
+    facts as the blocking rules need them, the builder's gaps and the send state. D705 (12):
+    nothing the service must gather has a default, so an input left out is an error, not a
+    clean year."""
 
     tax_year: TaxYear
     today: date
-    purpose: Literal["send", "test_send"] = "send"
-    pay: dict[Literal["A", "B"], Literal["certificate", "payslip", "expected", "none"]]
-    crypto_disposals: list[HeldDisposal] = Field(default_factory=list)
-    crypto_rewards: list[date] = Field(default_factory=list)  # staking, lending, airdrops
-    capital: list[CapitalIncome] = Field(default_factory=list)
-    properties_sold: list[HeldDisposal] = Field(default_factory=list)
-    # confirmed answers by key (a property question: „yes“ for any property counts)
-    answers: dict[str, Literal["yes", "no", "not_applicable"]] = Field(default_factory=dict)
+    purpose: Literal["send", "test_send"]
+    # D705 (6): declared_none is „Kein Arbeitslohn“ (D195); none is no pay source at all (a gap)
+    pay: dict[Person, Literal["certificate", "payslip", "expected", "declared_none", "none"]]
+    crypto_disposals: list[HeldDisposal]
+    crypto_rewards: list[date]  # staking, lending, airdrops
+    capital: list[CapitalIncome]
+    properties_sold: list[HeldDisposal]
+    # confirmed answers by key, the household's and the properties' (a property question:
+    # „yes“ for any property counts)
+    answers: dict[str, AnswerYesNo]
+    # each owner's confirmed answers by key (D705 (12))
+    owner_answers: dict[Person, dict[str, AnswerYesNo]]
     # unanswered, or only proposed by the app and not confirmed
-    open_questions: list[str] = Field(default_factory=list)
-    waivers: list[WaiverKey] = Field(default_factory=list)
-    # an other_expense row of class job_move is recorded for the year (D703, Anlage N)
-    job_move_recorded: bool = False
+    open_questions: list[str]
+    waivers: list[AnyWaiverKey]
+    # per owner: an other_expense row of class job_move is recorded for the year (D703)
+    job_move_recorded: dict[Person, bool]
     mapping_status: Literal["provisional", "final"]
-    rule_files_provisional: bool = False
-    insurance: dict[Literal["A", "B"], Literal["statutory", "private"]] = Field(
-        default_factory=dict
-    )
-    deduction_proposals_open: int = Field(default=0, ge=0)
-    beleg_differs_kept: bool = False
-    refund_changed: bool = False
-    build_issues: list[ElsterIssue] = Field(default_factory=list)  # the builder's to-dos
+    rule_files_provisional: bool
+    insurance: dict[Person, Literal["statutory", "private"]]
+    draft_findings: list[DraftFinding]  # D705 (11): blockers.draft_findings
+    deduction_proposals_open: int = Field(ge=0)
+    beleg_differs_kept: bool
+    refund_changed: bool
+    build_issues: list[ElsterIssue]  # the builder's to-dos
     live: bool
     library_beta: bool
     certificate_valid: bool
     notices_seen: bool
     other_owner_confirmed: bool
     already_sent: bool
-    outcome_unknown: bool = False
+    outcome_unknown: bool
