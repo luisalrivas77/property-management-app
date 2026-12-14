@@ -209,3 +209,170 @@ cases:
       - {form: N, subject: A, kind: warning, code: anlage_n.church_mismatch}
       - {form: N, subject: B, kind: estimate, code: anlage_n.estimate}
       - {form: V, subject: "@property_1", kind: provisional_line, code: wk.afa}
+
+  - name: unknown_draft_line_is_not_lost
+    # D705 (1), the safety net: a non-zero draft line the mapping does not place, list as
+    # not sent, or leave to the e-Daten is a blocker naming the line, never dropped.
+    household: joint_two_employees_one_flat
+    append:
+      properties/0/draft/lines:
+        - {key: wk.something_new, label: Neue Kostenart, amount: "50.00", sources: [{kind: property, id: "@property_1"}]}
+    issues:
+      - {code: elster.line_not_placed, params: {form: V, key: wk.something_new, instance: "1"}}
+
+  - name: sum_that_lost_a_part_is_not_placed_silently
+    # D705 (1): a derived sum differing from its draft line by at least its row count lost a
+    # row on the way (here: the draft says 100.00, the rows give 16).
+    household: joint_two_employees_one_flat
+    set:
+      owners/0/anlage_n/lines/11/amount: "100.00"
+    issues:
+      - {code: elster.line_not_placed, params: {form: N, key: other.total, person: A}}
+
+  - name: work_room_alone_is_one_row
+    # D705 (2): a block whose sources are single values (the work room) is one row.
+    household: joint_two_employees_one_flat
+    set:
+      owners/0/anlage_n/components/work_room:
+        {amount: "1800.00", input_id: "@work_room_a", months: 12, actual: "1800.00", flat: "1260.00", method: actual}
+    append:
+      owners/0/anlage_n/lines:
+        - {key: work_room.amount, label: Arbeitszimmer, amount: "1800.00", sources: [{kind: return_input, id: "@work_room_a"}]}
+    present:
+      - {key: work_room.amount, part: row, row_field: label, person: A, row: 1, value: Häusliches Arbeitszimmer}
+      - {key: work_room.amount, part: row, row_field: amount, person: A, row: 1, value: "1800.00"}
+      - {key: work_room.amount, part: sum, person: A, value: "1800", draft: "1800.00"}
+    issues: []
+
+  - name: trips_as_phase_4b_counts_them
+    # D705 (3): the rows and days are exactly phase 4b's Trips.lines() set: the trip paid back
+    # in full is no cost and is left out (no row, no days). Line 82's breakfast cut counts only
+    # the trip without a hotel cost (with one, the cut is already inside line 74's lodging).
+    household: joint_two_employees_one_flat
+    set:
+      owners/0/anlage_n/components/trips:
+        amount: "389.70"
+        trips:
+          - {input_id: "@trip_paid_back", label: Messe Beispielstadt, reimbursement: full, fares: "200.00", hotel: "150.00", breakfast_cut: "5.60", lodging: "144.40", other: "10.00", full_days: 1, travel_days: 2, day_trip_days: 0, meals: "50.40", total: "404.80", reimbursed: "404.80", deductible: "0.00"}
+          - {input_id: "@trip_hotel", label: Schulung Musterstadt, reimbursement: none, fares: "120.50", hotel: "200.00", breakfast_cut: "5.60", lodging: "194.40", other: "0.00", full_days: 0, travel_days: 2, day_trip_days: 0, meals: "22.40", total: "337.30", reimbursed: "0.00", deductible: "337.30"}
+          - {input_id: "@trip_no_hotel", label: Kundentermin Beispielort, reimbursement: none, fares: "30.00", hotel: "0.00", breakfast_cut: "5.60", lodging: "0.00", other: "0.00", full_days: 0, travel_days: 2, day_trip_days: 0, meals: "22.40", total: "52.40", reimbursed: "0.00", deductible: "52.40"}
+    append:
+      owners/0/anlage_n/lines:
+        - {key: trips.costs, label: Reisekosten, amount: "344.90", sources: [{kind: return_input, id: "@trip_hotel"}, {kind: return_input, id: "@trip_no_hotel"}]}
+        - {key: trips.meals, label: Verpflegung, amount: "44.80", sources: [{kind: return_input, id: "@trip_hotel"}, {kind: return_input, id: "@trip_no_hotel"}]}
+        - {key: trips.total, label: Reisekosten gesamt, amount: "389.70", sources: [{kind: return_input, id: "@trip_hotel"}, {kind: return_input, id: "@trip_no_hotel"}]}
+    present:
+      - {key: trips.fares, part: row, row_field: label, person: A, row: 1, value: Schulung Musterstadt}
+      - {key: trips.fares, part: row, row_field: amount, person: A, row: 1, value: "120.50"}
+      - {key: trips.fares, part: row, row_field: label, person: A, row: 2, value: Kundentermin Beispielort}
+      - {key: trips.lodging, part: row, row_field: amount, person: A, row: 1, value: "194.40"}
+      - {key: trips.costs, part: sum, person: A, value: "346", draft: "344.90"}
+      - {key: trips.travel_days, person: A, value: "4"}
+      - {key: trips.meal_cut, person: A, value: "5.60"}
+    absent:
+      - {key: trips.fares, part: row, row_field: label, person: A, value: Messe Beispielstadt}
+      - {key: trips.other, part: row, row_field: amount, person: A}
+      - {key: trips.full_days, person: A}
+      - {key: trips.fares, part: row, row_field: amount, person: A, row: 3}
+    issues: []
+
+  - name: a_missing_label_is_a_gap_on_its_own_row
+    # D705 (4): a row's fields stay together per source item. The first craftsman's bill has
+    # no describing text: its amount is row 1 and the gap names row 1; the second keeps its
+    # own text on row 2. A §35a cost paid in cash does not count (§35a Abs. 5 S. 3): it is not
+    # placed and is a gap of its own, as phase 4b's household summary refuses it.
+    household: joint_two_employees_one_flat
+    set:
+      facts/3: {id: "@services_1", kind: household_services, tax_year: 2026, value: {service_class: handwerker, labour_cost: "900.00", paid_to_account: true, source: own_invoice}}
+    append:
+      facts:
+        - {id: "@services_cash", kind: household_services, tax_year: 2026, value: {service_class: handwerker, labour_cost: "400.00", paid_to_account: false, source: own_invoice, service_text: Bar bezahlt}}
+    present:
+      - {key: ha.craftsmen, part: row, row_field: amount, row: 1, value: "900.00"}
+      - {key: ha.craftsmen, part: row, row_field: label, row: 2, value: Schornsteinfeger}
+      - {key: ha.craftsmen, part: row, row_field: amount, row: 2, value: "85.00"}
+      - {key: ha.craftsmen, part: sum, value: "985"}
+    absent:
+      - {key: ha.craftsmen, part: row, row_field: label, row: 1}
+      - {key: ha.craftsmen, part: row, row_field: amount, row: 3}
+      - {key: ha.services, part: sum}
+    issues:
+      - {code: elster.gap, params: {form: HA_35a, key: ha.craftsmen, field: label, row: "1"}}
+      - {code: elster.gap, params: {form: HA_35a, key: ha.cash, field: paid_to_account}}
+
+  - name: a_route_without_its_fact_is_a_gap
+    # D705 (4): the route's period comes from its commute fact; without the fact it is a gap
+    # on the route's row, not a row without its period.
+    household: joint_two_employees_one_flat
+    set:
+      facts/0/id: "@commute_elsewhere"  # the route's fact is gone
+    present:
+      - {key: commute.route, part: row, row_field: days, person: A, row: 1, value: "200"}
+    absent:
+      - {key: commute.route, part: row, row_field: period, person: A}
+    issues:
+      - {code: elster.gap, params: {form: N, key: commute.route, person: A, field: period, row: "1"}}
+      - {code: elster.gap, params: {form: N, key: commute.route, person: A, field: kind, row: "1"}}
+
+  - name: routes_only_as_the_draft_counts_them
+    # Review R8: the draft has lines for one route; a second route of the components with no
+    # line (phase 4b's too_many_routes) is not placed.
+    household: joint_two_employees_one_flat
+    append:
+      owners/0/anlage_n/components/commute/routes:
+        - {input_id: "@commute_a2", workplace_label: "Beispielort, Am Markt 2", days: 10, km: 40, km_car: 40, km_rest: 0, pauschale_car: "120.00", pauschale_rest: "0.00"}
+    present:
+      - {key: commute.route, part: row, row_field: address, person: A, row: 1, value: "Musterstadt, Hauptstraße 1"}
+    absent:
+      - {key: commute.route, part: row, person: A, row: 2}
+    issues: []
+
+  - name: telecom_is_a_row_of_the_other_costs
+    # D705 (5): the telecom share is a row of „Weitere Werbungskosten“ with the draft's amount.
+    household: joint_two_employees_one_flat
+    set:
+      owners/0/anlage_n/components/telecom:
+        {amount: "144.00", input_id: "@telecom_a", bills_year: "720.00", share: "0.20", share_amount: "144.00", months: 12, cap_monthly: "20.00", cap: "240.00", employer_reimbursed: "0.00"}
+      owners/0/anlage_n/lines/11/amount: "160.00"
+    present:
+      - {key: other.items, part: row, row_field: label, person: A, row: 1, value: Telekommunikationskosten (Arbeitsanteil)}
+      - {key: other.items, part: row, row_field: amount, person: A, row: 1, value: "144.00"}
+      - {key: other.items, part: row, row_field: label, person: A, row: 2, value: Kontoführung}
+      - {key: other.total, part: sum, person: A, value: "160", draft: "160.00"}
+    issues: []
+
+  - name: ferry_flight_on_its_own_line
+    # D705 (5): phase 4b's line other.ferry_flight is placed on line 68; its row is not one of
+    # the other costs.
+    household: joint_two_employees_one_flat
+    set:
+      owners/0/anlage_n/components/other:
+        amount: "266.00"
+        items:
+          - {input_id: "@account_fee_a", label: Kontoführung, amount: "16.00", flat: true}
+          - {input_id: "@ferry_a", label: Fähre zum Einsatzort, amount: "250.00"}
+      owners/0/anlage_n/lines/11/amount: "266.00"
+    append:
+      owners/0/anlage_n/lines:
+        - {key: other.ferry_flight, label: Fähr- und Flugkosten, amount: "250.00", sources: [{kind: return_input, id: "@ferry_a"}]}
+      facts:
+        - {id: "@ferry_a", owner_id: "@owner_a", kind: other_expense, tax_year: 2026, value: {expense_class: ferry_flight, label: Fähre zum Einsatzort, amount: "250.00"}}
+    present:
+      - {key: other.ferry_flight, part: row, row_field: label, person: A, row: 1, value: Flug- und Fährkosten}
+      - {key: other.ferry_flight, part: row, row_field: amount, person: A, row: 1, value: "250.00"}
+      - {key: other.total, part: sum, person: A, value: "266", draft: "266.00"}
+    absent:
+      - {key: other.items, part: row, row_field: label, person: A, value: Fähre zum Einsatzort}
+    issues: []
+
+  - name: spread_maintenance_as_one_row
+    # D705 (9): line 57's total goes out as one row with its total until per-source rows exist.
+    household: joint_two_employees_one_flat
+    append:
+      properties/0/draft/lines:
+        - {key: wk.maintenance_spread_total, label: Erhaltungsaufwand verteilt, amount: "10000.00", sources: [{kind: document, id: "@invoice_spread"}]}
+    present:
+      - {key: wk.maintenance_spread_rows, part: row, row_field: total, instance: 1, row: 1, value: "10000.00"}
+      - {key: wk.maintenance_spread_rows, part: row, row_field: label, instance: 1, row: 1, value: Erhaltungsaufwand verteilt}
+      - {key: wk.maintenance_spread_total, part: sum, instance: 1, value: "10000", draft: "10000.00"}
+    issues: []

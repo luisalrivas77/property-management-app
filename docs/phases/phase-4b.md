@@ -199,6 +199,8 @@ travel_rate_per_km: Rate = Decimal("0.30")            # §9 Abs. 1 S. 3 Nr. 4a S
 | `other.ferry_flight` / `other.items` / `other.total` | 61 / 62–63 / 64 | — / — / 380 | Fähr- und Flugkosten; Sonstiges (Kontoführung, Telekommunikation, Bewerbung); Σ |
 | `wk.itemised` / `wk.allowance` / `wk.applied` / `result` | — | — | computed, not form lines: itemised total, 1,230, applied (D100), pay − applied; the sheet prints them below the lines as "zur Kontrolle" |
 
+*Amended 14 Dec 2026 (phase 12 D705 (5)):* `other.ferry_flight` is a line of the draft (`line_amounts`): Σ of the year's `other_expense` rows of class `ferry_flight`, inside `other.total` as before, so ELSTER's line 68 gets it apart from the other costs (fixture case `ferry_flight_line`). Before, the line was in the form's file but never filled.
+
 Not mapped (D95, D107): Z10–19, Z21–26 (Versorgungsbezüge, N-AUS, Belgium, Grenzgänger), Z65–83 (Reisekosten, Verpflegung, Sonderfälle). *Amended 7 Dec 2026 (§16, D399): the business trips' lines (`trips.*`) are in the file with their amounts but without Zeile and Kennzahl, which were not read from the form (Q-O242); the field sheet prints them without a Kz.* The 2026 file copies this mapping with `status: provisional`, `form_year: 2025`; when ELSTER publishes the Anlage N 2026, a data PR updates Zeilen and Kennzahlen and sets `published`; `anlage_n.yaml` asserts on keys and amounts, never on Zeilen, so no fixture outcome changes.
 
 ### 4.2 The questionnaire as data (`rules/tax/questionnaire/2026.yaml`, D110)

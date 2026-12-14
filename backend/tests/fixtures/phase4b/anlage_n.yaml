@@ -414,6 +414,44 @@ cases:
     - {key: wk.allowance, amount: '1230.00'}
     - {key: wk.applied, amount: '2919.90'}
     warnings: *a_warnings
+- id: ferry_flight_line
+  description: 'A plus a ferry ticket 250.00: its own line 61 (phase 12 D705 (5)), inside other.total 266.00'
+  tax_year: 2026
+  facts:
+    owner_id: 0000000a-0000-4000-8000-000000000001
+    inputs:
+    - *cert_a
+    - *room_a
+    - *phone_a
+    - *subscription_a
+    - *account_fee_a
+    - *elterngeld_a
+    - {id: 0000004b-0000-4000-8000-0000000000f1, owner_id: 0000000a-0000-4000-8000-000000000001,
+       kind: other_expense, tax_year: 2026, value: {expense_class: ferry_flight, label: Fähre zum Einsatzort,
+       amount: '250.00'}}
+  expect:
+    status: certified
+    gross_source: certificate
+    gross: '60000.00'
+    wk_itemised: '3025.90'
+    wk_union: '0.00'
+    wk_allowance: '1230.00'
+    wk_applied: '3025.90'
+    result: '56974.10'
+    replacement_benefits: '0.00'
+    components: {work_room: '2520.00', equipment: '239.90', other: '266.00'}
+    lines:
+    - {key: pay.gross, amount: '60000.00'}
+    - {key: pay.income_tax, amount: '9200.00'}
+    - {key: commute.employer_tax_free, amount: '600.00'}
+    - {key: equipment.total, amount: '239.90'}
+    - {key: work_room.amount, amount: '2520.00'}
+    - {key: other.ferry_flight, amount: '250.00'}
+    - {key: other.total, amount: '266.00'}
+    - {key: wk.itemised, amount: '3025.90'}
+    - {key: wk.allowance, amount: '1230.00'}
+    - {key: wk.applied, amount: '3025.90'}
+    warnings: *a_warnings
 # „Kein Arbeitslohn in <Jahr>“ (D195, 15 Nov 2026): a no_pay row, one per owner and year, never
 # carried, with an empty value. It beats any expected gross pay (of the year or carried from an
 # earlier one); a confirmed certificate or payslip of the year beats it.
