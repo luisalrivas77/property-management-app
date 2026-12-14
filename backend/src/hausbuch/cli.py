@@ -34,6 +34,8 @@ committed as frontend/src/api/openapi.json.
 prints pre-fill accuracy (hausbuch.evals.report). `evals run` sends the documents in
 HAUSBUCH_EVAL_DIR to the model, live, and compares each reading with its golden file
 (hausbuch.evals.run). Neither prints the connection URL or the API key, also not on an error.
+`evals categorize-export` (phase 10 D672) writes the lines a person categorised as the
+categorisation eval's case file, JSON on stdout, read-only (hausbuch.evals.categorize_export).
 
 `household-reask` runs services.matching.reask_household once for a workspace, with the same
 owner URL: it queues a re-ask job per private line parked in a coarse household code, which the
@@ -389,6 +391,60 @@ def evals_run(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
     from hausbuch.evals import run
 
     return run.main(args, environ)
+
+
+def evals_categorize_export(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
+    """The workspace's lines with a person's category as a categorisation case file (phase 10
+    §7.59, D672; hausbuch.evals.categorize_export): JSON on stdout (or --out, a file outside
+    the repository), the counts on stderr. Read-only: the transaction is rolled back. The file
+    holds real bank lines, minimised as the model sees them: keep it in
+    ~/hausbuch-samples/categorize/, never in the repository."""
+    import json
+    import time
+
+    from hausbuch.db.session import workspace_transaction
+    from hausbuch.evals.categorize_export import export_cases
+    from hausbuch.evals.run import repo_roots
+
+    if args.limit < 1 or args.per_payee < 1:
+        raise CliError("--limit and --per-payee must be at least 1")
+    target = None
+    if args.out != "-":
+        target = Path(args.out).expanduser().resolve()
+        if any(target == root or root in target.parents for root in repo_roots()):
+            raise CliError("--out is inside the repository; real lines must live outside it")
+    engine = owner_engine(environ)
+    started = time.monotonic()
+    try:
+        try:
+            with workspace_transaction(engine, args.workspace) as conn:
+                data, counts = export_cases(conn, limit=args.limit, per_payee=args.per_payee)
+                raise _DryRun  # read-only: roll back whatever the read touched
+        except _DryRun:
+            pass
+    except SQLAlchemyError as exc:
+        detail = type(getattr(exc, "orig", None) or exc).__name__
+        raise CliError(
+            f"could not read the workspace ({detail}); check HAUSBUCH_ADMIN_DATABASE_URL"
+        ) from None
+    finally:
+        engine.dispose()
+    text = json.dumps(data, ensure_ascii=False, indent=1) + "\n"
+    if target is None:
+        sys.stdout.write(text)
+    else:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            f.write(text)
+    found = ", ".join(f"{tier} {n}" for tier, n in sorted(counts.found.items()))
+    written = ", ".join(f"{tier} {n}" for tier, n in sorted(counts.written.items()))
+    left_out = ", ".join(f"{why} {n}" for why, n in sorted(counts.left_out.items())) or "none"
+    print(
+        f"found {found}; written {written}; left out: {left_out}; "
+        f"{time.monotonic() - started:.1f} s",
+        file=sys.stderr,
+    )
+    return EXIT_OK
 
 
 # --- household-reask ------------------------------------------------------------------
@@ -2243,6 +2299,21 @@ def _parser() -> argparse.ArgumentParser:
     )
     live.add_argument("names", nargs="*", help="only these documents (file names)")
     live.set_defaults(command=evals_run, command_name="evals run")
+
+    export = evals_commands.add_parser(
+        "categorize-export",
+        help="the lines a person categorised, as the categorisation eval's case file (JSON on "
+        "stdout; real lines: keep the file outside the repository; read-only)",
+    )
+    export.add_argument("--workspace", type=UUID, required=True)
+    export.add_argument(
+        "--out", default="-", help="a file outside the repository (default -: stdout)"
+    )
+    export.add_argument(
+        "--limit", type=int, default=200, help="lines per tier, spread over categories"
+    )
+    export.add_argument("--per-payee", type=int, default=3, help="lines of one payee at most")
+    export.set_defaults(command=evals_categorize_export, command_name="evals categorize-export")
 
     return parser
 
