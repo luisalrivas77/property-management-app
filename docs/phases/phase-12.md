@@ -276,3 +276,13 @@ Phase 4b's own closing (its step 5, the comparison with a calculation by hand) a
 - **Q-O419** (D701): the mapping file with ELSTER's field ids in the public repository. (a) In the repository (recommended: rule data belong with their fixtures; field ids are printed on forms other makers publish); (b) in a private location fetched at build, with the golden XML.
 - **Q-O420** (D700): a „yes“ to extraordinary burdens, Riester or maintenance at filing time. (a) Block, with „ohne diese Kosten abgeben“ or „von Hand abgeben“ (recommended); (b) always block until the app supports the form.
 - **Q-O421** (§9): a crypto sale inside a year with a small gain. (a) Always refuse until phase 8 is built (recommended; the app does not judge the exemption limit without the rule); (b) build the Anlage SO totals of phase 8 first.
+
+**Answered 14 Dec 2026** (Luis, asked one at a time; the orchestrator took the recommended default where the question was technical):
+- Q-O415: (a), a certificate file (.pfx) registered with his identification number (Luis); its validity date is read at upload.
+- Q-O416: (a), the sender ticks that the other owner reviewed it; the signed Freizeichnungsdokument is stored (Luis).
+- Q-O417: (b), she approves the fetch inside her own Mein ELSTER; Luis is not sure she has an account and says she will create one if not.
+- Q-O418: (a), CI on `main` and the VM, the Hersteller-ID as a repository secret (orchestrator's default, technical).
+- Q-O419: (a), the mapping file in the repository (orchestrator's default; the field ids are ELSTER's published form numbers).
+- Q-O420: **neither option.** Luis: „Then we need to build anything that's missing. The app should be able to do the tax return by itself.“ So every form and line that applies to the household is in scope of this phase (extraordinary burdens, Riester, maintenance and the rest D700 lists), built before the first real send; the block stays only as a safety net for a case the household has not met yet. D700 is to be amended in step 0 to say this.
+- Q-O421: (a), refuse until phase 8 is built (orchestrator's default); Luis said on 14 Dec 2026 that there is no capital or crypto income to declare for 2026.
+

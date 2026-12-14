@@ -260,3 +260,11 @@ On the household's live data for tax year 2026: every private line and every doc
 - **Q-O414** (D681): the tax year of the own-home statement. (a) The year it arrived (recommended; one rule, no reopening of a filed year); (b) the year it covers.
 
 Phase 12's questions continue from Q-O415.
+
+**Answered 14 Dec 2026** (Luis, asked one at a time; the orchestrator took the recommended default where the question was technical):
+- Q-O410: (a), the catalogue's fixed question with the model's reason beside it (orchestrator's default, technical).
+- Q-O411: (a), after each import and on the button (Luis).
+- Q-O412: (a), one member's consent is enough, as the code is today (Luis). (The brief's „both members“ was wrong, the orchestrator's own error in chat that day.)
+- Q-O413: superseded by Luis's answer to phase 12 Q-O420: everything that applies to the household is built, so illness and health costs, church tax and the other reminders become computed deductions in the order the filing needs them, not one after another by choice.
+- Q-O414: (a), the year the statement arrived (orchestrator's default; one rule).
+
