@@ -1,0 +1,143 @@
+"""The runner's ctypes layer against a stand-in libericapi.so (mock_ericapi.c, compiled here):
+the real runner process, the real caller, every function the runner binds, the parameter
+structs and the buffers, on any machine with a C compiler. ERiC itself runs only on x86_64
+(phase-12.md D688); this proves the binding before the first run on the VM."""
+
+import base64
+import glob
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from hausbuch.elster import process, runner, spike
+
+HID = "987654"
+CC = shutil.which("cc") or shutil.which("gcc")
+pytestmark = pytest.mark.skipif(CC is None, reason="needs a C compiler for the stand-in library")
+
+
+@pytest.fixture(scope="module")
+def mock_home(tmp_path_factory):
+    home = tmp_path_factory.mktemp("eric") / "lib"
+    home.mkdir()
+    source = Path(__file__).with_name("mock_ericapi.c")
+    subprocess.run(
+        [CC, "-shared", "-fPIC", "-O0", "-o", str(home / "libericapi.so"), str(source)],
+        check=True,
+        capture_output=True,
+        timeout=120,
+    )
+    return home
+
+
+@pytest.fixture
+def run(mock_home, monkeypatch):
+    monkeypatch.setattr(process, "available", lambda environ=os.environ: True)
+    environ = {"PATH": os.environ["PATH"], process.ERIC_HOME_ENV: str(mock_home)}
+
+    def call(request, **values):
+        return process.run(request, timeout_s=60, environ={**environ, **values})
+
+    return call
+
+
+def _validate(case="joint-base", **values):
+    request = {
+        "kind": "validate",
+        "data_type_version": "ESt_2026",
+        "xml": spike.build(case, hersteller_id=HID),
+        "release_date_check": False,
+    }
+    request.update(values)
+    return request
+
+
+def _send(certificate, pin="123456", **values):
+    request = {
+        "kind": "send",
+        "data_type_version": "ESt_2025",
+        "xml": spike.build("joint-base", hersteller_id=HID, year=2025),
+        "certificate": certificate,
+        "pin": pin,
+        "print": True,
+    }
+    request.update(values)
+    return request
+
+
+def test_a_validation_goes_through_every_bound_function(run):
+    result = run(_validate())
+    assert result.ok, result.answer
+    answer = result.answer
+    assert answer["code"] == 0 and answer["code_name"] == "ERIC_OK"
+    assert answer["code_text"] == "Verarbeitung fehlerfrei."
+    assert answer["eric_version"] == "mock-1.0"
+    assert answer["stage"] == "process" and answer["messages"] == []
+    assert answer["seconds_process"] >= 0 and result.peak_mb is not None
+
+
+def test_the_libraries_stdout_does_not_spoil_the_answer(run):
+    # mock_ericapi.c prints to stdout in EricInitialisiere; the answer still parses.
+    assert run(_validate()).answer["v"] == 1
+
+
+def test_a_refused_validation_returns_the_messages_by_field(run):
+    result = run(_validate("broken"))
+    assert not result.ok and result.error == "elster.eric_error"
+    assert result.code == runner.ERIC_GLOBAL_PRUEF_FEHLER
+    assert result.answer["code_text"] == f"Mock-Fehler {runner.ERIC_GLOBAL_PRUEF_FEHLER}"
+    [message] = result.answer["messages"]
+    assert message["field"] == "StNr" and message["id"] == "100000013"
+
+
+def test_a_preview_prints_a_pdf(run):
+    result = run(_validate(print=True))
+    assert result.ok and result.pdfs["eric.pdf"].startswith(b"%PDF")
+
+
+def test_the_release_date_rule_is_on_unless_switched_off(run):
+    # The mock refuses a call with both or neither of the two validate flags.
+    assert run(_validate(release_date_check=True)).ok
+    assert run(_validate(release_date_check=False)).ok
+
+
+def test_a_test_send_with_a_certificate_file(run, tmp_path):
+    certificate = tmp_path / "test.pfx"
+    certificate.write_bytes(b"pfx")
+    result = run(_send({"path": str(certificate)}))
+    assert result.ok, result.answer
+    assert result.answer["transfer_ticket"] == "mockticket"
+    assert result.answer["server_codes"] == [{"code": "0", "text": "angenommen"}]
+    assert result.pdfs["eric.pdf"].startswith(b"%PDF")
+
+
+def test_a_test_send_with_the_certificate_as_bytes_leaves_no_file(run):
+    before = set(glob.glob("/dev/shm/hausbuch-cert-*")) | set(glob.glob("/tmp/hausbuch-cert-*"))
+    pfx = base64.b64encode(b"pfx").decode()
+    result = run(_send({"pfx_b64": pfx}))
+    assert result.ok, result.answer
+    after = set(glob.glob("/dev/shm/hausbuch-cert-*")) | set(glob.glob("/tmp/hausbuch-cert-*"))
+    assert after == before
+
+
+def test_a_wrong_pin_is_erics_error(run, tmp_path):
+    certificate = tmp_path / "test.pfx"
+    certificate.write_bytes(b"pfx")
+    result = run(_send({"path": str(certificate)}, pin="000000"))
+    assert not result.ok and result.answer["stage"] == "process"
+    assert "000000" not in str(result.answer)
+
+
+def test_a_certificate_that_cannot_be_opened_stops_at_its_stage(run, tmp_path):
+    result = run(_send({"path": str(tmp_path / "missing.pfx")}))
+    assert result.error == "elster.certificate" and result.answer["stage"] == "certificate"
+
+
+def test_erics_log_is_deleted_with_the_call_unless_a_log_dir_is_kept(run, tmp_path):
+    kept = tmp_path / "eric-logs"
+    kept.mkdir()
+    assert run(_validate(), **{process.ERIC_LOG_DIR_ENV: str(kept)}).ok
+    assert (kept / "eric.log").read_text().startswith("mock eric.log")
