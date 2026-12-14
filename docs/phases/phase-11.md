@@ -7,7 +7,7 @@ Dec 14, 2026 · **Status: spec drafted 14 Dec 2026 by the architect on Luis's go
 | 0 | Spec PR: `schemas/deductions.py`, migration `0076_deduction_candidate` (the next free number on 14 Dec 2026; check again when the PR is opened), `rules/tax/deductions/2026.yaml`, the five fixture files of §13, the eval cases of §14 without recordings | **live 14 Dec 2026** (PR #1119, image 7188284e5323; migration 0076 applied on production) |
 | 1 | Rules and reads without a model: catalogue loader, code matchers, the decision rule, the stored decisions, the API | **live 14 Dec 2026** (PR #1119, image 7188284e5323; inert until the step 4 screens call it): the consent-off mode of §7 is complete; the review's fixes the same day (§ As built, review round) |
 | 2 | Documents: the extra fields of five document kinds, the own-home statement, candidates from documents | **live 14 Dec 2026** (PR #1124, image b10c2ca71982; reviewed once: six double-count paths, three pre-filled figures and the tenant gate fixed, see § As built „Step 2, review round“; no migration; inert until the screens of step 4) |
-| 3 | The model flag behind the consent switch, its eval recorded for both providers | not started |
+| 3 | The model flag behind the consent switch, its eval recorded for both providers | **building 14 Dec 2026** (migration 0078 adds the job to `ai_call.job`) |
 | 4 | Screens: the Steuern card and panel, the Zu prüfen card, the guide points (from the mockup of §12) | not started |
 | 5 | Closing on the household's real 2026 data (§16) | not started |
 
@@ -187,6 +187,8 @@ Speed: the estimate is pure; the service computes the effect only for the cards 
 The current row of a subject and kind is the one nothing supersedes. A dismissed D293 group returns only with the part above `dismissed_amount`. A candidate's rows are layers of its document: when a person deletes a document nothing relies on (phase 2 D193) they go with it; a confirmed candidate's fact holds the document and blocks the deletion as today.
 
 `deduction_scan`: `workspace_id`, `transaction_id` (amended 14 Dec 2026 from `allocation_id`: a re-booking books a new allocation, and the line must not be sent twice, D684) or `document_id`, `catalogue_version`, `scanned_at`, unique per subject and version. A processing marker, not history.
+
+*Added 14 Dec 2026 (step 3):* migration `0078_flag_deductions_job` (the next free number after 0077) adds the job `flag_deductions` to `ai_call.job`, as 0061 added `judge` and 0074 `name`; its downgrade is refused while an `ai_call` row of that job exists. No other schema change: the model's candidates are `deduction_candidate` rows with `found_by = model`, the marks `deduction_scan` rows.
 
 Events (`schemas/events.py`): `deduction.found`, `deduction.confirmed`, `deduction.linked`, `deduction.dismissed`, `deduction.reopened`, with ids and codes only, never a line's text.
 
