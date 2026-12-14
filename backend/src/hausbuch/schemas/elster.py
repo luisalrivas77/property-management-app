@@ -981,7 +981,7 @@ class PropertyFiling(Schema):
     draft: AnlageVDraft
     rows: dict[str, list[VRowDetail]] = Field(default_factory=dict)
     answers: list[FilingAnswer] = Field(default_factory=list)
-    let_to_relatives: bool = False
+    let_to_relatives: bool | None = None  # None: not known (Q-O431), a gap
 
 
 class ChildFiling(Schema):

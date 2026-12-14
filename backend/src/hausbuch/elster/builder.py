@@ -76,6 +76,9 @@ CHURCH_TAX_LINES = (
     "pay.church_tax_class_6",
     "pay.church_tax_spouse_class_6",
 )
+# Required derived values whose missing source is its own to-do (an identity field's gap names
+# the others, the sender's name and street among them).
+DERIVED_GAPS = frozenset({"derived:let_to_relatives", "derived:property_street"})
 UMLAGEN_KEYS = frozenset(
     {"income.umlagen", "income.umlagen_settlement", "income.umlagen_not_agreed"}
 )
@@ -695,7 +698,7 @@ class _Builder:
         if f.namespace == "identity":
             optional = f.path in OPTIONAL_IDENTITY
             return not optional and not (f.path.startswith("owner.") and scope.owner is None)
-        return f.required and f.namespace != "derived"
+        return f.required and (f.namespace != "derived" or f.source in DERIVED_GAPS)
 
     def row_block(self, block: list[ElsterField], scope: _Scope) -> None:
         resolved = {f.row_field: (f, self.resolve(f, scope)) for f in block}
