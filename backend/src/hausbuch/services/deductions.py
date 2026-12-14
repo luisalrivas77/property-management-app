@@ -57,11 +57,12 @@ from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.rules.errors import RuleError
 from hausbuch.rules.matching import payee_key
 from hausbuch.rules.tax import registry
-from hausbuch.rules.tax.anlage_n._base import ZERO, rules_for
+from hausbuch.rules.tax.anlage_n._base import ZERO, current, rules_for
 from hausbuch.rules.tax.deductions.decide import (
     DecideFacts,
     _owner_with,
     apply_booked_dismissals,
+    chain_head,
     decide,
     insurance_item_current,
     line_decided,
@@ -276,6 +277,18 @@ def stored_rows(conn: Connection, tax_year: int | None = None) -> dict[UUID, Ded
     }
 
 
+def document_rows(conn: Connection) -> dict[UUID, DeductionCandidate]:
+    """The current stored row per candidate key whose subject is a document, of every year."""
+    c = candidate_table.c
+    later = candidate_table.alias("later")
+    query = select(candidate_table).where(
+        c.document_id.is_not(None), ~exists().where(later.c.supersedes_id == c.id)
+    )
+    return {
+        r.candidate_key: DeductionCandidate.model_validate(r._asdict()) for r in conn.execute(query)
+    }
+
+
 def _stored_one(conn: Connection, key: UUID) -> DeductionCandidate | None:
     c = candidate_table.c
     later = candidate_table.alias("later")
@@ -349,6 +362,10 @@ def read_year(conn: Connection, tax_year: int, *, gde: Decimal | None = None) ->
     # Phase 11 step 2 (§6.3): the documents, joined to the lines that paid them (D679).
     documents = finder_documents(conn)
     if documents:
+        # C10: a decision on a document's own candidate crosses the year boundary (a bill of
+        # December paid in January keeps its dismissal), so those rows of every year are read.
+        for key, row in document_rows(conn).items():
+            facts.stored.setdefault(key, row)
         paid_by = finder_lines(
             conn,
             date(tax_year, 1, 1),
@@ -356,7 +373,14 @@ def read_year(conn: Connection, tax_year: int, *, gde: Decimal | None = None) ->
             documents=[x.document_id for x in documents],
         )
         found = join_documents(
-            tax_year, catalogue, found, documents, paid_by, lines, facts.live_keys()
+            tax_year,
+            catalogue,
+            found,
+            documents,
+            paid_by,
+            lines,
+            facts.live_keys(),
+            first_year=min(registry.deduction_years()),
         )
     return Year(tax_year, catalogue, lines, found, facts, {f.key: f for f in found})
 
@@ -867,7 +891,11 @@ def booked_feed(
     phase 11 line candidate (a `confirmed` row, its correction chain included): such a fact pays a
     line outside D293's codes (D679 (1)), so it covers nothing of D293's lines (a 120 € gift
     found by its payee no longer hides an 80 € proposal of another payee). A linked fact stays:
-    it was there before the candidate. No extra query when the year has no stored row."""
+    it was there before the candidate. (3) The lines whose Beleg is a document a live phase 11
+    decision or a current fact names (C3, review of 14 Dec 2026): a §35a bill taken over on its
+    own card, whose payment is then booked into a D293 code, is not proposed again. No extra
+    query when the year has no stored row and no fact names a document."""
+    lines = _without_claimed_belege(conn, lines, owners, household)
     rows = [
         r
         for r in stored_rows(conn, tax_year).values()
@@ -908,6 +936,43 @@ def booked_feed(
         ]
         household = [r for r in household if r.id not in born]
     return lines, owners, household
+
+
+def _without_claimed_belege(
+    conn: Connection,
+    lines: list[BookedLine],
+    owners: list[OwnerReturnFacts],
+    household: list[ReturnInputFact],
+) -> list[BookedLine]:
+    """booked_feed (3): `lines` less those whose Beleg is a document named by a current fact
+    (any owner's row of the year, any household row) or by a live decision on a document's
+    candidate (dismissed, or confirmed or linked with its fact in force)."""
+    if not lines:
+        return lines
+    rows = current([r for f in owners for r in f.inputs] + list(household))
+    claimed = {r.document_id for r in rows if r.document_id is not None}
+    decided = [r for r in document_rows(conn).values() if r.status != "open"]
+    if decided:
+        history, _ = fact_history(conn)
+        successor = {sup: row for row, (sup, _) in history.items() if sup is not None}
+        for r in decided:
+            fact = r.return_input_id or r.tax_input_id
+            head = chain_head(successor, fact) if fact else None
+            alive = head is not None and head in history and not history[head][1]
+            if r.status == "dismissed" or alive:
+                claimed.add(r.document_id)
+    if not claimed:
+        return lines
+    a = allocation_table.c
+    gone = set(
+        conn.execute(
+            select(a.id).where(
+                a.id.in_([x.allocation_id for x in lines]),
+                a.document_id.in_(sorted(claimed, key=str)),
+            )
+        ).scalars()
+    )
+    return [x for x in lines if x.allocation_id not in gone]
 
 
 def dismiss_key(proposal: BookedProposal, by_id: dict[UUID, BookedLine]) -> str:

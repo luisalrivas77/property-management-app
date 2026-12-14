@@ -10,13 +10,20 @@ from decimal import Decimal
 import pytest
 from db.matching_support import World
 from db.test_services_private_matching import Private
+from sqlalchemy import update
 
+from hausbuch.db.session import workspace_transaction
+from hausbuch.db.tables import document as document_table
 from hausbuch.schemas.allocation import AllocationDraft, AllocationMethod, AllocationSet
 from hausbuch.schemas.deductions import DismissBody
 from hausbuch.schemas.employment import ReturnInputCreate
 from hausbuch.services import allocations, deductions
 from hausbuch.services.errors import ConflictError
-from hausbuch.services.return_inputs import create_input, list_return_inputs
+from hausbuch.services.return_inputs import (
+    booked_input_proposals,
+    create_input,
+    list_return_inputs,
+)
 
 pytestmark = pytest.mark.db
 
@@ -129,7 +136,9 @@ def test_an_own_home_statement_gives_one_card_per_class(world):
     cards = {c.deduction_key: c for c in _open(world)}
     assert set(cards) == {"services_haushaltsnah", "services_handwerker"}
     near = cards["services_haushaltsnah"]
-    assert near.state == "ready" and near.amount == Decimal("55.70")  # 20 % of 278.50
+    # C7: the share proposed as the labour, for the person to confirm (never ready by words)
+    assert (near.state, near.state_code) == ("needs_input", "deduction.labour_to_confirm")
+    assert near.proposal["value"]["labour_cost"] == "278.50"
     assert cards["services_handwerker"].state == "needs_input"
     assert cards["services_handwerker"].missing == ["labour_cost"]
     created = world.cmd(create_input, ReturnInputCreate.model_validate(near.proposal))
@@ -148,3 +157,70 @@ def test_a_statement_linked_to_a_property_is_the_rentals(world):
         link_property=True,
     )
     assert _overview(world).counts == {}
+
+
+def _set_year(world, doc, year: int) -> None:
+    """The typing's year as a person sets it (services/documents writes document.tax_year)."""
+    with workspace_transaction(world.engine, world.ws) as conn:
+        conn.execute(update(document_table).where(document_table.c.id == doc).values(tax_year=year))
+
+
+def test_statement_year_changed_after_take_over(world):
+    """C2 (review of 14 Dec 2026): a class taken over in 2026, then the statement's year set
+    to 2027, is covered there (no second row); set to a year without rules, one to-do shows in
+    the year it arrived."""
+    doc = world.document(
+        "general",
+        {
+            "title": "Nebenkostenabrechnung 2025",
+            "positions": ["Hausmeister | 186,40 €", "Treppenhausreinigung | 92,10 €"],
+        },
+        type="letter",
+        subtype="own_home_costs_statement",
+        link_property=False,
+    )
+    (card,) = _open(world)
+    world.cmd(create_input, ReturnInputCreate.model_validate(card.proposal))
+    assert _open(world) == []
+    _set_year(world, doc, 2027)
+    assert world.query(deductions.deduction_overview, 2027, today=TODAY).open == 0
+    assert len(world.query(list_return_inputs)) == 1
+    _set_year(world, doc, 2025)
+    (todo,) = _open(world)
+    assert (todo.state, todo.state_code, todo.state_params) == (
+        "needs_input",
+        "deduction.no_rules_for_year",
+        {"year": "2025"},
+    )
+    assert todo.missing == ["tax_year"]
+
+
+@pytest.mark.parametrize("bank_name", ["Jan Beispiel", "MALERMEISTER JAN BEISPIEL"])
+def test_a_bill_taken_over_is_not_proposed_again_by_d293(world, private, bank_name):
+    """C3 (review of 14 Dec 2026): a §35a bill taken over on its own card, its payment then
+    booked „Handwerker und Haushaltsdienste“ with the bill as Beleg: D293 proposes nothing,
+    whatever the bank calls the payee."""
+    bill = world.document(
+        "invoice",
+        {
+            "title": "Rechnung Malerarbeiten",
+            "document_date": "2026-03-12",
+            "sender": "Malermeister Jan Beispiel",
+            "service_text": "Malerarbeiten Wohnzimmer",
+            "labour_cost": "640.00",
+            "amount_total": "850.00",
+        },
+        type="invoice",
+        subtype="household_services_invoice",
+        link_property=False,
+    )
+    (card,) = _open(world)
+    body = dict(card.proposal)
+    body["value"] = dict(body["value"], paid_to_account=True)
+    world.cmd(create_input, ReturnInputCreate.model_validate(body))
+    tx = private.line(date(2026, 3, 20), "-850.00", name=bank_name)
+    _book(world, tx, "-850.00", "hh_household_services", document_id=bill)
+    over = _overview(world)
+    assert over.open == 0 and len(over.confirmed) == 1
+    assert world.query(booked_input_proposals, 2026) == []
+    assert len(world.query(list_return_inputs)) == 1
