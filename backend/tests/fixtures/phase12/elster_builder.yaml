@@ -472,3 +472,13 @@ cases:
     absent:
       - {key: sa.donations, part: row, row_field: label, value: Finanzamt Beispielstadt}
     issues: []
+
+  - name: two_church_tax_payers_sum_of_cents
+    # D705 (10), ERiC's rule 1073: the sum of Anlage SA line 4 is the rows' cents added and
+    # rounded once (649.37 + 300.49 = 949.86, up → 950), not the rows rounded first (951).
+    household: two_church_tax_payers
+    present:
+      - {key: sa.church_tax_paid, part: row, row_field: amount, row: 1, value: "649.37"}
+      - {key: sa.church_tax_paid, part: row, row_field: amount, row: 2, value: "300.49"}
+      - {key: sa.church_tax_paid, part: sum, value: "950"}
+    issues: []
