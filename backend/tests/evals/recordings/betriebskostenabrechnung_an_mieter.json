@@ -1,0 +1,183 @@
+{
+ "format": 1,
+ "doc": "betriebskostenabrechnung_an_mieter",
+ "synthetic": false,
+ "recorded_on": "2026-12-14",
+ "sdk_version": "2.6.0",
+ "classify": {
+  "prompt_version": "4da187568b49d987",
+  "request_sha256": "7caa24f58707252b19742ce51cc9cb4d0de2aebb356e7863fc0af8f27c031e0d",
+  "message": {
+   "id": "msg_011Ci1rBuuDCfxpmdRf62TVP",
+   "container": null,
+   "content": [
+    {
+     "citations": null,
+     "text": "{\"type\":\"letter\",\"subtype\":\"operating_costs_statement\",\"contains_tenant_data\":true,\"language\":\"de\",\"confidence\":\"high\"}",
+     "type": "text"
+    }
+   ],
+   "diagnostics": null,
+   "model": "claude-haiku-5-5",
+   "role": "assistant",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "stop_sequence": null,
+   "type": "message",
+   "usage": {
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "us",
+    "input_tokens": 7531,
+    "output_tokens": 48,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": null,
+    "service_tier": "standard",
+    "speed": "standard"
+   }
+  }
+ },
+ "extract": [
+  {
+   "prompt_version": "5a4e4a41623c9f1a",
+   "request_sha256": "eeec350a6bae6d347f445cb4576651c92e34212f741eed09e24192bda09432a1",
+   "message": {
+    "id": "msg_011Ci1rBoheSPKfgNtLQQcoj",
+    "container": null,
+    "content": [
+     {
+      "citations": null,
+      "text": "title: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Jonas und Lea Beispielmann (Vermieter), Beispielallee 4, 34117 Kassel\r\nHerrn Tim Probe\r\nLindenstraße 7\r\n10115 Berlin\r\nBetriebskostenabrechnung 2025 vom 15.05.2026\r\nfür Ihre Mietwohnung Lindenstraße 7, 10115 Berlin\r\nAbrechnungszeitraum 01.01.–31.12.2025\r\nKostenart Ihr Anteil\r\nHausmeister 186,40 EUR\r\nTreppenhausreinigung 92,10 EUR\r\nMüllabfuhr 210,00 EUR\r\nSumme 488,50 EUR\r\nIhre Vorauszahlungen 480,00 EUR\r\nNachzahlung 8,50 EUR\r\nBitte überweisen Sie die Nachzahlung bis 15.06.2026 auf unser Konto DE89 3704 0044 0532 0130 00.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Betriebskostenabrechnung",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\ndocument_date: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Jonas und Lea Beispielmann (Vermieter), Beispielallee 4, 34117 Kassel\r\nHerrn Tim Probe\r\nLindenstraße 7\r\n10115 Berlin\r\nBetriebskostenabrechnung 2025 vom 15.05.2026\r\nfür Ihre Mietwohnung Lindenstraße 7, 10115 Berlin\r\nAbrechnungszeitraum 01.01.–31.12.2025\r\nKostenart Ihr Anteil\r\nHausmeister 186,40 EUR\r\nTreppenhausreinigung 92,10 EUR\r\nMüllabfuhr 210,00 EUR\r\nSumme 488,50 EUR\r\nIhre Vorauszahlungen 480,00 EUR\r\nNachzahlung 8,50 EUR\r\nBitte überweisen Sie die Nachzahlung bis 15.06.2026 auf unser Konto DE89 3704 0044 0532 0130 00.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "15.05.2026",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nstreet: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Jonas und Lea Beispielmann (Vermieter), Beispielallee 4, 34117 Kassel\r\nHerrn Tim Probe\r\nLindenstraße 7\r\n10115 Berlin\r\nBetriebskostenabrechnung 2025 vom 15.05.2026\r\nfür Ihre Mietwohnung Lindenstraße 7, 10115 Berlin\r\nAbrechnungszeitraum 01.01.–31.12.2025\r\nKostenart Ihr Anteil\r\nHausmeister 186,40 EUR\r\nTreppenhausreinigung 92,10 EUR\r\nMüllabfuhr 210,00 EUR\r\nSumme 488,50 EUR\r\nIhre Vorauszahlungen 480,00 EUR\r\nNachzahlung 8,50 EUR\r\nBitte überweisen Sie die Nachzahlung bis 15.06.2026 auf unser Konto DE89 3704 0044 0532 0130 00.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Lindenstraße",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nhouse_number: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Jonas und Lea Beispielmann (Vermieter), Beispielallee 4, 34117 Kassel\r\nHerrn Tim Probe\r\nLindenstraße 7\r\n10115 Berlin\r\nBetriebskostenabrechnung 2025 vom 15.05.2026\r\nfür Ihre Mietwohnung Lindenstraße 7, 10115 Berlin\r\nAbrechnungszeitraum 01.01.–31.12.2025\r\nKostenart Ihr Anteil\r\nHausmeister 186,40 EUR\r\nTreppenhausreinigung 92,10 EUR\r\nMüllabfuhr 210,00 EUR\r\nSumme 488,50 EUR\r\nIhre Vorauszahlungen 480,00 EUR\r\nNachzahlung 8,50 EUR\r\nBitte überweisen Sie die Nachzahlung bis 15.06.2026 auf unser Konto DE89 3704 0044 0532 0130 00.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "7",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\npostal_code: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Jonas und Lea Beispielmann (Vermieter), Beispielallee 4, 34117 Kassel\r\nHerrn Tim Probe\r\nLindenstraße 7\r\n10115 Berlin\r\nBetriebskostenabrechnung 2025 vom 15.05.2026\r\nfür Ihre Mietwohnung Lindenstraße 7, 10115 Berlin\r\nAbrechnungszeitraum 01.01.–31.12.2025\r\nKostenart Ihr Anteil\r\nHausmeister 186,40 EUR\r\nTreppenhausreinigung 92,10 EUR\r\nMüllabfuhr 210,00 EUR\r\nSumme 488,50 EUR\r\nIhre Vorauszahlungen 480,00 EUR\r\nNachzahlung 8,50 EUR\r\nBitte überweisen Sie die Nachzahlung bis 15.06.2026 auf unser Konto DE89 3704 0044 0532 0130 00.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "10115",
+      "type": "text"
+     }
+    ],
+    "diagnostics": null,
+    "model": "claude-sonnet-5-5",
+    "role": "assistant",
+    "stop_details": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "type": "message",
+    "usage": {
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "inference_geo": "us",
+     "input_tokens": 3747,
+     "output_tokens": 146,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": null,
+     "service_tier": "standard",
+     "speed": "standard"
+    }
+   },
+   "page_offset": 0
+  }
+ ]
+}

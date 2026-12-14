@@ -12,6 +12,7 @@ documents through the parser (and rules.prefill.build_proposal once it exists).
 import io
 import json
 import uuid
+from datetime import date
 
 import pytest
 from make_docs import (
@@ -42,10 +43,17 @@ from hausbuch.rules.performance.wirtschaftsplan import plan_passable
 from hausbuch.rules.tax import registry
 from hausbuch.rules.tax.deductions.documents import (
     certified_lines,
+    document_candidates,
     sort_statement,
     statement_positions,
 )
-from hausbuch.schemas.enums import ExtractionKind, ExtractionSource, PropertyKind
+from hausbuch.schemas.deductions import FinderDocument
+from hausbuch.schemas.enums import (
+    DocumentSubtype,
+    ExtractionKind,
+    ExtractionSource,
+    PropertyKind,
+)
 from hausbuch.schemas.extraction import EXTRACTION_MODELS, value_kind
 from hausbuch.schemas.proposal import ExistingProperty, PrefillContext
 from hausbuch.services.flat_rate_plans import plan_fact
@@ -121,6 +129,29 @@ def check_result(doc: Doc, result, *, real: bool) -> None:
         _check_passable_unknown(doc, result)
     if doc.expected_positions or doc.expected_35a:
         _check_own_home_statement(doc, result, real=real)
+    if doc.expected_candidates:
+        _check_candidates(doc, result)
+
+
+def _check_candidates(doc: Doc, result) -> None:
+    """Phase 11 step 2 (§6.3): the finder, given the reading as the service reads a stored
+    one (stated values, never an address), proposes the expected kinds and amounts."""
+    fields = {
+        name: value.value
+        for name, value in result.values.items()
+        if value.value is not None and name not in ("street", "house_number", "postal_code")
+    }
+    found = document_candidates(
+        FinderDocument(
+            document_id=uuid.UUID(int=1),
+            subtype=DocumentSubtype(doc.subtype),
+            received_on=date(2026, 12, 14),
+            fields=fields,
+        ),
+        registry.deductions(2026),
+    )
+    got = [(f.deduction_key, f.paid and str(f.paid)) for f in found]
+    assert got == doc.expected_candidates, f"{doc.name}: candidates {got} from {fields}"
 
 
 def _check_own_home_statement(doc: Doc, result, *, real: bool) -> None:

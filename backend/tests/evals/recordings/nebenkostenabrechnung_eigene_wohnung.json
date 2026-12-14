@@ -5,15 +5,15 @@
  "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "2d2a463007da4260",
-  "request_sha256": "11fc5381299d1281a21623b44e43a345d4c9e257ab0118718e4a08e7628884d3",
+  "prompt_version": "4da187568b49d987",
+  "request_sha256": "2a1723884d6088ef43b4ad656348bd1877026aee7b541da5029c186ce218e89a",
   "message": {
-   "id": "msg_011Ci1pns4Yke8i92HVrkEYu",
+   "id": "msg_011Ci1rBixtMxe54Ro1oVSGq",
    "container": null,
    "content": [
     {
      "citations": null,
-     "text": "{\"type\":\"letter\",\"subtype\":\"own_home_costs_statement\",\"contains_tenant_data\":false,\"language\":\"de\",\"confidence\":\"medium\"}",
+     "text": "{\"type\":\"letter\",\"subtype\":\"own_home_costs_statement\",\"contains_tenant_data\":false,\"language\":\"de\",\"confidence\":\"high\"}",
      "type": "text"
     }
    ],
@@ -32,8 +32,8 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 7540,
-    "output_tokens": 50,
+    "input_tokens": 7631,
+    "output_tokens": 49,
     "output_tokens_details": {
      "thinking_tokens": 0
     },
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "c8101f2bd9ca83eb6b2e6345a994661e663d7e049a506a50390304a5f6470e81",
    "message": {
-    "id": "msg_011Ci1pngTKVcnSRyc5LYt1G",
+    "id": "msg_011Ci1rBXWozHgnRTmyi75Fh",
     "container": null,
     "content": [
      {

@@ -1,0 +1,268 @@
+{
+ "format": 1,
+ "doc": "rechnung_onlinekurs",
+ "synthetic": false,
+ "recorded_on": "2026-12-14",
+ "sdk_version": "2.6.0",
+ "classify": {
+  "prompt_version": "4da187568b49d987",
+  "request_sha256": "384c7166209b8dfad6859afb449a296dd2c9737557a8da5ed2e41e6fb743ac3c",
+  "message": {
+   "id": "msg_011Ci1rCCS8BZ4Mpq9TfgQew",
+   "container": null,
+   "content": [
+    {
+     "citations": null,
+     "text": "{\"type\":\"invoice\",\"subtype\":\"work_expense_invoice\",\"contains_tenant_data\":false,\"language\":\"de\",\"confidence\":\"high\"}",
+     "type": "text"
+    }
+   ],
+   "diagnostics": null,
+   "model": "claude-haiku-5-5",
+   "role": "assistant",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "stop_sequence": null,
+   "type": "message",
+   "usage": {
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "us",
+    "input_tokens": 7376,
+    "output_tokens": 49,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": null,
+    "service_tier": "standard",
+    "speed": "standard"
+   }
+  }
+ },
+ "extract": [
+  {
+   "prompt_version": "5a4e4a41623c9f1a",
+   "request_sha256": "49fae47a8a27d75c666246c5f72317cc96e201ba848fa1b1e2bcffbb1157e62b",
+   "message": {
+    "id": "msg_011Ci1rBzGtX32jV6ANgnhpm",
+    "container": null,
+    "content": [
+     {
+      "citations": null,
+      "text": "title: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "A-2026-0601 vom 01.06.2026\r\nOnline-Kurs Datenanalyse, Teilnahme 15.06.–30.06.2026 349,00 EUR\r\nRechnungsbetrag (darin 19 % USt. ",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Rechnung Online-Kurs",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\ndocument_date: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "A-2026-0601 vom 01.06.2026\r\nOnline-Kurs Datenanalyse, Teilnahme 15.06.–30.06.2026 349,00 EUR\r\nRechnungsbetrag (darin 19 % USt. ",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "01.06.2026",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nsender: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Beispiel Akademie GmbH, Lernweg 1, 12345 Musterstadt\r\nRechnung Nr. ",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Beispiel Akademie GmbH",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nsubject: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "A-2026-0601 vom 01.06.2026\r\nOnline-Kurs Datenanalyse, Teilnahme 15.06.–30.06.2026 349,00 EUR\r\nRechnungsbetrag (darin 19 % USt. ",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Online-Kurs Datenanalyse, Teilnahme 15.06.–30.06.2026",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\namount_total: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "55,72 EUR) 349,00 EUR\r\nDer Betrag wurde per Kreditkarte bezahlt.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "349,00 €",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\namount_net: unbekannt\nreference: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "A-2026-0601 vom 01.06.2026\r\nOnline-Kurs Datenanalyse, Teilnahme 15.06.–30.06.2026 349,00 EUR\r\nRechnungsbetrag (darin 19 % USt. ",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "A-2026-0601",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\niban: unbekannt\ndue_on: unbekannt\ncost_lines: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "A-2026-0601 vom 01.06.2026\r\nOnline-Kurs Datenanalyse, Teilnahme 15.06.–30.06.2026 349,00 EUR\r\nRechnungsbetrag (darin 19 % USt. ",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Online-Kurs Datenanalyse, Teilnahme 15.06.–30.06.2026 | 349,00 EUR | professional_fees",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "; ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "A-2026-0601 vom 01.06.2026\r\nOnline-Kurs Datenanalyse, Teilnahme 15.06.–30.06.2026 349,00 EUR\r\nRechnungsbetrag (darin 19 % USt. 55,72 EUR) 349,00 EUR\r\nDer Betrag wurde per Kreditkarte bezahlt.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Umsatzsteuer 19 % | 55,72 EUR | vat",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nitems: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "A-2026-0601 vom 01.06.2026\r\nOnline-Kurs Datenanalyse, Teilnahme 15.06.–30.06.2026 349,00 EUR\r\nRechnungsbetrag (darin 19 % USt. ",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Online-Kurs Datenanalyse, Teilnahme 15.06.–30.06.2026 | 349,00 EUR",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\npurchase_date: unbekannt",
+      "type": "text"
+     }
+    ],
+    "diagnostics": null,
+    "model": "claude-sonnet-5-5",
+    "role": "assistant",
+    "stop_details": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "type": "message",
+    "usage": {
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "inference_geo": "us",
+     "input_tokens": 4058,
+     "output_tokens": 448,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": null,
+     "service_tier": "standard",
+     "speed": "standard"
+    }
+   },
+   "page_offset": 0
+  }
+ ]
+}

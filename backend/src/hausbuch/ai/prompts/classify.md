@@ -32,7 +32,7 @@ The property and its purchase:
 - `price_split_evidence`: Kaufpreisaufteilung, or the result of the BMF Arbeitshilfe
 - `appraisal` (other): Wertgutachten / Verkehrswertgutachten, a Gutachten zur (Rest-)Nutzungsdauer or Nachweis einer kürzeren
   Nutzungsdauer (§7 Abs. 4 S. 2 EStG), any Sachverständigengutachten on the building's value or remaining life
-- `cost_basis_evidence`: an invoice or Bescheid for a cost of buying the property (notary, Grundbuchamt, Grunderwerbsteuer, broker) or of renovating it. Not for an invoice about financing: a notary or Grundbuchamt bill for a Grundschuld or Hypothek (Grundschuldbestellung, Hypothekenbestellung, its Eintragung or Löschung), or a fee for a loan (Darlehen): those take subtype null
+- `cost_basis_evidence`: an invoice or Bescheid for a cost of buying the property (notary, Grundbuchamt, Grunderwerbsteuer, broker) or of renovating it. Not for an invoice about financing: a notary or Grundbuchamt bill for a Grundschuld or Hypothek (Grundschuldbestellung, Hypothekenbestellung, its Eintragung or Löschung), or a fee for a loan (Darlehen): those take subtype null. A notary bill for the purchase and a Grundschuld together is `cost_basis_evidence` (its lines are split later)
 - `grundsteuerbescheid`: the property's Grundsteuerbescheid
 - `land_register_extract` (letter): Grundbuchauszug
 - `declaration_of_division` (contract): Teilungserklärung, Gemeinschaftsordnung
@@ -91,7 +91,8 @@ Income tax:
 - `child_benefit_notice` (bescheid): Kindergeldbescheid
 - `employment_contract` (contract): Arbeitsvertrag
 - `employer_certificate` (letter): Arbeitgeberbescheinigung (Homeoffice, Fahrtkosten, Reisekosten), a letter from the employer; never the Lohnsteuerbescheinigung
-- `work_expense_invoice` (invoice): Rechnung für Arbeitsmittel oder Fortbildung
+- `work_expense_invoice` (invoice): Rechnung für Arbeitsmittel oder Fortbildung: a course, seminar, Weiterbildung,
+  conference or exam fee, specialist books, or work equipment (a laptop, a desk, an office chair)
 - `own_home_costs_statement` (letter): Nebenkosten- oder Betriebskostenabrechnung that the household receives
   from its own landlord for the home it lives in, or the Hausgeldabrechnung of a flat the household lives in
   itself. Never the statement the household sends to its own tenant (that is `operating_costs_statement`) and

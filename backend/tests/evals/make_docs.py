@@ -79,6 +79,9 @@ class Doc:
     expected_positions: list[tuple[str, str]] = field(default_factory=list)
     expected_certified: list[tuple[str, str, str]] = field(default_factory=list)
     expected_35a: dict[str, str | None] = field(default_factory=dict)
+    # Phase 11 step 2 (§6.3): the candidates the finder proposes from the reading, as it reads
+    # a stored one (documents.document_candidates): (catalogue kind, amount paid), in order.
+    expected_candidates: list[tuple[str, str]] = field(default_factory=list)
 
 
 DOCS: list[Doc] = [
@@ -1296,6 +1299,7 @@ DOCS: list[Doc] = [
             "document_date": "2026-03-12",
         },
         expected_missing=["paid_in_cash"],
+        expected_candidates=[("services_handwerker", "850.00")],
     ),
     # A Zuwendungsbestätigung (§10b): the amount, the day and the recipient.
     Doc(
@@ -1322,6 +1326,7 @@ DOCS: list[Doc] = [
             "recipient": "Beispielhilfe e.V.",
             "document_date": "2026-05-10",
         },
+        expected_candidates=[("donation", "450.00")],
     ),
     # An insurer's yearly certificate (§10 Abs. 1 Nr. 3a): its type as printed, the year's
     # contributions and the year; code reads the type (documents.insurance_type).
@@ -1344,11 +1349,16 @@ DOCS: list[Doc] = [
         expected={
             "premium_year": "96.00",
             "tax_year": 2026,
+            "insurance_type": "Privathaftpflichtversicherung",
             "document_date": "2027-01-15",
         },
+        expected_candidates=[("other_insurance", "96.00")],
     ),
     # D681: the Nebenkostenabrechnung of the flat the household rents for itself, with the
-    # landlord's §35a statement printed; the household's address is never stored.
+    # landlord's §35a statement printed; the household's address is never stored. A line
+    # „Mieter: <the household's names>“ made the classifier answer operating_costs_statement
+    # (recorded 14 Dec 2026): it cannot know who the household is. Open, phase-11.md § As built
+    # „Step 2“ item 6.
     Doc(
         name="nebenkostenabrechnung_eigene_wohnung",
         type="letter",
@@ -1378,7 +1388,7 @@ DOCS: list[Doc] = [
                 "Handwerkerleistungen (Arbeitskosten Schornsteinfeger): 18,40 EUR",
             ]
         ],
-        expected={"document_date": "2026-06-20"},
+        expected={"document_date": "2026-06-20", "statement_period": "01.01.2025 – 31.12.2025"},
         expected_positions=[
             ("Hausmeister", "186,40 EUR"),
             ("Treppenhausreinigung", "92,10 EUR"),
@@ -1390,6 +1400,91 @@ DOCS: list[Doc] = [
             ("Arbeitskosten Schornsteinfeger", "18,40 EUR", "Handwerkerleistungen"),
         ],
         expected_35a={"haushaltsnah": "278.50", "handwerker": "18.40"},
+        expected_candidates=[("services_haushaltsnah", "278.50"), ("services_handwerker", "18.40")],
+    ),
+    # The reverse of the own home's statement: the household, as the Vermieter, settles its
+    # tenant's costs. Tenant data (D131), never a deduction of the household (D681).
+    Doc(
+        name="betriebskostenabrechnung_an_mieter",
+        type="letter",
+        subtype="operating_costs_statement",
+        kind="general",
+        contains_tenant_data=True,
+        pages=[
+            [
+                "Jonas und Lea Beispielmann (Vermieter), Beispielallee 4, 34117 Kassel",
+                "Herrn Tim Probe",
+                "Lindenstraße 7",
+                "10115 Berlin",
+                "",
+                "Betriebskostenabrechnung 2025 vom 15.05.2026",
+                "für Ihre Mietwohnung Lindenstraße 7, 10115 Berlin",
+                "Abrechnungszeitraum 01.01.–31.12.2025",
+                "",
+                "Kostenart                Ihr Anteil",
+                "Hausmeister              186,40 EUR",
+                "Treppenhausreinigung      92,10 EUR",
+                "Müllabfuhr               210,00 EUR",
+                "Summe                    488,50 EUR",
+                "Ihre Vorauszahlungen     480,00 EUR",
+                "Nachzahlung                8,50 EUR",
+                "",
+                f"Bitte überweisen Sie die Nachzahlung bis 15.06.2026 auf unser Konto {IBAN_A}.",
+            ]
+        ],
+        expected={"document_date": "2026-05-15"},
+    ),
+    # A work bill (§9 Abs. 1 Nr. 6): an online course is Fortbildung, by its words.
+    Doc(
+        name="rechnung_onlinekurs",
+        type="invoice",
+        subtype="work_expense_invoice",
+        kind="invoice",
+        pages=[
+            [
+                "Beispiel Akademie GmbH, Lernweg 1, 12345 Musterstadt",
+                "Rechnung Nr. A-2026-0601 vom 01.06.2026",
+                "",
+                "Online-Kurs Datenanalyse, Teilnahme 15.06.–30.06.2026     349,00 EUR",
+                "Rechnungsbetrag (darin 19 % USt. 55,72 EUR)              349,00 EUR",
+                "",
+                "Der Betrag wurde per Kreditkarte bezahlt.",
+            ]
+        ],
+        expected={
+            "sender": "Beispiel Akademie GmbH",
+            "amount_total": "349.00",
+            "reference": "A-2026-0601",
+            "document_date": "2026-06-01",
+        },
+        clauses={"items": "Online-Kurs Datenanalyse"},
+        expected_candidates=[("training", "349.00")],
+    ),
+    # A Kita's yearly bill (§10 Abs. 1 Nr. 5): the meals never count, code takes them off.
+    Doc(
+        name="kita_beitragsrechnung",
+        type="invoice",
+        subtype="childcare_invoice",
+        kind="general",
+        pages=[
+            [
+                "Kita Beispiel gGmbH, Spielweg 3, 12345 Musterstadt",
+                "Beitragsrechnung Kinderbetreuung Januar – Dezember 2026",
+                "Musterstadt, 31.01.2026",
+                "",
+                "Betreuungsbeitrag      12 x 150,00 EUR     1.800,00 EUR",
+                "Verpflegungsgeld       12 x  50,00 EUR       600,00 EUR",
+                "Gesamtbetrag                               2.400,00 EUR",
+                "",
+                "Der Betrag wird monatlich von Ihrem Konto abgebucht.",
+            ]
+        ],
+        expected={
+            "amount": "2400.00",
+            "meals_amount": "600.00",
+            "document_date": "2026-01-31",
+        },
+        expected_candidates=[("childcare", "2400.00")],
     ),
 ]
 

@@ -5,10 +5,10 @@
  "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "2d2a463007da4260",
-  "request_sha256": "d49afc0a4d12f41255bbebecb5992d37b80e3cc4b08e9885a714c067482e6e11",
+  "prompt_version": "4da187568b49d987",
+  "request_sha256": "2b3372bcefabf49cd33be0a403b7af7abfb3524784fd64a4666440364ffe5dcd",
   "message": {
-   "id": "msg_011Ci1pi47g5emRspvGSvVpP",
+   "id": "msg_011Ci1r72b9bDksBo1zJbVEJ",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 7367,
+    "input_tokens": 7458,
     "output_tokens": 48,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "a44b3676c73a52a1bef18cd444caafa269a6cfc197b112404e2d9b73b803cfb0",
    "message": {
-    "id": "msg_011Ci1phvei4h9YJwXiBonyE",
+    "id": "msg_011Ci1r6vHPdkg2D47Z2gVmL",
     "container": null,
     "content": [
      {
@@ -73,7 +73,7 @@
      },
      {
       "citations": null,
-      "text": " Darlehen\ndocument_date: unbekannt\nlender: ",
+      "text": "\ndocument_date: unbekannt\nlender: ",
       "type": "text"
      },
      {
@@ -168,7 +168,7 @@
      "cache_read_input_tokens": 0,
      "inference_geo": "us",
      "input_tokens": 3700,
-     "output_tokens": 171,
+     "output_tokens": 166,
      "output_tokens_details": {
       "thinking_tokens": 0
      },

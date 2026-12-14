@@ -5,10 +5,10 @@
  "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "2d2a463007da4260",
-  "request_sha256": "d0675e661c253d44e27585881e430992acbe6c12fab6390f35646441f5f29c08",
+  "prompt_version": "4da187568b49d987",
+  "request_sha256": "29fa307f3a461fbc59f3c581a4f2d5711f6064f9c4fc3ebfe3cb2ae86320c30e",
   "message": {
-   "id": "msg_011Ci1pkVkLGrsf8WbBKotZc",
+   "id": "msg_011Ci1r9QeWW9wzygT6wq8xK",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 7387,
+    "input_tokens": 7478,
     "output_tokens": 42,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "8fbe2b2734d7914acf21f1747cd7eee946c3b1912c87fe33d142c65f6175b09b",
    "message": {
-    "id": "msg_011Ci1pkJVB17QhMGgoX3YtF",
+    "id": "msg_011Ci1r9DhSozQ2frJNx3TwS",
     "container": null,
     "content": [
      {
@@ -208,27 +208,7 @@
         "type": "page_location"
        }
       ],
-      "text": "WE 4 | 58,80 m² | 79/1000 | 1. OG rechts",
-      "type": "text"
-     },
-     {
-      "citations": null,
-      "text": "; ",
-      "type": "text"
-     },
-     {
-      "citations": [
-       {
-        "cited_text": "OG rechts 58,80 m² 79/1000\r\nWE 5 DG 74,90 m² 103/1000\r\nSumme 302,40 m²\r\nBalkone und Terrassen sind zu einem Viertel angerechnet.",
-        "document_index": 0,
-        "document_title": null,
-        "end_page_number": 2,
-        "file_id": null,
-        "start_page_number": 1,
-        "type": "page_location"
-       }
-      ],
-      "text": "WE 5 | 74,90 m² | 103/1000 | DG",
+      "text": "WE 4 | 58,80 m² | 79/1000 | 1. OG rechts; WE 5 | 74,90 m² | 103/1000 | DG",
       "type": "text"
      }
     ],
@@ -248,7 +228,7 @@
      "cache_read_input_tokens": 0,
      "inference_geo": "us",
      "input_tokens": 3902,
-     "output_tokens": 401,
+     "output_tokens": 382,
      "output_tokens_details": {
       "thinking_tokens": 0
      },

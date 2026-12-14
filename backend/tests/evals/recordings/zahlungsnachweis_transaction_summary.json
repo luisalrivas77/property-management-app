@@ -5,10 +5,10 @@
  "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "2d2a463007da4260",
-  "request_sha256": "876a17cd4784866c34a6a452aef38e3bce4ee78e133243ea16a14948cf96f094",
+  "prompt_version": "4da187568b49d987",
+  "request_sha256": "feae029374d06ef7ca182272db87c3f8b406fb16941001e9779c103292d465eb",
   "message": {
-   "id": "msg_011Ci1pms8VBDC4QFn7UUvgv",
+   "id": "msg_011Ci1rAiFwhaQGwwqJUv4ZM",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 7327,
+    "input_tokens": 7418,
     "output_tokens": 44,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "e8b32c4c02fb6bafe989afdb80f8d5b13d0f661ed170d091572f1d0ba1acd806",
    "message": {
-    "id": "msg_011Ci1pmjbZ3ro1scCBic6Ad",
+    "id": "msg_011Ci1rAaC1ia7u1PNdorayF",
     "container": null,
     "content": [
      {
@@ -68,7 +68,7 @@
         "type": "page_location"
        }
       ],
-      "text": "Überweisungsbeleg Malerarbeiten",
+      "text": "Überweisungsbestätigung Malerarbeiten",
       "type": "text"
      },
      {
@@ -188,7 +188,7 @@
      "cache_read_input_tokens": 0,
      "inference_geo": "us",
      "input_tokens": 3730,
-     "output_tokens": 216,
+     "output_tokens": 217,
      "output_tokens_details": {
       "thinking_tokens": 0
      },
