@@ -753,6 +753,9 @@ def decide(found: Found, catalogue: DeductionCatalogue, facts: DecideFacts) -> C
         paid=found.paid,
         line_key=kind.form.line_key,
         document_ids=found.document_ids,
+        label_de=kind.label_de,
+        label_en=kind.label_en,
+        never_items=found.never_items,
     )
     owner_id = found.owner_id
     stored = facts.stored.get(found.key)

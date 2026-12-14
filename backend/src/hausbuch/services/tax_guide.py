@@ -31,6 +31,7 @@ from hausbuch.schemas.tax_guide import GuideEstimate, GuideFormResult, TaxGuide
 
 from .business_trips import unassigned_trips
 from .checklist import checklist_facts, document_checklist
+from .deductions import open_counts
 from .owners import list_owners
 from .properties import list_properties
 from .questionnaire import current_answers, questionnaire_progress
@@ -143,9 +144,13 @@ def tax_guide(conn: Connection, *, tax_year: int, today: date) -> TaxGuide:
         unavailable.append(f"trips:{exc.code}")
         trips = []
     trip_owners = {p.owner_id for p in trips}
+    # Phase 11 step 4 (§12): the open deduction candidates, one point per group (never
+    # blocking); none for a year without a catalogue.
+    deductions_open = open_counts(conn, tax_year)
     result = rule.guide(
         rule.GuideInput(
             trips_unassigned=len(trips),
+            deductions_open=deductions_open or {},
             trips_owner=next(iter(trip_owners)) if len(trip_owners) == 1 else None,
             proposals=proposals,
             estimate_failed=estimate_failed,
@@ -230,4 +235,5 @@ def tax_guide(conn: Connection, *, tax_year: int, today: date) -> TaxGuide:
         documents=result.documents,
         unavailable=sorted(set(unavailable)),
         topics=topics,
+        deductions_open=None if deductions_open is None else sum(deductions_open.values()),
     )

@@ -290,6 +290,8 @@ class FinderLine(Schema):
     # The bank's booking text (Lastschrift, Kartenzahlung): read for the model flag only (§6.2),
     # which sends it with the payee and purpose; no code matcher reads it.
     booking_text: str | None = None
+    # The account's label, shown on the card's payment (step 4); never sent to the model.
+    account_label: str | None = None
 
 
 class FinderDocument(Schema):
@@ -310,6 +312,13 @@ class FinderDocument(Schema):
     property_linked: bool = False
     address_read: bool = False
     fields: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class StatementItem(Schema):
+    """A position of the own home's statement as the card shows it (step 4, frame 35)."""
+
+    label: str
+    amount: Money
 
 
 class Found(Schema):
@@ -346,6 +355,9 @@ class Found(Schema):
     ask_fields: list[str] = Field(default_factory=list)
     ask_params: dict[str, str] = Field(default_factory=dict)
     ask_only: bool = False
+    # An own-home statement's positions that never count (taxes, insurance, consumption),
+    # shown on each of its class cards (step 4, frame 35); never stored.
+    never_items: list[StatementItem] = Field(default_factory=list)
 
 
 # --- Stored decisions (migration 0076, §9) ----------------------------------------------
@@ -401,12 +413,15 @@ EffectCode = Literal["deduction.below_allowance", "deduction.cap_full"]
 
 
 class CandidateSource(Schema):
-    """A payment behind a candidate: date, amount and payee, never the purpose text."""
+    """A payment behind a candidate: date, amount and payee, never the purpose text; its
+    transaction (the payment panel opens by it) and its account's label (step 4)."""
 
     allocation_id: UUID
     booking_date: date
     amount: Money
     payee: str | None = None
+    transaction_id: UUID | None = None
+    account_label: str | None = None
 
 
 class RoomLeft(Schema):
@@ -422,6 +437,9 @@ class RoomLeft(Schema):
 class CandidateCard(Schema):
     key: UUID
     deduction_key: str
+    # The kind's name from the catalogue („Arbeitsmittel“), for „zählt als …“ (step 4)
+    label_de: str | None = None
+    label_en: str | None = None
     group: DeductionGroup
     tax_year: TaxYear
     state: CandidateState
@@ -451,6 +469,8 @@ class CandidateCard(Schema):
     dismiss_reason: DismissReason | None = None
     return_input_id: UUID | None = None
     tax_input_id: UUID | None = None
+    # An own-home statement's positions that never count (step 4, frame 35)
+    never_items: list[StatementItem] = Field(default_factory=list)
 
 
 class CandidateGroup(Schema):
@@ -545,6 +565,18 @@ class DismissBookedBody(Schema):
     dismiss_key: str = Field(min_length=1, max_length=200)  # BookedProposal.dismiss_key
     amount: NonNegativeMoney
     reason: DismissReason = "other"
+
+
+class PreviewBody(Schema):
+    """POST /tax/{year}/deductions/{key}/preview (step 4): what the person typed so far into a
+    card's form, laid over the finder's pre-fill. Every field named here counts as answered,
+    the finder's own questions too (a labour to confirm, the year), so the card comes back
+    with the rule's figures when nothing is missing. Nothing is written."""
+
+    value: dict[str, JsonValue] = Field(default_factory=dict)
+    owner_id: UUID | None = None
+    property_id: UUID | None = None
+    tax_year: TaxYear | None = None
 
 
 class ScanAnswer(Schema):

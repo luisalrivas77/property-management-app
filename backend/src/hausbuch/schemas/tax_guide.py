@@ -79,6 +79,9 @@ class GuidePoint(Schema):
     # The topic of Eure Angaben the point belongs to (rules/angaben_topics.topic_of_point;
     # None: a point of another step, or one no topic lists), so the screen shows it there.
     topic: QuestionTopic | None = None
+    # deduction.candidates_open (phase 11 step 4): how many candidates of which group are open
+    count: int | None = None
+    deduction_group: str | None = None
 
 
 class GuideDocument(Schema):
@@ -187,3 +190,6 @@ class TaxGuide(Schema):
     unavailable: list[str] = Field(default_factory=list)
     # Eure Angaben by topic, in order (D294). None: the year's questionnaire could not be read.
     topics: list[GuideTopic] | None = None
+    # Phase 11 step 4: the year's open deduction candidates (the card „Absetzbares“ on Eure
+    # Angaben); None for a year without a deduction catalogue (no card).
+    deductions_open: int | None = None

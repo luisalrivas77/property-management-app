@@ -23,10 +23,11 @@ Kept out of rules/health and rules/plan on purpose: services.health.rule_version
 two folders into every stored key-figure row, and this module changes no stored figure.
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
+from uuid import UUID
 
 from hausbuch.schemas.booked_inputs import BookedGroup, BookedProposal
 from hausbuch.schemas.checklist import ChecklistStatus, DocumentChecklistItem, RequirementCode
@@ -174,6 +175,11 @@ PROPOSAL_CODE: dict[BookedGroup, str] = {
     "household_services": "return.services_booked",
 }
 
+# Phase 11 step 4 (§12): the deduction candidates the app found and nobody decided yet, one
+# point per group (the rental group per property: in that property's Immobilie step), never
+# blocking: a proposal a person may rightly leave. `count` and `deduction_group` say which.
+DEDUCTIONS_OPEN_CODE = "deduction.candidates_open"
+
 
 # --- Who sends a Beleg, and when ----------------------------------------------------------
 
@@ -285,6 +291,9 @@ class GuideInput:
     # owner (None when they name several or none). 0: none, or not read.
     trips_unassigned: int = 0
     trips_owner: object | None = None
+    # Phase 11 step 4: the open deduction candidates per (group, property; None for every
+    # group but the rental's, or a rental cost of no known property). Empty: none, or not read.
+    deductions_open: Mapping[tuple[str, UUID | None], int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -529,6 +538,21 @@ def points(facts: GuideInput, docs: list[GuideDocument]) -> list[GuidePoint]:
                         item=item,
                     )
                 )
+    for (group, property_id), count in facts.deductions_open.items():
+        if count <= 0:
+            continue
+        rental = group == "vermietung" and property_id is not None
+        out.append(
+            GuidePoint(
+                step="property" if rental else "angaben",
+                form="anlage_v" if group == "vermietung" else "return",
+                code=DEDUCTIONS_OPEN_CODE,
+                property_id=property_id if rental else None,
+                count=count,
+                deduction_group=group,
+                blocking=False,
+            )
+        )
     order = {"angaben": 0, "property": 1, "review": 2}
     return sorted(out, key=lambda p: order[p.step])  # stable: keeps the forms' order
 

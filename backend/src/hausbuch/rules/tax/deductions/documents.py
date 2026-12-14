@@ -69,6 +69,7 @@ from hausbuch.schemas.deductions import (
     FinderDocument,
     FinderLine,
     Found,
+    StatementItem,
 )
 from hausbuch.schemas.enums import AccountPurpose, DocumentSubtype
 
@@ -261,6 +262,12 @@ def _statement_found(doc: FinderDocument, catalogue: DeductionCatalogue) -> list
         share = sum((a for _, a in sort.ask), ZERO)
         classes.append(StatementClass(UNSORTED, share, None, list(sort.ask)))
     year = statement_year(doc)
+    # Step 4 (frame 35): the positions that never count, shown on each class's card
+    never_items = [
+        StatementItem(label=t[:LABEL_MAX], amount=cents(a))
+        for t, a in statement_positions(doc.fields.get("positions"))
+        if t in sort.never
+    ]
     out = []
     for c in classes:
         kind = catalogue.kind(_CLASS_KIND.get(c.service_class, "services_handwerker"))
@@ -303,6 +310,7 @@ def _statement_found(doc: FinderDocument, catalogue: DeductionCatalogue) -> list
                 document_ids=[doc.document_id],
                 ask_code=LABOUR_TO_CONFIRM if confirm else None,
                 ask_fields=["labour_cost"] if confirm else [],
+                never_items=never_items,
             )
         )
     return out

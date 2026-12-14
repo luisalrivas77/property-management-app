@@ -18,6 +18,7 @@ from hausbuch.schemas.deductions import (
     DismissBody,
     DismissBookedBody,
     LinkBody,
+    PreviewBody,
     ScanAnswer,
 )
 from hausbuch.services.deductions import (
@@ -25,6 +26,7 @@ from hausbuch.services.deductions import (
     dismiss_booked,
     dismiss_candidate,
     link_candidate,
+    preview_candidate,
     reopen_candidate,
     scan,
 )
@@ -55,6 +57,18 @@ def deductions_scan(cmd: Cmd, tax_year: Annotated[int, _YEAR]) -> ScanAnswer:
     for the workspace and `queued` counts the year's lines it will send; with it off nothing is
     queued and `held_back` counts them."""
     return cmd.run(scan, tax_year)
+
+
+@router.post("/tax/{tax_year}/deductions/{key}/preview")
+def deductions_preview(
+    cmd: Cmd, tax_year: Annotated[int, _YEAR], key: UUID, body: PreviewBody
+) -> CandidateCard:
+    """One open card with what the person typed so far (the form of „Übernehmen“), decided
+    as the read decides it: once nothing is missing it carries the amount, the room left and
+    the effect on the estimate. A read: nothing is written. 409 deduction.candidate_stale
+    when the card is not open in this year now."""
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    return cmd.read(preview_candidate, tax_year, key, body, today=today)
 
 
 @router.post("/tax/{tax_year}/deductions/dismiss-booked", status_code=201)

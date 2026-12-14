@@ -11403,6 +11403,68 @@
         }
       }
     },
+    "/api/tax/{tax_year}/deductions/{key}/preview": {
+      "post": {
+        "summary": "Deductions Preview",
+        "description": "One open card with what the person typed so far (the form of „Übernehmen“), decided\nas the read decides it: once nothing is missing it carries the amount, the room left and\nthe effect on the estimate. A read: nothing is written. 409 deduction.candidate_stale\nwhen the card is not open in this year now.",
+        "operationId": "deductions_preview_api_tax__tax_year__deductions__key__preview_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateCard"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tax/{tax_year}/deductions/dismiss-booked": {
       "post": {
         "summary": "Deductions Dismiss Booked",
@@ -21046,6 +21108,28 @@
             "type": "string",
             "title": "Deduction Key"
           },
+          "label_de": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label De"
+          },
+          "label_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label En"
+          },
           "group": {
             "type": "string",
             "enum": [
@@ -21330,6 +21414,13 @@
               }
             ],
             "title": "Tax Input Id"
+          },
+          "never_items": {
+            "items": {
+              "$ref": "#/components/schemas/StatementItem"
+            },
+            "type": "array",
+            "title": "Never Items"
           }
         },
         "additionalProperties": false,
@@ -21402,6 +21493,29 @@
               }
             ],
             "title": "Payee"
+          },
+          "transaction_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Id"
+          },
+          "account_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Label"
           }
         },
         "additionalProperties": false,
@@ -21412,7 +21526,7 @@
           "amount"
         ],
         "title": "CandidateSource",
-        "description": "A payment behind a candidate: date, amount and payee, never the purpose text."
+        "description": "A payment behind a candidate: date, amount and payee, never the purpose text; its\ntransaction (the payment panel opens by it) and its account's label (step 4)."
       },
       "CardLoan": {
         "properties": {
@@ -34682,6 +34796,28 @@
               }
             ],
             "title": "Topic"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "deduction_group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduction Group"
           }
         },
         "additionalProperties": false,
@@ -38030,6 +38166,17 @@
             "type": "array",
             "title": "Portfolios"
           },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
           "ai_off": {
             "type": "boolean",
             "title": "Ai Off",
@@ -38057,6 +38204,7 @@
           "allocation_proposed",
           "unmatched",
           "questionnaire_open",
+          "deduction_candidates",
           "bank_approval_needed",
           "bank_sync_failed",
           "bank_balance_drift",
@@ -47474,6 +47622,58 @@
         ],
         "title": "PreHandoverIncome"
       },
+      "PreviewBody": {
+        "properties": {
+          "value": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Value"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "property_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Property Id"
+          },
+          "tax_year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2100.0,
+                "minimum": 2000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Year"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PreviewBody",
+        "description": "POST /tax/{year}/deductions/{key}/preview (step 4): what the person typed so far into a\ncard's form, laid over the finder's pre-fill. Every field named here counts as answered,\nthe finder's own questions too (a labour to confirm, the year), so the card comes back\nwith the rule's figures when nothing is missing. Nothing is written."
+      },
       "PriceLabel": {
         "properties": {
           "source": {
@@ -56371,6 +56571,27 @@
         ],
         "title": "StatementImport"
       },
+      "StatementItem": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "amount"
+        ],
+        "title": "StatementItem",
+        "description": "A position of the own home's statement as the card shows it (step 4, frame 35)."
+      },
       "StatementNewAccount": {
         "properties": {
           "kind": {
@@ -57229,6 +57450,17 @@
               }
             ],
             "title": "Topics"
+          },
+          "deductions_open": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deductions Open"
           }
         },
         "additionalProperties": false,

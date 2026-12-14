@@ -108,6 +108,7 @@ from hausbuch.schemas.deductions import (
     Found,
     HeldBackReason,
     LinkBody,
+    PreviewBody,
     ScanAnswer,
 )
 from hausbuch.schemas.employment import (
@@ -190,6 +191,7 @@ def finder_lines(
             t.account_id,
             acc.purpose.label("account_purpose"),
             acc.kind.label("account_kind"),
+            acc.label.label("account_label"),
         )
         .join(transaction_table, t.id == a.transaction_id)
         .join(account_table, acc.id == t.account_id)
@@ -226,6 +228,7 @@ def finder_lines(
             iban_key=None if r.counterparty_iban_hmac is None else r.counterparty_iban_hmac.hex(),
             document_id=r.document_id,
             booking_text=r.booking_text,
+            account_label=r.account_label,
         )
         for r in rows
     ]
@@ -421,6 +424,8 @@ def _sources(found: Found, lines: dict[UUID, FinderLine]) -> list[CandidateSourc
             booking_date=x.booking_date,
             amount=x.amount,
             payee=x.payee,
+            transaction_id=x.transaction_id,
+            account_label=x.account_label,
         )
         for x in (lines[i] for i in found.allocation_ids if i in lines)
     ]
@@ -573,6 +578,66 @@ def deduction_overview(conn: Connection, tax_year: int, *, today: date) -> Deduc
         unreadable=unreadable,
         last_scan_at=last,
     )
+
+
+def preview_candidate(
+    conn: Connection, tax_year: int, key: UUID, body: PreviewBody, *, today: date
+) -> CandidateCard:
+    """POST /tax/{year}/deductions/{key}/preview (step 4): one open card with what the person
+    typed so far laid over the finder's pre-fill, decided by the same rule as the read, with
+    its amount, room left and effect once nothing is missing (principle 1: the screen shows
+    these, it never computes them). Every field the body names counts as answered, the
+    finder's own questions (a labour to confirm, the year) too. Nothing is written. 409
+    deduction.candidate_stale when the card is not open in this year now."""
+    year = read_year(conn, tax_year)
+    _open_card(year, key)
+    found = year.by_key[key]
+    answered = set(body.value)
+    if body.tax_year is not None and body.tax_year == found.tax_year:
+        answered.add("tax_year")
+    update: dict = {"value": {**(found.value or {}), **body.value}}
+    if not found.ask_only:
+        asked = [n for n in found.ask_fields if n not in answered]
+        update["ask_fields"] = asked
+        if not asked:
+            update |= {"ask_code": None, "ask_params": {}}
+    if body.owner_id is not None:
+        update["owner_id"] = body.owner_id
+    if body.property_id is not None:
+        update["property_id"] = body.property_id
+    typed = found.model_copy(update=update)
+    year.by_key[key] = typed
+    est = _estimate_inputs(conn, year, today)
+    try:
+        base: ReturnEstimate | None = est.run()
+    except RuleError:
+        base = None
+    if base is not None:
+        year.facts.gde = base.total_income
+    card = decide(typed, year.catalogue, year.facts)
+    out: dict = {"sources": _sources(typed, {x.allocation_id: x for x in year.lines})}
+    if card.state == "ready" and card.effect_code is None and base is not None:
+        out["effect"] = _effect(year, est, base, card)
+    return card.model_copy(update=out)
+
+
+def open_counts(conn: Connection, tax_year: int) -> dict[tuple[str, UUID | None], int] | None:
+    """The year's open candidates (OPEN_STATES, as the overview's `open` counts them) per
+    group, the rental group per property (None: no property known yet): the guide's point
+    `deduction.candidates_open` and Zu prüfen's card (step 4). The decision rule only, no
+    estimate (a card's state never reads it). None for a year without a catalogue."""
+    try:
+        year = read_year(conn, tax_year)
+    except RuleError:
+        return None
+    out: dict[tuple[str, UUID | None], int] = {}
+    for found in year.found:
+        card = decide(found, year.catalogue, year.facts)
+        if card.state not in OPEN_STATES:
+            continue
+        prop = found.property_id if card.group == "vermietung" else None
+        out[(card.group, prop)] = out.get((card.group, prop), 0) + 1
+    return out
 
 
 def scan_marks(conn: Connection, version: str) -> dict[UUID, str]:
