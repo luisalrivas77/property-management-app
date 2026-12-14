@@ -13,10 +13,12 @@ batches of FLAG_BATCH lines per call:
   waits (jobs.enqueue.enqueue_flag). Every run takes FLAG_LOCK, so one runs at a time. A run
   sends only lines not yet sent, so after the first run it sends an import's new lines.
 
-The gate (D677, D168): `settings.ai_enabled`, a model client for the workspace, and
-services.workspace_settings.private_ai_allowed (the switch „Private Konten mit KI zuordnen“
-and its consent): every line here is on a private account. Read at the start and again before
-each call; closed, nothing is sent, and the read's `held_back` counts what waits.
+The gate (D677, D168, D684 amended): `settings.ai_enabled`, a model client for the
+workspace, services.workspace_settings.private_ai_allowed (the switch „Private Konten mit KI
+zuordnen“ and its consent: every line here is on a private account) and a provider whose flag
+eval is recorded (services.deductions.FLAG_EVALUATED_PROVIDERS, Claude until Gemini's eval is
+recorded). Read at the start and again before each call; closed, nothing is sent, and the
+read's `held_back` counts what waits with its `held_back_reason`.
 
 Each call is the classify tier (ai/requests.flag_request, Haiku), no second tier, no retry.
 What a line carries is D168's and nothing more (flag.request_line; the texts scrubbed of IBANs
@@ -28,14 +30,17 @@ confidence reaches the catalogue's floor (flag.keep_flags); each kept one become
 candidate found by the model (services.deductions.store_flags, event deduction.found), which
 the decision rule then decides exactly as code's (the model never sets a figure, D676).
 
-Marks: every line of an answered call is marked in deduction_scan, found or not, and so is
-every line of a refused or unparsable answer: a line is sent once per catalogue version. A
-failed call of any kind (429, 5xx, a timeout, the spend limit, a 4xx the provider refuses) and
-a max_tokens stop (FLAG_MAX_TOKENS holds a full batch, so it means a broken answer, not a long
-one) mark nothing and end the run: those lines go with the next run. So a request every call
-would fail with (a 400 for its shape) never retires the backlog unread; it costs one failed
-call per run. No log line carries a bank
-value, a model answer or an exception message: only counts and class names.
+Marks (D684 amended, step 3 review: a line is never retired unread and never sent endlessly):
+every line of an answered call is marked `read` in deduction_scan, found or not. A batch whose
+answer is refused, malformed (flag.read_flags) or cut (a max_tokens stop: FLAG_MAX_TOKENS holds
+a full batch, so it means a broken answer, not a long one), or whose call failed for good (a
+4xx), is a bad batch: nothing is marked read, each of its lines gets one attempt row
+(services.deductions.record_attempts), and a line's FLAG_ATTEMPTS-th attempt marks it
+`unreadable`, never sent again for the catalogue version and counted apart. The run goes on
+after a bad batch and ends at its second. A call that failed for a passing reason (429, 5xx,
+a timeout) or at the spend limit records no attempt and ends the run: those lines go with the
+next run. No log line carries a bank value, a model answer or an exception message: only
+counts and class names.
 """
 
 import logging
@@ -61,13 +66,14 @@ from hausbuch.schemas.enums import ActorType
 from hausbuch.services import deductions
 from hausbuch.services.context import Actor, new_command
 from hausbuch.services.documents import LOCAL_TIME_ZONE
-from hausbuch.services.workspace_settings import private_ai_allowed
 
 from .document_read import JobDeps
 from .enqueue import FLAG_TASK
 
 FLAG_LIMIT = 1000  # lines a run sends at most; the rest go with the next run
+BAD_BATCHES = 2  # a run ends at its second bad batch
 OUTPUT_INVALID = "ai.output_invalid"
+_OK, _BAD, _STOP = "ok", "bad", "stop"  # what one batch's call came to
 SYSTEM_ACTOR = Actor(ActorType.SYSTEM, FLAG_TASK)
 
 logger = logging.getLogger("hausbuch.jobs.deduction_flag")
@@ -77,9 +83,12 @@ logger = logging.getLogger("hausbuch.jobs.deduction_flag")
 class FlagResult:
     sent: int = 0  # lines sent
     flagged: int = 0  # candidates stored
-    refused: int = 0  # lines of refused or unparsable answers
+    refused: int = 0  # lines of refused, malformed or cut answers
     failed: int = 0  # lines of failed calls
+    unreadable: int = 0  # lines marked unreadable by this run (their third attempt)
+    bad_batches: int = 0
     stopped: bool = False
+    held_back_reason: str | None = None  # why nothing was sent (the switch, the provider)
 
 
 @dataclass(frozen=True)
@@ -92,7 +101,7 @@ class _Work:
 
 def _allowed(deps: JobDeps, workspace_id: UUID) -> bool:
     with workspace_transaction(deps.engine, workspace_id) as conn:
-        return private_ai_allowed(conn)
+        return deductions.flag_hold_reason(conn) is None
 
 
 def run_flag(deps: JobDeps, *, workspace_id: UUID, limit: int = FLAG_LIMIT) -> FlagResult:
@@ -104,7 +113,8 @@ def run_flag(deps: JobDeps, *, workspace_id: UUID, limit: int = FLAG_LIMIT) -> F
         deps = deps.with_client(conn)
         if not deps.settings.ai_enabled or deps.model_client is None:
             return result
-        if not private_ai_allowed(conn):
+        result.held_back_reason = deductions.flag_hold_reason(conn)
+        if result.held_back_reason is not None:
             return result
         left = limit
         for tax_year in deductions.flag_years(today):
@@ -126,7 +136,10 @@ def run_flag(deps: JobDeps, *, workspace_id: UUID, limit: int = FLAG_LIMIT) -> F
             if result.sent and not _allowed(deps, workspace_id):
                 result.stopped = True
                 break
-            if not _send(deps, client, workspace_id, item, batch, result):
+            outcome = _send(deps, client, workspace_id, item, batch, result)
+            if outcome == _BAD:
+                result.bad_batches += 1
+            if outcome == _STOP or result.bad_batches >= BAD_BATCHES:
                 result.stopped = True
                 break
         if result.stopped:
@@ -137,14 +150,18 @@ def run_flag(deps: JobDeps, *, workspace_id: UUID, limit: int = FLAG_LIMIT) -> F
         "flagged": result.flagged,
         "refused": result.refused,
         "failed": result.failed,
+        "unreadable": result.unreadable,
+        "bad_batches": result.bad_batches,
         "stopped": result.stopped,
     }
     logger.info("private lines flagged", extra={"fields": fields})
     return result
 
 
-def _send(deps, client, workspace_id: UUID, item: _Work, batch, result: FlagResult) -> bool:
-    """One call for `batch`; False when the run must stop (a failed call, a max_tokens stop)."""
+def _send(deps, client, workspace_id: UUID, item: _Work, batch, result: FlagResult) -> str:
+    """One call for `batch`: _OK (answered, every line marked read), _BAD (a bad batch: one
+    attempt per line) or _STOP (a passing failure or the spend limit: nothing recorded on
+    the lines, the run ends)."""
     sent = [
         request_line(i, line, item.texts[line.transaction_id])
         for i, line in enumerate(batch, start=1)
@@ -152,48 +169,57 @@ def _send(deps, client, workspace_id: UUID, item: _Work, batch, result: FlagResu
     # prepared once: the provider's model and body, sent and recorded (D667)
     request = client.prepare(flag_request(deps.settings, flag_data(item.catalogue, sent)))
     version = item.catalogue.version
+    txs = [x.transaction_id for x in batch]
     output = {"tax_year": item.tax_year, "catalogue_version": version, "lines": len(batch)}
     result.sent += len(batch)
     try:
         response = client.send(request)
     except ModelCallError as failure:
+        passing = failure.limit or failure.retryable
         with workspace_transaction(deps.engine, workspace_id) as conn:
-            record_ai_call(
+            call_id = record_ai_call(
                 conn,
                 workspace_id=workspace_id,
                 request=request,
                 failure=failure,
-                output=output | {"flagged": 0, "marked": False},
+                output=output | {"flagged": 0, "marked": None if passing else "attempt"},
             )
+            if not passing:
+                ctx = new_command(conn, workspace_id, SYSTEM_ACTOR, now=deps.clock())
+                spent = deductions.record_attempts(ctx, version, txs, "call_failed", call_id)
+                result.unreadable += len(spent)
         result.failed += len(batch)
-        return False
+        return _STOP if passing else _BAD
     kept: list[KeptFlag] | None = None
-    if response.stop_reason not in ("refusal", "max_tokens"):
+    reason = {"refusal": "refused", "max_tokens": "max_tokens"}.get(response.stop_reason or "")
+    if reason is None:
         try:
             kept = keep_flags(read_flags(response.text), sent, item.catalogue)
         except ValueError:
-            kept = None
-    cut = response.stop_reason == "max_tokens"
+            reason = "output_invalid"
     with workspace_transaction(deps.engine, workspace_id) as conn:
         call_id = record_ai_call(
             conn,
             workspace_id=workspace_id,
             request=request,
             response=response,
-            output=output | {"flagged": len(kept or ()), "marked": not cut},
+            output=output
+            | {"flagged": len(kept or ()), "marked": "read" if kept is not None else "attempt"},
             error_code=None if kept is not None else OUTPUT_INVALID,
         )
         ctx = new_command(conn, workspace_id, SYSTEM_ACTOR, now=deps.clock())
-        stored = deductions.store_flags(
+        if kept is None:
+            assert reason is not None
+            spent = deductions.record_attempts(ctx, version, txs, reason, call_id)
+            result.unreadable += len(spent)
+            result.refused += len(batch)
+            return _BAD
+        result.flagged += deductions.store_flags(
             ctx,
             tax_year=item.tax_year,
             catalogue_version=version,
             sent=batch,
-            kept=kept or [],
+            kept=kept,
             call_id=call_id,
-            mark=not cut,
         )
-    if kept is None:
-        result.refused += len(batch)
-    result.flagged += stored
-    return not cut
+    return _OK

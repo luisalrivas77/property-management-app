@@ -458,6 +458,11 @@ class CandidateGroup(Schema):
     cards: list[CandidateCard]
 
 
+# Why the model flag holds a year's lines back (§7; step 3 review): the switch „Private Konten
+# mit KI zuordnen“ is off, or the workspace's AI provider has no recorded flag eval (D684).
+HeldBackReason = Literal["consent_off", "provider_not_evaluated"]
+
+
 class DeductionOverview(Schema):
     tax_year: TaxYear
     catalogue_version: str
@@ -468,7 +473,11 @@ class DeductionOverview(Schema):
     counts: dict[str, int] = Field(default_factory=dict)  # per state
     open: int = 0
     ai_private_active: bool
-    held_back: int = 0  # private lines the model may not see while the switch is off
+    held_back: int = 0  # private lines the model may not see now (held_back_reason)
+    held_back_reason: HeldBackReason | None = None
+    # the year's lines the model could not read after three attempts (D684 amended):
+    # „N Zahlungen konnte die KI nicht lesen“
+    unreadable: int = Field(default=0, ge=0)
     last_scan_at: datetime | None = None
 
 
@@ -540,7 +549,9 @@ class DismissBookedBody(Schema):
 
 class ScanAnswer(Schema):
     """POST /tax/{year}/deductions/scan: the lines queued for the model and those held back
-    while „Private Konten mit KI zuordnen“ is off (§7)."""
+    while „Private Konten mit KI zuordnen“ is off or the provider has no recorded flag eval
+    (§7, D684 amended)."""
 
     queued: int = Field(ge=0)
     held_back: int = Field(ge=0)
+    held_back_reason: HeldBackReason | None = None

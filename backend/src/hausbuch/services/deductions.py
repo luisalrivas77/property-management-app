@@ -58,6 +58,7 @@ from hausbuch.db.tables import account_ownership as ownership_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import deduction_candidate as candidate_table
 from hausbuch.db.tables import deduction_scan as scan_table
+from hausbuch.db.tables import deduction_scan_attempt as attempt_table
 from hausbuch.db.tables import document as document_table
 from hausbuch.db.tables import document_extraction as extraction_table
 from hausbuch.db.tables import document_link as link_table
@@ -81,6 +82,7 @@ from hausbuch.rules.tax.deductions.decide import (
 )
 from hausbuch.rules.tax.deductions.documents import SUBTYPES, join_documents
 from hausbuch.rules.tax.deductions.flag import (
+    FLAG_ATTEMPTS,
     DueLine,
     KeptFlag,
     due,
@@ -104,6 +106,7 @@ from hausbuch.schemas.deductions import (
     FinderDocument,
     FinderLine,
     Found,
+    HeldBackReason,
     LinkBody,
     ScanAnswer,
 )
@@ -132,8 +135,13 @@ from .errors import ConflictError, NotFoundError
 from .events import append_event
 from .workspace_settings import private_ai_allowed
 
+# The providers whose flag eval is recorded (D684 amended, step 3 review): the flag job sends
+# only on these. Gemini's recording is due in January 2027; adding it is this one line.
+FLAG_EVALUATED_PROVIDERS = frozenset({"anthropic"})
+
 CANDIDATE_STALE = "deduction.candidate_stale"
 BOOKED_PREFIX = "d293_"  # the deduction_key of a dismissed D293 proposal (§9)
+_DECIDED = frozenset({"dismissed", "confirmed", "linked"})  # a stored decision row's status
 OPEN_STATES = frozenset({"maybe_covered", "needs_input", "ready", "needs_update"})
 _SHOWN_OPEN = ("maybe_covered", "not_deductible", "needs_input", "ready", "needs_update")
 _PAYEE_KEY_MAX = 200  # group_key holds at most 300 characters (0076)
@@ -548,7 +556,8 @@ def deduction_overview(conn: Connection, tax_year: int, *, today: date) -> Deduc
     for card in cards:
         counts[card.state] = counts.get(card.state, 0) + 1
     allowed = private_ai_allowed(conn)
-    held, last = _held_back(conn, year, allowed)
+    reason = _hold_reason(conn, allowed)
+    held, unreadable, last = _held_back(conn, year, reason)
     return DeductionOverview(
         tax_year=tax_year,
         catalogue_version=year.catalogue.version,
@@ -560,31 +569,36 @@ def deduction_overview(conn: Connection, tax_year: int, *, today: date) -> Deduc
         open=sum(1 for c in cards if c.state in OPEN_STATES),
         ai_private_active=allowed,
         held_back=held,
+        held_back_reason=reason if held else None,
+        unreadable=unreadable,
         last_scan_at=last,
     )
 
 
-def scanned_lines(conn: Connection, version: str) -> set[UUID]:
-    """The transactions deduction_scan lists for a catalogue version (D684)."""
+def scan_marks(conn: Connection, version: str) -> dict[UUID, str]:
+    """The transactions deduction_scan lists for a catalogue version, with their outcome
+    (`read` or `unreadable`, D684 amended); neither is sent again."""
     s = scan_table.c
-    return set(
+    return dict(
         conn.execute(
-            select(s.transaction_id).where(
+            select(s.transaction_id, s.outcome).where(
                 s.catalogue_version == version, s.transaction_id.is_not(None)
             )
-        ).scalars()
+        ).all()
     )
 
 
-def year_due(conn: Connection, year: Year) -> list[DueLine]:
+def year_due(conn: Connection, year: Year, marks: dict[UUID, str] | None = None) -> list[DueLine]:
     """The year's lines the model may look at and has not seen for its catalogue version."""
+    if marks is None:
+        marks = scan_marks(conn, year.catalogue.version)
     return due(
         year.tax_year,
         year.catalogue,
         year.lines,
         year.found,
         year.facts.decided_lines(),
-        scanned_lines(conn, year.catalogue.version),
+        marks,
     )
 
 
@@ -600,26 +614,54 @@ def flag_years(today: date) -> list[int]:
     return list(range(min(registry.deduction_years()), today.year + 1))
 
 
-def _held_back(conn: Connection, year: Year, allowed: bool):
-    """(lines the model may not see while the switch is off, the last scan's time)."""
+def flag_provider_ready(conn: Connection) -> bool:
+    """Whether the workspace's AI provider has a recorded flag eval (FLAG_EVALUATED_PROVIDERS)."""
+    from hausbuch.ai.per_workspace import workspace_provider
+
+    return workspace_provider(conn) in FLAG_EVALUATED_PROVIDERS
+
+
+def _hold_reason(conn: Connection, allowed: bool) -> HeldBackReason | None:
+    if not allowed:
+        return "consent_off"
+    if not flag_provider_ready(conn):
+        return "provider_not_evaluated"
+    return None
+
+
+def flag_hold_reason(conn: Connection) -> HeldBackReason | None:
+    """Why the model flag may not send now (§7, D684 amended): the switch „Private Konten mit
+    KI zuordnen“ off, or a provider without a recorded flag eval; None when it may."""
+    return _hold_reason(conn, private_ai_allowed(conn))
+
+
+def _held_back(conn: Connection, year: Year, reason: HeldBackReason | None):
+    """(the year's lines the model may not see now, its lines marked unreadable, the last
+    scan's time). The marks are read once."""
     s = scan_table.c
     last = conn.execute(select(func.max(s.scanned_at))).scalar_one_or_none()
-    if allowed:
-        return 0, last
-    return len(year_due(conn, year)), last
+    marks = scan_marks(conn, year.catalogue.version)
+    mine = {x.transaction_id for x in year.lines if x.booking_date.year == year.tax_year}
+    unreadable = sum(1 for tx, o in marks.items() if o == "unreadable" and tx in mine)
+    held = 0 if reason is None else len(year_due(conn, year, marks))
+    return held, unreadable, last
 
 
 def scan(ctx: CommandContext, tax_year: int) -> ScanAnswer:
     """POST /tax/{year}/deductions/scan (§11, the button „Absetzbares suchen“): with the
-    switch on, the flag job is queued for the workspace (once while one waits; it looks at
-    every year with a catalogue up to today's) and `queued` counts the asked year's lines it
-    will send; with the switch off nothing is queued or written, and `held_back` counts them."""
+    switch on and a provider whose flag eval is recorded, the flag job is queued for the
+    workspace (once while one waits; it looks at every year with a catalogue up to today's)
+    and `queued` counts the asked year's lines it will send; otherwise nothing is queued or
+    written, and `held_back` counts them with its `held_back_reason`."""
     from hausbuch.jobs.enqueue import enqueue_flag
 
     year = read_year(ctx.conn, tax_year)
     waiting = year_due(ctx.conn, year)
-    if not private_ai_allowed(ctx.conn):
-        return ScanAnswer(queued=0, held_back=len(waiting))
+    reason = flag_hold_reason(ctx.conn)
+    if reason is not None:
+        return ScanAnswer(
+            queued=0, held_back=len(waiting), held_back_reason=reason if waiting else None
+        )
     if waiting:
         enqueue_flag(ctx.conn, workspace_id=ctx.workspace_id)
     return ScanAnswer(queued=len(waiting), held_back=0)
@@ -635,9 +677,9 @@ def _first_catalogue_year() -> int:
 def after_confirmed(ctx: CommandContext, tx, rows) -> None:
     """Called by services.allocations when a set is confirmed (an import's lines are confirmed
     by the matching job, so this runs after each import, D684): a private debit in a year with
-    a catalogue, with the switch on, queues the flag job for the workspace (once while one
-    waits; the job reads the lines when it runs and sends only those not yet seen). Cheap
-    checks first; the job decides which lines go."""
+    a catalogue, with the switch on and a provider whose flag eval is recorded, queues the
+    flag job for the workspace (once while one waits; the job reads the lines when it runs and
+    sends only those not yet seen). Cheap checks first; the job decides which lines go."""
     if tx.booking_date.year < _first_catalogue_year():
         return
     if not any(a.amount < 0 for a in rows):
@@ -648,7 +690,7 @@ def after_confirmed(ctx: CommandContext, tx, rows) -> None:
 
     if account_purpose(ctx.conn, tx.account_id) is not AccountPurpose.PRIVATE:
         return
-    if not private_ai_allowed(ctx.conn):
+    if flag_hold_reason(ctx.conn) is not None:
         return
     enqueue_flag(ctx.conn, workspace_id=ctx.workspace_id)
 
@@ -684,14 +726,31 @@ def store_flags(
     mark: bool = True,
 ) -> int:
     """One answered flag call (§6.2): each kept flag as an open candidate found by the model
-    (event deduction.found), unless its key already has a row; with `mark`, every line sent
-    in deduction_scan for the catalogue version, found or not (a mark already there is kept).
+    (event deduction.found), unless its key already has a row or a current decision row
+    (dismissed, confirmed, linked; any key) names its transaction: a dismissal made while the
+    call was out stays (step 3 review, F4). Under the workspace lock the decisions take, read
+    in one query for the batch. With `mark`, every line sent is marked `read` in
+    deduction_scan for the catalogue version, found or not (a mark already there is kept).
     Returns the candidates stored."""
     stored = 0
+    keys: set[UUID] = set()
+    decided: set[UUID] = set()
+    if kept:
+        lock_workspace(ctx)
+        c = candidate_table.c
+        later = candidate_table.alias("later")
+        rows = ctx.conn.execute(
+            select(c.candidate_key, c.transaction_id, c.status).where(
+                c.transaction_id.in_([sent[f.line - 1].transaction_id for f in kept]),
+                ~exists().where(later.c.supersedes_id == c.id),
+            )
+        ).all()
+        keys = {r.candidate_key for r in rows}
+        decided = {r.transaction_id for r in rows if r.status in _DECIDED}
     for flag in kept:
         line = sent[flag.line - 1]
         key = flag_key(tax_year, flag.kind, line.transaction_id)
-        if _stored_one(ctx.conn, key) is not None:
+        if key in keys or line.transaction_id in decided:
             continue
         _record(
             ctx,
@@ -717,8 +776,14 @@ def store_flags(
     return stored
 
 
-def mark_scanned(ctx: CommandContext, catalogue_version: str, transactions: Sequence[UUID]) -> None:
-    """The lines sent, marked once per catalogue version (D684)."""
+def mark_scanned(
+    ctx: CommandContext,
+    catalogue_version: str,
+    transactions: Sequence[UUID],
+    outcome: str = "read",
+) -> None:
+    """The lines sent, marked once per catalogue version (D684): `read` (the answer came
+    back) or `unreadable` (the third failed attempt). A mark already there is kept."""
     if not transactions:
         return
     ctx.conn.execute(
@@ -730,12 +795,53 @@ def mark_scanned(ctx: CommandContext, catalogue_version: str, transactions: Sequ
                     "transaction_id": tx,
                     "catalogue_version": catalogue_version,
                     "scanned_at": ctx.now,
+                    "outcome": outcome,
                 }
                 for tx in transactions
             ]
         )
         .on_conflict_do_nothing()
     )
+
+
+def record_attempts(
+    ctx: CommandContext,
+    catalogue_version: str,
+    transactions: Sequence[UUID],
+    reason: str,
+    call_id: UUID | None,
+) -> list[UUID]:
+    """One failed attempt per line of a batch whose answer was refused, malformed or cut, or
+    whose call failed for good (D684 amended); a line at its FLAG_ATTEMPTS-th attempt is
+    marked `unreadable` and never sent again for the catalogue version. Returns those lines.
+    Two statements for the batch: the inserts, then the counts."""
+    if not transactions:
+        return []
+    ctx.conn.execute(
+        insert(attempt_table),
+        [
+            {
+                "workspace_id": ctx.workspace_id,
+                "transaction_id": tx,
+                "catalogue_version": catalogue_version,
+                "reason": reason,
+                "ai_call_id": call_id,
+                "attempted_at": ctx.now,
+            }
+            for tx in transactions
+        ],
+    )
+    a = attempt_table.c
+    spent = list(
+        ctx.conn.execute(
+            select(a.transaction_id)
+            .where(a.catalogue_version == catalogue_version, a.transaction_id.in_(transactions))
+            .group_by(a.transaction_id)
+            .having(func.count() >= FLAG_ATTEMPTS)
+        ).scalars()
+    )
+    mark_scanned(ctx, catalogue_version, spent, outcome="unreadable")
+    return spent
 
 
 # --- Writes ------------------------------------------------------------------------------

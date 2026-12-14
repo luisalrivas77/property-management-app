@@ -22,11 +22,14 @@ from hausbuch.db.session import workspace_transaction
 from hausbuch.db.tables import ai_call as ai_call_table
 from hausbuch.db.tables import deduction_candidate as candidate_table
 from hausbuch.db.tables import deduction_scan as scan_table
+from hausbuch.db.tables import deduction_scan_attempt as attempt_table
 from hausbuch.db.tables import event as event_table
 from hausbuch.jobs import deduction_flag
 from hausbuch.jobs.deduction_flag import run_flag
 from hausbuch.jobs.enqueue import FLAG_TASK
+from hausbuch.schemas.ai import AiProvider
 from hausbuch.schemas.allocation import AllocationDraft, AllocationMethod, AllocationSet
+from hausbuch.schemas.deductions import DismissBody
 from hausbuch.schemas.employment import ReturnInputCreate
 from hausbuch.schemas.property import OwnerCreate
 from hausbuch.services import allocations, deductions, workspace_settings
@@ -174,10 +177,14 @@ def test_with_the_switch_off_nothing_is_sent_recorded_marked_or_queued(
     assert _count(world, scan_table) == 0
     assert _count(world, candidate_table) == 0
     answer = world.cmd(deductions.scan, 2026)
-    assert (answer.queued, answer.held_back) == (0, 1)
+    assert (answer.queued, answer.held_back, answer.held_back_reason) == (0, 1, "consent_off")
     assert _queued(world) == 0
     over = _overview(world)
-    assert (over.ai_private_active, over.held_back) == (False, 1)
+    assert (over.ai_private_active, over.held_back, over.held_back_reason) == (
+        False,
+        1,
+        "consent_off",
+    )
 
 
 def test_a_flag_is_an_open_candidate_the_rule_decides_and_a_person_takes_over(
@@ -214,7 +221,7 @@ def test_a_flag_is_an_open_candidate_the_rule_decides_and_a_person_takes_over(
         "catalogue_version": "2026.1",
         "lines": 1,
         "flagged": 1,
-        "marked": True,
+        "marked": "read",
     }
     assert (row.found_by, row.status, row.transaction_id) == ("model", "open", lines["book"])
     assert row.reason == {
@@ -267,38 +274,127 @@ def test_a_dropped_answer_still_marks_its_line(world, private, app_engine, tmp_p
     assert _count(world, scan_table) == 1
 
 
-@pytest.mark.parametrize("retryable", [True, False])
-def test_a_failed_call(world, private, app_engine, tmp_path, retryable):
-    """A failed call, retryable or not, marks nothing and ends the run: the next run sends the
-    line again (a request the provider refuses by its shape must not retire the lines unread)."""
-    _consent(world)
-    _lines(world, private)
-    failure = ModelCallError(retryable=retryable, status=529 if retryable else 400)
-    result = run_flag(
-        _deps(app_engine, tmp_path, FakeModelClient([failure])), workspace_id=world.ws
-    )
-    assert (result.failed, result.stopped) == (1, True)
-    assert _count(world, ai_call_table, ai_call_table.c.job == "flag_deductions") == 1
-    assert _count(world, scan_table) == 0
-    again = FakeModelClient([_flags()])
-    sent = run_flag(_deps(app_engine, tmp_path, again), workspace_id=world.ws).sent
-    assert sent == 1
+def _three(world, private) -> list:
+    """Three lines left to the model, in booking order."""
+    out = []
+    for day in (3, 4, 5):
+        tx = private.line(date(2026, 3, day), "-20.00", name=f"Laden {day}", purpose=f"Ware {day}")
+        _book(world, tx, "-20.00", "hh_online_shopping")
+        out.append(tx)
+    return out
 
 
-def test_unparsable_answer_and_max_tokens_stop(world, private, app_engine, tmp_path):
+def _names(client: FakeModelClient) -> list[str]:
+    return [x["counterparty_name"] for batch in _sent_lines(client) for x in batch]
+
+
+def _outcomes(world) -> dict:
+    with workspace_transaction(world.engine, world.ws) as conn:
+        return dict(conn.execute(select(scan_table.c.transaction_id, scan_table.c.outcome)).all())
+
+
+BAD_ANSWERS = {
+    "refused": text_response("", stop_reason="refusal"),
+    "fenced": text_response('```json\n{"flags": []}\n```'),
+    "flags_null": text_response('{"flags": null}'),
+    "entry_not_an_object": text_response('{"flags": [1, "x", null]}'),
+    "max_tokens": text_response('{"flags": [', stop_reason="max_tokens"),
+}
+
+
+@pytest.mark.parametrize("bad", sorted(BAD_ANSWERS))
+def test_a_bad_answer_is_tried_three_times_then_unreadable(
+    world, private, app_engine, tmp_path, bad
+):
+    """R1, F1 (step 3 review, D684 amended): a refused, malformed or cut answer marks nothing
+    read; the line goes again with the next run, and its third attempt marks it unreadable:
+    never sent a fourth time, counted apart, not queued or held back."""
     _consent(world)
-    _lines(world, private)
-    cut = text_response('{"flags": [', stop_reason="max_tokens")
-    result = run_flag(_deps(app_engine, tmp_path, FakeModelClient([cut])), workspace_id=world.ws)
-    assert (result.refused, result.stopped) == (1, True)
-    assert _count(world, scan_table) == 0  # cut short: sent again
-    broken = text_response("kein JSON")
-    result = run_flag(_deps(app_engine, tmp_path, FakeModelClient([broken])), workspace_id=world.ws)
-    assert (result.refused, result.stopped) == (1, False)
-    assert _count(world, scan_table) == 1  # refused: marked, never sent twice
+    tx = _three(world, private)[0]
+    for attempt in (1, 2, 3):
+        client = FakeModelClient([BAD_ANSWERS[bad]])
+        result = run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws, limit=1)
+        assert (result.sent, result.refused, result.flagged) == (1, 1, 0)
+        assert _names(client) == ["Laden 3"]
+        assert result.unreadable == (1 if attempt == 3 else 0)
+        assert _outcomes(world) == ({tx: "unreadable"} if attempt == 3 else {})
+    assert _count(world, attempt_table) == 3
+    assert _count(world, candidate_table) == 0
     with workspace_transaction(world.engine, world.ws) as conn:
         codes = conn.execute(select(ai_call_table.c.error_code)).scalars().all()
-    assert codes == ["ai.output_invalid", "ai.output_invalid"]
+    assert codes == ["ai.output_invalid"] * 3
+    # The fourth run sends the next line, never the unreadable one.
+    client = FakeModelClient([_flags()])
+    run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws, limit=1)
+    assert _names(client) == ["Laden 4"]
+    over = _overview(world)
+    assert (over.unreadable, over.held_back) == (1, 0)
+    answer = world.cmd(deductions.scan, 2026)
+    assert answer.queued == 1  # Laden 5 only
+
+
+def test_the_run_ends_at_its_second_bad_batch(world, private, app_engine, tmp_path, monkeypatch):
+    """A bad batch does not stop the run, the second does; a good batch between them counts."""
+    _consent(world)
+    _three(world, private)
+    tx = private.line(date(2026, 3, 6), "-20.00", name="Laden 6", purpose="Ware 6")
+    _book(world, tx, "-20.00", "hh_online_shopping")
+    monkeypatch.setattr(deduction_flag, "FLAG_BATCH", 1)
+    client = FakeModelClient([BAD_ANSWERS["refused"], _flags(), BAD_ANSWERS["fenced"]])
+    result = run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws)
+    assert _names(client) == ["Laden 3", "Laden 4", "Laden 5"]
+    assert (result.sent, result.refused, result.bad_batches, result.stopped) == (3, 2, 2, True)
+    assert list(_outcomes(world).values()) == ["read"]  # Laden 4
+    assert _count(world, attempt_table) == 2
+
+
+def test_a_call_that_fails_for_good_counts_attempts(
+    world, private, app_engine, tmp_path, monkeypatch
+):
+    """R2, F3: a 400 on every run is not sent endlessly, nor does it block the lines behind
+    it for ever: three attempts, then unreadable, and the next line goes."""
+    _consent(world)
+    _three(world, private)
+    monkeypatch.setattr(deduction_flag, "FLAG_BATCH", 1)
+    seen = []
+    for _ in range(3):
+        failure = ModelCallError(retryable=False, status=400)
+        client = FakeModelClient([failure, failure])
+        result = run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws)
+        assert (result.bad_batches, result.stopped) == (2, True)
+        seen.append(_names(client))
+    assert seen == [["Laden 3", "Laden 4"]] * 3
+    assert list(_outcomes(world).values()) == ["unreadable", "unreadable"]
+    with workspace_transaction(world.engine, world.ws) as conn:
+        reasons = set(conn.execute(select(attempt_table.c.reason)).scalars())
+        calls = conn.execute(select(func.count()).select_from(ai_call_table)).scalar_one()
+    assert reasons == {"call_failed"} and calls == 6
+    client = FakeModelClient([_flags()])
+    run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws)
+    assert _names(client) == ["Laden 5"]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        ModelCallError(retryable=True, status=529),
+        ModelCallError(retryable=True, status=429),
+        ModelCallError(retryable=False, status=None, limit=True),
+    ],
+    ids=["overloaded", "rate_limited", "spend_limit"],
+)
+def test_a_passing_failure_counts_nothing(world, private, app_engine, tmp_path, failure):
+    """A passing failure (or the spend limit) records the call, no attempt, and ends the run;
+    the line goes again with the next run, as often as it takes."""
+    _consent(world)
+    _three(world, private)
+    for _ in range(4):
+        client = FakeModelClient([failure])
+        result = run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws)
+        assert (result.failed, result.stopped, result.bad_batches) == (3, True, 0)
+    assert _count(world, attempt_table) == 0
+    assert _count(world, scan_table) == 0
+    assert _count(world, ai_call_table, ai_call_table.c.job == "flag_deductions") == 4
 
 
 def test_the_switch_going_off_mid_run_stops_it(world, private, app_engine, tmp_path, monkeypatch):
@@ -376,3 +472,122 @@ def test_a_bill_arriving_for_a_flagged_line_is_one_card(world, private, app_engi
     assert over.open == 1 and len(cards) == 1
     (card,) = cards
     assert card.deduction_key == "services_handwerker" and card.document_ids == [bill]
+
+
+def _book_parts(world, tx, *parts) -> None:
+    world.cmd(
+        allocations.record_set,
+        AllocationSet(
+            transaction_id=tx,
+            allocations=[AllocationDraft(amount=Decimal(a), category=c) for a, c in parts],
+            method=AllocationMethod.USER,
+            confidence=Decimal("1.000"),
+        ),
+        confirm=True,
+        auto=False,
+    )
+
+
+def test_a_split_with_a_never_code_part_is_not_sent(world, private, app_engine, tmp_path):
+    """R3b, F2: the texts sent are the transaction's, so a part in a never code (health) keeps
+    the whole transaction from the model."""
+    _consent(world)
+    tx = private.line(
+        date(2026, 3, 10), "-90.00", name="Praxis Dr. Muster", purpose="Rechnung 5 Attest"
+    )
+    _book_parts(world, tx, ("-60.00", "hh_doctor"), ("-30.00", "hh_other"))
+    client = FakeModelClient()
+    result = run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws)
+    assert (result.sent, client.requests) == (0, [])
+    assert _count(world, scan_table) == 0
+    assert world.cmd(deductions.scan, 2026).queued == 0
+
+
+def test_a_split_with_a_part_code_found_is_not_sent(world, private, app_engine, tmp_path):
+    """R3, F6: code found the monitor part; the book part is not sent on its own (the text is
+    the transaction's), so no model card can sit beside code's."""
+    _consent(world)
+    tx = private.line(
+        date(2026, 3, 9), "-150.00", name="Versand Muster", purpose="Bestellung 9 Monitor Fachbuch"
+    )
+    _book_parts(world, tx, ("-120.00", "hh_electronics"), ("-30.00", "hh_books_media"))
+    client = FakeModelClient()
+    assert run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws).sent == 0
+    assert _count(world, scan_table) == 0
+    cards = [(c.deduction_key, c.found_by) for g in _overview(world).groups for c in g.cards]
+    assert cards == [("work_equipment", "rule")]
+
+
+def test_a_dismissal_made_while_the_call_is_out_stays(world, private, app_engine, tmp_path):
+    """R6, F4: while the call is out the line is re-booked, code finds it and the person
+    dismisses code's card; the model's late flag is not stored, the line is still marked,
+    and the dismissal stays."""
+    _consent(world)
+    tx = private.line(
+        date(2026, 3, 9), "-120.00", name="Versand Muster", purpose="Bestellung 9 Monitor Fachkurs"
+    )
+    _book(world, tx, "-120.00", "hh_other")  # left to the model
+
+    class Racing(FakeModelClient):
+        def send(self, request):
+            response = super().send(request)
+            _book(world, tx, "-120.00", "hh_electronics")  # code finds it now
+            (card,) = [c for g in _overview(world).groups for c in g.cards]
+            world.cmd(deductions.dismiss_candidate, card.key, DismissBody(reason="private"))
+            return response
+
+    flag = _book_flag(kind="training", cited_text="Fachkurs", reason_de="Ein Kurs.")
+    client = Racing([_flags(flag)])
+    result = run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws)
+    assert (result.sent, result.flagged) == (1, 0)
+    assert _count(world, candidate_table, candidate_table.c.found_by == "model") == 0
+    assert _outcomes(world) == {tx: "read"}
+    over = _overview(world)
+    assert [c for g in over.groups for c in g.cards] == []
+    assert [c.state for c in over.dismissed] == ["dismissed"]
+
+
+def test_gemini_holds_the_lines_back(world, private, app_engine, tmp_path):
+    """The provider gate (D684 amended): with Gemini set, whose flag eval is not recorded
+    yet, nothing is queued, sent or marked; the lines are held back with their reason."""
+    _consent(world)
+    world.cmd(
+        workspace_settings.update_settings, ai_provider=AiProvider.GEMINI_VERTEX, actor=OWNER_A
+    )
+    _lines(world, private)
+    assert _queued(world) == 0  # the confirmations queued nothing
+    client = FakeModelClient()
+    result = run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws)
+    assert (result.sent, result.held_back_reason, client.requests) == (
+        0,
+        "provider_not_evaluated",
+        [],
+    )
+    assert _count(world, ai_call_table) == 0 and _count(world, scan_table) == 0
+    answer = world.cmd(deductions.scan, 2026)
+    assert (answer.queued, answer.held_back, answer.held_back_reason) == (
+        0,
+        1,
+        "provider_not_evaluated",
+    )
+    assert _queued(world) == 0
+    over = _overview(world)
+    assert (over.ai_private_active, over.held_back, over.held_back_reason) == (
+        True,
+        1,
+        "provider_not_evaluated",
+    )
+    # Back on Claude, the line goes.
+    world.cmd(workspace_settings.update_settings, ai_provider=AiProvider.ANTHROPIC, actor=OWNER_A)
+    client = FakeModelClient([_flags()])
+    assert run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws).sent == 1
+
+
+def test_a_run_sends_at_most_its_limit(world, private, app_engine, tmp_path, monkeypatch):
+    _consent(world)
+    _three(world, private)
+    monkeypatch.setattr(deduction_flag, "FLAG_BATCH", 1)
+    client = FakeModelClient([_flags(), _flags()])
+    result = run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws, limit=2)
+    assert (result.sent, len(client.requests)) == (2, 2)
+    assert world.cmd(deductions.scan, 2026).queued == 1

@@ -41,5 +41,6 @@ def test_a_card_is_taken_over_once_dismissed_and_reopened(client_a, client_b):
 def test_scan_answers_202_with_what_it_holds_back(client_a):
     got = client_a.post("/api/tax/2026/deductions/scan")
     assert got.status_code == 202, got.text
-    assert got.json() == {"queued": 0, "held_back": 0}
+    # nothing waits, so no reason is given (held_back_reason, step 3 review)
+    assert got.json() == {"queued": 0, "held_back": 0, "held_back_reason": None}
     assert client_a.get("/api/tax/1999/deductions").status_code == 422
