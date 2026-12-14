@@ -197,3 +197,20 @@ description, never before it.
   it make sense.
 
 If you are unsure whether something is clear, assume it is not, and explain it.
+
+## 🚨 Questions to me: one at a time, with options
+
+Added 14 Dec 2026 (Luis: „Ask questions one by one with options … the standard way of dealing
+with questions“). Whenever you need a decision or an answer from me:
+
+- **Use the question tool (`AskUserQuestion`), never a numbered list of questions in a chat
+  message.**
+- **One question per call.** Several questions are asked one after another, each after the
+  previous answer, so a later question can build on the earlier answer.
+- **Each question has 2–4 options**, each with a one-line plain description of what it means
+  and what it changes. Put your recommendation first and mark it „(Recommended)“. I can always
+  type my own answer instead.
+- **Each question stands on its own:** say in it what it is about, because the dialog may hide
+  the rest of your message. Plain words, the jargon rule above applies.
+- Background I need for the questions goes in a short message before the first question, not
+  inside the options.
