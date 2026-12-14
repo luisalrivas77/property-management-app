@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   lint:
@@ -54,3 +55,71 @@ jobs:
           enable-cache: true
       - run: uv sync --locked --python 3.12
       - run: uv run pytest -q -rs -n auto --shard ${{ matrix.shard }}/3
+
+  # Phase 12 (docs/phases/phase-12.md §5, D688, D701): the spike's synthetic returns validated by
+  # the real ERiC library. ERiC is licensed and lives only in a private image of the project's
+  # registry (deploy/eric-image.sh), so this job runs on main and on manual runs, never on a pull
+  # request: pull requests run the pure tests and the fake runner in `test`. It runs only on main
+  # (the only ref the workload identity provider accepts) and only once the repository variable
+  # ELSTER_CI is "true" and ERIC_IMAGE names that image: its own switch, so the image can feed
+  # publish-images-gcp before the cases are known to pass. The Hersteller-ID is the repository
+  # secret ELSTER_HERSTELLER_ID (ELSTER blocks its published sample ID 74931 even for tests).
+  # It prints only pass or fail per case and ERiC's code: never ERiC's log or messages.
+  elster:
+    if: >-
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      && vars.ELSTER_CI == 'true' && vars.ERIC_IMAGE != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked --python 3.12
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_IMAGES_SA }}
+          token_format: access_token
+
+      - uses: docker/login-action@v3
+        with:
+          registry: europe-west1-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+
+      - name: Unpack ERiC from the private image
+        env:
+          ERIC_IMAGE: ${{ vars.ERIC_IMAGE }}
+        run: |
+          set -euo pipefail
+          docker pull -q "$ERIC_IMAGE" > /dev/null
+          id=$(docker create "$ERIC_IMAGE" /none)
+          docker cp "$id:/eric" "$RUNNER_TEMP/eric"
+          docker rm "$id" > /dev/null
+          head -1 "$RUNNER_TEMP/eric/MANIFEST"
+
+      - name: Validate the synthetic returns with ERiC
+        env:
+          HAUSBUCH_ERIC_HOME: ${{ runner.temp }}/eric/lib
+          HAUSBUCH_ELSTER_HERSTELLER_ID: ${{ secrets.ELSTER_HERSTELLER_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$HAUSBUCH_ELSTER_HERSTELLER_ID" ]; then
+            echo "::error::The repository secret ELSTER_HERSTELLER_ID is not set." >&2
+            exit 1
+          fi
+          uv run hausbuch elster-spike validate --case all --year 2026
+          uv run hausbuch elster-spike validate --case joint-base --year 2025
+
+      - name: Remove ERiC
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/eric"

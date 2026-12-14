@@ -247,7 +247,11 @@ def test_the_follow_up_reads_every_wallet_and_stops_once_the_withdrawal_is_linke
     assert {a for a, _ in calls} == {first, second}
     assert len({b for _, b in calls}) == 1  # one request budget for the run
     assert len(_follow_jobs(app_engine, ws)) == 1  # still open: queued beside the running one
-    [line] = [r for r in caplog.records if r.fields.get("event") == job.SYNC_WALLETS_FOLLOW_TASK]
+    [line] = [
+        r
+        for r in caplog.records
+        if getattr(r, "fields", {}).get("event") == job.SYNC_WALLETS_FOLLOW_TASK
+    ]
     assert line.fields["open_withdrawals"] == 1 and line.fields["queued_again"] is True
     assert "So1" not in caplog.text
 
@@ -259,7 +263,11 @@ def test_the_follow_up_reads_every_wallet_and_stops_once_the_withdrawal_is_linke
     with caplog.at_level(logging.INFO, logger="hausbuch.jobs.sync_wallets"):
         job.run_sync_wallets_follow(deps, workspace_id=ws)
     assert _follow_jobs(app_engine, ws) == []
-    [line] = [r for r in caplog.records if r.fields.get("event") == job.SYNC_WALLETS_FOLLOW_TASK]
+    [line] = [
+        r
+        for r in caplog.records
+        if getattr(r, "fields", {}).get("event") == job.SYNC_WALLETS_FOLLOW_TASK
+    ]
     assert line.fields["open_withdrawals"] == 0 and line.fields["queued_again"] is False
 
 

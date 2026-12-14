@@ -10,6 +10,8 @@ Nov 2026).
 Also `hausbuch relink-chain` (phase 7 D184, step 5), `hausbuch survey-solana` (phase 7,
 17 Nov 2026), `hausbuch repair-solana-lamports` (phase 7 D186 (2) amended 18 Nov 2026),
 `hausbuch fill-statement-periods` (phase 10 D650, 12 Dec 2026),
+`hausbuch elster-spike` (phase 12 step 1, 14 Dec 2026: the synthetic ELSTER returns validated or
+test-sent through the real ERiC library),
 `hausbuch payee-names` (phase 10 D660, 13 Dec 2026: one run of the AI's payee names queued now;
 `--rename-ai`, D670, 14 Dec 2026: the AI-named payees asked again with the current prompt),
 `hausbuch carry-ibans` (phase 6 §19 (b″), D439, 8 Dec 2026: the IBANs of the CSV lines skipped
@@ -1896,6 +1898,166 @@ def household_resort(args: argparse.Namespace, environ: Mapping[str, str]) -> in
     return EXIT_OK
 
 
+# --- elster-spike --------------------------------------------------------------------
+
+
+ELSTER_TEST_CERTIFICATE = "test-softidnr-pse.pfx"
+# The PIN of the test certificate in ELSTER's own sample folders (ericdemo's Liesmich.txt), not
+# a secret; a real certificate's PIN never goes through this command.
+ELSTER_TEST_CERTIFICATE_PIN = "123456"
+
+
+def elster_spike(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
+    """Phase 12 step 1 (the spike): validate, or test-send, the hand-built synthetic returns of
+    hausbuch.elster.spike through the real ERiC runner, one child process per case. Prints per
+    case the outcome against the case's expectation, ERiC's code, the peak memory and the
+    time; never ERiC's log, and the messages by field only with --messages (synthetic data).
+    The Hersteller-ID comes from HAUSBUCH_ELSTER_HERSTELLER_ID, else (with --workspace) from
+    Einstellungen › Zugangsschlüssel, which needs the app's settings: run it inside the API
+    container. It is never printed."""
+    from hausbuch.elster import process, spike
+
+    names = list(spike.CASES) if args.case == "all" else [args.case]
+    if not process.available(environ):
+        print(
+            "ERiC is not available here (elster.unavailable): it needs an x86_64 machine with "
+            f"libericapi.so in {process.eric_home(environ)} (HAUSBUCH_ERIC_HOME)"
+        )
+        return EXIT_ERROR
+    hersteller_id = _elster_hersteller_id(args, environ)
+    home = process.eric_home(environ)
+    sending = args.action == "send-test"
+    all_as_expected = True
+    for name in names:
+        case = spike.CASES[name]
+        try:
+            xml = spike.build(name, hersteller_id=hersteller_id, year=args.year, eric_home=home)
+        except spike.CaseUnavailable as exc:
+            print(f"{name} {args.year}: skipped ({exc})")
+            continue
+        request: dict[str, object] = {
+            "kind": "send" if sending else "validate",
+            "data_type_version": spike.data_type_version(args.year),
+            "xml": xml,
+            "print": args.print_pdf or sending,
+        }
+        if sending:
+            certificate = args.certificate or os.path.join(
+                os.path.dirname(home.rstrip("/")), "test", ELSTER_TEST_CERTIFICATE
+            )
+            request["certificate"] = {"path": certificate}
+            request["pin"] = environ.get("HAUSBUCH_ELSTER_CERT_PIN") or (
+                ELSTER_TEST_CERTIFICATE_PIN
+            )
+        else:
+            request["release_date_check"] = args.release_date_check
+        result = process.run(request, timeout_s=args.timeout, environ=environ)
+        all_as_expected &= _elster_report(name, args, case.expect_ok, result)
+    return EXIT_OK if all_as_expected else EXIT_ERROR
+
+
+def _elster_hersteller_id(args: argparse.Namespace, environ: Mapping[str, str]) -> str:
+    value = (environ.get("HAUSBUCH_ELSTER_HERSTELLER_ID") or "").strip()
+    if value:
+        return value
+    if args.workspace is None:
+        raise CliError(
+            "the Hersteller-ID is needed: set HAUSBUCH_ELSTER_HERSTELLER_ID, or pass --workspace "
+            "to read the one typed in Einstellungen (inside the API container)"
+        )
+    from sqlalchemy import text
+
+    from hausbuch.db.session import workspace_transaction
+    from hausbuch.schemas.app_secrets import AppSecretName
+    from hausbuch.services.app_secrets import resolve
+    from hausbuch.settings import load_settings
+
+    try:
+        settings = load_settings(environ)
+    except (SettingsError, ValueError):
+        raise CliError(
+            "the app's settings are needed to read the stored Hersteller-ID (the database URL "
+            "and HAUSBUCH_SESSION_KEY): run this inside the API container"
+        ) from None
+    engine = create_app_engine(settings.database_url, poolclass=pool.NullPool)
+    try:
+        with workspace_transaction(engine, args.workspace) as conn:
+            conn.execute(text("SET TRANSACTION READ ONLY"))
+            secret = resolve(conn, settings, AppSecretName.ELSTER_HERSTELLER_ID)
+    except SQLAlchemyError as exc:
+        detail = type(getattr(exc, "orig", None) or exc).__name__
+        raise CliError(f"could not read the Hersteller-ID ({detail})") from None
+    finally:
+        engine.dispose()
+    if secret is None:
+        raise CliError("no Hersteller-ID in Einstellungen › Zugangsschlüssel for this workspace")
+    return secret.get_secret_value()
+
+
+def _elster_report(name: str, args: argparse.Namespace, expect_ok: bool, result) -> bool:
+    """One case's lines; True when the outcome is the case's expectation."""
+    answer = result.answer or {}
+    mode = (
+        "send-test"
+        if args.action == "send-test"
+        else ("validate" if args.release_date_check else "validate (without the release-date rule)")
+    )
+    if result.answer is None:
+        outcome = f"no answer ({result.error}, exit {result.exit_code})"
+    else:
+        outcome = "accepted" if result.ok else f"refused ({result.error})"
+    # A refusal is the expected outcome only when ERiC itself refused the return (the stage
+    # of its processing and a code of its own), never when the library did not load or run.
+    refused_by_eric = (
+        result.answer is not None
+        and not result.ok
+        and answer.get("stage") == "process"
+        and answer.get("code") not in (None, 0)
+    )
+    as_expected = result.ok if expect_ok else refused_by_eric
+    code = answer.get("code")
+    code_part = (
+        f"ERiC {code} {answer.get('code_name') or ''} „{answer.get('code_text') or ''}“".strip()
+        if code is not None
+        else "no ERiC code"
+    )
+    peak = f"{result.peak_mb:.1f} MB" if result.peak_mb is not None else "unknown"
+    print(
+        f"{name} {args.year} {mode}: {'PASS' if as_expected else 'FAIL'} — {outcome}, expected "
+        f"{'accepted' if expect_ok else 'refused'}; {code_part}; peak {peak}; "
+        f"{result.seconds:.2f} s (init {answer.get('seconds_init', '–')} s, ERiC call "
+        f"{answer.get('seconds_process', '–')} s); library {answer.get('eric_version') or '–'}"
+    )
+    if answer.get("stage") not in (None, "process"):
+        print(f"  stopped at stage {answer.get('stage')}: {answer.get('detail') or ''}".rstrip())
+    messages = answer.get("messages") or []
+    errors = sum(1 for m in messages if m.get("kind") == "error")
+    if messages:
+        print(f"  {errors} error(s), {len(messages) - errors} hint(s) by field")
+    if args.messages:
+        for m in messages:
+            print(
+                f"  {m.get('kind')} field={m.get('field')} id={m.get('id')} rule={m.get('rule')} "
+                f"form={m.get('form_index')} line={m.get('line')}: {m.get('text')}"
+            )
+        for c in answer.get("server_codes") or []:
+            print(f"  server code {c.get('code')}: {c.get('text')}")
+        if result.stderr_tail and (result.answer is None or answer.get("stage") != "process"):
+            print("  runner stderr (tail):")
+            print("    " + result.stderr_tail.strip().replace("\n", "\n    "))
+    if answer.get("transfer_ticket"):
+        print(f"  transfer ticket {answer['transfer_ticket']}")
+    for pdf_name, data in result.pdfs.items():
+        if args.pdf_out:
+            target = os.path.join(args.pdf_out, f"{name}-{args.year}-{pdf_name}")
+            with open(target, "wb") as handle:
+                handle.write(data)
+            print(f"  PDF {pdf_name}: {len(data)} bytes, written to {target}")
+        else:
+            print(f"  PDF {pdf_name}: {len(data)} bytes (not kept; --pdf-out DIR keeps it)")
+    return as_expected
+
+
 # --- Helpers --------------------------------------------------------------------------
 
 
@@ -2319,6 +2481,55 @@ def _parser() -> argparse.ArgumentParser:
     )
     resort.add_argument("--dry-run", action="store_true", help="count only, queue nothing")
     resort.set_defaults(command=household_resort, command_name="household-resort")
+
+    spike = commands.add_parser(
+        "elster-spike",
+        help="phase 12 step 1: validate or test-send the synthetic ELSTER returns through the "
+        "real ERiC library (x86_64 with the private ERiC image only); prints ERiC's code, the "
+        "peak memory and the time per case, never ERiC's log",
+    )
+    spike.add_argument("action", choices=("validate", "send-test"))
+    spike.add_argument(
+        "--case",
+        default="joint-base",
+        choices=("all", "joint-base", "joint-v", "broken", "elster-sample"),
+        help="the synthetic return (hausbuch/elster/spike.py); default joint-base",
+    )
+    spike.add_argument(
+        "--year",
+        type=int,
+        default=2026,
+        choices=(2025, 2026),
+        help="the tax year; a 2026 return cannot be sent before 1 Jan 2027 (ERiC's rule "
+        "109000009), so test-send 2025 until then",
+    )
+    spike.add_argument(
+        "--workspace",
+        type=UUID,
+        help="read the Hersteller-ID typed in this workspace's Einstellungen (needs the app's "
+        "settings) when HAUSBUCH_ELSTER_HERSTELLER_ID is not set",
+    )
+    spike.add_argument(
+        "--release-date-check",
+        action="store_true",
+        help="validate with ERiC's release-date rule too (as a send would); default off",
+    )
+    spike.add_argument(
+        "--print", dest="print_pdf", action="store_true", help="validate: ERiC's preview PDF too"
+    )
+    spike.add_argument(
+        "--certificate",
+        help="send-test: the .pfx (default the ERiC image's test certificate); its PIN from "
+        "HAUSBUCH_ELSTER_CERT_PIN, else the test certificate's documented PIN",
+    )
+    spike.add_argument("--pdf-out", help="keep the PDFs ERiC printed in this directory")
+    spike.add_argument(
+        "--messages",
+        action="store_true",
+        help="print ERiC's messages by field and the server's codes (synthetic data only)",
+    )
+    spike.add_argument("--timeout", type=float, default=300.0, help="seconds per case")
+    spike.set_defaults(command=elster_spike, command_name="elster-spike")
 
     api = commands.add_parser("openapi", help="print the API's OpenAPI document")
     api.set_defaults(command=openapi, command_name="openapi")

@@ -75,6 +75,12 @@ jobs:
           context: .
           file: deploy/api.Dockerfile
           platforms: linux/amd64
+          # ERiC (phase 12 D688) from the private image the repository variable ERIC_IMAGE
+          # names (deploy/eric-image.sh); without the variable the image has no ERiC. No
+          # cache-to here: the cache must never hold ERiC's files.
+          build-args: |
+            ERIC=${{ vars.ERIC_IMAGE != '' && 'image' || 'none' }}
+            ERIC_IMAGE=${{ vars.ERIC_IMAGE != '' && vars.ERIC_IMAGE || 'scratch' }}
           tags: ${{ env.REPO }}/api:${{ steps.plan.outputs.commit }}
           push: true
           cache-from: type=gha,scope=api
@@ -93,10 +99,11 @@ jobs:
       - name: Summary
         env:
           COMMIT: ${{ steps.plan.outputs.commit }}
+          ERIC_IMAGE: ${{ vars.ERIC_IMAGE }}
         run: |
           {
             echo "### Pushed to Artifact Registry"
-            echo "- API: \`$REPO/api:$COMMIT\`"
+            echo "- API: \`$REPO/api:$COMMIT\`, ERiC: ${ERIC_IMAGE:-none}"
             echo "- Web: \`$REPO/web:$COMMIT\` (forwards /api to $API_URL)"
             echo
             echo "Deploy with \`deploy/gcp-deploy.sh $COMMIT\` (deploy/gcp-vm.md)."

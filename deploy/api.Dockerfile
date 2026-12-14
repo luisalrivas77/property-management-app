@@ -19,6 +19,22 @@
 # copy that trusts the proxy's CA. Production builds use the default.
 ARG PYTHON_IMAGE=python:3.12-slim-trixie
 
+# ERiC, ELSTER's C library (docs/phases/phase-12.md §5, D688): licensed, so never in this public
+# repository; deploy/eric-image.sh packs it into a private image in the project's registry.
+# Off by default: without it /opt/eric is empty and every ELSTER call answers
+# elster.unavailable. publish-images-gcp.yml builds with
+#   --build-arg ERIC=image --build-arg ERIC_IMAGE=<registry>/hausbuch/eric:<release>
+# when the repository variable ERIC_IMAGE is set.
+ARG ERIC=none
+ARG ERIC_IMAGE=scratch
+
+FROM ${ERIC_IMAGE} AS eric-image
+
+FROM scratch AS eric-none
+WORKDIR /eric
+
+FROM eric-${ERIC} AS eric
+
 # --- build: resolve the locked dependencies into /app/.venv ------------------------------
 FROM ${PYTHON_IMAGE} AS build
 
@@ -58,6 +74,9 @@ COPY --from=build /app/.venv /app/.venv
 COPY backend/alembic.ini ./alembic.ini
 COPY backend/migrations ./migrations
 COPY --chmod=0755 deploy/hausbuch-migrate.sh /usr/local/bin/hausbuch-migrate
+# ERiC's libraries, plugins and the test certificate (empty unless ERIC=image); the runner reads
+# them from /opt/eric/lib (HAUSBUCH_ERIC_HOME), read-only for the app user.
+COPY --from=eric /eric /opt/eric
 
 # Read-only for the app user: it owns nothing it could rewrite.
 USER 10001:10001
