@@ -1,0 +1,258 @@
+"""The ERiC runner's JSON contract without the library (phase-12.md §5, D688, D689): the request
+checks, the test-mark guard, the parsing of ERiC's and the server's answers, and the runner's
+own main as a child process on a machine without ERiC."""
+
+import base64
+import json
+import subprocess
+import sys
+
+import pytest
+
+from hausbuch.elster import runner, spike
+
+HID = "987654"
+
+
+def _request(tmp_path, **overrides):
+    raw = {
+        "v": 1,
+        "kind": "validate",
+        "data_type_version": "ESt_2026",
+        "xml": spike.build("joint-base", hersteller_id=HID),
+        "work_dir": str(tmp_path),
+    }
+    raw.update(overrides)
+    return raw
+
+
+def _send(tmp_path, **overrides):
+    values = {"kind": "send", "certificate": {"path": "/opt/eric/test/x.pfx"}, "pin": "123456"}
+    values.update(overrides)
+    return _request(tmp_path, **values)
+
+
+def test_a_validate_request_is_parsed_with_its_defaults(tmp_path):
+    request = runner.parse_request(_request(tmp_path))
+    assert request.kind == "validate"
+    assert request.eric_home == runner.DEFAULT_ERIC_HOME
+    assert request.log_dir == str(tmp_path)
+    assert request.flags == runner.ERIC_VALIDIERE
+    assert request.certificate_path is None and request.pin is None
+
+
+@pytest.mark.parametrize(
+    ("overrides", "flags"),
+    [
+        ({"release_date_check": False}, runner.ERIC_VALIDIERE_OHNE_FREIGABEDATUM),
+        ({"hints": True}, runner.ERIC_VALIDIERE | runner.ERIC_PRUEFE_HINWEISE),
+        ({"print": True}, runner.ERIC_VALIDIERE | runner.ERIC_DRUCKE),
+    ],
+)
+def test_validate_flags_follow_the_handbooks_table(tmp_path, overrides, flags):
+    assert runner.parse_request(_request(tmp_path, **overrides)).flags == flags
+
+
+def test_a_send_validates_and_sends_and_prints_on_request(tmp_path):
+    request = runner.parse_request(_send(tmp_path, print=True))
+    assert request.flags == runner.ERIC_VALIDIERE | runner.ERIC_SENDE | runner.ERIC_DRUCKE
+    assert request.certificate_path == "/opt/eric/test/x.pfx"
+    assert "123456" not in repr(request)
+
+
+def test_a_send_takes_the_certificate_as_bytes_too(tmp_path):
+    pfx = base64.b64encode(b"pfx bytes").decode()
+    request = runner.parse_request(_send(tmp_path, certificate={"pfx_b64": pfx}))
+    assert request.certificate_pfx == b"pfx bytes" and request.certificate_path is None
+
+
+def test_a_send_without_the_test_mark_is_refused_before_eric(tmp_path):
+    xml = spike.build("joint-base", hersteller_id=HID).replace(
+        "<Testmerker>700000004</Testmerker>", ""
+    )
+    with pytest.raises(runner.LiveRefused):
+        runner.parse_request(_send(tmp_path, xml=xml))
+    called = []
+    out = runner.handle(_send(tmp_path, xml=xml), call=called.append)
+    assert out["error"] == "elster.live_refused" and out["ok"] is False
+    assert called == []  # ERiC is never reached
+
+
+@pytest.mark.parametrize("mark", ["<Testmerker></Testmerker>", "<Testmerker>0</Testmerker>"])
+def test_an_empty_or_malformed_test_mark_counts_as_none(tmp_path, mark):
+    xml = spike.build("joint-base", hersteller_id=HID).replace(
+        "<Testmerker>700000004</Testmerker>", mark
+    )
+    with pytest.raises(runner.LiveRefused):
+        runner.parse_request(_send(tmp_path, xml=xml))
+
+
+def test_a_validate_needs_no_test_mark(tmp_path):
+    xml = spike.build("joint-base", hersteller_id=HID).replace(
+        "<Testmerker>700000004</Testmerker>", ""
+    )
+    assert runner.parse_request(_request(tmp_path, xml=xml)).kind == "validate"
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"v": 2},
+        {"kind": "delete"},
+        {"data_type_version": "ESt 2026; rm"},
+        {"xml": ""},
+        {"work_dir": "relative"},
+        {"print": "yes"},
+        {"eric_home": "lib"},
+    ],
+)
+def test_requests_outside_the_contract_are_refused(tmp_path, overrides):
+    with pytest.raises(runner.BadRequest):
+        runner.parse_request(_request(tmp_path, **overrides))
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"certificate": None},
+        {"certificate": {"path": "relative.pfx"}},
+        {"certificate": {"pfx_b64": "not base64!"}},
+        {"pin": ""},
+        {"hints": True},
+        {"release_date_check": False},
+    ],
+)
+def test_a_send_outside_the_contract_is_refused(tmp_path, overrides):
+    with pytest.raises(runner.BadRequest):
+        runner.parse_request(_send(tmp_path, **overrides))
+
+
+def test_a_work_dir_that_does_not_exist_is_refused(tmp_path):
+    with pytest.raises(runner.BadRequest):
+        runner.parse_request(_request(tmp_path, work_dir=str(tmp_path / "gone")))
+
+
+@pytest.mark.parametrize("kind", ["preview", "cert_check", "permission", "fetch"])
+def test_the_kinds_of_later_steps_answer_not_built(kind):
+    out = runner.handle({"v": 1, "kind": kind}, call=lambda r: pytest.fail("reached ERiC"))
+    assert out["error"] == "elster.not_built" and out["kind"] == kind and out["ok"] is False
+
+
+def test_the_transfer_header_is_read_without_eric():
+    header = runner.transfer_header(spike.build("joint-base", hersteller_id=HID).encode())
+    assert header["Testmerker"] == "700000004"
+    assert header["HerstellerID"] == HID
+    assert header["DatenArt"] == "ESt" and header["Verfahren"] == "ElsterErklaerung"
+
+
+@pytest.mark.parametrize("xml", [b"<Elster", b"<Other xmlns='urn:x'/>", b"<x/>"])
+def test_a_document_that_is_not_elster_is_refused(xml):
+    with pytest.raises(runner.BadRequest):
+        runner.transfer_header(xml)
+
+
+ERIC_ANSWER = b"""<?xml version="1.0" encoding="UTF-8"?>
+<EricBearbeiteVorgang xmlns="http://www.elster.de/EricXML/1.2/EricBearbeiteVorgang">
+  <FehlerRegelpruefung>
+    <Nutzdatenticket>t1</Nutzdatenticket>
+    <Feldidentifikator>E0100401</Feldidentifikator>
+    <LfdNrVordruck>1</LfdNrVordruck>
+    <VordruckZeilennummer>7</VordruckZeilennummer>
+    <RegelName>ESt1A_Geburtsdatum</RegelName>
+    <FachlicheFehlerId>100000001</FachlicheFehlerId>
+    <Text>Synthetic error text</Text>
+  </FehlerRegelpruefung>
+  <Hinweis>
+    <Nutzdatenticket>t1</Nutzdatenticket>
+    <Feldidentifikator>E0200201</Feldidentifikator>
+    <FachlicheHinweisId>200000002</FachlicheHinweisId>
+    <Text>Synthetic hint</Text>
+  </Hinweis>
+</EricBearbeiteVorgang>"""
+
+
+def test_erics_answer_becomes_messages_by_field():
+    errors, hint = runner.parse_eric_answer(ERIC_ANSWER)
+    assert errors == {
+        "kind": "error",
+        "field": "E0100401",
+        "id": "100000001",
+        "rule": "ESt1A_Geburtsdatum",
+        "form_index": "1",
+        "line": "7",
+        "multi_index": None,
+        "text": "Synthetic error text",
+    }
+    assert hint["kind"] == "hint" and hint["field"] == "E0200201" and hint["id"] == "200000002"
+
+
+def test_a_success_answer_has_no_messages_and_drops_the_tax_number():
+    xml = b"""<EricBearbeiteVorgang xmlns="http://www.elster.de/EricXML/1.2/EricBearbeiteVorgang">
+      <Erfolg><Telenummer>1</Telenummer><Ordnungsbegriff>9198011310061</Ordnungsbegriff></Erfolg>
+    </EricBearbeiteVorgang>"""
+    assert runner.parse_eric_answer(xml) == []
+    assert runner.parse_eric_answer(b"") == []
+
+
+def test_the_servers_answer_gives_the_ticket_and_codes():
+    xml = b"""<Elster xmlns="http://www.elster.de/elsterxml/schema/v11">
+      <TransferHeader version="11"><TransferTicket>tt123</TransferTicket>
+        <RC><Rueckgabe><Code>0</Code><Text>Daten wurden erfolgreich angenommen.</Text></Rueckgabe>
+        </RC></TransferHeader>
+      <DatenTeil><Nutzdatenblock><NutzdatenHeader version="11">
+        <Rueckgabe><Code>0</Code><Text>Verarbeitung fehlerfrei.</Text></Rueckgabe>
+      </NutzdatenHeader></Nutzdatenblock></DatenTeil></Elster>"""
+    ticket, codes = runner.parse_server_answer(xml)
+    assert ticket == "tt123"
+    assert [c["code"] for c in codes] == ["0", "0"]
+    assert runner.parse_server_answer(b"") == (None, [])
+
+
+def test_the_library_version_is_read_from_ericversion():
+    xml = b"""<EricVersion xmlns="http://www.elster.de/EricXML/1.0/EricVersion">
+      <Bibliothek><Name>libericxerces.so</Name><Produktversion>3.3.0</Produktversion></Bibliothek>
+      <Bibliothek><Name>libericapi.so</Name><Produktversion>45.2.6.0</Produktversion></Bibliothek>
+    </EricVersion>"""
+    assert runner.parse_version(xml) == "45.2.6.0"
+
+
+def test_a_missing_library_answers_unavailable_at_the_load_stage(tmp_path):
+    request = runner.parse_request(_request(tmp_path, eric_home=str(tmp_path)))
+    out = runner.call_eric(request)
+    assert out["ok"] is False and out["error"] == "elster.unavailable" and out["stage"] == "load"
+
+
+def _run_runner(stdin: bytes) -> dict:
+    done = subprocess.run(
+        [sys.executable, "-I", "-m", "hausbuch.elster.runner"],
+        input=stdin,
+        capture_output=True,
+        timeout=60,
+        check=True,
+    )
+    return json.loads(done.stdout)
+
+
+def test_the_runners_main_answers_one_json_object_without_the_library(tmp_path):
+    out = _run_runner(json.dumps(_request(tmp_path, eric_home=str(tmp_path))).encode())
+    assert out["v"] == 1 and out["error"] == "elster.unavailable" and out["stage"] == "load"
+    assert out["peak_rss_mb"] > 0 and out["seconds"] >= 0
+
+
+@pytest.mark.parametrize(
+    ("stdin", "error"),
+    [(b"not json", "elster.bad_request"), (b'{"v": 1, "kind": "fetch"}', "elster.not_built")],
+)
+def test_the_runners_main_answers_bad_input_too(stdin, error):
+    assert _run_runner(stdin)["error"] == error
+
+
+def test_the_runner_imports_nothing_of_the_app():
+    code = (
+        "import sys, hausbuch.elster.runner; "
+        "print(sorted(m for m in sys.modules if m.startswith('hausbuch')))"
+    )
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True, timeout=60
+    )
+    assert done.stdout.strip() == str(["hausbuch", "hausbuch.elster", "hausbuch.elster.runner"])
