@@ -1,6 +1,6 @@
 # Deploying Hausbuch on Scaleway
 
-> **Superseded for production on 12 Dec 2026:** the app runs on a Google VM, see `deploy/gcp-vm.md`. Kept for the Scaleway email settings and history.
+> **Superseded for production on 12 Dec 2026:** the app runs on a Google VM, see `deploy/gcp-vm.md`. Everything below except Transactional Email was **deleted on 14 Dec 2026** (containers, database, bucket, registry, secrets; `deploy/gcp-vm.md` says what was checked first). Kept for the Scaleway email settings and history; its `publish-images.yml` workflow was removed the same day.
 
 A step-by-step runbook for the first deploy and for later updates. Each step says what it
 does in plain words first; the exact commands follow. The design behind it is
