@@ -27,8 +27,10 @@ import { angaben as angabenText } from "@/i18n/angaben";
 import { todosText } from "@/i18n/todos";
 import { common } from "@/i18n/common";
 import { ErrorNotice } from "@/lib/ErrorNotice";
+import { deductions as deductionsText } from "@/i18n/deductions";
 import { Icon } from "@/lib/icons";
 
+import { DeductionsOpenLink } from "./deductions";
 import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
 import { detailHref, openDetail, replaceWithDetail } from "@/lib/detailHash";
 import { Calc, Card, CardHead, Chip, Count, PanelBody, PanelHead, TodoRow } from "./kit";
@@ -370,6 +372,18 @@ function pointEntry(point: GuidePoint, scope: PointScope, t: T): TodoEntry | nul
     };
   }
   if (point.proposal) return proposalEntry(point.proposal, key, scope, t, context);
+  if (point.code === "deduction.candidates_open" && point.count) {
+    // Phase 11 step 4 (§12): the open deduction candidates of one group; the panel
+    // „Absetzbares“ opens on top (never blocking).
+    const d = translate(deductionsText);
+    return {
+      key,
+      title: d.pointTitle(d.group(point.deduction_group ?? ""), point.count),
+      text: d.pointText,
+      action: <DeductionsOpenLink year={scope.year}>{d.inboxOpen}</DeductionsOpenLink>,
+      context,
+    };
+  }
   if (point.code === "return_input.refused") {
     // An input the rules refuse (rules/tax_guide.py REFUSAL_CODES): the rule's own sentence,
     // and the tab where the input is changed.

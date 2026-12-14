@@ -27,6 +27,7 @@ import { useFormat, useT } from "@/i18n";
 import { angaben as messages } from "@/i18n/angaben";
 import { taxGuide as guideText } from "@/i18n/taxGuide";
 
+import { AbsetzbaresCard, useDeductionsChanged } from "./deductions";
 import { ReadUpload, UploadControl, type Uploaded } from "./documents";
 import { loadDirectory } from "./entities";
 import { FieldHelpNote, FieldHelpProvider } from "./fieldHelp";
@@ -141,6 +142,8 @@ function AngabenBody({
   const changed = useReturnInputsSync(guide.reload);
   const topic = isTopic(topicParam) ? topicParam : null;
   useOpenAnchor();
+  // A deduction taken over or dismissed in the panel on top: the card's count and the topics.
+  useDeductionsChanged(guide.reload);
   // A plain answer reads only its topic's questions again (phase 10 §7.13 (c) 3, D315), so the
   // topic list's states are read once the topic is left, not after every answer.
   const shownTopic = useRef(topic);
@@ -233,6 +236,8 @@ function TopicList({ year, guide, owners, onChanged }: { year: number; guide: Ta
   return (
     <div className="stack angaben tax-k-col">
       {shown ? <ProposalsBox proposals={proposals} owners={owners} onChanged={onChanged} /> : null}
+      {/* Phase 11 step 4 (mockup 35e frame 30): found, not yet confirmed, like the proposals. */}
+      {guide.deductions_open != null ? <AbsetzbaresCard year={year} count={guide.deductions_open} /> : null}
       <TopicCards year={year} topics={guide.topics ?? []} owners={owners} />
       <section className="k-card" aria-label={a.questionsCard}>
         <Link href={questionnaireHref(year)} className="k-head k-head-link">

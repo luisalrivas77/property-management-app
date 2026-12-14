@@ -99,6 +99,7 @@ import { todosText } from "@/i18n/todos";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { notifyInboxChanged, withBudgetCards } from "@/lib/inboxCount";
 
+import { DeductionsOpenLink } from "./deductions";
 import { BalanceForm, OpeningFromClosing } from "./accounts";
 import { DuplicateCard } from "./statementCards";
 import { documentLabel, ImportStoredExchangeExport, ImportStoredStatement, UploadControl } from "./documents";
@@ -149,6 +150,8 @@ const SECTIONS = [
   { key: "property_costs", title: "sectionPropertyCosts", tone: "kc", icon: "home" },
   { key: "exchanges", title: "sectionExchanges", tone: "cmo", icon: "coins" },
   { key: "wallets", title: "sectionWallets", tone: "cve", icon: "wallet" },
+  // Phase 11 step 4 (mockup 35a frame 20): one row per tax year with open deduction proposals.
+  { key: "tax", title: "sectionTax", tone: "cmo", icon: "document" },
   { key: "other", title: "sectionOther", tone: "cve", icon: "bell" },
 ] as const satisfies readonly { key: string; title: keyof (typeof inbox)["de"]; tone: Tone; icon: ZpIconName }[];
 
@@ -173,6 +176,7 @@ export const PANEL_PATTERN: Record<InboxItemKind, PanelPattern> = {
   email_inbox_failed: "row",
   reminder: "row",
   questionnaire_open: "row",
+  deduction_candidates: "row",
   budget_check: "row",
   app_secret_unreadable: "row",
   bank_approval_needed: "row",
@@ -296,6 +300,7 @@ const SECTION_OF: Record<InboxItemKind, SectionKey> = {
   import_unreconciled: "imports",
   possible_duplicate: "duplicates",
   questionnaire_open: "other",
+  deduction_candidates: "tax",
   // Phase 5's card kinds (§11's six, and email_inbox_failed) share "Automatisch"; the API
   // returns each only once its step is built.
   bank_approval_needed: "automatic",
@@ -406,6 +411,7 @@ const PILL_CLASS: Record<InboxItemKind, string> = {
   allocation_proposed: "badge badge-info",
   unmatched: "badge badge-warn",
   questionnaire_open: "badge badge-info",
+  deduction_candidates: "badge badge-info",
   bank_approval_needed: "badge badge-warn",
   bank_sync_failed: "badge badge-danger",
   bank_balance_drift: "badge badge-warn",
@@ -1158,7 +1164,9 @@ function PanelEntry({ item, data, pressed, onOpen }: { item: InboxItem; data: In
 
 /** Phase 10 §7.47 12 (D645): kinds whose one reasoning line is a detail of the card itself (what
  * holds until the answer), not behind „Warum?“. */
-const REASON_ON_CARD: ReadonlySet<InboxItemKind> = new Set<InboxItemKind>(["payout_portfolio"]);
+const REASON_ON_CARD: ReadonlySet<InboxItemKind> = new Set<InboxItemKind>(["payout_portfolio", "deduction_candidates"]);
+/** Items whose title says it all (35a frame 20): no date and no kind chip under it. */
+const NO_SUB: ReadonlySet<InboxItemKind> = new Set<InboxItemKind>(["deduction_candidates"]);
 
 /** An item with one button (D466, frame 15): stacked, its title, then its detail or date with
  * the kind's chip and question, then its button on its own line; „Warum?“, closed, holds the
@@ -1179,10 +1187,12 @@ function OtherEntry({ item, data, onChanged }: { item: InboxItem; data: InboxDat
             {detail}
           </span>
         ))}
-        <span className="zp-row-sub">
-          <span>{text.details[0] ?? formatDay(item.created_at)}</span>
-          <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span>
-        </span>
+        {NO_SUB.has(item.kind) ? null : (
+          <span className="zp-row-sub">
+            <span>{text.details[0] ?? formatDay(item.created_at)}</span>
+            <span className={PILL_CLASS[item.kind]}>{INBOX_ITEM_KIND[item.kind]}</span>
+          </span>
+        )}
         {item.question ? <span className="inbox-question">{item.question}</span> : null}
       </span>
       <div className="inbox-actions zp-row-actions">
@@ -1531,6 +1541,7 @@ function entryText(item: InboxItem, data: InboxData, t: InboxText): EntryText {
   const account = item.account_id ? data.accounts.get(item.account_id) : undefined;
   const named = (head: string) => (account ? `${head} · ${account.label}` : head);
   if (item.kind === "questionnaire_open") return { title: t.questionnaire(item.tax_year), details: [] };
+  if (item.kind === "deduction_candidates") return { title: item.reasoning ?? "", details: [] };
   if (item.kind === "email_failed") return { title: t.forwardedMail, details: [] };
   if (item.kind === "email_inbox_failed") return { title: t.emailInbox, details: [] };
   if (item.kind === "app_secret_unreadable") return { title: t.secretsUnreadable, details: [] };
@@ -1743,6 +1754,9 @@ function EntryAction({
       if (!pair || !first || !later) return null;
       return <DuplicateCard pair={pair} first={first} later={later} imports={data.imports} onDecided={onChanged} bare />;
     }
+    case "deduction_candidates":
+      // phase 11 step 4: the panel „Absetzbares <year>“ opens on top of Zu prüfen.
+      return item.tax_year != null ? <DeductionsOpenLink year={item.tax_year}>{t.openDeductions}</DeductionsOpenLink> : null;
     case "questionnaire_open":
       // phase 4b D110: the one card for last year's open Jahresfragen leads into the flow.
       return item.tax_year != null ? (
