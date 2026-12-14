@@ -1,0 +1,188 @@
+# Phase 11 step 2 (docs/phases/phase-11.md §6.3, D679, D682): candidates from the five tax
+# documents, and one candidate per cost when a document and a bank line are the same payment.
+# Added with the spec amendment of 14 Dec 2026 (step 2). Runner:
+# tests/rules/test_phase11_documents.py: the line finder (matchers.find), the document join
+# (documents.join_documents) and the decision rule (decide.decide). Labels become fixed UUIDs
+# (fixture_models_phase11.ident); a document's `fields` are the stored values of its reading
+# (money as stored, "850.00"; a list item as printed). Invented names and amounts only.
+#
+# An expectation names the candidate's subject: `document` (the document alone), `line` (a
+# bank line, the document its evidence) or `group` (a summed candidate). `value` is checked
+# key by key (a subset); `missing` exactly.
+
+defaults:
+  accounts: &accounts
+    - {id: K, owners: [A]}
+
+cases:
+  - name: tradesman_bill_alone_asks_how_it_was_paid
+    documents:
+      - id: d1
+        subtype: household_services_invoice
+        document_date: 2026-03-12
+        fields: {sender: Malerbetrieb Beispiel, service_text: Malerarbeiten Wohnzimmer, labour_cost: "640.00", material_cost: "210.00", amount_total: "850.00"}
+    expect:
+      - {kind: services_handwerker, subject: document, documents: [d1], paid: "850.00", value: {labour_cost: "640.00", service_class: handwerker, source: own_invoice}, state: needs_input, missing: [paid_to_account]}
+
+  - name: tradesman_bill_and_its_line_are_one_candidate
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: K, booked_on: 2026-03-20, amount: "-850.00", category: hh_housing, payee: Malerbetrieb Beispiel, document: d1}
+    documents:
+      - id: d1
+        subtype: household_services_invoice
+        document_date: 2026-03-12
+        fields: {sender: Malerbetrieb Beispiel, service_text: Malerarbeiten Wohnzimmer, labour_cost: "640.00", amount_total: "850.00"}
+    expect:
+      # §35a credit = 20 % of 640.00 labour (tariffs/2026.yaml household_services.rate)
+      - {kind: services_handwerker, subject: line, lines: [l1], documents: [d1], paid: "850.00", value: {labour_cost: "640.00", paid_to_account: true}, state: ready, missing: [], amount: "128.00"}
+
+  - name: tradesman_bill_paid_in_cash
+    documents:
+      - id: d1
+        subtype: household_services_invoice
+        document_date: 2026-03-12
+        fields: {sender: Malerbetrieb Beispiel, service_text: Malerarbeiten Flur, labour_cost: "300.00", amount_total: "380.00", paid_in_cash: Betrag bar erhalten}
+    expect:
+      - {kind: services_handwerker, subject: document, documents: [d1], paid: "380.00", state: not_deductible, state_code: deduction.cash_payment}
+
+  - name: bill_whose_words_decide_nothing_asks_the_class
+    documents:
+      - id: d1
+        subtype: household_services_invoice
+        document_date: 2026-04-02
+        fields: {sender: Beispiel Service GmbH, service_text: Arbeiten laut Auftrag, labour_cost: "200.00", amount_total: "260.00"}
+    expect:
+      - {kind: services_handwerker, subject: document, documents: [d1], paid: "260.00", state: needs_input, missing: [service_class, paid_to_account]}
+
+  - name: cleaning_bill_is_haushaltsnah
+    documents:
+      - id: d1
+        subtype: household_services_invoice
+        document_date: 2026-04-02
+        fields: {sender: Beispiel Dienste, service_text: Fensterreinigung Wohnung, labour_cost: "120.00", amount_total: "120.00"}
+    expect:
+      - {kind: services_haushaltsnah, subject: document, documents: [d1], paid: "120.00", value: {service_class: haushaltsnah}, state: needs_input, missing: [paid_to_account]}
+
+  - name: bill_paid_by_a_d293_line_is_d293s
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: K, booked_on: 2026-03-20, amount: "-850.00", category: hh_household_services, payee: Malerbetrieb Beispiel, document: d1}
+    documents:
+      - id: d1
+        subtype: household_services_invoice
+        document_date: 2026-03-12
+        fields: {sender: Malerbetrieb Beispiel, service_text: Malerarbeiten, labour_cost: "640.00", amount_total: "850.00"}
+    expect: []
+
+  - name: bill_paid_in_another_year_is_that_years
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: K, booked_on: 2027-01-04, amount: "-850.00", category: hh_housing, payee: Malerbetrieb Beispiel, document: d1}
+    documents:
+      - id: d1
+        subtype: household_services_invoice
+        document_date: 2026-12-28
+        fields: {sender: Malerbetrieb Beispiel, service_text: Malerarbeiten, labour_cost: "640.00", amount_total: "850.00"}
+    expect: []
+
+  - name: donation_receipt_proposes_a_donation
+    documents:
+      - id: d1
+        subtype: donation_receipt
+        document_date: 2026-05-10
+        fields: {amount: "450.00", donation_date: "2026-05-02", recipient: Beispielhilfe e.V.}
+    expect:
+      # over 300 € and still no receipt needed: the receipt is the document
+      - {kind: donation, subject: document, documents: [d1], paid: "450.00", value: {amount: "450.00", recipient_label: Beispielhilfe e.V.}, state: ready, missing: [], amount: "450.00"}
+
+  - name: donation_receipt_of_a_d293_line_is_d293s
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: K, booked_on: 2026-05-02, amount: "-450.00", category: hh_donation, payee: Beispielhilfe}
+    documents:
+      - id: d1
+        subtype: donation_receipt
+        document_date: 2026-05-10
+        fields: {amount: "450.00", donation_date: "2026-05-02", recipient: Beispielhilfe e.V.}
+    expect: []
+
+  - name: childcare_bill_takes_the_meals_off
+    documents:
+      - id: d1
+        subtype: childcare_invoice
+        document_date: 2026-01-31
+        fields: {amount: "2400.00", meals_amount: "600.00", provider: Kita Beispiel, period: "01.01.2026 – 31.12.2026"}
+    expect:
+      - {kind: childcare, subject: document, documents: [d1], paid: "2400.00", value: {amount: "1800.00", payee_label: Kita Beispiel}, state: needs_input, missing: [child_id, paid_to_account]}
+
+  - name: insurance_certificate_typed_by_code
+    documents:
+      - id: d1
+        subtype: insurance_contribution_certificate
+        document_date: 2027-01-15
+        owners: [A]
+        title: Beitragsbescheinigung Haftpflicht
+        fields: {insurance_type: Privathaftpflichtversicherung, premium_year: "96.00", tax_year: 2026}
+    expect:
+      - {kind: other_insurance, subject: document, documents: [d1], owner: A, paid: "96.00", value: {amount: "96.00"}, insurance_type: liability, state: ready, missing: []}
+
+  - name: insurance_certificate_of_health_cover_is_the_wage_certificates
+    documents:
+      - id: d1
+        subtype: insurance_contribution_certificate
+        document_date: 2027-01-15
+        owners: [A]
+        fields: {insurance_type: Kranken- und Pflegeversicherung, premium_year: "4800.00", tax_year: 2026}
+    expect: []
+
+  - name: insurance_certificate_proves_the_premiums_found
+    world:
+      accounts: *accounts
+      lines:
+        - {id: p, account: K, booked_on: 2026-01-15, amount: "-12.00", category: hh_ins_liability_contents, payee: Beispiel Versicherung AG, monthly: 12}
+    documents:
+      - id: d1
+        subtype: insurance_contribution_certificate
+        document_date: 2027-01-15
+        owners: [A]
+        fields: {insurance_type: Privathaftpflicht, premium_year: "144.00", tax_year: 2026}
+    expect:
+      - {kind: other_insurance, subject: group, lines: [p-1, p-2, p-3, p-4, p-5, p-6, p-7, p-8, p-9, p-10, p-11, p-12], documents: [d1], owner: A, paid: "144.00", insurance_type: liability, state: ready, missing: []}
+
+  - name: work_bill_for_a_course_is_training
+    documents:
+      - id: d1
+        subtype: work_expense_invoice
+        document_date: 2026-06-01
+        owners: [A]
+        fields: {sender: Beispiel Akademie, items: ["Online-Kurs Datenanalyse | 349,00 €"], amount_total: "349.00"}
+    expect:
+      - {kind: training, subject: document, documents: [d1], owner: A, paid: "349.00", value: {label: Online-Kurs Datenanalyse, amount: "349.00"}, state: ready, missing: []}
+
+  - name: work_bill_for_a_laptop_asks_its_share
+    documents:
+      - id: d1
+        subtype: work_expense_invoice
+        document_date: 2026-03-14
+        fields: {sender: Beispiel Elektronik, items: ["Notebook 14 Zoll | 1.299,00 €"], amount_total: "1299.00", purchase_date: "2026-03-13"}
+    expect:
+      - {kind: work_equipment, subject: document, documents: [d1], paid: "1299.00", value: {label: Notebook 14 Zoll, gross: "1299.00", bought_on: "2026-03-13"}, state: needs_input, missing: [professional_share, item_class, owner_id]}
+
+  - name: dismissed_document_keeps_its_decision_once_its_line_arrives
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: K, booked_on: 2026-03-20, amount: "-850.00", category: hh_housing, payee: Malerbetrieb Beispiel, document: d1}
+    documents:
+      - id: d1
+        subtype: household_services_invoice
+        document_date: 2026-03-12
+        fields: {sender: Malerbetrieb Beispiel, service_text: Malerarbeiten, labour_cost: "640.00", amount_total: "850.00"}
+    dismissed: [{document: d1, kind: services_handwerker}]
+    expect:
+      - {kind: services_handwerker, subject: document, lines: [l1], documents: [d1], paid: "850.00", state: dismissed}

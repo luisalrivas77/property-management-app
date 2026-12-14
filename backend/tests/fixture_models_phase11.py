@@ -10,9 +10,9 @@ phase 3 and 4b rules); the own-home
 statement's credits are checked on load (StatementCase._sums). The fixtures are the contract,
 the code under rules/tax/deductions has to meet them.
 
-The runners: tests/rules/test_phase11_deductions.py (catalogue, matchers, decide).
-own_home_statement.yaml is phase 11 step 2's and deduction_flag_gate.yaml step 3's: until then
-only their shape and their own sums are checked here.
+The runners: tests/rules/test_phase11_deductions.py (catalogue, matchers, decide) and
+tests/rules/test_phase11_documents.py (own_home_statement.yaml and deduction_documents.yaml,
+step 2). deduction_flag_gate.yaml is step 3's: until then only its shape is checked here.
 """
 
 from __future__ import annotations
@@ -32,11 +32,12 @@ from hausbuch.schemas.deductions import (
     CandidateState,
     DeductionCandidate,
     DismissReason,
+    FinderDocument,
     FinderLine,
     Found,
 )
 from hausbuch.schemas.employment import BookedGroup, ReturnInputFact
-from hausbuch.schemas.enums import AccountPurpose, ReturnInputKind
+from hausbuch.schemas.enums import AccountPurpose, DocumentSubtype, ReturnInputKind
 from hausbuch.schemas.tax import TaxInputFact, TaxInputKind
 
 FIXTURES = Path(__file__).parent / "fixtures" / "phase11"
@@ -413,10 +414,23 @@ class Position(Schema):
 
 
 class StatementClass(Schema):
+    """One class of a statement. `share`: the household's share of its positions (default:
+    its labour); `labour` null: asked (a Handwerker position holds material too, amended
+    14 Dec 2026, step 2), and then no credit."""
+
     service_class: Literal["handwerker", "haushaltsnah"]
-    labour: NonNegativeMoney
-    credit: NonNegativeMoney
+    share: NonNegativeMoney | None = None
+    labour: NonNegativeMoney | None
+    credit: NonNegativeMoney | None
     positions: list[str]
+
+    @model_validator(mode="after")
+    def _paired(self) -> StatementClass:
+        if (self.labour is None) != (self.credit is None):
+            raise ValueError("a class has its credit exactly when its labour is known")
+        if self.share is None and self.labour is None:
+            raise ValueError("a class without labour names its share")
+        return self
 
 
 class StatementCase(Schema):
@@ -437,10 +451,13 @@ class StatementCase(Schema):
     def _sums(self) -> StatementCase:
         amounts = {p.text: p.amount for p in self.positions}
         for c in self.expect_classes:
+            share = c.share if c.share is not None else c.labour
             if c.positions and not self.certified_35a:
                 total = sum((amounts[t] for t in c.positions), Decimal(0))
-                if total != c.labour:
-                    raise ValueError(f"{self.name}: {c.service_class} sums {total} ≠ {c.labour}")
+                if total != share:
+                    raise ValueError(f"{self.name}: {c.service_class} sums {total} ≠ {share}")
+            if c.labour is None or c.credit is None:
+                continue
             # §35a: 20 % of the labour, to the cent (tariff household_services.rate)
             if (c.labour * Decimal("0.20")).quantize(Decimal("0.01")) != c.credit:
                 raise ValueError(f"{self.name}: {c.service_class} credit ≠ 20 % of {c.labour}")
@@ -449,6 +466,73 @@ class StatementCase(Schema):
 
 class StatementFixture(Schema):
     cases: list[StatementCase]
+
+
+# --- deduction_documents.yaml (step 2) ----------------------------------------------------
+
+
+class DocumentIn(Schema):
+    """One stored document of a deduction subtype as the finder reads it (FinderDocument)."""
+
+    id: str
+    subtype: DocumentSubtype
+    title: str | None = None
+    document_date: date | None = None
+    tax_year: int | None = None
+    received_on: date = date(2026, 8, 14)
+    owners: list[str] = Field(default_factory=list)
+    property_linked: bool = False
+    address_read: bool = False
+    fields: dict[str, Any] = Field(default_factory=dict)
+
+    def document(self) -> FinderDocument:
+        return FinderDocument(
+            document_id=ident(self.id),
+            subtype=self.subtype,
+            title=self.title,
+            document_date=self.document_date,
+            tax_year=self.tax_year,
+            received_on=self.received_on,
+            owner_ids=[ident(o) for o in self.owners],
+            property_linked=self.property_linked,
+            address_read=self.address_read,
+            fields=self.fields,
+        )
+
+
+class DismissedIn(Schema):
+    """A dismissal stored on a document's own candidate (its key: year, kind, document)."""
+
+    document: str
+    kind: str
+
+
+class DocumentExpect(Schema):
+    kind: str
+    subject: Literal["document", "line", "group"]
+    lines: list[str] = Field(default_factory=list)
+    documents: list[str] = Field(default_factory=list)
+    owner: str | None = None
+    paid: NonNegativeMoney
+    value: dict[str, Any] = Field(default_factory=dict)  # a subset, key by key
+    insurance_type: str | None = None  # the first item's
+    state: CandidateState
+    state_code: str | None = None
+    missing: list[str] | None = None
+    amount: Money | None = None
+
+
+class DocumentsCase(Schema):
+    name: str
+    world: World = Field(default_factory=World)
+    documents: list[DocumentIn]
+    dismissed: list[DismissedIn] = Field(default_factory=list)
+    expect: list[DocumentExpect]
+
+
+class DocumentsFixture(Schema):
+    defaults: Any = None
+    cases: list[DocumentsCase]
 
 
 # --- deduction_flag_gate.yaml (step 3) ---------------------------------------------------
@@ -477,6 +561,7 @@ MODELS: dict[str, type[Schema]] = {
     "deduction_decide": DecideFixture,
     "own_home_statement": StatementFixture,
     "deduction_flag_gate": FlagFixture,
+    "deduction_documents": DocumentsFixture,
 }
 
 
@@ -548,6 +633,24 @@ CASES = {
         "reserve_contribution_never",
         "year_is_the_year_received",
         "second_statement_same_period_is_maybe_covered",
+    },
+    "deduction_documents": {
+        "tradesman_bill_alone_asks_how_it_was_paid",
+        "tradesman_bill_and_its_line_are_one_candidate",
+        "tradesman_bill_paid_in_cash",
+        "bill_whose_words_decide_nothing_asks_the_class",
+        "cleaning_bill_is_haushaltsnah",
+        "bill_paid_by_a_d293_line_is_d293s",
+        "bill_paid_in_another_year_is_that_years",
+        "donation_receipt_proposes_a_donation",
+        "donation_receipt_of_a_d293_line_is_d293s",
+        "childcare_bill_takes_the_meals_off",
+        "insurance_certificate_typed_by_code",
+        "insurance_certificate_of_health_cover_is_the_wage_certificates",
+        "insurance_certificate_proves_the_premiums_found",
+        "work_bill_for_a_course_is_training",
+        "work_bill_for_a_laptop_asks_its_share",
+        "dismissed_document_keeps_its_decision_once_its_line_arrives",
     },
     "deduction_flag_gate": {
         "private_line_consent_off_not_sent",

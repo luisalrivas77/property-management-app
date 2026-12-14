@@ -48,6 +48,9 @@ from hausbuch.db.tables import account_ownership as ownership_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import deduction_candidate as candidate_table
 from hausbuch.db.tables import deduction_scan as scan_table
+from hausbuch.db.tables import document as document_table
+from hausbuch.db.tables import document_extraction as extraction_table
+from hausbuch.db.tables import document_link as link_table
 from hausbuch.db.tables import return_input as return_input_table
 from hausbuch.db.tables import tax_input as tax_input_table
 from hausbuch.db.tables import transaction as transaction_table
@@ -65,6 +68,7 @@ from hausbuch.rules.tax.deductions.decide import (
     merge_insurance,
     proposal_row,
 )
+from hausbuch.rules.tax.deductions.documents import SUBTYPES, join_documents
 from hausbuch.rules.tax.deductions.matchers import candidate_key, find, model_lines
 from hausbuch.rules.tax.questionnaire import reminders
 from hausbuch.rules.tax.return_estimate import return_estimate
@@ -79,6 +83,7 @@ from hausbuch.schemas.deductions import (
     DeductionOverview,
     DismissBody,
     DismissBookedBody,
+    FinderDocument,
     FinderLine,
     Found,
     LinkBody,
@@ -94,7 +99,12 @@ from hausbuch.schemas.employment import (
     ReturnInputCreate,
     ReturnInputFact,
 )
-from hausbuch.schemas.enums import AccountPurpose, AllocationStatus, ReturnInputKind
+from hausbuch.schemas.enums import (
+    AccountPurpose,
+    AllocationStatus,
+    DocumentSubtype,
+    ReturnInputKind,
+)
 from hausbuch.schemas.events import DeductionRecorded, EventType
 from hausbuch.schemas.tax import TaxInputCreate, TaxInputFact, TaxInputKind
 
@@ -118,12 +128,26 @@ def _stale(message: str) -> ConflictError:
 # --- Reads -------------------------------------------------------------------------------
 
 
-def finder_lines(conn: Connection, start: date, end: date) -> list[FinderLine]:
+def finder_lines(
+    conn: Connection, start: date, end: date, *, documents: Sequence[UUID] | None = None
+) -> list[FinderLine]:
     """The confirmed allocations of every account booked from `start` to `end`, plus every
     rental-account debit of any day (the payees of the flat, §6.1), a line marked as a
     duplicate left out; with the account's current owners (a second query, once). Read for
-    the finder only: the purpose text reaches the rules, never a card or an event."""
+    the finder only: the purpose text reaches the rules, never a card or an event. With
+    `documents`: instead the confirmed allocations of any day whose Beleg is one of them
+    (phase 11 step 2, the bank lines that paid a tax document)."""
     a, t, acc = allocation_table.c, transaction_table.c, account_table.c
+    if documents is not None and not documents:
+        return []
+    which = (
+        a.document_id.in_(sorted(documents, key=str))
+        if documents is not None
+        else or_(
+            and_(t.booking_date >= start, t.booking_date <= end),
+            and_(acc.purpose == AccountPurpose.RENTAL.value, a.amount < 0),
+        )
+    )
     rows = conn.execute(
         select(
             a.id,
@@ -145,10 +169,7 @@ def finder_lines(conn: Connection, start: date, end: date) -> list[FinderLine]:
         .where(
             a.status == AllocationStatus.CONFIRMED.value,
             t.excluded_as_duplicate_of.is_(None),
-            or_(
-                and_(t.booking_date >= start, t.booking_date <= end),
-                and_(acc.purpose == AccountPurpose.RENTAL.value, a.amount < 0),
-            ),
+            which,
         )
         .order_by(t.booking_date, a.id)
     ).all()
@@ -180,6 +201,67 @@ def finder_lines(conn: Connection, start: date, end: date) -> list[FinderLine]:
         )
         for r in rows
     ]
+
+
+def finder_documents(conn: Connection) -> list[FinderDocument]:
+    """The documents of the six deduction subtypes as the document finder reads them (§6.3):
+    their typing, owner and property links and the stated values of their current reading.
+    Three queries, whatever their number; a document's year is decided by the rule, so every
+    year's are read (a household holds a few dozen)."""
+    d = document_table.c
+    docs = conn.execute(
+        select(d.id, d.subtype, d.title, d.document_date, d.tax_year, d.received_at).where(
+            d.subtype.in_(sorted(s.value for s in SUBTYPES))
+        )
+    ).all()
+    if not docs:
+        return []
+    ids = [r.id for r in docs]
+    owners: dict[UUID, list[UUID]] = {}
+    linked: set[UUID] = set()
+    lc = link_table.c
+    for row in conn.execute(
+        select(lc.document_id, lc.owner_id, lc.property_id).where(lc.document_id.in_(ids))
+    ):
+        if row.owner_id is not None:
+            owners.setdefault(row.document_id, []).append(row.owner_id)
+        if row.property_id is not None:
+            linked.add(row.document_id)
+    e = extraction_table.c
+    fields: dict[UUID, dict] = {
+        r.document_id: r.fields
+        for r in conn.execute(
+            select(e.document_id, e.fields)
+            .where(e.document_id.in_(ids))
+            .order_by(e.document_id, e.version.desc())
+            .distinct(e.document_id)
+        )
+    }
+    out = []
+    for r in docs:
+        stated = {
+            name: entry.get("value")
+            for name, entry in (fields.get(r.id) or {}).items()
+            if isinstance(entry, dict) and entry.get("value") is not None
+        }
+        address = any(n in stated for n in ("street", "house_number", "postal_code"))
+        for n in ("street", "house_number", "postal_code"):
+            stated.pop(n, None)  # never carried further (D96)
+        out.append(
+            FinderDocument(
+                document_id=r.id,
+                subtype=DocumentSubtype(r.subtype),
+                title=r.title,
+                document_date=r.document_date,
+                tax_year=r.tax_year,
+                received_on=r.received_at.date(),
+                owner_ids=sorted(set(owners.get(r.id, [])), key=str),
+                property_linked=r.id in linked,
+                address_read=address,
+                fields=stated,
+            )
+        )
+    return out
 
 
 def stored_rows(conn: Connection, tax_year: int | None = None) -> dict[UUID, DeductionCandidate]:
@@ -264,6 +346,18 @@ def read_year(conn: Connection, tax_year: int, *, gde: Decimal | None = None) ->
         values=values,
     )
     found = find(tax_year, catalogue, lines, facts.decided_lines())
+    # Phase 11 step 2 (§6.3): the documents, joined to the lines that paid them (D679).
+    documents = finder_documents(conn)
+    if documents:
+        paid_by = finder_lines(
+            conn,
+            date(tax_year, 1, 1),
+            date(tax_year, 12, 31),
+            documents=[x.document_id for x in documents],
+        )
+        found = join_documents(
+            tax_year, catalogue, found, documents, paid_by, lines, facts.live_keys()
+        )
     return Year(tax_year, catalogue, lines, found, facts, {f.key: f for f in found})
 
 

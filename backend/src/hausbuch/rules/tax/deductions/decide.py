@@ -73,6 +73,7 @@ K = ReturnInputKind
 SAME_AMOUNT = Decimal("0.01")  # D679 (3)
 SAME_DAYS = 10
 _SERVICES = "household_services"
+STATEMENT = "nebenkostenabrechnung"  # HouseholdServicesFact.source of an own-home statement
 _ANLAGE_N_KINDS = frozenset(
     {K.WORK_EQUIPMENT, K.TRAINING, K.PROFESSIONAL_ASSOCIATION, K.TELECOM, K.OTHER_EXPENSE}
 )
@@ -169,6 +170,12 @@ class DecideFacts:
             if latest is not None and _live(latest, self):
                 out.add(row.transaction_id)
         return frozenset(out)
+
+    def live_keys(self) -> frozenset[UUID]:
+        """The candidate keys whose stored row is a decision in force (dismissed, or confirmed
+        or linked with its fact current): a document matched to a line later keeps such a key
+        (rules/tax/deductions/documents.join_documents, item 3)."""
+        return frozenset(k for k, row in self.stored.items() if _live(row, self))
 
     def return_rows(self) -> list[ReturnInputFact]:
         rows = [r for f in self.owner_facts for r in f.inputs] + list(self.household_rows)
@@ -465,6 +472,15 @@ def maybe_covered(
         return [r.id for r in rows]
     if rkind is K.OTHER_INSURANCE:
         return [r.id for r in rows if not r.value.items]
+    if rkind is K.HOUSEHOLD_SERVICES and (found.value or {}).get("source") == STATEMENT:
+        # An own-home statement (D681): a current row of the class taken from a statement of
+        # the year already (a second statement of the same period, or one typed by hand).
+        wanted = (found.value or {}).get("service_class")
+        return [
+            r.id
+            for r in rows
+            if r.value.source == STATEMENT and (wanted is None or r.value.service_class == wanted)
+        ]
     if rkind is K.HOUSEHOLD_SERVICES:
         return [
             r.id
@@ -711,11 +727,18 @@ def decide(found: Found, catalogue: DeductionCatalogue, facts: DecideFacts) -> C
     fact_documents = {r.document_id for r in facts.return_rows() if r.document_id} | {
         r.document_id for r in in_force(facts.private_costs) if r.document_id
     }
-    if set(found.document_ids) & fact_documents:
+    # A class of an own-home statement is never covered by the document alone: each class is
+    # its own row with the same document (its stored decision or the class test of
+    # maybe_covered decides).
+    if found.item_key is None and set(found.document_ids) & fact_documents:
         return card.model_copy(update={"state": "covered"})
 
     value = dict(found.value or {})
     missing = [n for n in kind.needs if not _filled(value, n)]
+    # A field the kind's preset fixes that the finder left out (a bill's class the words did
+    # not decide, whether a bill no bank line pays was paid to an account) is asked.
+    if found.value is not None:
+        missing += [n for n in target.preset if n not in value and n not in missing]
     if kind.scope == "owner" and owner_id is None:
         missing.append("owner_id")
     if kind.scope == "property" and found.property_id is None and "property_id" not in missing:

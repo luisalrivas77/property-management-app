@@ -14,11 +14,17 @@
 # §35a statement words (D681, §5): the spec asks for each entry's line in the BMF letter of
 # 9 Nov 2016 (BStBl I S. 1213, its Anlage 1). The BMF's handbook pages that carry the letter
 # (esth/ao/usth.bundesfinanzministerium.de, Anhang 17a / 27b II) answered HTTP 503 on
-# 14 Dec 2026, so NO word below is verified against the letter yet: each says so in its
-# `source`. They are used from phase 11 step 2 (the own-home statement); in step 1 only the
-# payee words reach a bank line. No word is `labour_only` (review of 14 Dec 2026): only the
-# labour of a bill counts, read from the bill in step 2 or typed by the person. To be read and
-# each `source` replaced by its Anlage 1 line before step 2 ships.
+# 14 Dec 2026, and the letter's own page and PDF on www.bundesfinanzministerium.de answered
+# 503 again when step 2 tried them the same day, so NO word below is verified against the
+# letter yet: each says so in its `source`. They are read for an own-home statement's
+# positions (step 2, rules/tax/deductions/documents.py), matched anywhere in a position's text.
+# `labour_only` (step 2, Luis's review of 14 Dec 2026): the household's share of such a
+# position counts whole as labour. Only the four haushaltsnah words carry it (a caretaker,
+# stair cleaning, garden care and winter service are billed as work); a Handwerker position
+# (the chimney sweep, the lift's maintenance) holds material and fees too, so its labour comes
+# from the statement's own §35a statement or is typed by the person. A bank line never
+# pre-fills labour from these words (only the bill's labour counts). To be read and each
+# `source` replaced by its Anlage 1 line before the closing (§16).
 #
 # Not in this file (reminders, §4 „First build: Reminder“, no fact kind exists yet): illness
 # and health costs (§33), maintenance (§33a), disability and care flat amounts (§33b), school
@@ -87,7 +93,8 @@ never_codes:
 
 # Positions of an own home's statement that never count (§5): waste, water, property tax,
 # insurance, administration, heating fuel, the reserve, electricity.
-statement_never: [müll, wasser, grundsteuer, versicherung, verwaltung, heizkosten, rücklage, strom]
+# „verwalter“ added in step 2 (the Verwaltervergütung of a WEG); matched anywhere in the text.
+statement_never: [müll, wasser, grundsteuer, versicherung, verwaltung, verwalter, heizkosten, rücklage, strom]
 
 kinds:
   # --- Arbeit (Anlage N) --------------------------------------------------------------------
@@ -110,6 +117,9 @@ kinds:
       - {codes: [hh_books_media], strength: weak, min_amount: "50.00"}
       - {codes: [hh_home], strength: weak, min_amount: "150.00"}
       - {codes: [hh_online_shopping], strength: weak, min_amount: "150.00"}
+      # Step 2 (§6.3): a bill for work equipment or training; training when its words say so
+      # (that kind's document signal), else work equipment.
+      - {document_subtypes: [work_expense_invoice]}
     model_flag: true
     model_hint_de: "Arbeitsmittel: Computer, Telefon, Schreibtisch, Bürostuhl, Software, Fachbücher, Werkzeug"
     question_de: "Hast du das beruflich genutzt? Zu welchem Anteil?"
@@ -130,6 +140,9 @@ kinds:
     scope: owner
     signals:
       - {codes: [hh_work_education], strength: strong}
+      # Step 2 (§6.3): a work bill whose items or subject name a course.
+      - document_subtypes: [work_expense_invoice]
+        purpose_words: [kurs, seminar, schulung, fortbildung, weiterbildung, lehrgang, webinar, konferenz, tagung, workshop, prüfung, zertifizierung]
     model_flag: true
     model_hint_de: "Fortbildung: Kurse, Prüfungen, Fachkonferenzen, Lernplattformen für den Beruf"
     question_de: "War das eine Fortbildung für deinen Beruf?"
@@ -216,6 +229,10 @@ kinds:
       - {payee_words: [schornsteinfeger, bezirksschornsteinfeger, kaminkehrer]}
       - codes: [hh_housing, hh_home]
         payee_words: [maler, sanitär, installateur, elektroinstallation, heizungsbau, dachdecker, fliesenleger, tischlerei, schreinerei, schlüsseldienst]
+      # Step 2 (§6.3): a §35a bill sorted by its service text, subject and sender; a bill
+      # both lists or neither name leaves the class to the person.
+      - document_subtypes: [household_services_invoice]
+        purpose_words: [maler, malerarbeiten, sanitär, installateur, elektro, elektroarbeiten, heizung, heizungswartung, dachdecker, fliesen, fliesenleger, tischler, tischlerei, schreiner, schreinerei, schlüsseldienst, schornsteinfeger, bezirksschornsteinfeger, kaminkehrer, reparatur, wartung]
     model_flag: true
     model_hint_de: "Handwerker in der eigenen Wohnung: Maler, Installateur, Elektriker, Schornsteinfeger, Heizungswartung"
     question_de: "Wie hoch sind die Arbeitskosten auf der Rechnung, ohne Material?"
@@ -247,6 +264,8 @@ kinds:
     signals:
       - codes: [hh_housing, hh_home]
         payee_words: [gebäudereinigung, reinigungsservice, fensterreinigung, gartenpflege, gartenbau, hausmeisterservice, winterdienst, umzugsunternehmen, umzüge, pflegedienst]
+      - document_subtypes: [household_services_invoice]
+        purpose_words: [reinigung, gebäudereinigung, fensterreinigung, unterhaltsreinigung, gartenpflege, gartenarbeit, rasenmähen, heckenschnitt, winterdienst, hausmeister, hausmeisterservice, umzug, pflegedienst, haushaltshilfe]
     model_flag: true
     model_hint_de: "Haushaltsnahe Dienste: Reinigung, Gartenpflege, Winterdienst, Hausmeister, Pflege zu Hause, Umzugsfirma"
     question_de: "Wie hoch sind die Arbeitskosten auf der Rechnung, ohne Material?"
@@ -255,10 +274,10 @@ kinds:
     limits: {rate: tariff.household_services.rate, cap: tariff.household_services.haushaltsnah, unit: credit}
     form: {form: haushaltsnahe, line_key: null}
     statement_words:
-      - {word: hausmeister, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
-      - {word: treppenhausreinigung, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
-      - {word: gartenpflege, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
-      - {word: winterdienst, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
+      - {word: hausmeister, labour_only: true, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
+      - {word: treppenhausreinigung, labour_only: true, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
+      - {word: gartenpflege, labour_only: true, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
+      - {word: winterdienst, labour_only: true, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
 
   - key: services_minijob
     label_de: Minijob im Haushalt
@@ -296,6 +315,7 @@ kinds:
     scope: household
     signals:
       - payee_words: [unicef, caritas, diakonie, deutsches rotes kreuz, ärzte ohne grenzen, misereor, brot für die welt, sos-kinderdorf, welthungerhilfe, aktion deutschland hilft, save the children, amnesty international]
+      - {document_subtypes: [donation_receipt]}  # step 2 (§6.3)
     model_flag: true
     model_hint_de: "Spenden und Mitgliedsbeiträge an gemeinnützige Organisationen (keine Parteien)"
     question_de: "War das eine Spende? Dann bitte den Empfänger bestätigen."
@@ -318,6 +338,7 @@ kinds:
     scope: owner
     signals:
       - {codes: [hh_ins_car, hh_ins_liability_contents, hh_ins_life, hh_insurance, hh_ins_health], per_payee: true}
+      - {document_subtypes: [insurance_contribution_certificate]}  # step 2 (§6.3)
     model_flag: true
     model_hint_de: "Haftpflicht, Kfz-Haftpflicht, Unfall, Berufsunfähigkeit, Risikolebensversicherung, Zusatzkrankenversicherung"
     question_de: "Welche Versicherung ist das?"
@@ -340,6 +361,7 @@ kinds:
     scope: household
     signals:
       - {payee_words: [kita, kindertagesstätte, kindergarten, kinderkrippe, tagesmutter, tagesvater, kinderhort], per_payee: true}
+      - {document_subtypes: [childcare_invoice]}  # step 2 (§6.3)
     model_flag: true
     model_hint_de: "Kinderbetreuung: Kita, Kindergarten, Hort, Tagesmutter, Babysitter mit Rechnung"
     question_de: "War das die Betreuung eines Kindes unter 14? Für welches Kind?"

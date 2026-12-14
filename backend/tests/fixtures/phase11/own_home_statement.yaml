@@ -4,8 +4,15 @@
 # Verwalter on the same document wins over the words; one household_services row per class
 # with source nebenkostenabrechnung. Credit = 20 % of the labour (tariffs/2026.yaml
 # household_services.rate), to the cent. The tax year is the year the statement arrived
-# (Q-O414 (a)). Invented addresses and amounts only. Until step 2 only the shape and the sums
-# are checked (tests/fixture_models_phase11.StatementCase).
+# (Q-O414 (a)). Invented addresses and amounts only. Run by
+# tests/rules/test_phase11_documents.py (step 2).
+#
+# Amended 14 Dec 2026 (step 2, with the spec, § As built „Step 2“): a class's `share` is the
+# household's share of its positions; its `labour` is that share only when every position's
+# word is `labour_only` (the four haushaltsnah words), else null: asked, no credit until the
+# statement's own §35a figure or the person gives it. tenant_statement_sorted counted the
+# chimney sweep and the lift's maintenance whole as labour (95.90, credit 19.18); since the
+# review of 14 Dec 2026 no Handwerker word is labour_only, so that class is asked.
 
 cases:
   - name: tenant_statement_sorted
@@ -24,7 +31,7 @@ cases:
     expect_tax_year: 2026
     expect_classes:
       - {service_class: haushaltsnah, labour: "378.45", credit: "75.69", positions: [Hausmeister, Treppenhausreinigung, Gartenpflege, Winterdienst]}
-      - {service_class: handwerker, labour: "95.90", credit: "19.18", positions: [Schornsteinfeger, Aufzugswartung]}
+      - {service_class: handwerker, share: "95.90", labour: null, credit: null, positions: [Schornsteinfeger, Aufzugswartung]}
     expect_never: [Müllabfuhr, Wasser, Grundsteuer, Versicherung]
 
   - name: certificate_wins_over_words
