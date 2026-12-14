@@ -237,6 +237,9 @@ class DerivedValue(StrEnum):
     CHILD_HOUSEHOLD_PERIOD = "child_household_period"
     # D705 (14): church tax refunded by an assessment (Anlage SA line 4, „erstattet“)
     CHURCH_TAX_REFUNDED = "church_tax_refunded"
+    # D706 (1): Anlage N line 66, the tax-free reimbursement of training costs, 0 beside the
+    # training rows (phase 4b's amounts are net of it)
+    TRAINING_REIMBURSED = "training_reimbursed"
     # Σ over the owner's business trips (TripDetail): days of more than 8 hours, arrival and
     # departure days, days of 24 hours, the breakfast cut
     TRIP_DAY_TRIP_DAYS = "trip_day_trip_days"

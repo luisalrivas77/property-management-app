@@ -101,6 +101,7 @@ base_values: &base
   - {key: dues.union, part: sum, person: B, value: "240", src: union_b}
   - {key: training.items, part: row, row_field: label, person: B, row: 1, value: "Kursgebühren", src: training_b}
   - {key: training.items, part: row, row_field: amount, person: B, row: 1, value: "380.00", src: training_b}
+  - {key: training.reimbursed, person: B, value: "0", src: training_b}  # D706 (1): line 66 beside the rows
   - {key: training.total, part: sum, person: B, value: "380", draft: "380.00", src: training_b}
   # Anlage V, the one flat (a loss)
   - {key: v.sequence, instance: 1, value: "1", src: property_1}

@@ -645,6 +645,14 @@ class _Builder:
             items = walk(n, f"components.other.items.{attr}", [])
             rows += [r for r in items.rows if not self._ferry(r[1])]
             return _Found(rows=rows, many=True)
+        if d is D.TRAINING_REIMBURSED:
+            # D706 (1): line 66 beside the training rows; phase 4b's amounts are what was paid
+            # after the employer's reimbursement, so it is 0 (ERiC rule 100200165)
+            n = scope.owner.anlage_n if scope.owner else None
+            training = n.components.training if n else None
+            if training is None or not training.items:
+                return _Found()
+            return one(Decimal(0), [r for i in training.items for r in _input(i.input_id)])
         if d is D.FERRY_FLIGHT_LABEL:
             found = self.anlage_n("other.ferry_flight", scope)
             return one("Flug- und Fährkosten", found.rows[0][1]) if found.rows else _Found()
