@@ -30,6 +30,9 @@ def test_each_case_is_a_test_return_of_its_year(case, year):
     assert has_v == (case == "joint-v")
     tax_number = e10.find(f"{E10 % year}Vorsatz/{E10 % year}StNr").text
     assert len(tax_number) == (12 if case == "broken" else 13)
+    # Q-O426 as answered: the assessment's data come back electronically
+    notice = e10.find(f"{E10 % year}Vorsatz/{E10 % year}Rueckuebermittlung/{E10 % year}Bescheid")
+    assert notice.text == "1"
 
 
 def test_the_hersteller_id_must_be_digits():

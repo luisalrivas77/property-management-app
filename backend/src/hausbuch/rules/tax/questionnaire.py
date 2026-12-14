@@ -21,7 +21,7 @@ once.
 import calendar
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from enum import Enum
 from uuid import UUID
@@ -51,6 +51,10 @@ from hausbuch.schemas.performance import Tariff
 from hausbuch.schemas.tax import TaxInputCreate, TaxInputFact
 
 ACCOUNT_FEE_MATCH = {"expense_class": "account_fee"}
+# Phase 12 (docs/phases/phase-12.md §6, Anlage V line 10): asked every year per property; the
+# app proposes „Nein“ when every tenancy of the year is a long-term lease, a person confirms.
+LETTING_QUESTIONS = frozenset({"property.holiday_flat", "property.short_term_letting"})
+LONG_TERM_MONTHS = 6
 ACCOUNT_FEE_LABEL = "Kontoführung"
 
 Slot = tuple[Question, UUID | None, UUID | None]
@@ -127,6 +131,25 @@ def _recurring(row: TaxInputFact) -> bool:
     return row.document_id is None and getattr(row.value, "category", None) is None
 
 
+def _add_months(day: date, months: int) -> date:
+    month = day.month - 1 + months
+    year, month = day.year + month // 12, month % 12 + 1
+    return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def long_term_only(leases: Iterable[tuple[date, date | None]], tax_year: int) -> bool:
+    """True when the property was let in `tax_year` and every lease running in it is
+    long-term: open-ended, or agreed for at least six months (start, end or fixed term)."""
+    first, last = date(tax_year, 1, 1), date(tax_year, 12, 31)
+    running = [
+        (start, end) for start, end in leases if start <= last and (end is None or end >= first)
+    ]
+    return bool(running) and all(
+        end is None or end >= _add_months(start, LONG_TERM_MONTHS) - timedelta(days=1)
+        for start, end in running
+    )
+
+
 def prefill(
     tax_year: int,
     questionnaire: Questionnaire,
@@ -137,6 +160,7 @@ def prefill(
     *,
     prior_tax_rows: Sequence[TaxInputFact] = (),
     rule_set: AnlageNRuleSet,
+    long_term_let: Iterable[UUID] = (),
 ) -> list[QuestionPrefill]:
     """One QuestionPrefill per slot of `tax_year` from Y−1's answers and rows (the module
     docstring). Nothing is written: the rows are proposals the user confirms."""
@@ -144,6 +168,7 @@ def prefill(
     answers = [a for a in current(prior_answers) if a.tax_year == prior_year]
     rows = current(prior_rows)
     tax_rows = current(prior_tax_rows)
+    long_lets = set(long_term_let)
     filters: dict[str, list[dict[str, str]]] = defaultdict(list)
     for question in questionnaire.questions:
         for t in question.targets:
@@ -162,6 +187,8 @@ def prefill(
             proposed_answer = prior.answer
         if prior is None and question.default_answer is not None:
             proposed_answer = question.default_answer
+        if question.key in LETTING_QUESTIONS and prop in long_lets:
+            proposed_answer = "no"
         proposed: list[ReturnInputCreate | TaxInputCreate] = []
         reconfirm: list[ReturnInputFact] = []
         for t in question.targets:

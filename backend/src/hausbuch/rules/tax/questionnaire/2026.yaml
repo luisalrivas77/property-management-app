@@ -311,6 +311,23 @@ questions:
     carry_forward: none
 
   # --- Immobilie ---------------------------------------------------------------------------
+  # Phase 12 (D693, review of 14 Dec 2026): Anlage V line 10 asks both every year, and ELSTER
+  # refuses the form without them (rules 100700068, 100700069, 100750004). The app proposes
+  # „Nein“ when every tenancy of the year is a long-term lease; a person confirms it.
+  - key: property.holiday_flat
+    section: immobilie
+    scope: property
+    question_de: "Wurde die Wohnung in diesem Jahr als Ferienwohnung vermietet?"
+    why_de: "Die Anlage V fragt es jedes Jahr. Eine Ferienwohnung braucht ein eigenes Formular."
+    answer_type: yes_no
+    carry_forward: none
+  - key: property.short_term_letting
+    section: immobilie
+    scope: property
+    question_de: "Wurde die Wohnung in diesem Jahr kurzzeitig vermietet, etwa an Gäste für wenige Tage oder Wochen?"
+    why_de: "Die Anlage V fragt es jedes Jahr, neben der Ferienwohnung."
+    answer_type: yes_no
+    carry_forward: none
   - key: property.trips
     section: immobilie
     scope: property

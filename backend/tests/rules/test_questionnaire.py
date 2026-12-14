@@ -41,7 +41,12 @@ KEYS_2026 = {
         "household.extraordinary",
         "household.other_not_modelled",
     ),
-    "property": ("property.trips", "property.private_costs"),
+    "property": (
+        "property.holiday_flat",  # phase 12 step 2 (14 Dec 2026): Anlage V line 10
+        "property.short_term_letting",
+        "property.trips",
+        "property.private_costs",
+    ),
 }
 
 
@@ -59,7 +64,7 @@ def test_the_2026_keys_are_pinned():
     q = questionnaire(2026)
     by_scope = {scope: tuple(x.key for x in q.questions if x.scope == scope) for scope in KEYS_2026}
     assert {s: set(k) for s, k in by_scope.items()} == {s: set(k) for s, k in KEYS_2026.items()}
-    assert len(q.questions) == 25
+    assert len(q.questions) == 27
 
 
 def test_the_questions_serialise_for_the_screen():
@@ -76,10 +81,10 @@ def test_the_questions_serialise_for_the_screen():
 
 
 def test_the_slots_for_two_owners_and_one_property():
-    """§4.2: 17 × 2 + 6 + 2 × 1 = 42 answer slots; the progress counts slots."""
+    """§4.2: 17 × 2 + 6 + 4 × 1 = 44 answer slots; the progress counts slots."""
     q = questionnaire(2026)
     per = {s: sum(1 for x in q.questions if x.scope == s) for s in KEYS_2026}
-    assert per["owner"] * 2 + per["household"] + per["property"] * 1 == 42
+    assert per["owner"] * 2 + per["household"] + per["property"] * 1 == 44
 
 
 def test_every_target_names_a_real_kind_and_every_reminder_has_text():
@@ -150,3 +155,45 @@ def _edit(target: str, **changes) -> list[dict]:
 def test_an_invalid_questionnaire_is_refused(questions):
     with pytest.raises(ValidationError):
         Questionnaire.model_validate(_data(questions=questions))
+
+
+def test_the_letting_questions_propose_no_only_for_long_term_leases():
+    """Phase 12 §6 (Anlage V line 10): „Nein“ is proposed when every lease running in the year
+    is long-term (open-ended or six months and more); a person confirms it."""
+    from datetime import date
+    from uuid import uuid4
+
+    from hausbuch.rules.tax import questionnaire as rules
+    from hausbuch.rules.tax.anlage_n._base import rules_for
+
+    assert rules.long_term_only([(date(2020, 1, 1), None)], 2026)
+    assert rules.long_term_only([(date(2026, 3, 1), date(2026, 8, 31))], 2026)
+    assert not rules.long_term_only([(date(2026, 3, 1), date(2026, 8, 30))], 2026)
+    assert not rules.long_term_only([], 2026)  # not let: nothing to propose
+    assert rules.long_term_only(
+        [(date(2019, 1, 1), date(2025, 6, 30)), (date(2025, 7, 1), None)], 2026
+    )
+    assert not rules.long_term_only(
+        [(date(2020, 1, 1), None), (date(2026, 7, 1), date(2026, 7, 14))], 2026
+    )
+
+    let, other = uuid4(), uuid4()
+    slots = rules.prefill(
+        2026,
+        questionnaire(2026),
+        [],
+        [],
+        [uuid4()],
+        [let, other],
+        rule_set=rules_for(2026),
+        long_term_let=[let],
+    )
+    proposed = {
+        (s.key, s.property_id): s.proposed_answer for s in slots if s.key in rules.LETTING_QUESTIONS
+    }
+    assert proposed == {
+        ("property.holiday_flat", let): "no",
+        ("property.short_term_letting", let): "no",
+        ("property.holiday_flat", other): None,
+        ("property.short_term_letting", other): None,
+    }

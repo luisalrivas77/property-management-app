@@ -58,9 +58,6 @@ not_sent:
   - {key: trips.meals, sheet: anlage_n, reason: computed, note: "The Verpflegungspauschalen follow from the days sent on lines 79 to 82"}
   - {key: trips.total, sheet: anlage_n, reason: computed, note: "Lines 76 and 79 to 84 carry its parts"}
   - {key: header.completed, sheet: anlage_v, reason: draft_lacks_detail, note: "Line 7 wants the completion date (E0700103); the draft holds the year only"}
-questions_planned:
-  - {key: property.holiday_flat, scope: property, step: "2", note: "Line 10: let as a holiday flat in the year? Proposed „Nein“ when every tenancy of the year is a long-term lease; the person confirms; unanswered blocks (elster.questions_open)"}
-  - {key: property.short_term_letting, scope: property, step: "2", note: "Line 10: let for short stays in the year? Proposed and confirmed as property.holiday_flat"}
 fields:
   # --- Vorsatz
   - {key: vorsatz.case, form: Vorsatz, context: "", feldkennung: Unterfallart, type: code, format: "C", max_length: 2, repeat: once, required: true, source: "const:10"}
