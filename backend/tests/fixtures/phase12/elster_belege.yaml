@@ -1,0 +1,101 @@
+# Phase 12 §11 (D698): comparing certificates fetched from ELSTER with the app's rows,
+# rules/tax/elster/belege.py (step 4). Pure, no model. Every figure is invented. A case gives
+# the app's rows (`app`), what came from ELSTER (`fetched`) and the expected outcome per
+# certificate: `confirmed` (agrees to the cent), `differs` (the fields that differ, both
+# values), `proposed` (ELSTER has one the app lacks: a new row from the fetched document,
+# confirmed by a person), `missing_at_elster` (a note: the employer has not reported yet),
+# `kept_unparsed` (a certificate type the app does not read: stored, shown, not compared).
+# Wage certificates are matched by employer and period.
+
+cases:
+  - name: wage_certificate_agrees_is_confirmed
+    app:
+      - {id: w1, kind: wage_certificate, owner: A, employer: Arbeitgeber A,
+         period: [2026-01-01, 2026-12-31], gross: "52000.00", income_tax: "7412.00"}
+    fetched:
+      - {id: f1, type: VaSt_LStB, owner: A, employer: Arbeitgeber A,
+         period: [2026-01-01, 2026-12-31], gross: "52000.00", income_tax: "7412.00"}
+    outcomes:
+      - {fetched: f1, app: w1, outcome: confirmed}
+
+  - name: wage_certificate_differs_shows_both
+    app:
+      - {id: w1, kind: wage_certificate, owner: A, employer: Arbeitgeber A,
+         period: [2026-01-01, 2026-12-31], gross: "52000.00", income_tax: "4812.00"}
+    fetched:
+      - {id: f1, type: VaSt_LStB, owner: A, employer: Arbeitgeber A,
+         period: [2026-01-01, 2026-12-31], gross: "52000.00", income_tax: "4821.00"}
+    outcomes:
+      - {fetched: f1, app: w1, outcome: differs,
+         differences: [{field: income_tax, app: "4812.00", elster: "4821.00"}]}
+
+  - name: missing_in_app_is_proposed
+    app: []
+    fetched:
+      - {id: f1, type: VaSt_LStB, owner: B, employer: Arbeitgeber B,
+         period: [2026-01-01, 2026-12-31], gross: "47000.00", income_tax: "6100.00"}
+    outcomes:
+      - {fetched: f1, outcome: proposed}
+
+  - name: missing_at_elster_is_a_note
+    app:
+      - {id: w1, kind: wage_certificate, owner: A, employer: Arbeitgeber A,
+         period: [2026-01-01, 2026-12-31], gross: "52000.00", income_tax: "7412.00"}
+    fetched: []
+    outcomes:
+      - {app: w1, outcome: missing_at_elster}
+
+  - name: two_employers_matched_by_period
+    app:
+      - {id: w1, kind: wage_certificate, owner: A, employer: Arbeitgeber A,
+         period: [2026-01-01, 2026-06-30], gross: "26000.00", income_tax: "3700.00"}
+      - {id: w2, kind: wage_certificate, owner: A, employer: Arbeitgeber C,
+         period: [2026-07-01, 2026-12-31], gross: "27000.00", income_tax: "3900.00"}
+    fetched:
+      - {id: f2, type: VaSt_LStB, owner: A, employer: Arbeitgeber C,
+         period: [2026-07-01, 2026-12-31], gross: "27000.00", income_tax: "3900.00"}
+      - {id: f1, type: VaSt_LStB, owner: A, employer: Arbeitgeber A,
+         period: [2026-01-01, 2026-06-30], gross: "26000.00", income_tax: "3710.00"}
+    outcomes:
+      - {fetched: f1, app: w1, outcome: differs,
+         differences: [{field: income_tax, app: "3700.00", elster: "3710.00"}]}
+      - {fetched: f2, app: w2, outcome: confirmed}
+
+  - name: benefit_against_typed_and_booked
+    # A benefit certificate (LErsL) against the typed replacement_income row; the booked
+    # payments of phase 10 D293 agree as well.
+    app:
+      - {id: r1, kind: replacement_income, owner: B, benefit: elterngeld, amount: "8400.00",
+         booked: "8400.00"}
+    fetched:
+      - {id: f1, type: VaSt_LErsL, owner: B, benefit: elterngeld, amount: "8400.00"}
+    outcomes:
+      - {fetched: f1, app: r1, outcome: confirmed}
+
+  - name: master_data_proposes_identity
+    app: []
+    fetched:
+      - {id: f1, type: VaSt_Pers1, owner: A, master_data: {last_name: Muster, first_name: Ada,
+         birth_date: 1988-04-12, religion: "11"}}
+    outcomes:
+      - {fetched: f1, outcome: identity_proposed, identity_fields: [last_name, first_name, birth_date, religion]}
+
+  - name: unknown_certificate_kept_unparsed
+    app: []
+    fetched:
+      - {id: f1, type: VaSt_XYZ, owner: A}
+    outcomes:
+      - {fetched: f1, outcome: kept_unparsed}
+
+  - name: fetched_never_overwrites_a_confirmed_row
+    # A differing value is a to-do; the app's confirmed row stays until a person takes
+    # ELSTER's value, which writes a superseding row.
+    app:
+      - {id: w1, kind: wage_certificate, owner: A, employer: Arbeitgeber A, confirmed: true,
+         period: [2026-01-01, 2026-12-31], gross: "52000.00", income_tax: "7412.00"}
+    fetched:
+      - {id: f1, type: VaSt_LStB, owner: A, employer: Arbeitgeber A,
+         period: [2026-01-01, 2026-12-31], gross: "52100.00", income_tax: "7412.00"}
+    outcomes:
+      - {fetched: f1, app: w1, outcome: differs, app_row_unchanged: true,
+         differences: [{field: gross, app: "52000.00", elster: "52100.00"}]}

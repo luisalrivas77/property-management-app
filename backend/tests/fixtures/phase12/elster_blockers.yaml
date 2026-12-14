@@ -1,0 +1,149 @@
+# Phase 12 §9 (D697, D700, D703): the check before sending, rules/tax/elster/blockers.py
+# (step 3). A case's `year` lists only what differs from a clean 2026 (fixture model
+# BlockerYear: both owners with confirmed wage certificates, a final mapping and rule files,
+# every question answered, no crypto, no capital income, nothing sold, statutory insurance,
+# real filing switched on, a productive library, a valid certificate, the notices seen, the
+# other owner's confirmation recorded, nothing sent before). `purpose` is send unless named.
+# `blockers` and `warnings` are the exact sets the check returns; `waivable` names the
+# blockers a person may answer with a waiver and its key (D700).
+
+cases:
+  - name: clean_year_no_blockers
+    year: {}
+    blockers: []
+    warnings: []
+
+  - name: crypto_sold_within_a_year_blocks
+    year:
+      crypto_disposals: [{bought_on: 2025-09-01, sold_on: 2026-02-10}]
+    blockers: [elster.crypto_disposal]
+
+  - name: crypto_sold_after_a_year_ok
+    # Bought 3 Mar 2025: sold on 4 Mar 2026 it was held more than a year (free); sold on
+    # 3 Mar 2026 the anniversary still counts as within (rules/lots.within_holding_period).
+    year:
+      crypto_disposals: [{bought_on: 2025-03-03, sold_on: 2026-03-04}]
+    blockers: []
+
+  - name: crypto_sold_on_the_anniversary_blocks
+    year:
+      crypto_disposals: [{bought_on: 2025-03-03, sold_on: 2026-03-03}]
+    blockers: [elster.crypto_disposal]
+
+  - name: staking_reward_blocks
+    year:
+      crypto_rewards: [{kind: staking, booked_on: 2026-06-30}]
+    blockers: [elster.crypto_rewards]
+
+  - name: depot_sale_with_tax_withheld_ok
+    year:
+      capital: [{kind: sale, account: depot_de, tax_withheld: true}]
+    blockers: []
+
+  - name: distribution_without_tax_blocks
+    year:
+      capital: [{kind: distribution, account: depot_abroad, tax_withheld: false}]
+    blockers: [elster.capital_untaxed]
+
+  - name: capital_untaxed_answer_yes_blocks
+    year:
+      answers: {household.capital_untaxed: "yes"}
+    blockers: [elster.capital_untaxed]
+
+  - name: property_sold_within_ten_years_blocks
+    year:
+      properties_sold: [{bought_on: 2019-07-01, sold_on: 2026-08-15}]
+    blockers: [elster.property_sold]
+
+  - name: property_sold_after_ten_years_ok
+    year:
+      properties_sold: [{bought_on: 2015-07-01, sold_on: 2026-08-15}]
+    blockers: []
+
+  - name: other_income_answer_yes_blocks
+    year:
+      answers: {household.other_income: "yes"}
+    blockers: [elster.other_income]
+
+  - name: pay_from_payslip_projection_blocks
+    year:
+      pay: {A: payslip}
+    blockers: [elster.pay_projected]
+
+  - name: open_question_blocks
+    year:
+      unanswered: [household.donations]
+    blockers: [elster.questions_open]
+
+  - name: mapping_provisional_blocks_real_not_test
+    year: {mapping_status: provisional, rule_files_provisional: true}
+    blockers: [elster.mapping_provisional, elster.rule_provisional]
+
+  - name: mapping_provisional_test_send_ok
+    year: {mapping_status: provisional, rule_files_provisional: true}
+    purpose: test_send
+    blockers: []
+
+  - name: riester_yes_blocks_until_waived
+    year:
+      answers: {household.riester: "yes"}
+    blockers: [elster.form_planned]
+    waivable: {elster.form_planned: riester}
+
+  - name: riester_waived_ok
+    year:
+      answers: {household.riester: "yes"}
+      waivers: [riester]
+    blockers: []
+
+  - name: extraordinary_waived_ok_and_recorded
+    # The waiver is an elster_confirmation row of role waiver; the check reads it.
+    year:
+      answers: {household.extraordinary: "yes"}
+      waivers: [extraordinary]
+    blockers: []
+    recorded_waivers: [extraordinary]
+
+  - name: maintenance_yes_blocks_until_waived
+    year:
+      answers: {household.maintenance: "yes"}
+    blockers: [elster.form_planned]
+    waivable: {elster.form_planned: maintenance}
+
+  - name: prepayments_never_block
+    year:
+      prepayments: "2400.00"
+    blockers: []
+
+  - name: open_deduction_proposals_warn_only
+    year:
+      deduction_proposals_open: 7
+    blockers: []
+    warnings: [elster.deduction_proposals_open]
+
+  - name: private_insurance_blocks
+    year:
+      insurance: {B: private}
+    blockers: [elster.private_insurance]
+
+  - name: live_switch_off_blocks_real_only
+    year: {live: false}
+    blockers: [elster.live_off]
+
+  - name: beta_library_blocks_real
+    year: {library_beta: true}
+    blockers: [elster.library_beta]
+
+  - name: expired_certificate_blocks
+    year: {certificate_valid: false}
+    blockers: [elster.certificate_missing_or_expired]
+
+  - name: other_owner_unconfirmed_blocks_real
+    year: {other_owner_confirmed: false}
+    blockers: [elster.other_owner_unconfirmed]
+
+  - name: before_year_end_blocks
+    # §3a: ERiC refuses ESt 2026 before 1 Jan 2027, test mark or not.
+    year: {today: 2026-12-20}
+    purpose: test_send
+    blockers: [elster.before_year_end]

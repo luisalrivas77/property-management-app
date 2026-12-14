@@ -1,0 +1,123 @@
+# Phase 12 §8, §10 (D689, D691, D694, D695, D697): the state around a send, checked by the
+# service under the workspace lock (step 3) and by the rows of migration 0077. A case gives
+# the rows already stored (`log`: transmissions and confirmations, by label, `hash` standing
+# for an XML's SHA-256) and the state, then one `action`; `result` is `ok` or the refusal's
+# code, and `writes` the rows the action leaves (none for a refusal). A PIN in a case is an
+# invented value whose only job is to be searched for afterwards.
+
+cases:
+  - name: send_needs_the_previewed_hash
+    log:
+      - {confirm: {role: sender, hash: h1}}
+      - {confirm: {role: other_owner, hash: h1}}
+    current_hash: h2
+    action: {send: {hash: h1, test: false}}
+    result: elster.hash_changed
+
+  - name: changed_fact_voids_the_confirmation
+    # A fact changed after the preview: the XML's hash changed, the confirmations name the old
+    # one, so both owners confirm again.
+    log:
+      - {confirm: {role: sender, hash: h1}}
+      - {confirm: {role: other_owner, hash: h1}}
+    current_hash: h2
+    action: {send: {hash: h2, test: false}}
+    result: elster.other_owner_unconfirmed
+
+  - name: other_owner_must_be_recorded
+    log:
+      - {confirm: {role: sender, hash: h1}}
+    current_hash: h1
+    action: {send: {hash: h1, test: false}}
+    result: elster.other_owner_unconfirmed
+
+  - name: confirmed_send_writes_started_and_finished
+    log:
+      - {confirm: {role: sender, hash: h1}}
+      - {confirm: {role: other_owner, hash: h1}}
+    current_hash: h1
+    action: {send: {hash: h1, test: false}, runner: ok}
+    result: ok
+    writes:
+      - {transmission: {purpose: send, phase: started, hash: h1, test_mark: false}}
+      - {transmission: {purpose: send, phase: finished, hash: h1, outcome: ok, test_mark: false}}
+
+  - name: live_switch_off_refuses_real
+    state: {live: false}
+    log:
+      - {confirm: {role: sender, hash: h1}}
+      - {confirm: {role: other_owner, hash: h1}}
+    current_hash: h1
+    action: {send: {hash: h1, test: false}}
+    result: elster.live_off
+
+  - name: beta_library_refuses_real
+    state: {library_beta: true}
+    log:
+      - {confirm: {role: sender, hash: h1}}
+      - {confirm: {role: other_owner, hash: h1}}
+    current_hash: h1
+    action: {send: {hash: h1, test: false}}
+    result: elster.library_beta
+
+  - name: started_without_finished_is_unknown
+    # The process died after the started row: the outcome is unknown, shown as such.
+    log:
+      - {transmission: {id: t1, purpose: send, phase: started, hash: h1, test_mark: false}}
+    current_hash: h1
+    action: {status: {}}
+    result: ok
+    status: outcome_unknown
+
+  - name: unknown_is_never_retried
+    log:
+      - {confirm: {role: sender, hash: h1}}
+      - {confirm: {role: other_owner, hash: h1}}
+      - {transmission: {id: t1, purpose: send, phase: started, hash: h1, test_mark: false}}
+    current_hash: h1
+    action: {send: {hash: h1, test: false}}
+    result: elster.outcome_unknown
+
+  - name: unknown_answered_from_mein_elster
+    # A person looked in Mein ELSTER: the answer is one more finished row following it.
+    log:
+      - {transmission: {id: t1, purpose: send, phase: started, hash: h1, test_mark: false}}
+    current_hash: h1
+    action: {resolve_unknown: {arrived: true}}
+    result: ok
+    writes:
+      - {transmission: {purpose: send, phase: finished, follows: t1, outcome: ok, test_mark: false}}
+    status: filed
+
+  - name: second_real_send_refused
+    log:
+      - {transmission: {id: t1, purpose: send, phase: started, hash: h1, test_mark: false}}
+      - {transmission: {purpose: send, phase: finished, follows: t1, hash: h1, outcome: ok, test_mark: false}}
+    current_hash: h1
+    action: {send: {hash: h1, test: false}}
+    result: elster.already_sent
+
+  - name: test_send_never_counts_as_filed
+    log:
+      - {transmission: {id: t1, purpose: test_send, phase: started, hash: h1, test_mark: true}}
+      - {transmission: {purpose: test_send, phase: finished, follows: t1, hash: h1, outcome: ok, test_mark: true}}
+    current_hash: h1
+    action: {status: {}}
+    result: ok
+    status: not_filed
+
+  - name: pin_absent_from_events_logs_and_rows
+    log:
+      - {confirm: {role: sender, hash: h1}}
+      - {confirm: {role: other_owner, hash: h1}}
+    current_hash: h1
+    action: {send: {hash: h1, test: true, pin: "pin-4711-fixture"}, runner: ok}
+    result: ok
+    pin_absent_from: [events, rows, log_lines, response]
+
+  - name: certificate_bound_to_workspace_and_owner
+    # AES-GCM with the workspace id and the owner id as additional data: a ciphertext copied
+    # to another owner's row does not open.
+    certificate: {stored_for: A, moved_to: B}
+    action: {open_certificate: {owner: B}}
+    result: elster.certificate_unreadable

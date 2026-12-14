@@ -67,27 +67,24 @@ fields:
   - {key: vorsatz.sender_city, form: Vorsatz, context: "", feldkennung: AbsOrt, type: text, format: "C", max_length: 29, repeat: once, required: true, source: "identity:household.city"}
   - {key: vorsatz.copyright, form: Vorsatz, context: "", feldkennung: Copyright, type: text, format: "C", max_length: 50, repeat: once, required: true, source: "derived:version_copyright"}
   - {key: vorsatz.number_kind, form: Vorsatz, context: "", feldkennung: OrdNrArt, type: code, format: "C", max_length: 1, repeat: once, required: true, source: "const:S"}
-  - {key: vorsatz.tax_office, form: Vorsatz, context: "", feldkennung: Bundesfinanzamtsnummer, type: code, format: "C", max_length: 4, repeat: once, required: true, source: "identity:household.tax_office"}
   - {key: vorsatz.notice_online, form: Vorsatz, context: "Rueckuebermittlung", feldkennung: Bescheid, type: yes_no, format: "Y", repeat: once, required: true, source: "const:true"}
   # --- ESt 1 A
   - {key: est1a.income_tax_return, form: ESt1A, context: "Art_Erkl", feldkennung: E0100001, line: 1, type: flag, format: "X", repeat: once, source: "const:true"}
   - {key: est1a.phone, form: ESt1A, context: "Allg", feldkennung: E0100008, line: 7, type: text, format: "C", max_length: 25, repeat: once, source: "identity:household.phone"}
-  - {key: owner.idnr, form: ESt1A, person: A, context: "Allg/A", feldkennung: E0100081, line: 8, type: idnr, format: "I", max_length: 11, repeat: once, source: "identity:owner.idnr"}
   - {key: owner.birth_date, form: ESt1A, person: A, context: "Allg/A", feldkennung: E0100401, line: 8, type: date, format: "D", max_length: 10, repeat: once, required: true, source: "identity:owner.birth_date"}
   - {key: owner.last_name, form: ESt1A, person: A, context: "Allg/A", feldkennung: E0100201, line: 9, type: text, format: "C", max_length: 25, repeat: once, required: true, source: "identity:owner.last_name"}
   - {key: owner.first_name, form: ESt1A, person: A, context: "Allg/A", feldkennung: E0100301, line: 10, type: text, format: "C", max_length: 25, repeat: once, required: true, source: "identity:owner.first_name"}
   - {key: owner.title, form: ESt1A, person: A, context: "Allg/A", feldkennung: E0101004, line: 11, type: text, format: "C", max_length: 25, repeat: once, source: "identity:owner.title"}
   - {key: owner.religion, form: ESt1A, person: A, context: "Allg/A", feldkennung: E0100402, line: 11, type: code, format: "H", repeat: once, source: "identity:owner.religion"}
   - {key: owner.occupation, form: ESt1A, person: A, context: "Allg/A", feldkennung: E0100403, line: 12, type: text, format: "C", max_length: 25, repeat: once, source: "identity:owner.occupation"}
-  - {key: household.street, form: ESt1A, person: A, context: "Allg/A", feldkennung: E0101104, line: 13, type: text, format: "C", max_length: 25, repeat: once, required: true, source: "identity:household.street"}
-  - {key: household.house_number, form: ESt1A, person: A, context: "Allg/A", feldkennung: E0101206, line: 14, type: text, format: "C", max_length: 4, repeat: once, source: "identity:household.house_number"}
-  - {key: household.house_number_suffix, form: ESt1A, person: A, context: "Allg/A", feldkennung: E0101207, line: 14, type: text, format: "C", max_length: 6, repeat: once, source: "identity:household.house_number_suffix"}
-  - {key: household.address_extra, form: ESt1A, person: A, context: "Allg/A", feldkennung: E0101301, line: 14, type: text, format: "C", max_length: 25, repeat: once, source: "identity:household.address_extra"}
-  - {key: household.postcode, form: ESt1A, person: A, context: "Allg/A", feldkennung: E0100601, line: 15, type: text, format: "C", max_length: 5, repeat: once, source: "identity:household.postcode"}
-  - {key: household.city, form: ESt1A, person: A, context: "Allg/A", feldkennung: E0100602, line: 16, type: text, format: "C", max_length: 25, repeat: once, required: true, source: "identity:household.city"}
-  - {key: household.married_since, form: ESt1A, person: A, context: "Allg/A", feldkennung: E0100701, line: 18, type: date, format: "D", max_length: 10, repeat: once, source: "identity:household.married_since"}
+  - {key: household.street, form: ESt1A, context: "Allg/A", feldkennung: E0101104, line: 13, type: text, format: "C", max_length: 25, repeat: once, required: true, source: "identity:household.street"}
+  - {key: household.house_number, form: ESt1A, context: "Allg/A", feldkennung: E0101206, line: 14, type: text, format: "C", max_length: 4, repeat: once, source: "identity:household.house_number"}
+  - {key: household.house_number_suffix, form: ESt1A, context: "Allg/A", feldkennung: E0101207, line: 14, type: text, format: "C", max_length: 6, repeat: once, source: "identity:household.house_number_suffix"}
+  - {key: household.address_extra, form: ESt1A, context: "Allg/A", feldkennung: E0101301, line: 14, type: text, format: "C", max_length: 25, repeat: once, source: "identity:household.address_extra"}
+  - {key: household.postcode, form: ESt1A, context: "Allg/A", feldkennung: E0100601, line: 15, type: text, format: "C", max_length: 5, repeat: once, source: "identity:household.postcode"}
+  - {key: household.city, form: ESt1A, context: "Allg/A", feldkennung: E0100602, line: 16, type: text, format: "C", max_length: 25, repeat: once, required: true, source: "identity:household.city"}
+  - {key: household.married_since, form: ESt1A, context: "Allg/A", feldkennung: E0100701, line: 18, type: date, format: "D", max_length: 10, repeat: once, source: "identity:household.married_since"}
   - {key: household.joint_assessment, form: ESt1A, context: "Allg/Vlg_Art", feldkennung: E0101201, line: 19, type: flag, format: "X", repeat: once, source: "derived:joint_assessment"}
-  - {key: owner.idnr, form: ESt1A, person: B, context: "Allg/B", feldkennung: E0100082, line: 20, type: idnr, format: "I", max_length: 11, repeat: once, source: "identity:owner.idnr"}
   - {key: owner.birth_date, form: ESt1A, person: B, context: "Allg/B", feldkennung: E0101001, line: 20, type: date, format: "D", max_length: 10, repeat: once, source: "identity:owner.birth_date"}
   - {key: owner.last_name, form: ESt1A, person: B, context: "Allg/B", feldkennung: E0100901, line: 21, type: text, format: "C", max_length: 25, repeat: once, source: "identity:owner.last_name"}
   - {key: owner.first_name, form: ESt1A, person: B, context: "Allg/B", feldkennung: E0100801, line: 22, type: text, format: "C", max_length: 25, repeat: once, source: "identity:owner.first_name"}

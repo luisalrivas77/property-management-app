@@ -1,0 +1,267 @@
+# Phase 12 §7, §14 (D693, D701, D702): the renderer's contract, from the placed values to the
+# XML ERiC gets. A case's `values` are what the builder (step 2) places from the drafts: the
+# mapping field (key, part, row_field, person), which occurrence (person A/B, the n-th
+# property or child, the n-th row), the value as the draft holds it (decimal strings, ISO
+# dates, booleans) and its source (a label that stands for a stored record's id). The builder's
+# own contract (drafts → values) is step 2's and is checked against phase 3's and 4b's drafts.
+#
+# Every identity is invented. The receiving tax office is ELSTER's test office 9198; the tax
+# number, the identification numbers and the Hersteller-ID are placeholders ({STNR},
+# {IDNR_A}, {IDNR_B}, {IDNR_C}, {HERSTELLER_ID}) that the validation job of step 1 replaces
+# with ELSTER's published test numbers (a test tax number of the form 198/113/10xxx, test
+# identification numbers, which start with 0 and go only with the test mark) and the real
+# Hersteller-ID, which stays out of this repository (D701). The golden
+# files were checked against the E10 2026 schema of ERiC 45.2.6.0 with shape-valid stand-ins
+# for the placeholders; ERiC's plausibility rules see them first in step 1.
+#
+# A case either names a `golden` file (the whole document, byte for byte after the
+# placeholders) or derives from `base` with `drop`/`add`/`header` and states `expect`:
+# `present` (path → text), `absent` (paths) and `count` (path → number). Paths start with
+# `E10/` (inside the payload) or `TransferHeader/` and use ELSTER's element names.
+
+base_values: &base
+  # Vorsatz
+  - {key: vorsatz.case, value: "10", src: rule}
+  - {key: vorsatz.procedure, value: "01", src: rule}
+  - {key: vorsatz.tax_number, value: "{STNR}", src: identity_household}
+  - {key: vorsatz.idnr, person: A, value: "{IDNR_A}", src: identity_a}
+  - {key: vorsatz.idnr, person: B, value: "{IDNR_B}", src: identity_b}
+  - {key: vorsatz.year, value: "2026", src: rule}
+  - {key: vorsatz.sender_name, value: "Ada Muster", src: identity_a}
+  - {key: vorsatz.sender_street, value: "Musterweg 7", src: identity_household}
+  - {key: vorsatz.sender_postcode, value: "12345", src: identity_household}
+  - {key: vorsatz.sender_city, value: "Musterstadt", src: identity_household}
+  - {key: vorsatz.copyright, value: "Hausbuch (c) 2026", src: rule}
+  - {key: vorsatz.number_kind, value: "S", src: rule}
+  - {key: vorsatz.notice_online, value: true, src: rule}
+  # ESt 1 A
+  - {key: est1a.income_tax_return, value: true, src: rule}
+  - {key: owner.birth_date, person: A, value: "1988-04-12", src: identity_a}
+  - {key: owner.last_name, person: A, value: "Muster", src: identity_a}
+  - {key: owner.first_name, person: A, value: "Ada", src: identity_a}
+  - {key: owner.religion, person: A, value: "11", src: identity_a}
+  - {key: owner.occupation, person: A, value: "Ingenieurin", src: identity_a}
+  - {key: household.street, value: "Musterweg", src: identity_household}
+  - {key: household.house_number, value: "7", src: identity_household}
+  - {key: household.postcode, value: "12345", src: identity_household}
+  - {key: household.city, value: "Musterstadt", src: identity_household}
+  - {key: household.married_since, value: "2015-06-20", src: identity_household}
+  - {key: household.joint_assessment, value: true, src: rule}
+  - {key: owner.birth_date, person: B, value: "1987-09-03", src: identity_b}
+  - {key: owner.last_name, person: B, value: "Muster", src: identity_b}
+  - {key: owner.first_name, person: B, value: "Bo", src: identity_b}
+  - {key: owner.religion, person: B, value: "11", src: identity_b}
+  - {key: owner.occupation, person: B, value: "Lehrer", src: identity_b}
+  - {key: household.iban, value: "DE89370400440532013000", src: identity_household}
+  - {key: household.account_holder_a, value: true, src: identity_household}
+  # Anlage N, owner A (the pay figures are e-Daten: placed, not sent)
+  - {key: n.person, person: A, value: "A", src: owner_a}
+  - {key: header.tax_class, person: A, value: "4", src: wage_a}
+  - {key: pay.gross, person: A, value: "52000.00", src: wage_a}
+  - {key: pay.income_tax, person: A, value: "7412.00", src: wage_a}
+  - {key: commute.route, part: row, row_field: kind, person: A, row: 1, value: first_workplace, src: commute_a}
+  - {key: commute.route, part: row, row_field: address, person: A, row: 1, value: "Musterstadt, Hauptstraße 1", src: commute_a}
+  - {key: commute.route, part: row, row_field: period, person: A, row: 1, value: "2026-01-01/2026-12-31", src: commute_a}
+  - {key: commute.route, part: row, row_field: days_per_week, person: A, row: 1, value: "5", src: commute_a}
+  - {key: commute.route, part: row, row_field: absent_days, person: A, row: 1, value: "30", src: commute_a}
+  - {key: commute.route, part: row, row_field: days, person: A, row: 1, value: "200", src: commute_a}
+  - {key: commute.route, part: row, row_field: km, person: A, row: 1, value: "18", src: commute_a}
+  - {key: commute.route, part: row, row_field: km_car, person: A, row: 1, value: "18", src: commute_a}
+  - {key: dues.associations, part: row, row_field: label, person: A, row: 1, value: "Berufsverband A", src: dues_a}
+  - {key: dues.associations, part: row, row_field: amount, person: A, row: 1, value: "120.00", src: dues_a}
+  - {key: dues.associations, part: sum, person: A, value: "120", src: dues_a}
+  - {key: equipment.items, part: row, row_field: label, person: A, row: 1, value: "Computer", src: laptop_a}
+  - {key: equipment.items, part: row, row_field: amount, person: A, row: 1, value: "449.50", src: laptop_a}
+  - {key: equipment.items, part: row, row_field: label, person: A, row: 2, value: "Fachbücher", src: books_a}
+  - {key: equipment.items, part: row, row_field: amount, person: A, row: 2, value: "80.00", src: books_a}
+  - {key: equipment.total, part: sum, person: A, value: "530", src: laptop_a}
+  - {key: home_office.days_other_workplace, person: A, value: "40", src: home_office_a}
+  - {key: other.items, part: row, row_field: label, person: A, row: 1, value: "Kontoführung", src: account_fee_a}
+  - {key: other.items, part: row, row_field: amount, person: A, row: 1, value: "16.00", src: account_fee_a}
+  - {key: other.total, part: sum, person: A, value: "16", src: account_fee_a}
+  # Anlage N, owner B
+  - {key: n.person, person: B, value: "B", src: owner_b}
+  - {key: header.tax_class, person: B, value: "4", src: wage_b}
+  - {key: pay.gross, person: B, value: "47000.00", src: wage_b}
+  - {key: commute.route, part: row, row_field: kind, person: B, row: 1, value: first_workplace, src: commute_b}
+  - {key: commute.route, part: row, row_field: address, person: B, row: 1, value: "Musterstadt, Schulstraße 9", src: commute_b}
+  - {key: commute.route, part: row, row_field: period, person: B, row: 1, value: "2026-01-01/2026-12-31", src: commute_b}
+  - {key: commute.route, part: row, row_field: days_per_week, person: B, row: 1, value: "5", src: commute_b}
+  - {key: commute.route, part: row, row_field: absent_days, person: B, row: 1, value: "35", src: commute_b}
+  - {key: commute.route, part: row, row_field: days, person: B, row: 1, value: "190", src: commute_b}
+  - {key: commute.route, part: row, row_field: km, person: B, row: 1, value: "11", src: commute_b}
+  - {key: commute.route, part: row, row_field: km_other, person: B, row: 1, value: "11", src: commute_b}
+  - {key: dues.union, part: row, row_field: label, person: B, row: 1, value: "Gewerkschaft B", src: union_b}
+  - {key: dues.union, part: row, row_field: amount, person: B, row: 1, value: "240.00", src: union_b}
+  - {key: dues.union, part: sum, person: B, value: "240", src: union_b}
+  - {key: training.items, part: row, row_field: label, person: B, row: 1, value: "Kursgebühren", src: training_b}
+  - {key: training.items, part: row, row_field: amount, person: B, row: 1, value: "380.00", src: training_b}
+  - {key: training.total, part: sum, person: B, value: "380", src: training_b}
+  # Anlage V, the one flat (a loss)
+  - {key: v.sequence, instance: 1, value: "1", src: property_1}
+  - {key: header.address.street, instance: 1, value: "Beispielallee 5", src: property_1}
+  - {key: header.address.postal_code, instance: 1, value: "12345", src: property_1}
+  - {key: header.address.city, instance: 1, value: "Musterstadt", src: property_1}
+  - {key: header.contract_date, instance: 1, value: "2023-03-15", src: property_1}
+  - {key: header.transfer_date, instance: 1, value: "2023-05-01", src: property_1}
+  - {key: header.holiday_flat, instance: 1, value: false, src: rule}
+  - {key: header.short_term, instance: 1, value: false, src: rule}
+  - {key: header.let_to_relatives, instance: 1, value: false, src: property_1}
+  - {key: header.living_area, instance: 1, value: "62", src: property_1}
+  - {key: income.rent_units, part: row, row_field: label, instance: 1, row: 1, value: "2. OG links", src: property_1}
+  - {key: income.rent_units, part: row, row_field: area, instance: 1, row: 1, value: "62.00", src: property_1}
+  - {key: income.rent_units, part: row, row_field: amount, instance: 1, row: 1, value: "9600.00", src: rent_1}
+  - {key: income.rent_total, part: sum, instance: 1, value: "9600.00", src: rent_1}
+  - {key: income.umlagen, instance: 1, value: "1800.00", src: rent_1}
+  - {key: income.total, instance: 1, value: "11400.00", src: rent_1}
+  - {key: wk.afa.kind, instance: 1, value: "1", src: afa_1}
+  - {key: wk.afa.percent, instance: 1, value: "2.00", src: afa_1}
+  - {key: wk.afa.as_before, instance: 1, value: "1", src: afa_1}
+  - {key: wk.afa.amount, instance: 1, value: "4200.00", src: afa_1}
+  - {key: wk.afa, part: sum, instance: 1, value: "4200.00", src: afa_1}
+  - {key: wk.interest, part: row, row_field: label, instance: 1, row: 1, value: "Bank A", src: loan_1}
+  - {key: wk.interest, part: row, row_field: amount, instance: 1, row: 1, value: "7300.40", src: loan_1}
+  - {key: wk.interest, part: sum, instance: 1, value: "7300.40", src: loan_1}
+  - {key: wk.maintenance, part: row, row_field: label, instance: 1, row: 1, value: "Austausch Badarmaturen", src: invoice_m1}
+  - {key: wk.maintenance, part: row, row_field: issuer, instance: 1, row: 1, value: "Sanitär Beispiel GmbH", src: invoice_m1}
+  - {key: wk.maintenance, part: row, row_field: date, instance: 1, row: 1, value: "2026-04-10", src: invoice_m1}
+  - {key: wk.maintenance, part: row, row_field: total, instance: 1, row: 1, value: "2380.00", src: invoice_m1}
+  - {key: wk.maintenance, part: row, row_field: amount, instance: 1, row: 1, value: "2380.00", src: invoice_m1}
+  - {key: wk.maintenance, part: sum, instance: 1, value: "2380.00", src: invoice_m1}
+  - {key: wk.allocable_costs, part: row, row_field: label, instance: 1, row: 1, value: "Hausgeld, umlagefähig", src: hausgeld_1}
+  - {key: wk.allocable_costs, part: row, row_field: amount, instance: 1, row: 1, value: "1800.00", src: hausgeld_1}
+  - {key: wk.allocable_costs, part: sum, instance: 1, value: "1800.00", src: hausgeld_1}
+  - {key: wk.non_allocable_costs, part: row, row_field: label, instance: 1, row: 1, value: "Verwaltung", src: hausgeld_1}
+  - {key: wk.non_allocable_costs, part: row, row_field: amount, instance: 1, row: 1, value: "360.00", src: hausgeld_1}
+  - {key: wk.non_allocable_costs, part: sum, instance: 1, value: "360.00", src: hausgeld_1}
+  - {key: wk.total, instance: 1, value: "16041", src: draft_v1}
+  - {key: result.surplus, instance: 1, value: "-4641", src: draft_v1}
+  - {key: result.owner_a, instance: 1, value: "-2321", src: draft_v1}
+  - {key: result.owner_b, instance: 1, value: "-2320", src: draft_v1}
+  # Anlage Sonderausgaben: one donation
+  - {key: sa.donations, part: row, row_field: label, row: 1, value: "Gemeinnütziger Verein e. V.", src: donation_1}
+  - {key: sa.donations, part: row, row_field: amount, row: 1, value: "150.00", src: donation_1}
+  - {key: sa.donations, part: sum, value: "150", src: donation_1}
+  # Anlage Haushaltsnahe Aufwendungen: two §35a rows
+  - {key: ha.services, part: row, row_field: label, row: 1, value: "Treppenhausreinigung", src: services_1}
+  - {key: ha.services, part: row, row_field: amount, row: 1, value: "140.00", src: services_1}
+  - {key: ha.services, part: sum, value: "140", src: services_1}
+  - {key: ha.craftsmen, part: row, row_field: label, row: 1, value: "Schornsteinfeger", src: services_2}
+  - {key: ha.craftsmen, part: row, row_field: amount, row: 1, value: "85.00", src: services_2}
+  - {key: ha.craftsmen, part: sum, value: "85", src: services_2}
+
+base_header: &header
+  test: true
+  hersteller_id: "{HERSTELLER_ID}"
+  tax_office: "9198"  # ELSTER's test tax office (handbook 6.5.2)
+  state: BY
+  data_supplier: "Ada Muster"
+
+cases:
+  - name: joint_two_employees_one_flat
+    header: *header
+    values: *base
+    golden: joint_two_employees_one_flat.xml
+
+  - name: one_owner_no_pay
+    # D195: owner B had no pay; only owner A's Anlage N.
+    base: joint_two_employees_one_flat
+    golden: one_owner_no_pay.xml
+    drop: [{form: N, person: B}]
+    expect:
+      count: {"E10/N": 1}
+      present: {"E10/N/Person": "PersonA"}
+
+  - name: child_born_in_year
+    base: joint_two_employees_one_flat
+    golden: child_born_in_year.xml
+    add:
+      - {key: child.idnr, instance: 1, value: "{IDNR_C}", src: identity_c}
+      - {key: child.first_name, instance: 1, value: "Cleo", src: identity_c}
+      - {key: child.born_on, instance: 1, value: "2026-03-14", src: child_c}
+      - {key: child.kindergeld, instance: 1, value: "2550.00", src: child_c}
+      - {key: child.familienkasse, instance: 1, value: "Familienkasse Musterstadt", src: identity_c}
+      - {key: child.residence, instance: 1, value: "2026-03-14/2026-12-31", src: child_c}
+      - {key: child.relation_a, instance: 1, value: "1", src: identity_c}
+      - {key: child.relation_a_period, instance: 1, value: "2026-03-14/2026-12-31", src: child_c}
+      - {key: child.relation_b, instance: 1, value: "1", src: identity_c}
+      - {key: child.relation_b_period, instance: 1, value: "2026-03-14/2026-12-31", src: child_c}
+    expect:
+      count: {"E10/Kind": 1}
+      present:
+        "E10/Kind/Ang_Kind/Allg/E0500701": "14.03.2026"
+        "E10/Kind/Ang_Kind/Allg/E0500702": "2550"
+        "E10/Kind/Ang_Kind/WS/Inl/E0500703": "14.03-31.12"
+        "E10/Kind/K_Verh/K_Verh_A/E0500807": "1"
+
+  - name: two_certificates_one_owner
+    # Two employers in the year: the sum of both certificates is one value with two sources;
+    # sent only when a person kept a differing value (e-Daten).
+    base: joint_two_employees_one_flat
+    drop: [{key: pay.gross, person: A}]
+    add:
+      - {key: pay.gross, person: A, value: "61000.00", src: [wage_a, wage_a2], send_edaten: true}
+    expect:
+      count: {"E10/N[Person='PersonA']/ArbL/LStB_1_5_Sum/E0200201": 1}
+      present: {"E10/N[Person='PersonA']/ArbL/LStB_1_5_Sum/E0200201": "61000"}
+
+  - name: edaten_left_empty
+    # D693: the pay figures are placed but not sent; the Finanzamt takes the transmitted ones.
+    base: joint_two_employees_one_flat
+    expect:
+      absent: ["E10/N/ArbL"]
+
+  - name: deviating_edata_sent
+    # §11: a person kept a value that differs from the transmitted one; it goes out.
+    base: joint_two_employees_one_flat
+    drop: [{key: pay.gross, person: A}]
+    add:
+      - {key: pay.gross, person: A, value: "52430.00", src: wage_a, send_edaten: true}
+    expect:
+      present:
+        "E10/N[Person='PersonA']/ArbL/LStB_1_5_Sum/E0200201": "52430"
+      absent: ["E10/N[Person='PersonA']/ArbL/LStB_1_5_Sum/E0200301"]
+
+  - name: whole_euro_fields_rounded_as_the_draft
+    # Costs round up, income down (phase 3 D60), on the field the mapping says.
+    base: joint_two_employees_one_flat
+    add:
+      - {key: income.other, instance: 1, value: "120.99", src: rent_1}
+    expect:
+      present:
+        "E10/V/Wk/Schuldzins/Direkt/E0704508": "7301"
+        "E10/V/Wk/Schuldzins/Sum/E0703406": "7301"
+        "E10/V/Einn/Uml_sonst/E0700701": "120"
+        "E10/N[Person='PersonA']/Wk/Arbeitsmittel/Einz[1]/E0204402": "450"
+        "E10/V/Einn/Mieteinn/Whg/Einz/E0700302": "62,00"
+
+  - name: test_mark_only_when_test
+    base: joint_two_employees_one_flat
+    header: {test: false}
+    expect:
+      absent: ["TransferHeader/Testmerker"]
+
+  - name: test_mark_present_in_a_test
+    base: joint_two_employees_one_flat
+    expect:
+      present: {"TransferHeader/Testmerker": "700000004"}
+
+  - name: texts_escaped_and_cut_to_field_length
+    base: joint_two_employees_one_flat
+    drop: [{key: vorsatz.sender_name}, {key: other.total}]
+    add:
+      - {key: vorsatz.sender_name, value: "Ada Muster-Beispiel & Bo Muster-Beispiel <Haushalt>", src: identity_a}
+      - {key: other.items, part: row, row_field: label, person: A, row: 2, value: "Porto & Kopien <Bewerbung>", src: postage_a}
+      - {key: other.items, part: row, row_field: amount, person: A, row: 2, value: "4.00", src: postage_a}
+      - {key: other.total, part: sum, person: A, value: "20", src: account_fee_a}
+    expect:
+      present:
+        "E10/Vorsatz/AbsName": "Ada Muster-Beispiel & Bo Muster-Beispiel <Hau"
+        "E10/N[Person='PersonA']/Wk/Weitere_Wk/Sonst[2]/E0205405": "Porto & Kopien <Bewerbung>"
+
+  - name: no_field_without_a_source
+    # Principle 2: a value that names no record is refused before any XML is written.
+    base: joint_two_employees_one_flat
+    add:
+      - {key: household.phone, value: "0123 456789"}
+    error: elster.value_without_source
