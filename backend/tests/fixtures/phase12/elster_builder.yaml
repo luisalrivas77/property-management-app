@@ -167,3 +167,14 @@ cases:
       - {key: income.umlagen, instance: 1}
     issues:
       - {code: elster.gap, params: {form: V, key: income.umlagen, instance: "1"}}
+
+  - name: let_to_relatives_unknown_is_a_gap
+    # Anlage V line 10 asks whether the flat is let to relatives (ERiC rule 100700069). The
+    # app stores no tenant's relation (Q-O431): unknown is a to-do, never a „Nein“.
+    household: joint_two_employees_one_flat
+    set:
+      properties/0/let_to_relatives: null
+    absent:
+      - {key: header.let_to_relatives, instance: 1}
+    issues:
+      - {code: elster.gap, params: {form: V, key: header.let_to_relatives, instance: "1"}}
