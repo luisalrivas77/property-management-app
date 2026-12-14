@@ -45,9 +45,16 @@ from hausbuch.schemas.elster import (
     FilingAnswer,
     OwnerFiling,
     PropertyFiling,
+    SupportedPersonFiling,
     VRowDetail,
 )
-from hausbuch.schemas.employment import ReturnInputFact
+from hausbuch.schemas.employment import (
+    SUPPORTED_BOXES,
+    MaintenanceMeansFact,
+    MaintenancePaymentFact,
+    ReturnInputFact,
+    SupportedPersonFact,
+)
 from hausbuch.schemas.tax import SourceRef
 
 D = DerivedValue
@@ -60,6 +67,8 @@ OPTIONAL_IDENTITY = frozenset(
         "household.address_extra",
         "household.phone",
         "child.last_name",
+        "supported_person.death_date",  # only for a person who died in the year
+        "supported_person.spouse_name",  # only with a spouse living there
     }
 )
 REPLACEMENT_LABELS = {
@@ -108,6 +117,7 @@ class _Scope:
     owner: OwnerFiling | None = None
     prop: PropertyFiling | None = None
     child: ChildFiling | None = None
+    person: SupportedPersonFiling | None = None  # Anlage Unterhalt's household block (D707)
     instance: int | None = None
 
 
@@ -385,6 +395,9 @@ class _Builder:
         elif form is ElsterForm.KIND:
             for n, c in enumerate(self.inputs.children, start=1):
                 yield _Scope(child=c, instance=n)
+        elif form is ElsterForm.EST1A_U:
+            for n, p in enumerate(self.supported(), start=1):
+                yield _Scope(person=p, instance=n)
         else:
             yield _Scope()
 
@@ -462,6 +475,10 @@ class _Builder:
         elif subject == "household":
             hh = self.inputs.household
             holder, row_id = hh.identity, hh.identity_id
+        elif subject == "supported_person":
+            holder, row_id = (
+                (scope.person.identity, scope.person.identity_id) if scope.person else (None, None)
+            )
         else:
             holder, row_id = (
                 (scope.child.identity, scope.child.identity_id) if scope.child else (None, None)
@@ -469,7 +486,10 @@ class _Builder:
         value = getattr(holder, attr, None) if holder is not None else None
         if value is None or row_id is None:
             return _Found()
-        return _Found(rows=[(value, [ElsterSourceRef(kind="filer_identity", id=row_id)])])
+        ref = [ElsterSourceRef(kind="filer_identity", id=row_id)]
+        if isinstance(value, list):  # a contributor's name and address, by position (D707)
+            return _Found(rows=[(v, ref) for v in value], many=True)
+        return _Found(rows=[(value, ref)])
 
     def anlage_n(self, path: str, scope: _Scope) -> _Found:
         draft = scope.owner.anlage_n if scope.owner else None
@@ -551,6 +571,8 @@ class _Builder:
                 continue
             if fact.kind.value == "household_services" and not fact.value.paid_to_account:
                 continue  # §35a Abs. 5 S. 3: paid in cash it does not count (cash_services)
+            if isinstance(fact.value, MaintenancePaymentFact) and fact.value.cash:
+                continue  # D707 (2'): cash does not count (maintenance)
             found = walk(fact.value, rest, _input(fact.id))
             if not found.rows and not found.many and f.part == "row":
                 found.rows = [(None, _input(fact.id))]  # D705 (4): the fact keeps its row
@@ -558,6 +580,12 @@ class _Builder:
         return _Found(rows=rows, many=f.part == "row")
 
     def _fact_in_scope(self, fact: ReturnInputFact, scope: _Scope) -> bool:
+        if scope.person is not None:
+            if isinstance(fact.value, SupportedPersonFact):
+                return fact.id == scope.person.year_input_id
+            if isinstance(fact.value, MaintenancePaymentFact):
+                return fact.value.supported_person_id == scope.person.person_input_id
+            return False
         if scope.child is not None:
             if fact.kind.value == "child":
                 return fact.id == scope.child.child_input_id
@@ -645,6 +673,19 @@ class _Builder:
             items = walk(n, f"components.other.items.{attr}", [])
             rows += [r for r in items.rows if not self._ferry(r[1])]
             return _Found(rows=rows, many=True)
+        if d is D.SUPPORTED_IDNR:
+            person = scope.person
+            idnr = person.identity.idnr if person is not None else None
+            if (
+                idnr is None
+                or person is None
+                or person.identity_id is None
+                or idnr in self._owner_idnrs()
+            ):
+                return _Found()  # missing or an owner's: the maintenance pass names the gap
+            return _Found(
+                rows=[(idnr, [ElsterSourceRef(kind="filer_identity", id=person.identity_id)])]
+            )
         if d is D.TRAINING_REIMBURSED:
             # D706 (1): line 66 beside the training rows; phase 4b's amounts are what was paid
             # after the employer's reimbursement, so it is 0 (ERiC rule 100200165)
@@ -813,8 +854,15 @@ class _Builder:
 
     def form(self, form: ElsterForm) -> None:
         fields = [f for f in self.mapping.fields if f.form is form]
+        once: list[ElsterField] = []
+        if form is ElsterForm.EST1A_U:  # the Opfergrenze block: once, with a household block
+            once = [f for f in fields if f.repeat == "once"]
+            fields = [f for f in fields if f.repeat != "once"]
         sums = {"derived:rows_sum", "derived:placed_total", "derived:placed_share"}
-        for scope in self.scopes(form, fields):
+        scopes = list(self.scopes(form, fields))
+        if once and scopes:
+            self.maintenance_means(once)
+        for scope in scopes:
             blocks: dict[tuple[str, str], list[ElsterField]] = {}
             for f in fields:
                 if f.source in sums:
@@ -1155,6 +1203,153 @@ class _Builder:
             if len(p.draft.owners) > 2:
                 self.issue("elster.form_planned", {"key": "property.co_owners", "instance": str(n)})
 
+    # --- Anlage Unterhalt (D707 as built)
+
+    def _owner_idnrs(self) -> set[str]:
+        return {o.identity.idnr for o in self.inputs.owners if o.identity.idnr}
+
+    def _person_fact(self, person: SupportedPersonFiling) -> ReturnInputFact | None:
+        fact = self.facts_by_id.get(person.year_input_id)
+        if fact is None or fact.withdrawn or not isinstance(fact.value, SupportedPersonFact):
+            return None
+        return fact
+
+    def supported(self) -> list[SupportedPersonFiling]:
+        """The supported persons with a row in the year, in the inputs' order."""
+        return [p for p in self.inputs.supported_persons if self._person_fact(p) is not None]
+
+    def _payments(self, person: SupportedPersonFiling) -> list[ReturnInputFact]:
+        return [
+            f
+            for f in self.inputs.facts
+            if isinstance(f.value, MaintenancePaymentFact)
+            and not f.withdrawn
+            and f.value.supported_person_id == person.person_input_id
+        ]
+
+    def maintenance_means(self, fields: list[ElsterField]) -> None:
+        """D707 (6'): the Opfergrenze block once, from the year's one maintenance_means row;
+        missing, an open question carrying code's proposal from the booked Finanzamt lines."""
+        rows = [
+            f
+            for f in self.inputs.facts
+            if isinstance(f.value, MaintenanceMeansFact) and not f.withdrawn
+        ]
+        if len(rows) > 1:
+            self.issue(
+                "elster.gap",
+                {"form": "ESt1A_U", "key": "household.maintenance_means", "reason": "twice"},
+                [r.id for r in rows],
+            )
+            return
+        if not rows:
+            p = self.inputs.means_proposal
+            proposal = (
+                {"proposed_paid": f"{p.tax_paid:.2f}", "proposed_refunded": f"{p.tax_refunded:.2f}"}
+                if p is not None
+                else {}
+            )
+            self.issue(
+                "elster.questions_open",
+                {"key": "household.maintenance_means", **proposal},
+                p.allocation_ids if p is not None else (),
+            )
+            return
+        for f in fields:
+            self.value_field(f, _Scope())
+
+    def maintenance(self) -> None:
+        """D707 (3), (4'), (5), (7') and ERiC's rules of Anlage Unterhalt as to-dos: every
+        unanswered box of each person, the identification number, the ground or relationship,
+        the payments (cash is a gap), the rows a „Ja“ needs, the insurance within the payments,
+        the contributors' names, and two persons at one address (not built)."""
+        addresses: dict[str, int] = {}
+        for n, person in enumerate(self.supported(), start=1):
+            fact = self._person_fact(person)
+            assert fact is not None
+            v: SupportedPersonFact = fact.value  # type: ignore[assignment]
+            where = {"form": "ESt1A_U", "instance": str(n)}
+            refs = [fact.id]
+            boxes = [*SUPPORTED_BOXES, *(("needs_declaration",) if v.country else ())]
+            for box in boxes:
+                if getattr(v, box) is None:
+                    self.issue(
+                        "elster.questions_open",
+                        {"key": f"supported_person.{box}", "instance": str(n)},
+                        refs,
+                    )
+            ident = person.identity
+            if ident.idnr is None and v.country is None:  # rule 100120098
+                self.issue(
+                    "elster.gap",
+                    {"key": "supported.idnr", **where, "field": "supported_person.idnr"},
+                    refs,
+                )
+            elif ident.idnr is not None and ident.idnr in self._owner_idnrs():  # 100120046
+                self.issue(
+                    "elster.gap",
+                    {
+                        "key": "supported.idnr",
+                        **where,
+                        "field": "supported_person.idnr",
+                        "reason": "owner_idnr",
+                    },
+                    refs,
+                )
+            grounds = (
+                "divorced_spouse",
+                "spouse_abroad",
+                "parent_of_young_child",
+                "public_means_cut",
+            )
+            if v.relationship is None and not any(getattr(v, g) is True for g in grounds):
+                self.issue("elster.gap", {"key": "supported.relationship", **where}, refs)
+            payments = self._payments(person)
+            counted = [p for p in payments if not p.value.cash]  # type: ignore[union-attr]
+            if any(p.value.cash for p in payments):  # type: ignore[union-attr]
+                self.issue(
+                    "elster.gap",
+                    {"key": "maintenance.cash", **where},
+                    [p.id for p in payments if p.value.cash],  # type: ignore[union-attr]
+                )
+            if not counted:  # rule 300131
+                self.issue("elster.gap", {"key": "maintenance.payments", **where}, refs)
+            paid = sum((p.value.amount for p in counted), Decimal(0))  # type: ignore[union-attr]
+            if v.health_insurance is not None and v.health_insurance > paid:  # 100190019
+                self.issue(
+                    "elster.gap",
+                    {"key": "supported.health_insurance", **where, "reason": "above_payments"},
+                    refs,
+                )
+            for box, rows, key in (
+                ("assets_above_limit", v.assets, "supported.assets"),
+                ("has_income", v.income, "supported.income"),
+                ("others_contributed", v.contributions, "supported.contributions"),
+            ):
+                if getattr(v, box) is True and not rows:
+                    self.issue("elster.gap", {"key": key, **where}, refs)
+            if v.contributions and len(v.contributions) != len(ident.contributors):  # 301810
+                self.values = [
+                    x
+                    for x in self.values
+                    if not (x.key == "supported.contributions" and x.instance == n)
+                ]
+                self.issue(
+                    "elster.gap",
+                    {
+                        "key": "supported.contributions",
+                        **where,
+                        "field": "supported_person.contributors",
+                    },
+                    refs,
+                )
+            if ident.address is not None:
+                addresses[ident.address.strip().casefold()] = (
+                    addresses.get(ident.address.strip().casefold(), 0) + 1
+                )
+        if any(count > 1 for count in addresses.values()):  # D707 (4'), Q-O441
+            self.issue("elster.form_planned", {"key": "supported_person.shared_household"})
+
     def build(self) -> ElsterBuild:
         self.pay_unknown()
         self.cash_services()
@@ -1169,9 +1364,11 @@ class _Builder:
             ElsterForm.SA,
             ElsterForm.HA_35A,
             ElsterForm.KIND,
+            ElsterForm.EST1A_U,
         ):
             if any(f.form is form for f in self.mapping.fields):
                 self.form(form)
+        self.maintenance()
         self.benefits()
         self.unplaced_lines()
         header = self.header()

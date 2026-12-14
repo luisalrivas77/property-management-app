@@ -262,6 +262,7 @@
             <OrdNrArt>S</OrdNrArt>
             <Rueckuebermittlung>
               <Bescheid>1</Bescheid>
+              <ArtRueckuebermittlung>INTERNET</ArtRueckuebermittlung>
             </Rueckuebermittlung>
           </Vorsatz>
         </E10>

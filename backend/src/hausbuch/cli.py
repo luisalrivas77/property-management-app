@@ -2086,14 +2086,16 @@ def _header_probes(xml: str) -> list[tuple[str, str]]:
         x = re.sub(r"<DatenLieferant>[^<]*</", "<DatenLieferant>Hausbuch Spike</", x)
         return re.sub(r"<NutzdatenTicket>[^<]*</", "<NutzdatenTicket>hausbuchspike2026</", x)
 
-    def bescheid_2(x: str) -> str:
-        return x.replace("<Bescheid>1</Bescheid>", "<Bescheid>2</Bescheid>")
+    no_kind = re.compile(r"\s*<ArtRueckuebermittlung>[^<]*</ArtRueckuebermittlung>")
 
-    def internet(x: str) -> str:
+    def bescheid_2(x: str) -> str:  # „no“ forbids a delivery kind (10150)
+        return no_kind.sub("", x).replace("<Bescheid>1</Bescheid>", "<Bescheid>2</Bescheid>")
+
+    def internet(x: str) -> str:  # Q-O438 (a), as the builder writes it since
         return re.sub(
             r"(<Bescheid>1</Bescheid>)",
             r"\1<ArtRueckuebermittlung>INTERNET</ArtRueckuebermittlung>",
-            x,
+            no_kind.sub("", x),
         )
 
     return [

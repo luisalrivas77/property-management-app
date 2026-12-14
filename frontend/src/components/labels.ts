@@ -1714,6 +1714,9 @@ const RETURN_INPUT_KIND_DE: Record<ReturnInputKind, string> = {
   special_expense: "Spende",
   no_pay: "Kein Arbeitslohn",
   business_trip: "Dienstreise",
+  supported_person: "Unterstützte Person",
+  maintenance_payment: "Unterhaltszahlung",
+  maintenance_means: "Opfergrenze (eigene Einnahmen und Steuern)",
 };
 const RETURN_INPUT_KIND_EN: Record<ReturnInputKind, string> = {
   wage_certificate: "Lohnsteuerbescheinigung",
@@ -1735,6 +1738,9 @@ const RETURN_INPUT_KIND_EN: Record<ReturnInputKind, string> = {
   special_expense: "Donation",
   no_pay: "No pay",
   business_trip: "Business trip",
+  supported_person: "Supported person",
+  maintenance_payment: "Maintenance payment",
+  maintenance_means: "Sacrifice limit (own receipts and taxes)",
 };
 export const RETURN_INPUT_KIND: Record<ReturnInputKind, string> = localized(RETURN_INPUT_KIND_DE, RETURN_INPUT_KIND_EN);
 

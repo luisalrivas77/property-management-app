@@ -5,8 +5,10 @@ is placed or named (`not_sent`, e-Daten, or a to-do), and every sum with a draft
 from it by less than its rows can move it. Synthetic data only."""
 
 import copy
+import re
 from decimal import Decimal
 from uuid import uuid4
+from xml.etree import ElementTree
 
 import pytest
 from fixture_models_phase3 import load as load_phase3
@@ -20,6 +22,7 @@ from hausbuch.schemas.elster import ElsterBuildInputs
 from hausbuch.schemas.employment import OwnerReturnFacts, ReturnInputFact
 
 MAPPING = registry.elster_mapping(2026)
+E10_NAMESPACE = "http://finkonsens.de/elster/elstererklaerung/est/e10/v2026"
 A = households.record_id("owner_a")
 B = households.record_id("owner_b")
 
@@ -225,7 +228,153 @@ def _eric_rules_found_on_the_vm(xml: str) -> list[str]:
         total = paid.find("e:Sum/e:E0107601", ns)
         if rows and (total is None or abs(Decimal(total.text) - sum(rows)) > 1):
             broken.append("1073")
+    for back in root.iterfind(".//e:Vorsatz/e:Rueckuebermittlung", ns):  # 10150 (Q-O438)
+        notice = back.findtext("e:Bescheid", namespaces=ns)
+        if notice == "1" and back.findtext("e:ArtRueckuebermittlung", namespaces=ns) != "INTERNET":
+            broken.append("10150")
+    if root.find(".//e:Vorsatz/e:Rueckuebermittlung", ns) is None:
+        broken.append("10438")  # the notice flag is ERiC's Pflichtfeld
+    broken += _unterhalt_rules(root, ns)
     return broken
+
+
+def _unterhalt_rules(root, ns) -> list[str]:
+    """D707 (8): ERiC's rules of Anlage Unterhalt (2026 Jahresdokumentation) that the
+    builder's to-dos stand for, checked on the XML (each its rule number)."""
+    broken: list[str] = []
+    form = root.find(".//e:ESt1A_U", ns)
+    if form is None:
+        return broken
+    blocks = form.findall("e:Ang_HH_unt_P_Unt_Leist", ns)
+    og = form.find("e:OG_Ber", ns)
+    if og is not None and not blocks:
+        broken.append("100120044")
+    if og is not None and (og.find("e:Einn/e:E0125006", ns) is None) != (
+        og.find("e:Einn/e:E0125007", ns) is None
+    ):
+        broken.append("61")
+    owner_ids = {x.text for x in root.iterfind(".//e:Vorsatz/e:ID", ns)} | {
+        x.text for x in root.iterfind(".//e:Vorsatz/e:IDEhefrau", ns)
+    }
+
+    def has(node, path: str) -> bool:
+        return node.find(path, ns) is not None
+
+    def yes(node, path: str) -> bool:
+        return node.findtext(path, namespaces=ns) == "1"
+
+    for block in blocks:
+        if not has(block, "e:HH_unt_P/e:E0120101"):
+            broken.append("300000")
+        if not has(block, "e:HH_unt_P/e:E0120108"):
+            broken.append("300325")
+        rows = block.findall("e:AW_U/e:U_Ztr", ns)
+        if not any(has(r, "e:E0120103") or has(r, "e:E0120104") for r in rows):
+            broken.append("300131")
+        for r in rows:
+            if has(r, "e:E0120103") != has(r, "e:E0120104"):
+                broken.append("300010")
+            if (has(r, "e:E0120103") or has(r, "e:E0120104")) and not has(r, "e:E0120109"):
+                broken.append("300135")
+        paid = sum(int(x.text) for x in block.iterfind("e:AW_U/e:U_Ztr/e:E0120103", ns))
+        persons = block.findall("e:Ang_Unt_Pers", ns)
+        if not any(has(p, "e:Allg/e:Persoenl/e:E0120201") for p in persons):
+            broken.append("300330")
+        country = block.findtext("e:HH_unt_P/e:E0120102", namespaces=ns)
+        for p in persons:
+            persoenl = "e:Allg/e:Persoenl/"
+            trio = [has(p, persoenl + f) for f in ("e:E0120201", "e:E0120202", "e:E0120203")]
+            if any(trio) and not all(trio):
+                broken.append("100120001")
+            if any(trio) and not has(p, "e:Ek_Bez_u_P"):
+                broken.append("100120003")
+            named = has(p, persoenl + "e:E0120201")
+            idnr = p.findtext(persoenl + "e:E0120211", namespaces=ns)
+            if named and country in (None, "BRD", "Deutschland") and idnr is None:
+                broken.append("100120098")
+            if idnr is not None and idnr in owner_ids:
+                broken.append("100120046")
+            berecht = "e:Allg/e:U_Berecht/"
+            if named and not has(p, berecht + "e:E0122505"):
+                broken.append("100120068")
+            if named and not has(p, berecht + "e:E0122613"):
+                broken.append("301310")
+            grounds = ("e:E0122713", "e:E0122807", "e:E0122907", "e:E0123005")
+            if (
+                named
+                and not any(yes(p, berecht + g) for g in grounds)
+                and not has(p, persoenl + "e:E0120701")
+            ):
+                broken.append("301610")
+            if named and not has(p, "e:Allg/e:Verm_u_P"):
+                broken.append("300510")
+            if named and not has(p, "e:Weit_beitr_P/e:E0124801"):
+                broken.append("301801")
+            if (
+                named
+                and country not in (None, "BRD", "Deutschland")
+                and not has(p, "e:Allg/e:Erkl_Beduerft/e:E0123213")
+            ):
+                broken.append("309001")
+            for box, period in (
+                ("e:E0122505", "e:E0120704"),
+                ("e:E0122613", "e:E0122614"),
+                ("e:E0122713", "e:E0120502"),
+                ("e:E0122807", "e:E0120505"),
+                ("e:E0122907", "e:E0120602"),
+                ("e:E0123005", "e:E0120605"),
+            ):
+                if has(p, berecht + period) and not yes(p, berecht + box):
+                    broken.append("100120069")  # and 100120070–100120091: a period with „Ja“ only
+            ek = p.find("e:Ek_Bez_u_P", ns)
+            if ek is not None:
+                answered = ek.findtext("e:Allg/e:E0123313", namespaces=ns)
+                income = [c for c in ek if not c.tag.endswith("}Allg")]
+                if answered is None:
+                    broken.append("100120092")
+                elif (answered == "1") != bool(income):
+                    broken.append("100120093" if answered == "1" else "100120002")
+            kv = sum(int(x.text) for x in p.iterfind("e:KV_PV/e:E0124401", ns))
+            if kv and kv > paid:
+                broken.append("100190019")
+            weit = p.find("e:Weit_beitr_P", ns)
+            if weit is not None:
+                einz = weit.findall("e:Einz", ns)
+                if yes(weit, "e:E0124801") != bool(einz):
+                    broken.append("100120094")
+                for e in einz:
+                    trio = [has(e, f) for f in ("e:E0120801", "e:E0120802", "e:E0120803")]
+                    if any(trio) and not all(trio):
+                        broken.append("301810")
+    return broken
+
+
+def test_the_unterhalt_rules_hold_for_every_builder_case():
+    """D707 (8): every builder case without a to-do of its own renders an Anlage Unterhalt
+    ERiC would take (a case with a gap is refused before sending, so it is not checked)."""
+    import test_elster_builder as tb
+
+    checked = 0
+    for name, case in sorted(tb.CASES.items()):
+        built = builder.build(tb.inputs_of(case), MAPPING)
+        if built.values is None or built.issues:
+            continue
+        root = ElementTree.fromstring(render.render(built.values, MAPPING).encode("utf-8"))
+        found = _unterhalt_rules(root, {"e": E10_NAMESPACE})
+        assert found == [], (name, found)
+        checked += 1
+    assert checked >= 10
+
+
+def test_the_unterhalt_rules_check_catches_a_broken_block():
+    """The check itself finds what it names: a household block without its address and with
+    a payment without its period."""
+    built = builder.build(households.household("maintenance_parent"), MAPPING)
+    xml = render.render(built.values, MAPPING)
+    xml = xml.replace("<E0120101>Lindenweg 3, 54321 Beispielstadt</E0120101>", "")
+    xml = re.sub(r"<E0120104>[^<]*</E0120104>", "", xml)
+    found = _eric_rules_found_on_the_vm(xml)
+    assert "300000" in found and "300010" in found
 
 
 @pytest.mark.parametrize("name", [n for n, _ in PHASE3])

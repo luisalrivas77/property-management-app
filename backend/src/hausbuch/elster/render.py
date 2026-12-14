@@ -2,9 +2,10 @@
 values of a return written as the XML ERiC takes. Pure; it computes nothing but the formats.
 
 - Each value goes to its mapping field (key, part, row_field, person); its form instance is
-  the owner (Anlage N), the property or the child (`instance`); a field in a context ELSTER
+  the owner (Anlage N), the property or the child (`instance`), or, in Anlage Unterhalt, the
+  household block of the supported person (`INSTANCE_CONTEXTS`); a field in a context ELSTER
   repeats per person (a `Person` index) goes to that person's copy; a row to the n-th copy of
-  its context's last element.
+  its context's last element (or of the segment its field names in `row_at`).
 - An e-Daten field is written only when a person kept a differing value (`send_edaten`,
   D693); a row that goes with an e-Daten sum only together with that sum.
 - Formats as the Jahresdokumentation says (§3a): whole euros rounded by the field's rule
@@ -49,6 +50,9 @@ FORM_ORDER: tuple[ElsterForm, ...] = (
     ElsterForm.VORSATZ,
 )
 INDEX_FIELDS = frozenset({"Person", "Laufende_Nummer_V"})
+# A form that occurs once but repeats a block per instance (D707: one household block of
+# Anlage Unterhalt per supported person): the block's element, keyed by the instance.
+INSTANCE_CONTEXTS: dict[ElsterForm, str] = {ElsterForm.EST1A_U: "Ang_HH_unt_P_Unt_Leist"}
 
 VALUE_WITHOUT_SOURCE = "elster.value_without_source"
 VALUE_UNMAPPED = "elster.value_unmapped"
@@ -228,6 +232,7 @@ def payload(values: ElsterReturnValues, mapping: ElsterMapping) -> _Node:
             "" if fkey is None else str(fkey).zfill(4),
             index[id(f)],
             value.person or "",
+            value.instance or 0,
             value.row or 0,
         )
         placed.append((order, f, value, text))
@@ -248,11 +253,14 @@ def payload(values: ElsterReturnValues, mapping: ElsterMapping) -> _Node:
             None,
         )
         depth_person = len(repeated.split("/")) if repeated else None
+        row_depth = segments.index(f.row_at) + 1 if f.row_at else len(segments)
         for depth, segment in enumerate(segments, start=1):
             key: object = None
             if depth == depth_person:
                 key = value.person
-            if f.part == "row" and depth == len(segments):
+            if depth == 1 and INSTANCE_CONTEXTS.get(f.form) == segment:
+                key = value.instance
+            if f.part == "row" and depth == row_depth:
                 key = (key, value.row)
             node = node.child(segment, key)
         node.leaf(f.feldkennung, text)

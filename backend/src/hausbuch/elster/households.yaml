@@ -226,3 +226,20 @@ households:
         - {key: pay.church_tax, label: Kirchensteuer, amount: "649.37", sources: [{kind: return_input, id: "@wage_a"}]}
       owners/1/anlage_n/lines:
         - {key: pay.church_tax, label: Kirchensteuer, amount: "300.49", sources: [{kind: return_input, id: "@wage_b"}]}
+
+  # Phase 12 step 2c (D707): a parent living in Germany, supported all year by monthly
+  # transfers, with no income and no assets; the household's 2026 refund is the Opfergrenze
+  # block's line 8 (nothing paid: line 7 is left out).
+  maintenance_parent:
+    <<: *base
+    answers:
+      - {key: household.maintenance, value: "yes", answer_id: "@answer_maintenance", confirmed: true}
+    supported_persons:
+      - person_input_id: "@parent_p"
+        identity_id: "@identity_p"
+        identity: {idnr: "{IDNR_P}", name: "Muster, Paula", birth_date: 1956-02-11, occupation: "Hausfrau, verwitwet", address: "Lindenweg 3, 54321 Beispielstadt"}
+    append:
+      facts:
+        - {id: "@parent_p", kind: supported_person, tax_year: 2026, value: {household_size: 1, relationship: Mutter, lived_in_household: false, kindergeld_claim: false, divorced_spouse: false, spouse_abroad: false, parent_of_young_child: false, public_means_cut: false, assets_above_limit: false, has_income: false, others_contributed: false}}
+        - {id: "@payment_p", kind: maintenance_payment, tax_year: 2026, value: {supported_person_id: "@parent_p", support_period: {start: 2026-01-01, end: 2026-12-31}, payment_period: {start: 2026-01-05, end: 2026-12-05}, amount: "3600.00"}}
+        - {id: "@means_1", kind: maintenance_means, tax_year: 2026, value: {tax_paid: "0.00", tax_refunded: "412.00"}}

@@ -187,7 +187,7 @@ def _vorsatz(year: int, tax_number: str) -> str:
           <AbsOrt>München</AbsOrt>
           <Copyright>Hausbuch</Copyright>
           <OrdNrArt>S</OrdNrArt>
-          <Rueckuebermittlung><Bescheid>1</Bescheid></Rueckuebermittlung>
+          <Rueckuebermittlung><Bescheid>1</Bescheid><ArtRueckuebermittlung>INTERNET</ArtRueckuebermittlung></Rueckuebermittlung>
         </Vorsatz>"""
 
 

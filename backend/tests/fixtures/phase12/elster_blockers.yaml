@@ -105,10 +105,18 @@ cases:
     recorded_waivers: [extraordinary]
 
   - name: maintenance_yes_blocks_until_waived
+    # D707 (7'): only while no supported person is typed (step 2c builds the form).
     year:
       answers: {household.maintenance: "yes"}
     blockers: [elster.form_planned]
     waivable: {elster.form_planned: maintenance}
+
+  - name: maintenance_yes_with_a_person_typed_is_built
+    # The form is built; its gaps are the builder's (build_issues), not a planned form.
+    year:
+      answers: {household.maintenance: "yes"}
+      supported_persons: 1
+    blockers: []
 
   - name: prepayments_never_block
     year:

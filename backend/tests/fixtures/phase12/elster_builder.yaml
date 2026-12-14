@@ -272,6 +272,15 @@ cases:
       - {key: training.reimbursed}
     issues: []
 
+  - name: electronic_notice_goes_with_internet
+    # Q-O438 (a), ERiC message 10150: an electronic notice (Bescheid 1) carries the delivery
+    # kind „INTERNET“.
+    household: one_owner_no_pay
+    present:
+      - {key: vorsatz.notice_online, value: true}
+      - {key: vorsatz.notice_kind, value: INTERNET}
+    issues: []
+
   - name: trips_as_phase_4b_counts_them
     # D705 (3): the rows and days are exactly phase 4b's Trips.lines() set: the trip paid back
     # in full is no cost and is left out (no row, no days). Line 82's breakfast cut counts only
@@ -545,3 +554,291 @@ cases:
       - {key: sa.donations, part: row, row_field: amount, row: 1, value: "150.00"}
     issues:
       - {code: elster.gap, params: {form: SA, key: sa.donations, field: label, reason: charset, row: "1"}}
+
+  # --- Step 2c, Anlage Unterhalt (D707 as built). The household maintenance_parent: facts/5 is
+  # the supported person, facts/6 the payment, facts/7 the Opfergrenze row (maintenance_means).
+
+  - name: maintenance_parent
+    # One household block with one person: the address and size (lines 10, 12), the payment
+    # (13–15, whole euros up), the person (19–21), every yes/no box answered „Nein“ (23–31,
+    # 45), the refund on line 8 (down); the tax paid of 0 is left out (format G).
+    household: maintenance_parent
+    golden: maintenance_parent.xml
+    present:
+      - {key: supported.address, instance: 1, value: "Lindenweg 3, 54321 Beispielstadt"}
+      - {key: supported.household_size, instance: 1, value: "1"}
+      - {key: maintenance.payments, part: row, row_field: support_period, instance: 1, row: 1, value: "2026-01-01/2026-12-31"}
+      - {key: maintenance.payments, part: row, row_field: period, instance: 1, row: 1, value: "2026-01-05/2026-12-05"}
+      - {key: maintenance.payments, part: row, row_field: amount, instance: 1, row: 1, value: "3600.00"}
+      - {key: supported.relationship, instance: 1, value: Mutter}
+      - {key: supported.lived_in_household, instance: 1, value: false}
+      - {key: supported.others_contributed, instance: 1, value: false}
+      - {key: maintenance.tax_refunded, value: "412.00"}
+    absent:
+      - {key: maintenance.tax_paid}
+      - {key: supported.country}
+    issues: []
+
+  - name: maintenance_none_places_nothing
+    # No supported person: no Anlage Unterhalt, and no Opfergrenze block (rule 100120044).
+    household: joint_two_employees_one_flat
+    absent:
+      - {key: supported.address}
+      - {key: maintenance.tax_refunded}
+    issues: []
+
+  - name: maintenance_unanswered_box_is_an_open_question
+    # D707 (3): every yes/no box is the person's answer, never proposed.
+    household: maintenance_parent
+    set:
+      facts/5/value/lived_in_household: null
+      facts/5/value/others_contributed: null
+    absent:
+      - {key: supported.lived_in_household}
+    issues:
+      - {code: elster.questions_open, params: {key: supported_person.lived_in_household, instance: "1"}}
+      - {code: elster.questions_open, params: {key: supported_person.others_contributed, instance: "1"}}
+
+  - name: maintenance_yes_box_with_its_period
+    # A „Ja“ with a period (not the whole year) is placed with it (lines 23, 24).
+    household: maintenance_parent
+    set:
+      facts/5/value/kindergeld_claim: true
+      facts/5/value/kindergeld_claim_period: {start: 2026-01-01, end: 2026-06-30}
+    present:
+      - {key: supported.kindergeld_claim, instance: 1, value: true}
+      - {key: supported.kindergeld_claim_period, instance: 1, value: "2026-01-01/2026-06-30"}
+    issues: []
+
+  - name: maintenance_idnr_missing_in_germany_is_a_gap
+    # ERiC rule 100120098: a person living in Germany needs the identification number.
+    household: maintenance_parent
+    set:
+      supported_persons/0/identity/idnr: null
+    absent:
+      - {key: supported.idnr}
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: supported.idnr, instance: "1", field: supported_person.idnr}}
+
+  - name: maintenance_abroad_needs_the_declaration_not_the_idnr
+    # A person abroad (line 11): no identification number needed (rule 100120099 is a hint),
+    # the needs declaration (line 30) is asked (rule 309001).
+    household: maintenance_parent
+    set:
+      supported_persons/0/identity/idnr: null
+      facts/5/value/country: Polen
+    present:
+      - {key: supported.country, instance: 1, value: Polen}
+    issues:
+      - {code: elster.questions_open, params: {key: supported_person.needs_declaration, instance: "1"}}
+
+  - name: maintenance_abroad_with_the_declaration
+    household: maintenance_parent
+    set:
+      facts/5/value/country: Polen
+      facts/5/value/needs_declaration: true
+    present:
+      - {key: supported.needs_declaration, instance: 1, value: true}
+    issues: []
+
+  - name: maintenance_idnr_of_an_owner_is_a_gap
+    # ERiC rule 100120046: the person's number may never be an owner's.
+    household: maintenance_parent
+    set:
+      supported_persons/0/identity/idnr: "{IDNR_A}"
+    absent:
+      - {key: supported.idnr}
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: supported.idnr, instance: "1", field: supported_person.idnr, reason: owner_idnr}}
+
+  - name: maintenance_name_birth_occupation_all_or_none
+    # ERiC rule 100120001: name, birth date and „Beruf, Familienstand“ together.
+    household: maintenance_parent
+    set:
+      supported_persons/0/identity/occupation: null
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: supported.occupation, instance: "1", field: supported_person.occupation}}
+
+  - name: maintenance_household_address_and_size_needed
+    # ERiC rules 300000 and 300325.
+    household: maintenance_parent
+    set:
+      supported_persons/0/identity/address: null
+      facts/5/value/household_size: null
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: supported.address, instance: "1", field: supported_person.address}}
+      - {code: elster.gap, params: {form: ESt1A_U, key: supported.household_size, instance: "1"}}
+
+  - name: maintenance_ground_or_relationship_needed
+    # ERiC rule 301610: a legal ground (lines 25–28) answered „Ja“ or the relationship (21).
+    household: maintenance_parent
+    set:
+      facts/5/value/relationship: null
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: supported.relationship, instance: "1"}}
+
+  - name: maintenance_ground_instead_of_relationship
+    household: maintenance_parent
+    set:
+      facts/5/value/relationship: null
+      facts/5/value/divorced_spouse: true
+    present:
+      - {key: supported.divorced_spouse, instance: 1, value: true}
+    absent:
+      - {key: supported.relationship}
+    issues: []
+
+  - name: maintenance_without_payment_is_a_gap
+    # ERiC rule 300131: a household block needs a payment and its period.
+    household: maintenance_parent
+    set:
+      facts/6/withdrawn: true
+      facts/6/supersedes_id: "@payment_p"
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: maintenance.payments, instance: "1"}}
+
+  - name: maintenance_cash_payment_not_placed
+    # D707 (2'): a payment in cash does not count; it is a gap and not placed.
+    household: maintenance_parent
+    append:
+      facts:
+        - {id: "@payment_cash", kind: maintenance_payment, tax_year: 2026, value: {supported_person_id: "@parent_p", support_period: {start: 2026-01-01, end: 2026-12-31}, payment_period: {start: 2026-12-20, end: 2026-12-20}, amount: "500.00", cash: true}}
+    absent:
+      - {key: maintenance.payments, part: row, row_field: amount, instance: 1, row: 2}
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: maintenance.cash, instance: "1"}}
+
+  - name: maintenance_payments_of_another_person_not_placed
+    # A payment names its person's first row; another person's payment stays out of the block.
+    household: maintenance_parent
+    append:
+      facts:
+        - {id: "@payment_other", kind: maintenance_payment, tax_year: 2026, value: {supported_person_id: "@someone_else", support_period: {start: 2026-01-01, end: 2026-12-31}, payment_period: {start: 2026-02-01, end: 2026-02-01}, amount: "200.00"}}
+    absent:
+      - {key: maintenance.payments, part: row, row_field: amount, instance: 1, row: 2}
+    issues: []
+
+  - name: maintenance_health_insurance_placed
+    # Lines 41, 42 (D707 (5)): basic health and care insurance within the payments.
+    household: maintenance_parent
+    set:
+      facts/5/value/health_insurance: "1200.00"
+      facts/5/value/sick_pay_share: "0.00"
+    present:
+      - {key: supported.health_insurance, instance: 1, value: "1200.00"}
+    absent:
+      - {key: supported.sick_pay_share}
+    issues: []
+
+  - name: maintenance_health_insurance_above_payments_is_a_gap
+    # ERiC rule 100190019: the insurance is part of the payments, never more.
+    household: maintenance_parent
+    set:
+      facts/5/value/health_insurance: "4000.00"
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: supported.health_insurance, instance: "1", reason: above_payments}}
+
+  - name: maintenance_assets_yes_with_value
+    # Line 29 (rule 300510): assets above the limit with their value and period.
+    household: maintenance_parent
+    set:
+      facts/5/value/assets_above_limit: true
+      facts/5/value/assets: [{period: {start: 2026-01-01, end: 2026-12-31}, value: "20000.00"}]
+    present:
+      - {key: supported.assets, part: row, row_field: value, instance: 1, row: 1, value: "20000.00"}
+      - {key: supported.assets, part: row, row_field: period, instance: 1, row: 1, value: "2026-01-01/2026-12-31"}
+    issues: []
+
+  - name: maintenance_assets_yes_without_value_is_a_gap
+    household: maintenance_parent
+    set:
+      facts/5/value/assets_above_limit: true
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: supported.assets, instance: "1"}}
+
+  - name: maintenance_income_rows
+    # Lines 31–40 (rule 100120092): „Ja“ with its rows, each period and amount together; the
+    # pension's taxable part and costs with it.
+    household: maintenance_parent
+    set:
+      facts/5/value/has_income: true
+      facts/5/value/income:
+        - {kind: pension, period: {start: 2026-01-01, end: 2026-12-31}, amount: "7200.00", taxable_part: "5904.00", costs: "102.00"}
+        - {kind: wages, period: {start: 2026-03-01, end: 2026-05-31}, amount: "1500.00"}
+    present:
+      - {key: supported.has_income, instance: 1, value: true}
+      - {key: supported.income_pension, part: row, row_field: amount, instance: 1, row: 1, value: "7200.00"}
+      - {key: supported.income_pension, part: row, row_field: taxable_part, instance: 1, row: 1, value: "5904.00"}
+      - {key: supported.income_pension, part: row, row_field: period, instance: 1, row: 1, value: "2026-01-01/2026-12-31"}
+      - {key: supported.income_wages, part: row, row_field: amount, instance: 1, row: 1, value: "1500.00"}
+    issues: []
+
+  - name: maintenance_income_yes_without_rows_is_a_gap
+    # ERiC rule 100120093.
+    household: maintenance_parent
+    set:
+      facts/5/value/has_income: true
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: supported.income, instance: "1"}}
+
+  - name: maintenance_others_contributed_with_their_rows
+    # Lines 45–49: a contributor's name and address from the identity, the period and amount
+    # from the fact, by position.
+    household: maintenance_parent
+    set:
+      facts/5/value/others_contributed: true
+      facts/5/value/contributions: [{period: {start: 2026-01-01, end: 2026-12-31}, amount: "1200.00"}]
+      supported_persons/0/identity/contributors: ["Muster, Pia, Ahornweg 5, 54321 Beispielstadt"]
+    present:
+      - {key: supported.contributions, part: row, row_field: name_address, instance: 1, row: 1, value: "Muster, Pia, Ahornweg 5, 54321 Beispielstadt"}
+      - {key: supported.contributions, part: row, row_field: amount, instance: 1, row: 1, value: "1200.00"}
+    issues: []
+
+  - name: maintenance_contributor_without_name_is_a_gap
+    # Rule 301810: name and address, amount and period together.
+    household: maintenance_parent
+    set:
+      facts/5/value/others_contributed: true
+      facts/5/value/contributions: [{period: {start: 2026-01-01, end: 2026-12-31}, amount: "1200.00"}]
+    absent:
+      - {key: supported.contributions, part: row, row_field: amount}
+    issues:
+      - {code: elster.gap, params: {form: ESt1A_U, key: supported.contributions, instance: "1", field: supported_person.contributors}}
+
+  - name: maintenance_means_missing_is_open_with_the_proposal
+    # D707 (6'): without the Opfergrenze row the question is open and carries the proposal
+    # code read from the booked Finanzamt lines (cents); nothing of it is placed.
+    household: maintenance_parent
+    set:
+      facts/7/withdrawn: true
+      facts/7/supersedes_id: "@means_1"
+      means_proposal: {tax_paid: "250.00", tax_refunded: "412.37", allocation_ids: ["@alloc_fa_1", "@alloc_fa_2"]}
+    absent:
+      - {key: maintenance.tax_refunded}
+    issues:
+      - {code: elster.questions_open, params: {key: household.maintenance_means, proposed_paid: "250.00", proposed_refunded: "412.37"}}
+
+  - name: maintenance_means_tax_free_receipt_label_and_amount
+    # Line 9 (rule 61): the label and the amount together.
+    household: maintenance_parent
+    set:
+      facts/7/value/tax_free_label: Elterngeld
+      facts/7/value/tax_free_amount: "3000.00"
+    present:
+      - {key: maintenance.tax_free_label, value: Elterngeld}
+      - {key: maintenance.tax_free_amount, value: "3000.00"}
+    issues: []
+
+  - name: maintenance_shared_household_planned
+    # D707 (4'): two persons at the same typed address share a household block; not built.
+    household: maintenance_parent
+    append:
+      facts:
+        - {id: "@parent_q", kind: supported_person, tax_year: 2026, value: {household_size: 2, relationship: Vater, lived_in_household: false, kindergeld_claim: false, divorced_spouse: false, spouse_abroad: false, parent_of_young_child: false, public_means_cut: false, assets_above_limit: false, has_income: false, others_contributed: false}}
+        - {id: "@payment_q", kind: maintenance_payment, tax_year: 2026, value: {supported_person_id: "@parent_q", support_period: {start: 2026-01-01, end: 2026-12-31}, payment_period: {start: 2026-01-05, end: 2026-12-05}, amount: "1200.00"}}
+      supported_persons:
+        - person_input_id: "@parent_q"
+          identity_id: "@identity_q"
+          identity: {idnr: "{IDNR_C}", name: "Muster, Paul", birth_date: 1954-07-01, occupation: "Rentner, verheiratet", address: "Lindenweg 3, 54321 Beispielstadt"}
+    issues:
+      - {code: elster.form_planned, params: {key: supported_person.shared_household}}

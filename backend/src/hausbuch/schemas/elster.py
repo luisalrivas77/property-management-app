@@ -22,9 +22,9 @@ from enum import StrEnum
 from typing import Annotated, Literal, Self, get_args
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
-from .common import Money, Schema, TaxYear
+from .common import Money, NonNegativeMoney, Schema, TaxYear
 from .employment import AnlageNDraft, ReturnInputFact
 from .tax import AnlageVDraft, SourceKind, SourceRef
 
@@ -60,12 +60,11 @@ FORMS_OF_THE_RETURN: frozenset[ElsterForm] = frozenset(
         ElsterForm.SA,
         ElsterForm.HA_35A,
         ElsterForm.KIND,
+        ElsterForm.EST1A_U,  # step 2c (D707)
     }
 )
 # D703: the forms Q-O420 adds, built in step 2b.
-FORMS_PLANNED: frozenset[ElsterForm] = frozenset(
-    {ElsterForm.AGB, ElsterForm.AV, ElsterForm.EST1A_U}
-)
+FORMS_PLANNED: frozenset[ElsterForm] = frozenset({ElsterForm.AGB, ElsterForm.AV})
 
 FormRepeat = Literal["once", "per_owner", "per_property", "per_child"]
 # How often a form occurs in one return (the Jahresdokumentation's „max. lfd. Nr.“).
@@ -137,7 +136,10 @@ ROW_FIELD = r"^[a-z][a-z_]{1,30}$"
 # `once`: one per return; `per_owner`: a context that repeats per person (with ELSTER's
 # Person index) or a form one per owner (Anlage N); `per_property` and `per_child`: the
 # form's instances; `per_row`: a row of a block.
-FieldRepeat = Literal["once", "per_owner", "per_property", "per_child", "per_row"]
+# per_supported_person: one household block of Anlage Unterhalt per supported person (D707)
+FieldRepeat = Literal[
+    "once", "per_owner", "per_property", "per_child", "per_supported_person", "per_row"
+]
 # A whole-euro field rounds as the draft's line does (phase 3 D60: income down, costs up);
 # every other type writes the value as it is.
 Rounding = Literal["down", "up", "none"]
@@ -192,6 +194,15 @@ class IdentityField(StrEnum):
     CHILD_FAMILIENKASSE = "child.familienkasse"
     CHILD_RELATION_A = "child.relation_a"  # the form's code: leiblich, Adoptiv-, Pflegekind
     CHILD_RELATION_B = "child.relation_b"
+    # Phase 12 D707 (step 2c): a supported person's identifying answers (Anlage Unterhalt)
+    SUPPORTED_IDNR = "supported_person.idnr"
+    SUPPORTED_NAME = "supported_person.name"  # „Name, Vorname“ (line 19)
+    SUPPORTED_BIRTH_DATE = "supported_person.birth_date"
+    SUPPORTED_DEATH_DATE = "supported_person.death_date"
+    SUPPORTED_OCCUPATION = "supported_person.occupation"  # „Beruf, Familienstand“ (line 20)
+    SUPPORTED_ADDRESS = "supported_person.address"  # the household's address (line 10)
+    SUPPORTED_SPOUSE_NAME = "supported_person.spouse_name"  # line 22
+    SUPPORTED_CONTRIBUTORS = "supported_person.contributors"  # line 46, by position
 
 
 class DerivedValue(StrEnum):
@@ -240,6 +251,8 @@ class DerivedValue(StrEnum):
     # D706 (1): Anlage N line 66, the tax-free reimbursement of training costs, 0 beside the
     # training rows (phase 4b's amounts are net of it)
     TRAINING_REIMBURSED = "training_reimbursed"
+    # D707: the supported person's identification number, never an owner's (rule 100120046)
+    SUPPORTED_IDNR = "supported_idnr"
     # Σ over the owner's business trips (TripDetail): days of more than 8 hours, arrival and
     # departure days, days of 24 hours, the breakfast cut
     TRIP_DAY_TRIP_DAYS = "trip_day_trip_days"
@@ -300,6 +313,9 @@ class ElsterField(Schema):
     # A row sent only together with its block's sum, which is e-Daten: when the sum is left to
     # the Finanzamt, the rows are too (ERiC rule 724 refuses rows without their sum).
     with_edaten_sum: bool = False
+    # A row repeating at a context segment above its own (Anlage Unterhalt's Ek_ns_A holds Br_AL
+    # and VBez): the segment its rows are numbered at; None, the context's last segment.
+    row_at: str | None = Field(default=None, pattern=r"^[A-Za-z][A-Za-z0-9_]*$")
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -314,8 +330,16 @@ class ElsterField(Schema):
             form_repeat = FORM_REPEAT[self.form]
             if form_repeat != "once" and self.repeat != form_repeat:
                 problems.append(f"a field of {self.form.value} repeats {form_repeat}")
-            if form_repeat == "once" and self.repeat not in ("once", "per_owner"):
+            if (
+                form_repeat == "once"
+                and self.repeat not in ("once", "per_owner")
+                and not (self.repeat == "per_supported_person" and self.form is ElsterForm.EST1A_U)
+            ):
                 problems.append(f"a field of {self.form.value} repeats once or per_owner")
+        if self.row_at is not None and (
+            self.part != "row" or self.row_at not in self.context.split("/")
+        ):
+            problems.append("row_at names a segment of a row's context")
         if (self.rounding != "none") != (self.type == "euro_whole"):
             problems.append("a whole-euro field rounds down or up, no other field rounds")
         if self.codes is not None and self.type != "code":
@@ -565,11 +589,35 @@ class ChildIdentity(Schema):
     relation_b: str | None = Field(default=None, pattern=r"^[0-9]$")
 
 
-IdentitySubject = Literal["owner", "household", "child"]
+class SupportedPersonIdentity(Schema):
+    """One supported person's identifying values (subject supported_person, keyed by the
+    person's first `supported_person` return_input row, D707): what Anlage Unterhalt asks of the
+    person and of third parties (a spouse living there, the other contributors' „Name,
+    Anschrift“ by position with the fact's contributions)."""
+
+    idnr: str | None = Field(default=None, pattern=IDNR)
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    birth_date: date | None = None
+    death_date: date | None = None
+    occupation: str | None = Field(default=None, min_length=1, max_length=120)
+    address: str | None = Field(default=None, min_length=1, max_length=200)
+    spouse_name: str | None = Field(default=None, min_length=1, max_length=120)
+    contributors: list[str] = Field(default_factory=list, max_length=6)
+
+    @field_validator("contributors")
+    @classmethod
+    def _names(cls, value: list[str]) -> list[str]:
+        if any(not 1 <= len(v.strip()) <= 200 for v in value):
+            raise ValueError("a contributor's name and address has 1 to 200 characters")
+        return value
+
+
+IdentitySubject = Literal["owner", "household", "child", "supported_person"]
 IDENTITY_MODELS: dict[str, type[Schema]] = {
     "owner": OwnerIdentity,
     "household": HouseholdIdentity,
     "child": ChildIdentity,
+    "supported_person": SupportedPersonIdentity,
 }
 
 
@@ -1023,6 +1071,31 @@ class ChildFiling(Schema):
     period_to: date
 
 
+class SupportedPersonFiling(Schema):
+    """One supported person (D707): the first row of the person's chain (through corrections
+    and the years it was carried; the payments name it and the identity is keyed by it), and
+    the identity."""
+
+    person_input_id: UUID
+    # the year's current supported_person row; None: the first row itself
+    input_id: UUID | None = None
+    identity_id: UUID | None = None
+    identity: SupportedPersonIdentity = SupportedPersonIdentity()
+
+    @property
+    def year_input_id(self) -> UUID:
+        return self.input_id or self.person_input_id
+
+
+class MeansProposal(Schema):
+    """The Opfergrenze's tax lines as code reads them from the year's confirmed booked
+    Finanzamt lines (D707 (6'), Q-O439 (a)): a proposal a person confirms, never placed."""
+
+    tax_paid: NonNegativeMoney
+    tax_refunded: NonNegativeMoney
+    allocation_ids: list[UUID] = Field(default_factory=list)
+
+
 class HouseholdFiling(Schema):
     identity_id: UUID | None = None
     identity: HouseholdIdentity = HouseholdIdentity()
@@ -1045,6 +1118,8 @@ class ElsterBuildInputs(Schema):
     owners: list[OwnerFiling] = Field(min_length=1, max_length=2)
     properties: list[PropertyFiling] = Field(default_factory=list)
     children: list[ChildFiling] = Field(default_factory=list)
+    supported_persons: list[SupportedPersonFiling] = Field(default_factory=list, max_length=99)
+    means_proposal: MeansProposal | None = None  # D707 (6'): None, no booked line
     facts: list[ReturnInputFact] = Field(default_factory=list)
     answers: list[FilingAnswer] = Field(default_factory=list)  # household and owner questions
 
@@ -1131,6 +1206,8 @@ class ElsterCheckInputs(Schema):
     waivers: list[AnyWaiverKey]
     # per owner: an other_expense row of class job_move is recorded for the year (D703)
     job_move_recorded: dict[Person, bool]
+    # D707 (7'): the supported persons typed for the year (Anlage Unterhalt is built)
+    supported_persons: int = Field(ge=0)
     mapping_status: Literal["provisional", "final"]
     rule_files_provisional: bool
     insurance: dict[Person, Literal["statutory", "private"]]

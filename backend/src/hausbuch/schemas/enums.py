@@ -532,6 +532,12 @@ class ReturnInputKind(StrEnum):
     # Phase 4b D398 (7 Dec 2026, amends D107): one business trip not or partly reimbursed;
     # owner-scoped, yearly, never carried (migration 0065)
     BUSINESS_TRIP = "business_trip"
+    # Phase 12 D707 (step 2c, migration 0080), household-scoped: one supported person's answers
+    # of a year (carried as a proposal, Q-O440 (a)), one maintenance payment period (lines
+    # 13–15) and the Opfergrenze block (lines 4–9, one per year); the last two never carried
+    SUPPORTED_PERSON = "supported_person"
+    MAINTENANCE_PAYMENT = "maintenance_payment"
+    MAINTENANCE_MEANS = "maintenance_means"
 
 
 # The household-scoped kinds (owner_id NULL); every other kind names its owner. Migration
@@ -542,6 +548,9 @@ HOUSEHOLD_KINDS = frozenset(
         ReturnInputKind.CHILDCARE_COST,
         ReturnInputKind.HOUSEHOLD_SERVICES,
         ReturnInputKind.SPECIAL_EXPENSE,
+        ReturnInputKind.SUPPORTED_PERSON,
+        ReturnInputKind.MAINTENANCE_PAYMENT,
+        ReturnInputKind.MAINTENANCE_MEANS,
     }
 )
 # Read with tax_year <= Y and not ended, never copied into a later year (D97, D110). A
@@ -557,6 +566,8 @@ NOT_CARRIED_KINDS = frozenset(
         ReturnInputKind.TRAINING,
         ReturnInputKind.NO_PAY,
         ReturnInputKind.BUSINESS_TRIP,
+        ReturnInputKind.MAINTENANCE_PAYMENT,
+        ReturnInputKind.MAINTENANCE_MEANS,
     }
 )
 # One current row per owner and year (the "one current answer" rule; payslip: per owner,
@@ -569,6 +580,7 @@ ONE_PER_OWNER_AND_YEAR = frozenset(
         ReturnInputKind.OTHER_INSURANCE,
         ReturnInputKind.VORSORGE_OVERRIDE,
         ReturnInputKind.NO_PAY,
+        ReturnInputKind.MAINTENANCE_MEANS,  # per household (phase 12 D707); two are a gap
     }
 )
 

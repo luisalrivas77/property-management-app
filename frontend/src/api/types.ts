@@ -6604,6 +6604,15 @@ export interface components {
                 [key: string]: number;
             } | null;
         };
+        /**
+         * AssetsRow
+         * @description Line 29: the assets' value while above the limit, and that period (up to three).
+         */
+        AssetsRow: {
+            period: components["schemas"]["DatePeriod"];
+            /** Value */
+            value: string;
+        };
         /** AssociationFact */
         AssociationFact: {
             /** Name */
@@ -9179,6 +9188,20 @@ export interface components {
          */
         ConnectionState: "ok" | "refused" | "failed" | "running" | "waiting" | "never";
         /**
+         * Contribution
+         * @description Lines 46–49: what another person paid (their name and address are the identity's
+         *     `contributors`, by position).
+         */
+        Contribution: {
+            period: components["schemas"]["DatePeriod"];
+            /** Amount */
+            amount: string;
+            /** Health Insurance */
+            health_insurance?: string | null;
+            /** Sick Pay Share */
+            sick_pay_share?: string | null;
+        };
+        /**
          * CostLevel
          * @description The flat's costs per month in force on `as_of`: one rate per FLAT_RATE_CATEGORIES, in that
          *     order; `betrkv` is the sum of the three BetrKV rates (electricity left out), None when one
@@ -9616,6 +9639,23 @@ export interface components {
              * Format: date
              */
             new_date: string;
+        };
+        /**
+         * DatePeriod
+         * @description A period within one year, as ELSTER's TT.MM-TT.MM fields take it; its text is
+         *     `start/end` (the builder's form of a period).
+         */
+        DatePeriod: {
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
         };
         /**
          * DatedFlow
@@ -15598,6 +15638,54 @@ export interface components {
          */
         LotSource: "acquisition" | "reward" | "transfer" | "unknown";
         /**
+         * MaintenanceMeansFact
+         * @description The Opfergrenze block (return_input kind maintenance_means, one per household and year,
+         *     D707 (6'), Q-O439 (a)): the household's own tax-free receipts and the income tax (with
+         *     church tax and Soli) paid and refunded in the year. The tax lines are proposed from the
+         *     booked Finanzamt lines (`allocation_ids` names them) and confirmed by saving the row.
+         */
+        MaintenanceMeansFact: {
+            /** Training Aid */
+            training_aid?: string | null;
+            /** Social Benefits */
+            social_benefits?: string | null;
+            /** Other Receipts */
+            other_receipts?: string | null;
+            /** Tax Paid */
+            tax_paid: string;
+            /** Tax Refunded */
+            tax_refunded: string;
+            /** Tax Free Label */
+            tax_free_label?: string | null;
+            /** Tax Free Amount */
+            tax_free_amount?: string | null;
+            /** Allocation Ids */
+            allocation_ids?: string[];
+        };
+        /**
+         * MaintenancePaymentFact
+         * @description One maintenance payment period (return_input kind maintenance_payment, D707 (2)): the
+         *     person it went to (their first `supported_person` row), the support period, the period
+         *     from the first to the last payment and the amount. Cash does not count (marked, it is a
+         *     gap and not placed).
+         */
+        MaintenancePaymentFact: {
+            /**
+             * Supported Person Id
+             * Format: uuid
+             */
+            supported_person_id: string;
+            support_period: components["schemas"]["DatePeriod"];
+            payment_period: components["schemas"]["DatePeriod"];
+            /** Amount */
+            amount: string;
+            /**
+             * Cash
+             * @default false
+             */
+            cash: boolean;
+        };
+        /**
          * ManagementContractExtraction
          * @description Verwaltervertrag (contract / management_contract, D130): a Mietverwaltungsvertrag with
          *     the household's letting manager, or the WEG's Verwaltervertrag. Proposes typing and
@@ -20385,7 +20473,7 @@ export interface components {
             /** Document Id */
             document_id?: string | null;
             /** Value */
-            value: components["schemas"]["WageCertificate"] | components["schemas"]["Payslip"] | components["schemas"]["CommuteFact"] | components["schemas"]["HomeOfficeFact"] | components["schemas"]["WorkRoomFact"] | components["schemas"]["EquipmentFact"] | components["schemas"]["TelecomFact"] | components["schemas"]["AssociationFact"] | components["schemas"]["TrainingFact"] | components["schemas"]["OtherExpenseFact"] | components["schemas"]["OtherInsuranceFact"] | components["schemas"]["ReplacementFact"] | components["schemas"]["VorsorgeOverride"] | components["schemas"]["ChildFact"] | components["schemas"]["ChildcareFact"] | components["schemas"]["HouseholdServicesFact"] | components["schemas"]["SpecialExpenseFact"] | components["schemas"]["NoPayFact"] | components["schemas"]["BusinessTripFact"];
+            value: components["schemas"]["WageCertificate"] | components["schemas"]["Payslip"] | components["schemas"]["CommuteFact"] | components["schemas"]["HomeOfficeFact"] | components["schemas"]["WorkRoomFact"] | components["schemas"]["EquipmentFact"] | components["schemas"]["TelecomFact"] | components["schemas"]["AssociationFact"] | components["schemas"]["TrainingFact"] | components["schemas"]["OtherExpenseFact"] | components["schemas"]["OtherInsuranceFact"] | components["schemas"]["ReplacementFact"] | components["schemas"]["VorsorgeOverride"] | components["schemas"]["ChildFact"] | components["schemas"]["ChildcareFact"] | components["schemas"]["HouseholdServicesFact"] | components["schemas"]["SpecialExpenseFact"] | components["schemas"]["NoPayFact"] | components["schemas"]["BusinessTripFact"] | components["schemas"]["SupportedPersonFact"] | components["schemas"]["MaintenancePaymentFact"] | components["schemas"]["MaintenanceMeansFact"];
             /** Note */
             note?: string | null;
             /** Supersedes Id */
@@ -20433,7 +20521,7 @@ export interface components {
             /** Document Id */
             document_id?: string | null;
             /** Value */
-            value: components["schemas"]["WageCertificate"] | components["schemas"]["Payslip"] | components["schemas"]["CommuteFact"] | components["schemas"]["HomeOfficeFact"] | components["schemas"]["WorkRoomFact"] | components["schemas"]["EquipmentFact"] | components["schemas"]["TelecomFact"] | components["schemas"]["AssociationFact"] | components["schemas"]["TrainingFact"] | components["schemas"]["OtherExpenseFact"] | components["schemas"]["OtherInsuranceFact"] | components["schemas"]["ReplacementFact"] | components["schemas"]["VorsorgeOverride"] | components["schemas"]["ChildFact"] | components["schemas"]["ChildcareFact"] | components["schemas"]["HouseholdServicesFact"] | components["schemas"]["SpecialExpenseFact"] | components["schemas"]["NoPayFact"] | components["schemas"]["BusinessTripFact"];
+            value: components["schemas"]["WageCertificate"] | components["schemas"]["Payslip"] | components["schemas"]["CommuteFact"] | components["schemas"]["HomeOfficeFact"] | components["schemas"]["WorkRoomFact"] | components["schemas"]["EquipmentFact"] | components["schemas"]["TelecomFact"] | components["schemas"]["AssociationFact"] | components["schemas"]["TrainingFact"] | components["schemas"]["OtherExpenseFact"] | components["schemas"]["OtherInsuranceFact"] | components["schemas"]["ReplacementFact"] | components["schemas"]["VorsorgeOverride"] | components["schemas"]["ChildFact"] | components["schemas"]["ChildcareFact"] | components["schemas"]["HouseholdServicesFact"] | components["schemas"]["SpecialExpenseFact"] | components["schemas"]["NoPayFact"] | components["schemas"]["BusinessTripFact"] | components["schemas"]["SupportedPersonFact"] | components["schemas"]["MaintenancePaymentFact"] | components["schemas"]["MaintenanceMeansFact"];
             /** Note */
             note?: string | null;
             /** Supersedes Id */
@@ -20509,7 +20597,7 @@ export interface components {
             /** Document Id */
             document_id?: string | null;
             /** Value */
-            value: components["schemas"]["WageCertificate"] | components["schemas"]["Payslip"] | components["schemas"]["CommuteFact"] | components["schemas"]["HomeOfficeFact"] | components["schemas"]["WorkRoomFact"] | components["schemas"]["EquipmentFact"] | components["schemas"]["TelecomFact"] | components["schemas"]["AssociationFact"] | components["schemas"]["TrainingFact"] | components["schemas"]["OtherExpenseFact"] | components["schemas"]["OtherInsuranceFact"] | components["schemas"]["ReplacementFact"] | components["schemas"]["VorsorgeOverride"] | components["schemas"]["ChildFact"] | components["schemas"]["ChildcareFact"] | components["schemas"]["HouseholdServicesFact"] | components["schemas"]["SpecialExpenseFact"] | components["schemas"]["NoPayFact"] | components["schemas"]["BusinessTripFact"];
+            value: components["schemas"]["WageCertificate"] | components["schemas"]["Payslip"] | components["schemas"]["CommuteFact"] | components["schemas"]["HomeOfficeFact"] | components["schemas"]["WorkRoomFact"] | components["schemas"]["EquipmentFact"] | components["schemas"]["TelecomFact"] | components["schemas"]["AssociationFact"] | components["schemas"]["TrainingFact"] | components["schemas"]["OtherExpenseFact"] | components["schemas"]["OtherInsuranceFact"] | components["schemas"]["ReplacementFact"] | components["schemas"]["VorsorgeOverride"] | components["schemas"]["ChildFact"] | components["schemas"]["ChildcareFact"] | components["schemas"]["HouseholdServicesFact"] | components["schemas"]["SpecialExpenseFact"] | components["schemas"]["NoPayFact"] | components["schemas"]["BusinessTripFact"] | components["schemas"]["SupportedPersonFact"] | components["schemas"]["MaintenancePaymentFact"] | components["schemas"]["MaintenanceMeansFact"];
             /** Note */
             note?: string | null;
             /** Supersedes Id */
@@ -20536,7 +20624,7 @@ export interface components {
          *     HOUSEHOLD_KINDS; read per year unless listed in SPANNING_KINDS (D110).
          * @enum {string}
          */
-        ReturnInputKind: "wage_certificate" | "payslip" | "commute" | "home_office" | "work_room" | "work_equipment" | "telecom" | "professional_association" | "training" | "other_expense" | "other_insurance" | "replacement_income" | "vorsorge_override" | "child" | "childcare_cost" | "household_services" | "special_expense" | "no_pay" | "business_trip";
+        ReturnInputKind: "wage_certificate" | "payslip" | "commute" | "home_office" | "work_room" | "work_equipment" | "telecom" | "professional_association" | "training" | "other_expense" | "other_insurance" | "replacement_income" | "vorsorge_override" | "child" | "childcare_cost" | "household_services" | "special_expense" | "no_pay" | "business_trip" | "supported_person" | "maintenance_payment" | "maintenance_means";
         /**
          * ReturnedPartner
          * @description Phase 6 D162 amended (7): the other line of a returned payment booked as such (the
@@ -21910,6 +21998,86 @@ export interface components {
             amount: string;
             /** Items */
             items?: components["schemas"]["AmountItem"][];
+        };
+        /**
+         * SupportedIncomeRow
+         * @description One row of the supported person's income (lines 32–40): its period and amount always
+         *     together (ERiC's rules 303001–304201); the extras only on the rows that have them.
+         */
+        SupportedIncomeRow: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "wages" | "civil_pension" | "pension" | "capital_tariff" | "capital_flat" | "other" | "benefits" | "training_aid" | "costs";
+            period: components["schemas"]["DatePeriod"];
+            /** Amount */
+            amount: string;
+            /** Costs */
+            costs?: string | null;
+            /** Taxable Part */
+            taxable_part?: string | null;
+            /** Basis */
+            basis?: string | null;
+            /** Start Year */
+            start_year?: number | null;
+        };
+        /**
+         * SupportedPersonFact
+         * @description One supported person of a year (return_input kind supported_person, phase 12 D707): the
+         *     answers that identify nobody; the person's name, numbers and addresses are the
+         *     `filer_identity` row of subject supported_person. Every yes/no box is None until a person
+         *     answers it (an open question, never proposed); a box's period and rows go only with its
+         *     „Ja“ (ERiC's rules 100120069–100120091, 301210, 100120002, 301901).
+         */
+        SupportedPersonFact: {
+            /** Household Size */
+            household_size?: number | null;
+            /** Country */
+            country?: string | null;
+            /** Relationship */
+            relationship?: ("Bruder" | "Cousin" | "Cousine" | "Enkel" | "Enkelin" | "Großmutter" | "Großvater" | "Kind" | "Mutter" | "Neffe" | "Nichte" | "Onkel" | "Schwager" | "Schwägerin" | "Schwester" | "Schwiegermutter" | "Schwiegersohn" | "Schwiegertochter" | "Schwiegervater" | "Sohn" | "Stiefkind" | "Stiefmutter" | "Stiefvater" | "Tante" | "Tochter" | "Urenkel" | "Urenkelin" | "Urgroßmutter" | "Urgroßvater" | "Vater") | null;
+            /** Lived In Household */
+            lived_in_household?: boolean | null;
+            lived_in_household_period?: components["schemas"]["DatePeriod"] | null;
+            /** Kindergeld Claim */
+            kindergeld_claim?: boolean | null;
+            kindergeld_claim_period?: components["schemas"]["DatePeriod"] | null;
+            /** Divorced Spouse */
+            divorced_spouse?: boolean | null;
+            divorced_spouse_period?: components["schemas"]["DatePeriod"] | null;
+            /** Spouse Abroad */
+            spouse_abroad?: boolean | null;
+            spouse_abroad_period?: components["schemas"]["DatePeriod"] | null;
+            /** Parent Of Young Child */
+            parent_of_young_child?: boolean | null;
+            parent_of_young_child_period?: components["schemas"]["DatePeriod"] | null;
+            /** Public Means Cut */
+            public_means_cut?: boolean | null;
+            public_means_cut_period?: components["schemas"]["DatePeriod"] | null;
+            /** Assets Above Limit */
+            assets_above_limit?: boolean | null;
+            /** Assets */
+            assets?: components["schemas"]["AssetsRow"][];
+            /** Needs Declaration */
+            needs_declaration?: boolean | null;
+            /** Has Income */
+            has_income?: boolean | null;
+            /** Income */
+            income?: components["schemas"]["SupportedIncomeRow"][];
+            /** Health Insurance */
+            health_insurance?: string | null;
+            /**
+             * Health Insurance Earmarked
+             * @default false
+             */
+            health_insurance_earmarked: boolean;
+            /** Sick Pay Share */
+            sick_pay_share?: string | null;
+            /** Others Contributed */
+            others_contributed?: boolean | null;
+            /** Contributions */
+            contributions?: components["schemas"]["Contribution"][];
         };
         /**
          * Surplus

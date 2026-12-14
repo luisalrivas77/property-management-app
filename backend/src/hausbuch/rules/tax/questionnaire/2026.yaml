@@ -340,9 +340,19 @@ questions:
     scope: household
     topic: household
     question_de: "Zahlt ihr Unterhalt an jemanden außerhalb eures Haushalts, etwa an Eltern oder ein Kind ohne Kindergeld?"
-    why_de: "Unterhalt gehört in die Anlage Unterhalt, die die App noch nicht ausfüllt."
+    why_de: >-
+      Unterhalt gehört in die Anlage Unterhalt: die unterstützte Person, die Zahlungen an sie
+      und, für die Opfergrenze, die im Jahr gezahlte und erstattete Einkommensteuer.
     answer_type: yes_no
-    carry_forward: none
+    # Phase 12 D707 (step 2c): the person is offered again next year (Q-O440 (a)); the
+    # payments and the Opfergrenze row are typed afresh. The estimate does not count §33a yet
+    # (Q-O442 (b)).
+    targets:
+      - {kind: return_input, input_kind: supported_person}
+      - {kind: return_input, input_kind: maintenance_payment}
+      - {kind: return_input, input_kind: maintenance_means}
+      - {kind: reminder, reminder_de: "Die Schätzung zieht den Unterhalt (§33a) noch nicht ab; die Anlage Unterhalt füllt die App für ELSTER aus."}
+    carry_forward: copy
   - key: household.capital_untaxed
     section: haushalt
     scope: household

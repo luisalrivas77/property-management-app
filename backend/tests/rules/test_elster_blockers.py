@@ -34,6 +34,7 @@ def inputs_of(case) -> ElsterCheckInputs:
         open_questions=y.unanswered + y.proposed_unconfirmed,
         waivers=y.waivers,
         job_move_recorded=y.job_move_recorded,
+        supported_persons=y.supported_persons,
         mapping_status=y.mapping_status,
         rule_files_provisional=y.rule_files_provisional,
         insurance=y.insurance,

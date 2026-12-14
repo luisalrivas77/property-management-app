@@ -13,7 +13,8 @@ the builder's gaps and open questions merged in.
   found, and every draft finding (`draft_findings`, D705 (11): a warning of severity `warning`,
   a provisional line, an Anlage N of status `estimate`) until a person waives that one.
 - Claims of a form not built yet (D700, D703): a „yes“ to extraordinary burdens, Riester or
-  maintenance, and an owner's job-related removal with no cost recorded for that owner, each
+  maintenance with no supported person typed (D707 (7'): with one, Anlage Unterhalt is
+  built), and an owner's job-related removal with no cost recorded for that owner, each
   `elster.form_planned` with its waiver key until a person waives it for the year.
 - Private health insurance: the Anlage Vorsorgeaufwand's private block is not mapped.
 - The state: already sent, an outcome unknown, the live switch off, a beta library, no valid
@@ -44,6 +45,7 @@ PLANNED_FORMS: dict[str, WaiverKey] = {
     "household.maintenance": "maintenance",
 }
 JOB_MOVE_QUESTION = "owner.job_move"
+MAINTENANCE_QUESTION = "household.maintenance"
 # D705 (6): the to-do „Lohnsteuerbescheinigung fehlt“, as the builder names it too.
 PAY_UNKNOWN = {"form": "N", "key": "pay.gross", "field": "wage_certificate"}
 
@@ -150,6 +152,8 @@ def check(inputs: ElsterCheckInputs, rule_set: RuleSet) -> list[ElsterIssue]:
 
     # claims of a form not built yet, until waived (D700)
     for key, waiver in PLANNED_FORMS.items():
+        if key == MAINTENANCE_QUESTION and inputs.supported_persons:
+            continue  # D707 (7'): Anlage Unterhalt is built; its gaps are the builder's
         if key in yes and waiver not in inputs.waivers:
             add(_blocker("elster.form_planned", waiver, key=key))
     for person, answered in sorted(owner_yes.items()):

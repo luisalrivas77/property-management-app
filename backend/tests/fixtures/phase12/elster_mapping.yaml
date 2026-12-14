@@ -11,8 +11,8 @@ cases:
   - name: mapping_loads_2026
     year: 2026
     fields_at_least: 200
-    mapped: [Vorsatz, ESt1A, N, V, VOR, SA, HA_35a, Kind]
-    planned: [AgB, AV, ESt1A_U]
+    mapped: [Vorsatz, ESt1A, N, V, VOR, SA, HA_35a, Kind, ESt1A_U]
+    planned: [AgB, AV]
     status: provisional
     source_release: 45.2.6.0
 

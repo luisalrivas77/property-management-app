@@ -39,6 +39,7 @@ base_values: &base
   - {key: vorsatz.copyright, value: "Hausbuch (c) 2026", src: rule}
   - {key: vorsatz.number_kind, value: "S", src: rule}
   - {key: vorsatz.notice_online, value: true, src: rule}
+  - {key: vorsatz.notice_kind, value: INTERNET, src: rule}  # Q-O438 (a): ERiC message 10150
   # ESt 1 A
   - {key: est1a.income_tax_return, value: true, src: rule}
   - {key: owner.birth_date, person: A, value: "1988-04-12", src: identity_a}

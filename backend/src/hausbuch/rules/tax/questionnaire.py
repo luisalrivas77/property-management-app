@@ -32,6 +32,7 @@ from hausbuch.rules.tax.anlage_n.children import child_months
 from hausbuch.rules.tax.anlage_n.equipment import equipment_amount
 from hausbuch.rules.tax.rounding import cents
 from hausbuch.schemas.employment import (
+    SUPPORTED_PERIOD_BOXES,
     AnlageNRuleSet,
     CommuteFact,
     EquipmentFact,
@@ -44,6 +45,7 @@ from hausbuch.schemas.employment import (
     QuestionPrefill,
     ReturnInputCreate,
     ReturnInputFact,
+    SupportedPersonFact,
     carried_allowed,
 )
 from hausbuch.schemas.enums import ReturnInputKind as K
@@ -90,6 +92,27 @@ def shift(value, years: int = 1):
         )
     if isinstance(value, EquipmentFact):
         return value.model_copy(update={"bought_on": _plus_years(value.bought_on, years)})
+    if isinstance(value, SupportedPersonFact):  # phase 12 D707: the lasting answers only
+        return value.model_copy(
+            update={
+                **{f"{b}_period": None for b in SUPPORTED_PERIOD_BOXES},
+                **{
+                    b: None
+                    for b in SUPPORTED_PERIOD_BOXES
+                    if getattr(value, f"{b}_period") is not None  # a part of last year only
+                },
+                "assets_above_limit": None,
+                "assets": [],
+                "needs_declaration": None,
+                "has_income": None,
+                "income": [],
+                "health_insurance": None,
+                "health_insurance_earmarked": False,
+                "sick_pay_share": None,
+                "others_contributed": None,
+                "contributions": [],
+            }
+        )
     return value
 
 
