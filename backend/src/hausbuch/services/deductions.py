@@ -39,7 +39,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from sqlalchemy import Connection, and_, exists, func, insert, or_, select
 
@@ -61,13 +61,14 @@ from hausbuch.rules.tax.deductions.decide import (
     apply_booked_dismissals,
     decide,
     insurance_item_current,
+    line_decided,
     merge_insurance,
     proposal_row,
 )
 from hausbuch.rules.tax.deductions.matchers import candidate_key, find, model_lines
 from hausbuch.rules.tax.questionnaire import reminders
 from hausbuch.rules.tax.return_estimate import return_estimate
-from hausbuch.schemas.booked_inputs import BookedProposal
+from hausbuch.schemas.booked_inputs import BookedLine, BookedProposal
 from hausbuch.schemas.deductions import (
     GROUP_ORDER,
     CandidateCard,
@@ -105,8 +106,8 @@ from .workspace_settings import private_ai_allowed
 
 CANDIDATE_STALE = "deduction.candidate_stale"
 BOOKED_PREFIX = "d293_"  # the deduction_key of a dismissed D293 proposal (§9)
-OPEN_STATES = frozenset({"maybe_covered", "needs_input", "ready"})
-_SHOWN_OPEN = ("maybe_covered", "not_deductible", "needs_input", "ready")
+OPEN_STATES = frozenset({"maybe_covered", "needs_input", "ready", "needs_update"})
+_SHOWN_OPEN = ("maybe_covered", "not_deductible", "needs_input", "ready", "needs_update")
 _PAYEE_KEY_MAX = 200  # group_key holds at most 300 characters (0076)
 
 
@@ -204,24 +205,24 @@ def _stored_one(conn: Connection, key: UUID) -> DeductionCandidate | None:
     return None if row is None else DeductionCandidate.model_validate(row._asdict())
 
 
-def fact_history(conn: Connection) -> dict[UUID, tuple[UUID | None, bool]]:
-    """Every return_input and private_cost row as id → (supersedes_id, withdrawn): a decided
-    candidate's fact followed to its newest row (a correction keeps it, a withdrawal opens
-    the candidate again, D679 (4)). Two small queries, ids only."""
+def fact_history(
+    conn: Connection,
+) -> tuple[dict[UUID, tuple[UUID | None, bool]], dict[UUID, dict]]:
+    """Every return_input and private_cost row as id → (supersedes_id, withdrawn), and every
+    return_input row's value: a decided candidate's fact followed to its newest row (a
+    correction keeps it, a withdrawal opens the candidate again, D679 (4)) and a summed
+    candidate's sum at take-over (D679 (7)). Two queries."""
     r, t = return_input_table.c, tax_input_table.c
-    out = {
-        row.id: (row.supersedes_id, row.withdrawn)
-        for row in conn.execute(select(r.id, r.supersedes_id, r.withdrawn))
-    }
-    out |= {
-        row.id: (row.supersedes_id, row.withdrawn)
-        for row in conn.execute(
-            select(t.id, t.supersedes_id, t.withdrawn).where(
-                t.kind == TaxInputKind.PRIVATE_COST.value
-            )
-        )
-    }
-    return out
+    history: dict[UUID, tuple[UUID | None, bool]] = {}
+    values: dict[UUID, dict] = {}
+    for row in conn.execute(select(r.id, r.supersedes_id, r.withdrawn, r.value)):
+        history[row.id] = (row.supersedes_id, row.withdrawn)
+        values[row.id] = row.value
+    for row in conn.execute(
+        select(t.id, t.supersedes_id, t.withdrawn).where(t.kind == TaxInputKind.PRIVATE_COST.value)
+    ):
+        history[row.id] = (row.supersedes_id, row.withdrawn)
+    return history, values
 
 
 @dataclass
@@ -249,7 +250,7 @@ def read_year(conn: Connection, tax_year: int, *, gde: Decimal | None = None) ->
     catalogue = registry.deductions(tax_year)
     rs = rules_for(tax_year)
     lines = finder_lines(conn, date(tax_year, 1, 1), date(tax_year, 12, 31))
-    found = find(tax_year, catalogue, lines)
+    history, values = fact_history(conn)
     facts = DecideFacts(
         owner_facts=owner_facts(conn, tax_year),
         household_rows=household_rows(conn),
@@ -259,8 +260,10 @@ def read_year(conn: Connection, tax_year: int, *, gde: Decimal | None = None) ->
         rule_set=registry.rule_set_or_latest(tax_year),
         stored=stored_rows(conn, tax_year),
         gde=gde,
-        history=fact_history(conn),
+        history=history,
+        values=values,
     )
+    found = find(tax_year, catalogue, lines, facts.decided_lines())
     return Year(tax_year, catalogue, lines, found, facts, {f.key: f for f in found})
 
 
@@ -428,14 +431,16 @@ def _held_back(conn: Connection, year: Year, allowed: bool):
     version = year.catalogue.version
     scanned = set(
         conn.execute(
-            select(s.allocation_id).where(
-                s.catalogue_version == version, s.allocation_id.is_not(None)
+            select(s.transaction_id).where(
+                s.catalogue_version == version, s.transaction_id.is_not(None)
             )
         ).scalars()
     )
     last = conn.execute(select(func.max(s.scanned_at))).scalar_one_or_none()
-    eligible = model_lines(year.tax_year, year.catalogue, year.lines, year.found)
-    waiting = sum(1 for x in eligible if x.allocation_id not in scanned)
+    eligible = model_lines(
+        year.tax_year, year.catalogue, year.lines, year.found, year.facts.decided_lines()
+    )
+    waiting = sum(1 for x in eligible if x.transaction_id not in scanned)
     return (0 if allowed else waiting), last
 
 
@@ -688,13 +693,15 @@ def link_candidate(ctx: CommandContext, key: UUID, body: LinkBody) -> CandidateC
         ok = target.table == "tax_input"
     if not ok or row.tax_year != found.tax_year:
         raise _stale("the fact is not of this deduction candidate's kind and year")
-    year.facts.stored[key] = _record_found(
-        ctx,
-        year,
-        found,
-        "linked",
-        return_input_id=body.return_input_id,
-        tax_input_id=body.tax_input_id,
+    year.facts.store(
+        _record_found(
+            ctx,
+            year,
+            found,
+            "linked",
+            return_input_id=body.return_input_id,
+            tax_input_id=body.tax_input_id,
+        )
     )
     return _card_after(year, key)
 
@@ -706,10 +713,18 @@ def dismiss_candidate(ctx: CommandContext, key: UUID, body: DismissBody) -> Cand
     lock_workspace(ctx)
     year = _find_year(ctx, key)
     card = year.card(key)
-    if card is None or card.state in ("confirmed", "linked", "dismissed", "covered"):
+    # needs_update: a taken-over sum that changed is updated, or its fact withdrawn; never
+    # dismissed while its fact stands.
+    if card is None or card.state in (
+        "confirmed",
+        "linked",
+        "dismissed",
+        "covered",
+        "needs_update",
+    ):
         raise _stale("the deduction candidate is not open; reload the list")
-    year.facts.stored[key] = _record_found(
-        ctx, year, year.by_key[key], "dismissed", dismiss_reason=body.reason
+    year.facts.store(
+        _record_found(ctx, year, year.by_key[key], "dismissed", dismiss_reason=body.reason)
     )
     return _card_after(year, key)
 
@@ -745,18 +760,83 @@ def _card_after(year: Year, key: UUID) -> CandidateCard:
 # --- D293's proposals (§9) ------------------------------------------------------------------
 
 
-def _booked_payee(payee: str | None) -> str:
-    return payee_key(payee)[:_PAYEE_KEY_MAX]
+def booked_feed(
+    conn: Connection,
+    tax_year: int,
+    lines: list[BookedLine],
+    owners: list[OwnerReturnFacts],
+    household: list[ReturnInputFact],
+) -> tuple[list[BookedLine], list[OwnerReturnFacts], list[ReturnInputFact]]:
+    """What D293's pure rule reads, less phase 11's part (review of 14 Dec 2026):
+    (1) the lines a live phase 11 decision names (D679 (6)): a line taken over or dismissed as
+    one kind and re-booked into a D293 code is not proposed again; (2) the facts written from a
+    phase 11 line candidate (a `confirmed` row, its correction chain included): such a fact pays a
+    line outside D293's codes (D679 (1)), so it covers nothing of D293's lines (a 120 € gift
+    found by its payee no longer hides an 80 € proposal of another payee). A linked fact stays:
+    it was there before the candidate. No extra query when the year has no stored row."""
+    rows = [
+        r
+        for r in stored_rows(conn, tax_year).values()
+        if not r.deduction_key.startswith(BOOKED_PREFIX)
+    ]
+    if not rows or not (lines or owners or household):
+        return lines, owners, household
+    history, _ = fact_history(conn)
+    decided = line_decided(rows, history)
+    successor = {sup: row for row, (sup, _) in history.items() if sup is not None}
+    born: set[UUID] = set()
+    for r in rows:
+        # A line candidate's fact only: its line leaves D293's input with it (`decided`). A
+        # summed or per-payee candidate's lines are not followed here, so its fact keeps
+        # covering them by its payee label if they are re-booked into a D293 code (hiding a
+        # proposal is the lesser failure than claiming the payments twice).
+        if r.status == "confirmed" and r.return_input_id is not None and r.transaction_id:
+            head = r.return_input_id
+            born.add(head)
+            while head in successor and successor[head] not in born:
+                head = successor[head]
+                born.add(head)
+    if decided and lines:
+        a = allocation_table.c
+        gone = set(
+            conn.execute(
+                select(a.id).where(
+                    a.transaction_id.in_(sorted(decided, key=str)),
+                    a.id.in_([x.allocation_id for x in lines]),
+                )
+            ).scalars()
+        )
+        lines = [x for x in lines if x.allocation_id not in gone]
+    if born:
+        owners = [
+            f.model_copy(update={"inputs": [r for r in f.inputs if r.id not in born]})
+            for f in owners
+        ]
+        household = [r for r in household if r.id not in born]
+    return lines, owners, household
 
 
-def booked_key(tax_year: int, group: str, payee: str | None) -> tuple[UUID, str]:
-    """A dismissed D293 proposal's candidate key and group_key: its group and payee."""
-    group_key = f"booked:{group}:{_booked_payee(payee)}"
+def dismiss_key(proposal: BookedProposal, by_id: dict[UUID, BookedLine]) -> str:
+    """A D293 proposal's dismissal key (BookedProposal.dismiss_key): its payee group's key as
+    D293 groups the lines (payee_key of name and purpose), or for a nameless group its
+    payments' ids, so no two proposals share one (§9, review of 14 Dec 2026)."""
+    lines = [by_id[i] for i in proposal.allocation_ids if i in by_id]
+    first = min(lines, key=lambda x: (x.booking_date, str(x.allocation_id)), default=None)
+    key = "" if first is None else payee_key(first.payee, first.purpose)[:_PAYEE_KEY_MAX]
+    if key:
+        return key
+    ids = ",".join(sorted(str(i) for i in proposal.allocation_ids))
+    return f"ids:{uuid5(NAMESPACE_URL, f'hausbuch:booked:{ids}')}"
+
+
+def booked_key(tax_year: int, group: str, key: str) -> tuple[UUID, str]:
+    """A dismissed D293 proposal's candidate key and group_key: its group and dismiss key."""
+    group_key = f"booked:{group}:{key}"
     return candidate_key(tax_year, f"{BOOKED_PREFIX}{group}", group_key), group_key
 
 
 def booked_dismissals(conn: Connection, tax_year: int) -> dict[tuple[str, str], Decimal]:
-    """The dismissed amount per (group, payee key) of the year's D293 proposals."""
+    """The dismissed amount per (group, dismiss key) of the year's D293 proposals."""
     out: dict[tuple[str, str], Decimal] = {}
     for row in stored_rows(conn, tax_year).values():
         if row.deduction_key.startswith(BOOKED_PREFIX) and row.status == "dismissed":
@@ -774,7 +854,7 @@ def apply_dismissals(
     amount follows the difference where it carried it."""
     if not dismissed:
         return proposals
-    keys = [(str(p.group), _booked_payee(p.payee)) for p in proposals]
+    keys = [(str(p.group), p.dismiss_key or "") for p in proposals]
     left = apply_booked_dismissals(
         [(g, k, p.difference) for (g, k), p in zip(keys, proposals, strict=True)], dismissed
     )
@@ -799,19 +879,20 @@ def dismiss_booked(
 ) -> DeductionCandidate:
     """POST /tax/{year}/deductions/dismiss-booked (§11): a D293 proposal dismissed at the
     difference its card showed; it returns only with the part above the dismissed sum. 409
-    deduction.candidate_stale when no current proposal has this group, payee and difference."""
+    deduction.candidate_stale when no current proposal has this group, key and difference."""
     from .return_inputs import booked_input_proposals
 
     lock_workspace(ctx)
-    pk = _booked_payee(body.payee)
     match = [
         p
         for p in booked_input_proposals(ctx.conn, tax_year)
-        if p.group == body.group and _booked_payee(p.payee) == pk and p.difference == body.amount
+        if p.group == body.group
+        and p.dismiss_key == body.dismiss_key
+        and p.difference == body.amount
     ]
     if not match:
         raise _stale("the proposal has changed or is gone; reload the guide")
-    key, group_key = booked_key(tax_year, body.group, body.payee)
+    key, group_key = booked_key(tax_year, body.group, body.dismiss_key)
     current = _stored_one(ctx.conn, key)
     before = (
         current.dismissed_amount or ZERO

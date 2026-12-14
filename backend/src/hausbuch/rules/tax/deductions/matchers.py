@@ -44,7 +44,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from hausbuch.rules.categories import tax_treatment
 from hausbuch.rules.household.taxonomy import TAXONOMY
-from hausbuch.rules.matching import payee_key, same_payee
+from hausbuch.rules.matching import payee_key, same_payee, shared_iban
 from hausbuch.rules.tax.anlage_n._base import ZERO, cents
 from hausbuch.rules.tax.booked_inputs import PROPOSING_CODES
 from hausbuch.schemas.allocation import AllocationCategory, TaxTreatment
@@ -90,6 +90,7 @@ def _has(words: Sequence[str], text: str | None) -> bool:
 @dataclass(frozen=True)
 class _KnownPayee:
     payee: str | None
+    purpose: str | None
     iban_key: str | None
     property_id: UUID | None
 
@@ -108,17 +109,31 @@ def known_rental_payees(lines: Iterable[FinderLine]) -> list[_KnownPayee]:
         if not counted or (x.payee is None and x.iban_key is None):
             continue
         seen.setdefault(
-            (payee_key(x.payee), x.iban_key, x.property_id),
-            _KnownPayee(x.payee, x.iban_key, x.property_id),
+            (payee_key(x.payee, x.purpose), x.iban_key, x.property_id),
+            _KnownPayee(x.payee, x.purpose, x.iban_key, x.property_id),
         )
     return list(seen.values())
 
 
-def _known_payee_properties(line: FinderLine, known: Sequence[_KnownPayee]) -> list[UUID | None]:
+def shared_ibans(lines: Iterable[FinderLine]) -> frozenset[str]:
+    """The IBAN keys several payees share (a payment service's, rules/matching.shared_iban):
+    such an IBAN says nothing about the payee, so only the names compare."""
+    by_iban: dict[str, list[tuple[str | None, str | None]]] = {}
+    for x in lines:
+        if x.iban_key is not None:
+            by_iban.setdefault(x.iban_key, []).append((x.payee, x.purpose))
+    return frozenset(k for k, names in by_iban.items() if shared_iban(names))
+
+
+def _known_payee_properties(
+    line: FinderLine, known: Sequence[_KnownPayee], shared: frozenset[str] = frozenset()
+) -> list[UUID | None]:
     out: list[UUID | None] = []
     for k in known:
-        same_iban = line.iban_key is not None and line.iban_key == k.iban_key
-        same = same_iban or bool(k.payee and line.payee and same_payee(line.payee, k.payee))
+        same_iban = (
+            line.iban_key is not None and line.iban_key == k.iban_key and k.iban_key not in shared
+        )
+        same = same_iban or same_payee(line.payee, k.payee, line.purpose, k.purpose)
         if same and k.property_id not in out:
             out.append(k.property_id)
     return out
@@ -147,7 +162,10 @@ class _Hit:
 
 
 def _private_hit(
-    line: FinderLine, catalogue: DeductionCatalogue, known: Sequence[_KnownPayee]
+    line: FinderLine,
+    catalogue: DeductionCatalogue,
+    known: Sequence[_KnownPayee],
+    shared: frozenset[str] = frozenset(),
 ) -> _Hit | None:
     best: _Hit | None = None
     for kind in catalogue.kinds:
@@ -155,7 +173,7 @@ def _private_hit(
             if signal.account != "private" or signal.document_subtypes and not signal.codes:
                 continue
             if signal.known_rental_payee:
-                props = _known_payee_properties(line, known)
+                props = _known_payee_properties(line, known, shared)
                 hit = _Hit(kind, signal, _KNOWN, props) if props else None
             elif not _matches(signal, line):
                 hit = None
@@ -260,31 +278,58 @@ def prefill(
     return value
 
 
+def _is_credit_of_a_sum(line: FinderLine, catalogue: DeductionCatalogue) -> bool:
+    """A private credit (a refund) nets into a summed candidate of its payee or code (§6.1
+    amended 14 Dec 2026, as D293's year sums do); it is never a candidate of its own."""
+    return (
+        line.account_purpose is AccountPurpose.PRIVATE
+        and line.amount > 0
+        and line.category not in catalogue.never_codes
+        and line.category not in OWNED_ELSEWHERE
+    )
+
+
 def find(
     tax_year: int,
     catalogue: DeductionCatalogue,
     lines: Sequence[FinderLine],
+    decided: frozenset[UUID] = frozenset(),
 ) -> list[Found]:
     """The year's candidates from the bank and card lines (the module docstring), in the
-    order of their first line (booking date, then allocation id)."""
+    order of their first line (booking date, then allocation id). `decided`: the transactions
+    a live decision of a line candidate names (confirmed or linked with its fact in force, or
+    dismissed; decide.line_decisions). Such a line still yields its own line candidate (the
+    decision rule shows it as decided, whatever its kind is now, D679 (6)), but it never joins a
+    summed candidate, which would count it a second time."""
     of_year = sorted(
         (x for x in lines if x.booking_date.year == tax_year),
         key=lambda x: (x.booking_date, str(x.allocation_id)),
     )
     known = known_rental_payees(lines)
+    shared = shared_ibans(lines)
     groups: dict[str, tuple[_Hit, list[FinderLine]]] = {}
     for line in of_year:
         if line.account_purpose is AccountPurpose.RENTAL:
             hit = _rental_hit(line, catalogue)
+        elif _is_credit_of_a_sum(line, catalogue):
+            hit = _private_hit(
+                line.model_copy(update={"amount": -line.amount}), catalogue, known, shared
+            )
+            if hit is not None and not (hit.signal.sum_per_year or hit.signal.per_payee):
+                hit = None
         elif _skipped(line, catalogue):
             continue
         else:
-            hit = _private_hit(line, catalogue, known)
+            hit = _private_hit(line, catalogue, known, shared)
         if hit is None:
             continue
         kind = hit.kind
         owner = _only_owner([line])
-        if hit.signal.sum_per_year:
+        summed = hit.signal.sum_per_year or hit.signal.per_payee
+        if summed and line.transaction_id in decided:
+            # Its own line candidate, shown as the decision it carries (D679 (6)).
+            subject = f"tx:{line.transaction_id}"
+        elif hit.signal.sum_per_year:
             subject = f"{kind.key}:{owner or 'joint'}"
         elif hit.signal.per_payee:
             subject = f"payee:{payee_key(line.payee, line.purpose)[:200]}:{owner or 'joint'}"
@@ -305,7 +350,8 @@ def find(
         paid = -sum((x.amount for x in members), ZERO)
         if paid <= 0:
             continue
-        first = members[0]
+        debits = [x for x in members if x.amount < 0]
+        first = debits[0]
         props = [p for p in hit.properties if p is not None]
         if not hit.signal.known_rental_payee:
             props = sorted({x.property_id for x in members if x.property_id}, key=str)
@@ -319,6 +365,7 @@ def find(
                 allocation_id=first.allocation_id if is_line else None,
                 group_key=None if is_line else subject,
                 allocation_ids=[x.allocation_id for x in members],
+                transaction_ids=[x.transaction_id for x in members],
                 owner_id=_only_owner(members) if kind.scope == "owner" else None,
                 property_id=props[0] if len(props) == 1 else None,
                 payee=first.payee,
@@ -327,7 +374,7 @@ def find(
                 reason=reason,
                 value=None
                 if kind.target.action is not None
-                else prefill(kind, members, key, paid, hit.signal),
+                else prefill(kind, debits, key, paid, hit.signal),
                 document_ids=sorted({x.document_id for x in members if x.document_id}, key=str),
             )
         )
@@ -362,11 +409,13 @@ def model_lines(
     catalogue: DeductionCatalogue,
     lines: Sequence[FinderLine],
     found: Sequence[Found],
+    decided: frozenset[UUID] = frozenset(),
 ) -> list[FinderLine]:
     """The lines the model flag may look at (§6.2, §7): the private-account debits of the
     year that code skips for none of its reasons and found nothing in. A rental-account line
     never (§6.4). Whether the consent switch lets them go, and which the model has seen for
-    this catalogue version, is the service's (services/deductions.py)."""
+    this catalogue version, is the service's (services/deductions.py). A line a live decision
+    names (`decided`) is never sent: the person answered it."""
     taken = {a for f in found for a in f.allocation_ids}
     return [
         x
@@ -375,4 +424,5 @@ def model_lines(
         and x.account_purpose is AccountPurpose.PRIVATE
         and not _skipped(x, catalogue)
         and x.allocation_id not in taken
+        and x.transaction_id not in decided
     ]

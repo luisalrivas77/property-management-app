@@ -448,14 +448,22 @@ def booked_input_proposals(conn: Connection, tax_year: int) -> list[BookedPropos
     lines. Writes nothing; „Übernehmen“ posts the proposal's payload to /return-inputs.
     A proposal dismissed on Steuern (phase 11 §9, `deduction_candidate`) returns only with
     the part above its dismissed amount (services/deductions.apply_dismissals)."""
-    from .deductions import apply_dismissals, booked_dismissals
+    from .deductions import apply_dismissals, booked_dismissals, booked_feed, dismiss_key
 
     care = registry.tariff(tax_year).childcare
-    lines = booked_lines(conn, tax_year)
-    proposals = booked_proposals(
+    # Phase 11's part left out (services/deductions.booked_feed): the lines a phase 11
+    # decision names and the facts written from its candidates.
+    lines, owners, household = booked_feed(
+        conn,
         tax_year,
+        booked_lines(conn, tax_year),
         owner_facts(conn, tax_year),
         household_rows(conn),
+    )
+    proposals = booked_proposals(
+        tax_year,
+        owners,
+        household,
         lines,
         childcare_max_age=CHILDCARE_MAX_AGE if care is None else care.max_age,
     )
@@ -465,6 +473,7 @@ def booked_input_proposals(conn: Connection, tax_year: int) -> list[BookedPropos
     shown = [
         p.model_copy(
             update={
+                "dismiss_key": dismiss_key(p, by_id),
                 "lines": [
                     BookedPayment(
                         allocation_id=line.allocation_id,
@@ -476,7 +485,7 @@ def booked_input_proposals(conn: Connection, tax_year: int) -> list[BookedPropos
                         (by_id[i] for i in p.allocation_ids if i in by_id),
                         key=lambda x: (x.booking_date, str(x.allocation_id)),
                     )
-                ]
+                ],
             }
         )
         for p in proposals

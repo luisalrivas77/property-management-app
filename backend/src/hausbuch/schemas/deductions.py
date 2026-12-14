@@ -301,6 +301,7 @@ class Found(Schema):
     item_key: str | None = None
     group_key: str | None = None
     allocation_ids: list[UUID] = Field(default_factory=list)
+    transaction_ids: list[UUID] = Field(default_factory=list)  # the lines', in the same order
     owner_id: UUID | None = None
     property_id: UUID | None = None
     payee: str | None = None
@@ -356,6 +357,7 @@ CandidateState = Literal[
     "not_deductible",
     "needs_input",
     "ready",
+    "needs_update",  # a summed candidate taken over whose sum changed since (D679 (7))
     "confirmed",
     "linked",
     "dismissed",
@@ -490,13 +492,13 @@ class LinkBody(Schema):
 
 class DismissBookedBody(Schema):
     """POST /tax/{year}/deductions/dismiss-booked: a D293 proposal dismissed as it stands
-    (`group`, its `payee` as the card showed it, `amount` its difference). The household's
-    groups only, so the key needs no owner."""
+    (`group`, its `dismiss_key` as the proposal carries it, `amount` its difference). The
+    household's groups only, so the key needs no owner."""
 
     # Not `benefit`: a wage-replacement benefit is income the return must show (it raises the
     # tax rate), no deduction; its to-do blocks the year and is never dismissed here.
     group: Literal["donation", "childcare", "household_services"]
-    payee: str | None = Field(default=None, max_length=120)
+    dismiss_key: str = Field(min_length=1, max_length=200)  # BookedProposal.dismiss_key
     amount: NonNegativeMoney
     reason: DismissReason = "other"
 

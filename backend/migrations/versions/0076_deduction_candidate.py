@@ -31,8 +31,10 @@ refused. A cascade runs inside the referential action's trigger, so pg_trigger_d
 above 1 there and exactly 1 for a statement's own row trigger.
 
 `deduction_scan` marks which line or document the model has looked at for which catalogue
-version (D684): a processing marker, not history; one per subject and version. SELECT and
-INSERT for the app role; a document's marks go with the document.
+version (D684): a processing marker, not history; one per subject and version. A line is
+marked by its transaction, not its allocation, so a re-booked line (a new allocation) is not
+sent to the model a second time (review of 14 Dec 2026). SELECT and INSERT for the app role;
+a document's marks go with the document.
 
 Both tables have forced row-level security on `workspace_id` and both data-version mark sets
 (0050's and 0062's). `document.subtype` gains `own_home_costs_statement` (D681), and
@@ -245,17 +247,17 @@ CREATE TRIGGER deduction_candidate_no_truncate BEFORE TRUNCATE ON deduction_cand
 CREATE TABLE deduction_scan (
     id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     workspace_id       uuid NOT NULL REFERENCES workspace (id),
-    allocation_id      uuid,
+    transaction_id     uuid,
     document_id        uuid,
     catalogue_version  text NOT NULL CHECK (char_length(catalogue_version) BETWEEN 1 AND 40),
     scanned_at         timestamptz NOT NULL DEFAULT now(),
     UNIQUE (workspace_id, id),
-    UNIQUE (workspace_id, allocation_id, catalogue_version),
+    UNIQUE (workspace_id, transaction_id, catalogue_version),
     UNIQUE (workspace_id, document_id, catalogue_version),
-    FOREIGN KEY (workspace_id, allocation_id) REFERENCES allocation (workspace_id, id),
+    FOREIGN KEY (workspace_id, transaction_id) REFERENCES "transaction" (workspace_id, id),
     FOREIGN KEY (workspace_id, document_id) REFERENCES document (workspace_id, id)
         ON DELETE CASCADE,
-    CONSTRAINT deduction_scan_one_subject CHECK ((allocation_id IS NULL) <> (document_id IS NULL))
+    CONSTRAINT deduction_scan_one_subject CHECK ((transaction_id IS NULL) <> (document_id IS NULL))
 );
 COMMENT ON TABLE deduction_scan IS
     'Phase 11 §9, D684: the lines and documents the model has looked at for a catalogue '

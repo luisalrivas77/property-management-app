@@ -64,8 +64,10 @@ cases:
       lines:
         - {id: c1, account: joint, booked_on: 2026-05-20, amount: "-89.50", category: hh_housing, payee: Bezirksschornsteinfeger Muster}
     expect:
-      - {kind: services_handwerker, lines: [c1], paid: "89.50", reason: deduction.payee_word,
-         value: {service_class: handwerker, paid_to_account: true, source: own_invoice, payee_label: Bezirksschornsteinfeger Muster, labour_cost: "89.50"}}
+      # No labour pre-filled (review of 14 Dec 2026): only the bill's labour counts, typed or
+      # read from the bill (step 2).
+      - {kind: services_handwerker, lines: [c1], paid: "89.50", reason: deduction.payee_word, missing: [labour_cost],
+         value: {service_class: handwerker, paid_to_account: true, source: own_invoice, payee_label: Bezirksschornsteinfeger Muster}}
 
   - name: known_rental_payee_on_private_account
     world:
@@ -169,3 +171,36 @@ cases:
       lines:
         - {id: x2, account: giro, booked_on: 2026-02-10, amount: "120.00", category: hh_work_education, payee: Lernplattform Muster, purpose: Gutschrift Kurs}
     expect: []
+
+  # --- Added with the review of 14 Dec 2026 (spec §6.1, D679 (5) amended) --------------------
+
+  - name: property_cost_line_is_d161s
+    # A private line booked as a cost of the flat is D161's card in Zu prüfen, bill or not.
+    world:
+      accounts: *accounts
+      lines:
+        - {id: q1, account: miete, booked_on: 2026-02-01, amount: "-310.00", category: insurance, payee: Gebäudeversicherung Nord AG, iban: INS, property: P}
+        - {id: q2, account: giro, booked_on: 2026-06-15, amount: "-297.50", category: hh_property_cost, payee: Gebaeudeversicherung Nord, iban: INS}
+    expect: []
+
+  - name: shared_iban_is_no_known_rental_payee
+    # A payment service's IBAN names many merchants: only the merchant compares.
+    world:
+      accounts: *accounts
+      lines:
+        - {id: s1, account: miete, booked_on: 2025-09-01, amount: "-64.90", category: repairs, payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: Ihr Einkauf bei Baumarkt Beispiel, iban: PAYPAL, property: P}
+        - {id: s2, account: giro, booked_on: 2026-03-03, amount: "-45.00", category: hh_clothing, payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: Ihr Einkauf bei Modehaus Muster, iban: PAYPAL}
+        - {id: s3, account: giro, booked_on: 2026-04-03, amount: "-84.20", category: hh_other, payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: Ihr Einkauf bei Baumarkt Beispiel, iban: PAYPAL}
+    expect:
+      - {kind: rental_private_cost, lines: [s3], property: P, paid: "84.20", reason: deduction.known_rental_payee, missing: [cost_class],
+         value: {label: "PayPal Europe S.a.r.l. et Cie S.C.A", amount: "84.20"}}
+
+  - name: refund_nets_into_its_sum
+    # A credit of a summed kind lowers its year's sum (as D293's sums); it is no candidate.
+    world:
+      accounts: *accounts
+      lines:
+        - {id: t, account: giro, booked_on: 2026-01-15, monthly: 3, amount: "-39.99", category: hh_mobile_phone, payee: Mobilfunk Muster GmbH}
+        - {id: tr, account: giro, booked_on: 2026-04-20, amount: "19.99", category: hh_mobile_phone, payee: Mobilfunk Muster GmbH, purpose: Gutschrift}
+    expect:
+      - {kind: telecom, lines: [t-1, t-2, t-3, tr], owner: A, paid: "99.98", group: true, reason: deduction.code_sum, value: {bills_year: "99.98", months: 3}}

@@ -34,7 +34,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import ValidationError
@@ -44,7 +44,7 @@ from hausbuch.rules.matching import same_payee
 from hausbuch.rules.tax._common import in_force
 from hausbuch.rules.tax.anlage_n._base import ZERO, cents, current
 from hausbuch.rules.tax.anlage_n.draft import itemise
-from hausbuch.rules.tax.anlage_n.summary import household_figures
+from hausbuch.rules.tax.anlage_n.summary import CENT, household_figures
 from hausbuch.rules.tax.anlage_n.vorsorge import vorsorge
 from hausbuch.rules.tax.booked_inputs import DONATION_RECEIPT_LIMIT
 from hausbuch.rules.tax.draft import _private_cost_line
@@ -98,28 +98,77 @@ class DecideFacts:
     stored: dict[UUID, DeductionCandidate] = field(default_factory=dict)
     gde: Decimal | None = None
     history: dict[UUID, tuple[UUID | None, bool]] | None = None
+    # The value of every return_input row of the history (superseded ones too), so a summed
+    # candidate's sum at take-over is known (D679 (7)); None takes it from the rows given.
+    values: dict[UUID, dict] | None = None
     _successor: dict[UUID, UUID] | None = field(default=None, repr=False)
+    _by_line: dict[UUID, DeductionCandidate] | None = field(default=None, repr=False)
 
     def _chain(self) -> tuple[dict[UUID, tuple[UUID | None, bool]], dict[UUID, UUID]]:
-        if self.history is None:
+        if self.history is None or self.values is None:
             rows = [r for f in self.owner_facts for r in f.inputs]
-            rows += [*self.household_rows, *self.private_costs]
-            self.history = {r.id: (r.supersedes_id, r.withdrawn) for r in rows}
+            rows += list(self.household_rows)
+            if self.values is None:
+                self.values = {r.id: r.value.model_dump(mode="json") for r in rows}
+            if self.history is None:
+                every = [*rows, *self.private_costs]
+                self.history = {r.id: (r.supersedes_id, r.withdrawn) for r in every}
         if self._successor is None:
             self._successor = {
                 sup: row for row, (sup, _) in self.history.items() if sup is not None
             }
         return self.history, self._successor
 
+    def fact_head(self, fact_id: UUID) -> UUID:
+        """The newest row of `fact_id`'s correction chain."""
+        _, successor = self._chain()
+        return chain_head(successor, fact_id)
+
     def fact_alive(self, fact_id: UUID) -> bool:
         """Whether the newest row of `fact_id`'s chain is not withdrawn: a correction keeps
         the fact (D679 (4) reopens a candidate only when its fact is withdrawn)."""
-        history, successor = self._chain()
-        head, seen = fact_id, {fact_id}
-        while head in successor and successor[head] not in seen:
-            head = successor[head]
-            seen.add(head)
+        history, _ = self._chain()
+        head = self.fact_head(fact_id)
         return head in history and not history[head][1]
+
+    def fact_value(self, fact_id: UUID) -> dict | None:
+        self._chain()
+        assert self.values is not None
+        return self.values.get(fact_id)
+
+    def store(self, row: DeductionCandidate) -> None:
+        """A decision just recorded: the candidate's current row from now on."""
+        self.stored[row.candidate_key] = row
+        self._by_line = None
+
+    def line_row(self, transaction_id: UUID) -> DeductionCandidate | None:
+        """The newest stored row of any kind about this bank line (D679 (6)): a decision
+        follows the line when a re-booking or a new rental payee changes its kind."""
+        if self._by_line is None:
+            by: dict[UUID, DeductionCandidate] = {}
+            for row in self.stored.values():
+                if row.transaction_id is None:
+                    continue
+                kept = by.get(row.transaction_id)
+                if kept is None or (row.recorded_at, str(row.id)) > (
+                    kept.recorded_at,
+                    str(kept.id),
+                ):
+                    by[row.transaction_id] = row
+            self._by_line = by
+        return self._by_line.get(transaction_id)
+
+    def decided_lines(self) -> frozenset[UUID]:
+        """The bank lines a live decision names: dismissed, or confirmed or linked with its
+        fact in force. matchers.find keeps them out of every summed candidate."""
+        out = set()
+        for row in self.stored.values():
+            if row.transaction_id is None:
+                continue
+            latest = self.line_row(row.transaction_id)
+            if latest is not None and _live(latest, self):
+                out.add(row.transaction_id)
+        return frozenset(out)
 
     def return_rows(self) -> list[ReturnInputFact]:
         rows = [r for f in self.owner_facts for r in f.inputs] + list(self.household_rows)
@@ -127,6 +176,42 @@ class DecideFacts:
 
     def owner(self, owner_id: UUID | None) -> OwnerReturnFacts | None:
         return next((f for f in self.owner_facts if f.owner_id == owner_id), None)
+
+
+def chain_head(successor: dict[UUID, UUID], fact_id: UUID) -> UUID:
+    """The newest row of a fact's correction chain (successor: superseded id → its row)."""
+    head, seen = fact_id, {fact_id}
+    while head in successor and successor[head] not in seen:
+        head = successor[head]
+        seen.add(head)
+    return head
+
+
+def line_decided(
+    rows: Sequence[DeductionCandidate], history: dict[UUID, tuple[UUID | None, bool]]
+) -> frozenset[UUID]:
+    """The bank lines whose newest stored row is a live decision (dismissed, or confirmed or
+    linked with its fact's chain not withdrawn), for a caller without the year's facts (the
+    D293 proposals, D679 (6)). An insurer's item is not checked here: insurers are summed,
+    never line candidates."""
+    successor = {sup: row for row, (sup, _) in history.items() if sup is not None}
+    newest: dict[UUID, DeductionCandidate] = {}
+    for row in rows:
+        if row.transaction_id is None:
+            continue
+        kept = newest.get(row.transaction_id)
+        if kept is None or (row.recorded_at, str(row.id)) > (kept.recorded_at, str(kept.id)):
+            newest[row.transaction_id] = row
+    out = set()
+    for tx, row in newest.items():
+        if row.status == "dismissed":
+            out.add(tx)
+        elif row.status in ("confirmed", "linked"):
+            fact = row.return_input_id or row.tax_input_id
+            head = chain_head(successor, fact) if fact else None
+            if head is not None and head in history and not history[head][1]:
+                out.add(tx)
+    return frozenset(out)
 
 
 def tax_year_of(paid_on: date | None, document_date: date | None, received_on: date) -> int:
@@ -156,6 +241,14 @@ def insurance_item_current(facts: DecideFacts, key: UUID, year: int):
     return None
 
 
+def _live(row: DeductionCandidate, facts: DecideFacts) -> bool:
+    """Whether a stored row is a decision in force: dismissed, or confirmed or linked with its
+    fact current."""
+    if row.status == "dismissed":
+        return True
+    return row.status in ("confirmed", "linked") and fact_current(row, facts)
+
+
 def fact_current(stored: DeductionCandidate, facts: DecideFacts) -> bool:
     """Whether a confirmed or linked candidate's fact is still in force (D679 (4)): its row,
     or the row that corrected it, is not withdrawn. An insurer taken over as an item: a
@@ -165,6 +258,74 @@ def fact_current(stored: DeductionCandidate, facts: DecideFacts) -> bool:
         return found is not None
     fact = stored.return_input_id or stored.tax_input_id
     return fact is not None and facts.fact_alive(fact)
+
+
+def _sum_changed(found: Found, stored: DeductionCandidate, facts: DecideFacts) -> dict | None:
+    """D679 (7): a summed candidate (a telecom year, an insurer's premiums) taken over while
+    its sum was smaller or larger than now: an open to-do „Summe aktualisieren“ whose body
+    appends a new version of the fact with today's sum (an insurer's item replaces its own
+    item in the owner's row, a telecom row is superseded). None when nothing changed."""
+    if stored.status != "confirmed" or found.group_key is None or found.value is None:
+        return None
+    if stored.return_input_id is None:
+        return None
+    if found.deduction_key not in ("telecom", "other_insurance"):
+        return None
+
+    def figure(fact_id: UUID) -> Decimal | None:
+        value = facts.fact_value(fact_id)
+        if value is None:
+            return None
+        if found.deduction_key == "telecom":
+            return Decimal(str(value.get("bills_year", "0")))
+        items = [i for i in value.get("items") or [] if i.get("candidate_id") == str(found.key)]
+        return Decimal(str(items[0]["amount"])) if items else None
+
+    # The sum at take-over and the fact's current sum: a person who corrected the fact to
+    # today's sum by hand has no to-do; one who corrected it otherwise gets it only when the
+    # bank's sum moves away from the take-over's.
+    taken = figure(stored.return_input_id)
+    if found.deduction_key == "telecom":
+        current = figure(facts.fact_head(stored.return_input_id))
+    else:
+        row = insurance_item_current(facts, found.key, found.tax_year)
+        current = None if row is None else figure(row.id)
+    if taken is None:
+        return None
+    if any(x is not None and abs(found.paid - x) <= SAME_AMOUNT for x in (taken, current)):
+        return None
+    body: dict = {"tax_year": found.tax_year, "from_candidate": str(found.key)}
+    if found.deduction_key == "telecom":
+        head = facts.fact_head(stored.return_input_id)
+        row = next((r for r in facts.return_rows() if r.id == head), None)
+        if row is None:
+            return None
+        body |= {
+            "owner_id": str(row.owner_id),
+            "kind": "telecom",
+            "value": row.value.model_dump(mode="json") | dict(found.value),
+            "supersedes_id": str(head),
+        }
+    else:
+        row = insurance_item_current(facts, found.key, found.tax_year)
+        if row is None:
+            return None
+        assert isinstance(row.value, OtherInsuranceFact)
+        item = next(i for i in row.value.items or [] if i.candidate_id == found.key)
+        new_item = item.model_copy(update={"amount": found.paid}).model_dump(mode="json")
+        body |= {
+            "owner_id": str(row.owner_id),
+            "kind": "other_insurance",
+            "value": {"amount": str(found.paid), "items": [new_item]},
+        }
+    return {
+        "proposal": body,
+        "state": "needs_update",
+        "state_code": "deduction.sum_changed",
+        "state_params": {"taken": str(taken), "now": str(found.paid)},
+        "key": found.key,
+        "deduction_key": found.deduction_key,
+    }
 
 
 # --- The proposed value --------------------------------------------------------------------
@@ -422,7 +583,10 @@ def _household(found, row, facts: DecideFacts, kind: DeductionKind) -> Figures:
         before, after = donations([]), donations([row])
         out.amount = after - before
         if facts.gde is not None:
-            cap = cents(facts.tariff.donation_cap_share * max(ZERO, facts.gde))
+            # Rounded down to the cent, as the rule rounds the ceiling (summary.py)
+            cap = (facts.tariff.donation_cap_share * max(ZERO, facts.gde)).quantize(
+                CENT, ROUND_DOWN
+            )
             out.room_left = RoomLeft(cap=cap, left=max(ZERO, cap - after), unit="deduction")
     if out.amount is not None and out.amount == 0:
         out.effect_code = "deduction.cap_full"
@@ -520,24 +684,27 @@ def decide(found: Found, catalogue: DeductionCatalogue, facts: DecideFacts) -> C
     )
     owner_id = found.owner_id
     stored = facts.stored.get(found.key)
-    if stored is not None:
-        if stored.status == "dismissed":
-            return card.model_copy(
-                update={
-                    "state": "dismissed",
-                    "status": "dismissed",
-                    "dismiss_reason": stored.dismiss_reason,
-                }
-            )
-        if stored.status in ("confirmed", "linked") and fact_current(stored, facts):
-            return card.model_copy(
-                update={
-                    "state": stored.status,
-                    "status": stored.status,
-                    "return_input_id": stored.return_input_id,
-                    "tax_input_id": stored.tax_input_id,
-                }
-            )
+    if found.transaction_id is not None:
+        # D679 (6): a bank line's newest decision, of whatever kind it was taken under.
+        stored = facts.line_row(found.transaction_id) or stored
+    if stored is not None and _live(stored, facts):
+        decided = {
+            "state": stored.status,
+            "status": stored.status,
+            "dismiss_reason": stored.dismiss_reason,
+            "return_input_id": stored.return_input_id,
+            "tax_input_id": stored.tax_input_id,
+        }
+        if stored.candidate_key != found.key:
+            # Shown as the decision it is: its key and kind, so „Übernehmen“ on it is stale
+            # and „Wieder öffnen“ reopens the decision itself.
+            decided |= {"key": stored.candidate_key, "deduction_key": stored.deduction_key}
+            if any(k.key == stored.deduction_key for k in catalogue.kinds):
+                decided["group"] = catalogue.kind(stored.deduction_key).group
+        grown = _sum_changed(found, stored, facts)
+        if grown is None:
+            return card.model_copy(update=decided)
+        return card.model_copy(update=decided | grown)
     if target.action is not None:
         return card  # rental_uncounted: „Kategorie ändern“, no fact
 

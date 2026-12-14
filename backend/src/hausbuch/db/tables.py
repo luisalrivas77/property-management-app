@@ -1478,7 +1478,7 @@ deduction_scan = Table(
     metadata,
     _id(),
     _workspace_id(),
-    _uuid("allocation_id", nullable=True),
+    _uuid("transaction_id", nullable=True),
     _uuid("document_id", nullable=True),
     _text("catalogue_version"),
     _timestamp("scanned_at"),

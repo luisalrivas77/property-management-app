@@ -7308,6 +7308,8 @@ export interface components {
              * @default false
              */
             blocking: boolean;
+            /** Dismiss Key */
+            dismiss_key?: string | null;
         };
         /**
          * BridgeChange
@@ -8253,7 +8255,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "covered" | "maybe_covered" | "not_deductible" | "needs_input" | "ready" | "confirmed" | "linked" | "dismissed";
+            state: "covered" | "maybe_covered" | "not_deductible" | "needs_input" | "ready" | "needs_update" | "confirmed" | "linked" | "dismissed";
             /** State Code */
             state_code?: string | null;
             /** State Params */
@@ -10012,8 +10014,8 @@ export interface components {
         /**
          * DismissBookedBody
          * @description POST /tax/{year}/deductions/dismiss-booked: a D293 proposal dismissed as it stands
-         *     (`group`, its `payee` as the card showed it, `amount` its difference). The household's
-         *     groups only, so the key needs no owner.
+         *     (`group`, its `dismiss_key` as the proposal carries it, `amount` its difference). The
+         *     household's groups only, so the key needs no owner.
          */
         DismissBookedBody: {
             /**
@@ -10021,8 +10023,8 @@ export interface components {
              * @enum {string}
              */
             group: "donation" | "childcare" | "household_services";
-            /** Payee */
-            payee?: string | null;
+            /** Dismiss Key */
+            dismiss_key: string;
             /** Amount */
             amount: string;
             /**

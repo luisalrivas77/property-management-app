@@ -174,8 +174,8 @@ def test_a_row_names_one_subject_and_a_consistent_status(scope, overrides):
 
 
 def test_a_scan_is_once_per_subject_and_version(scope):
-    conn, a, _, alloc, _ = scope
-    mark = {"workspace_id": a, "allocation_id": alloc, "catalogue_version": "2026.1"}
+    conn, a, tx, _, _ = scope
+    mark = {"workspace_id": a, "transaction_id": tx, "catalogue_version": "2026.1"}
     _insert(conn, "deduction_scan", mark)
     with pytest.raises(errors.UniqueViolation), conn.transaction():
         _insert(conn, "deduction_scan", mark)

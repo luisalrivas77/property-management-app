@@ -16,8 +16,9 @@
 # (esth/ao/usth.bundesfinanzministerium.de, Anhang 17a / 27b II) answered HTTP 503 on
 # 14 Dec 2026, so NO word below is verified against the letter yet: each says so in its
 # `source`. They are used from phase 11 step 2 (the own-home statement); in step 1 only the
-# chimney sweep's `labour_only` reaches a bank line, as a pre-fill the person confirms. To be
-# read and each `source` replaced by its Anlage 1 line before step 2 ships.
+# payee words reach a bank line. No word is `labour_only` (review of 14 Dec 2026): only the
+# labour of a bill counts, read from the bill in step 2 or typed by the person. To be read and
+# each `source` replaced by its Anlage 1 line before step 2 ships.
 #
 # Not in this file (reminders, §4 „First build: Reminder“, no fact kind exists yet): illness
 # and health costs (§33), maintenance (§33a), disability and care flat amounts (§33b), school
@@ -37,6 +38,8 @@ min_amount: "10.00"
 # The D293 codes (donation, childcare, §35a, wage replacement) and Dienstreisen are skipped by
 # code (rules/tax/deductions/matchers.py, from rules/household/taxonomy.py), not listed here.
 never_codes:
+  # A cost of the rented flat paid privately is D161's (Zu prüfen), never this job's (D679 (5)).
+  - hh_property_cost
   - internal_transfer_in
   - internal_transfer_out
   - owner_transfer_in
@@ -167,8 +170,9 @@ kinds:
     scope: owner
     signals:
       - {codes: [hh_mobile_phone, hh_internet, hh_telecom], sum_per_year: true}
-    question_de: "Nutzt du Telefon und Internet auch für die Arbeit? Dann zählen 20 % der Rechnungen, höchstens 20 € im Monat."
-    question_en: "Do you use phone and internet for work too? Then 20 % of the bills count, at most 20 € a month."
+    # No figure in the question: the share and the cap are anlage_n's, shown from `room_left`.
+    question_de: "Nutzt du Telefon und Internet auch für die Arbeit?"
+    question_en: "Do you use phone and internet for work too?"
     limits: {rate: anlage_n.telecom_share, cap: anlage_n.telecom_cap_monthly, unit: monthly}
     form: {form: anlage_n, line_key: null}
 
@@ -220,9 +224,9 @@ kinds:
     limits: {rate: tariff.household_services.rate, cap: tariff.household_services.handwerker, unit: credit}
     form: {form: haushaltsnahe, line_key: null}
     statement_words:
-      - {word: schornsteinfeger, labour_only: true, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
-      - {word: bezirksschornsteinfeger, labour_only: true, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
-      - {word: kaminkehrer, labour_only: true, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
+      - {word: schornsteinfeger, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
+      - {word: bezirksschornsteinfeger, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
+      - {word: kaminkehrer, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
       - {word: aufzug, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
       - {word: wartung, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
 
@@ -358,9 +362,8 @@ kinds:
     scope: property
     signals:
       - {known_rental_payee: true}
-      # A private line booked as a cost of the flat that pays no recorded bill (D161 takes
-      # those that do, so they are covered by the bill's own row).
-      - {codes: [hh_property_cost]}
+      # Not hh_property_cost: a private line booked as a cost of the flat is D161's alone (its
+      # card in Zu prüfen, with or without a bill; never_codes above), D679 (5).
     model_flag: true
     model_hint_de: "Kosten der vermieteten Wohnung, privat bezahlt: Baumarkt, Handwerker, Porto, Fahrten zur Wohnung, Vermieterverein"
     question_de: "War das für die vermietete Wohnung?"

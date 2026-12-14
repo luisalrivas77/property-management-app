@@ -157,13 +157,17 @@ def test_a_line_rebooked_to_a_d293_code_is_no_candidate_and_its_proposal_can_be_
     (proposal,) = world.query(booked_input_proposals, 2026)
     assert proposal.difference == Decimal("120.00")
 
-    stale = DismissBookedBody(group="donation", payee=proposal.payee, amount=Decimal("1.00"))
+    stale = DismissBookedBody(
+        group="donation", dismiss_key=proposal.dismiss_key, amount=Decimal("1.00")
+    )
     with pytest.raises(ConflictError):
         world.cmd(deductions.dismiss_booked, 2026, stale)
     dismissed = world.cmd(
         deductions.dismiss_booked,
         2026,
-        DismissBookedBody(group="donation", payee=proposal.payee, amount=Decimal("120.00")),
+        DismissBookedBody(
+            group="donation", dismiss_key=proposal.dismiss_key, amount=Decimal("120.00")
+        ),
     )
     assert world.query(booked_input_proposals, 2026) == []
     # A second gift to the same payee: the proposal returns with the new part only.

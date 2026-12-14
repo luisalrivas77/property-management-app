@@ -18470,6 +18470,18 @@
             "type": "boolean",
             "title": "Blocking",
             "default": false
+          },
+          "dismiss_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dismiss Key"
           }
         },
         "additionalProperties": false,
@@ -21060,6 +21072,7 @@
               "not_deductible",
               "needs_input",
               "ready",
+              "needs_update",
               "confirmed",
               "linked",
               "dismissed"
@@ -25242,17 +25255,11 @@
             ],
             "title": "Group"
           },
-          "payee": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 120
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Payee"
+          "dismiss_key": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Dismiss Key"
           },
           "amount": {
             "type": "string",
@@ -25276,10 +25283,11 @@
         "type": "object",
         "required": [
           "group",
+          "dismiss_key",
           "amount"
         ],
         "title": "DismissBookedBody",
-        "description": "POST /tax/{year}/deductions/dismiss-booked: a D293 proposal dismissed as it stands\n(`group`, its `payee` as the card showed it, `amount` its difference). The household's\ngroups only, so the key needs no owner."
+        "description": "POST /tax/{year}/deductions/dismiss-booked: a D293 proposal dismissed as it stands\n(`group`, its `dismiss_key` as the proposal carries it, `amount` its difference). The\nhousehold's groups only, so the key needs no owner."
       },
       "DistributionNoteExtraction": {
         "properties": {

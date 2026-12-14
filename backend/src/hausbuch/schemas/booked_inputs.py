@@ -88,3 +88,8 @@ class BookedProposal(Schema):
     child_choices: list[ChildChoice] = Field(default_factory=list)
     receipt_needed: bool = False  # a donation above 300 € in one payment (§50 Abs. 4 EStDV)
     blocking: bool = False
+    # What a dismissal on Steuern names (phase 11 §9, D293 amended 14 Dec 2026): the payee
+    # group's own key (rules.matching.payee_key of name and purpose, so two merchants paid
+    # through one payment service are two keys), or for a group without a payee its payments'
+    # ids. Set by services/return_inputs.booked_input_proposals.
+    dismiss_key: str | None = Field(default=None, max_length=200)

@@ -512,6 +512,9 @@ CASES = {
         "rental_reimbursed_outlay_by_purpose_word",
         "below_min_amount_ignored",
         "credit_ignored",
+        "property_cost_line_is_d161s",
+        "shared_iban_is_no_known_rental_payee",
+        "refund_nets_into_its_sum",
     },
     "deduction_decide": {
         "handwerker_within_cap",

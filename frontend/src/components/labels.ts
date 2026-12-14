@@ -290,6 +290,7 @@ const DOCUMENT_SUBTYPE_DE: Record<DocumentSubtype, string> = {
   employment_contract: "Arbeitsvertrag",
   employer_certificate: "Arbeitgeberbescheinigung",
   work_expense_invoice: "Arbeitsmittel, Fortbildung",
+  own_home_costs_statement: "Nebenkosten der eigenen Wohnung",
   // Haushaltsfinanzen
   depot_statement: "Depotauszug",
   depot_report: "Depotbericht",
@@ -507,6 +508,11 @@ const EVENT_TYPE_DE: Record<EventType, string> = {
   "rule.created": "Regel angelegt",
   "rule.disabled": "Regel deaktiviert",
   "rule.enabled": "Regel wieder aktiviert",
+  "deduction.found": "Absetzbares gefunden",
+  "deduction.confirmed": "Absetzbares übernommen",
+  "deduction.linked": "Absetzbares war schon eingetragen",
+  "deduction.dismissed": "Als nicht absetzbar markiert",
+  "deduction.reopened": "Absetzbares wieder geöffnet",
 };
 const EVENT_TYPE_EN: Record<EventType, string> = {
   "owner.created": "Owner created",
@@ -657,6 +663,11 @@ const EVENT_TYPE_EN: Record<EventType, string> = {
   "rule.created": "Rule created",
   "rule.disabled": "Rule disabled",
   "rule.enabled": "Rule enabled again",
+  "deduction.found": "Deductible cost found",
+  "deduction.confirmed": "Deductible cost taken over",
+  "deduction.linked": "Deductible cost already entered",
+  "deduction.dismissed": "Marked as not deductible",
+  "deduction.reopened": "Deductible cost reopened",
 };
 export const EVENT_TYPE: Record<EventType, string> = localized(EVENT_TYPE_DE, EVENT_TYPE_EN);
 
