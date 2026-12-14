@@ -473,6 +473,27 @@ cases:
       - {key: sa.donations, part: row, row_field: label, value: Finanzamt Beispielstadt}
     issues: []
 
+  - name: church_tax_assessment_yes_without_a_row_is_a_gap
+    # D705 (14): „Ja“ to church tax by assessment with nothing typed is a gap (the amount from
+    # the Bescheid), never a silent omission of the payment or the refund.
+    household: joint_two_employees_one_flat
+    append:
+      answers:
+        - {key: household.church_tax_assessment, value: "yes", answer_id: "@answer_church_assessment", confirmed: true}
+    issues:
+      - {code: elster.gap, params: {form: SA, key: sa.church_tax_assessment, field: amount}}
+
+  - name: church_tax_assessment_yes_with_its_row_ok
+    household: joint_two_employees_one_flat
+    append:
+      answers:
+        - {key: household.church_tax_assessment, value: "yes", answer_id: "@answer_church_assessment", confirmed: true}
+      facts:
+        - {id: "@church_refunded", kind: special_expense, tax_year: 2026, value: {expense_class: church_tax_refunded, amount: "80.00", recipient_label: Finanzamt Beispielstadt}}
+    present:
+      - {key: sa.church_tax_refunded, value: "80.00"}
+    issues: []
+
   - name: two_church_tax_payers_sum_of_cents
     # D705 (10), ERiC's rule 1073: the sum of Anlage SA line 4 is the rows' cents added and
     # rounded once (649.37 + 300.49 = 949.86, up → 950), not the rows rounded first (951).
