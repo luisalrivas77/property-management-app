@@ -94,7 +94,7 @@ documents and records.
   Zuschüsse (Z29 first part, Z89), AfA on movables (Z42–45), Mieten für frühere Jahre and kept
   deposits (Z25): not in Luis's situation; the mapping names them so a later year can fill
   them, the draft never does.
-- Filing to ELSTER (ERiC) stays a non-goal; the field sheet is typed over.
+- Filing to ELSTER (ERiC) stays a non-goal; the field sheet is typed over. *Reversed 14 Dec 2026 by phase 12 D686 (`docs/phases/phase-12.md`; specced, not built): the app is to file the return through ERiC; the field sheet stays as the way to file by hand, and its line keys gain ELSTER's field ids in `rules/tax/elster/<form_year>.yaml`.*
 - Finanzamt copies of documents (annotations flattened into the page, XFA forms): the archive
   lists which documents need one; making them is open question 8.
 
