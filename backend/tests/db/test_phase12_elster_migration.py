@@ -110,6 +110,7 @@ def test_rows_are_append_only_and_invisible_to_another_workspace(connect, worksp
                 "tax_year": 2026,
                 "role": "sender",
                 "xml_sha256": HASH,
+                "recorded_by": _user(conn, a),
             },
         }
         row = _insert(conn, table, rows[table])
@@ -181,10 +182,26 @@ def test_master_data_names_the_fetched_document_which_then_stays(scope):
         conn.execute("DELETE FROM document WHERE id = %s", (doc,))
 
 
+def _user(conn, ws) -> uuid.UUID:
+    return _insert(
+        conn,
+        "app_user",
+        {"workspace_id": ws, "email": f"{uuid.uuid4().hex}@example.org", "display_name": "A"},
+    )
+
+
+def _send(owner, **overrides) -> dict:
+    return {"purpose": "send", "owner_id": owner, "test_mark": False} | overrides
+
+
+def _finish(ws, started, **overrides) -> dict:
+    return _call(ws, phase="finished", follows_id=started, follows_link="started", **overrides)
+
+
 def test_a_finished_call_follows_its_started_call_of_the_same_purpose(scope):
     conn, a, owner = scope
     started = _insert(conn, "elster_transmission", _call(a))
-    finished = _call(a, phase="finished", follows_id=started, outcome="ok")
+    finished = _finish(a, started, outcome="ok", eric_code=0)
     _insert(conn, "elster_transmission", finished)
     with pytest.raises(errors.UniqueViolation), conn.transaction():
         _insert(conn, "elster_transmission", finished)
@@ -194,45 +211,128 @@ def test_a_finished_call_follows_its_started_call_of_the_same_purpose(scope):
         _insert(
             conn,
             "elster_transmission",
-            _call(
+            _finish(
                 a,
+                other,
                 purpose="test_send",
                 owner_id=owner,
-                phase="finished",
-                follows_id=other,
                 outcome="ok",
+                eric_code=0,
+                transfer_ticket="et-1",
             ),
         )
-    # an unknown outcome is answered by one more finished row following it
-    sent = _insert(
-        conn, "elster_transmission", _call(a, purpose="send", owner_id=owner, test_mark=False)
-    )
+
+
+def test_an_unknown_send_is_answered_once_by_a_person(scope):
+    conn, a, owner = scope
+    person = _user(conn, a)
+    # the runner could not tell: a finished row of outcome unknown, no ERiC code
+    sent = _insert(conn, "elster_transmission", _call(a, **_send(owner)))
     unknown = _insert(
-        conn,
-        "elster_transmission",
-        _call(
-            a,
-            purpose="send",
-            owner_id=owner,
-            test_mark=False,
-            phase="finished",
-            follows_id=sent,
-            outcome="unknown",
-        ),
+        conn, "elster_transmission", _finish(a, sent, **_send(owner), outcome="unknown")
     )
+    answer = _call(
+        a,
+        **_send(owner),
+        phase="answered",
+        follows_id=unknown,
+        follows_link="unknown",
+        outcome="not_arrived",
+        recorded_by=person,
+    )
+    answered = _insert(conn, "elster_transmission", answer)
+    # once: a second answer to the same row, and any row following the answer, are refused
+    with pytest.raises(errors.UniqueViolation), conn.transaction():
+        _insert(conn, "elster_transmission", answer | {"outcome": "ok"})
+    with pytest.raises(errors.ForeignKeyViolation), conn.transaction():
+        _insert(
+            conn,
+            "elster_transmission",
+            answer | {"follows_id": answered, "outcome": "ok"},
+        )
+    # the process died after the started row: the answer follows the started row itself
+    died = _insert(conn, "elster_transmission", _call(a, **_send(owner)))
     _insert(
         conn,
         "elster_transmission",
+        answer | {"follows_id": died, "follows_link": "started", "outcome": "ok"},
+    )
+
+
+def test_the_reviewers_inserts_are_refused(scope):
+    """Review of 14 Dec 2026, finding 1: each of these was accepted by the first 0077."""
+    conn, a, owner = scope
+    person = _user(conn, a)
+    owner_b = _insert(conn, "owner", {"workspace_id": a, "full_name": "Eigentümer B"})
+
+    def refused(error, row):
+        with pytest.raises(error), conn.transaction():
+            _insert(conn, "elster_transmission", row)
+
+    # 1. a finished 'failed' without ERiC's code (it would read as a person's answer)
+    s1 = _insert(conn, "elster_transmission", _call(a, **_send(owner)))
+    refused(errors.CheckViolation, _finish(a, s1, **_send(owner), outcome="failed"))
+    # ... and a person's answer without the person
+    refused(
+        errors.CheckViolation,
         _call(
             a,
-            purpose="send",
-            owner_id=owner,
-            test_mark=False,
-            phase="finished",
-            follows_id=unknown,
-            outcome="ok",
+            **_send(owner),
+            phase="answered",
+            follows_id=s1,
+            follows_link="started",
+            outcome="not_arrived",
         ),
     )
+    # 2. a follower of another year, XML hash or owner than its started row
+    s2 = _insert(conn, "elster_transmission", _call(a, **_send(owner)))
+    done = {"outcome": "ok", "eric_code": 0, "transfer_ticket": "et-2"}
+    refused(errors.ForeignKeyViolation, _finish(a, s2, **_send(owner), tax_year=2025, **done))
+    refused(
+        errors.ForeignKeyViolation, _finish(a, s2, **_send(owner), xml_sha256="cd" * 32, **done)
+    )
+    refused(errors.ForeignKeyViolation, _finish(a, s2, **_send(owner_b), **done))
+    # 3. a row following a finished 'ok' send, by the runner or by a person
+    f3 = _insert(conn, "elster_transmission", _finish(a, s2, **_send(owner), **done))
+    refused(
+        errors.ForeignKeyViolation,
+        _call(
+            a,
+            **_send(owner),
+            phase="answered",
+            follows_id=f3,
+            follows_link="unknown",
+            outcome="not_arrived",
+            recorded_by=person,
+        ),
+    )
+    refused(
+        errors.ForeignKeyViolation, _finish(a, f3, **_send(owner), outcome="failed", eric_code=-1)
+    )
+    # 3b. unknown -> runner's 'failed': only a person answers an unknown outcome
+    s4 = _insert(conn, "elster_transmission", _call(a, **_send(owner)))
+    u4 = _insert(conn, "elster_transmission", _finish(a, s4, **_send(owner), outcome="unknown"))
+    refused(
+        errors.ForeignKeyViolation, _finish(a, u4, **_send(owner), outcome="failed", eric_code=-1)
+    )
+    refused(
+        errors.CheckViolation,
+        _finish(a, u4, **_send(owner), outcome="failed", eric_code=-1)
+        | {"follows_link": "unknown"},
+    )
+    # 5. a started row carrying a result
+    refused(errors.CheckViolation, _call(a, **_send(owner), transfer_ticket="x"))
+    refused(errors.CheckViolation, _call(a, **_send(owner), eric_code=0))
+    # a send that went through names its transfer ticket
+    s5 = _insert(conn, "elster_transmission", _call(a, **_send(owner)))
+    refused(errors.CheckViolation, _finish(a, s5, **_send(owner), outcome="ok", eric_code=0))
+    # 7. a confirmation by nobody
+    with pytest.raises(errors.NotNullViolation), conn.transaction():
+        _insert(
+            conn,
+            "elster_confirmation",
+            {"workspace_id": a, "tax_year": 2026, "role": "other_owner", "xml_sha256": HASH},
+        )
 
 
 @pytest.mark.parametrize(
@@ -240,6 +340,8 @@ def test_a_finished_call_follows_its_started_call_of_the_same_purpose(scope):
     [
         {"phase": "finished"},  # no started row, no outcome
         {"outcome": "ok"},  # a started row with an outcome
+        {"phase": "answered"},  # an answer to nothing, by nobody
+        {"purpose": "fetch", "owner_id": "OWNER", "test_mark": False},  # a hash on a fetch
         {"purpose": "send", "test_mark": False},  # a real send without its owner
         {"owner_id": "OWNER"},  # a validation under a certificate
         {"purpose": "send", "owner_id": "OWNER"},  # a real send with the test mark
@@ -281,8 +383,9 @@ def test_a_fetch_needs_no_xml_hash(scope):
 )
 def test_a_confirmation_or_waiver_is_consistent(scope, row):
     conn, a, _ = scope
+    base = {"workspace_id": a, "tax_year": 2026, "recorded_by": _user(conn, a)}
     with pytest.raises(errors.CheckViolation):
-        _insert(conn, "elster_confirmation", {"workspace_id": a, "tax_year": 2026} | row)
+        _insert(conn, "elster_confirmation", base | row)
 
 
 def test_a_waiver_names_only_its_key(scope):
@@ -290,7 +393,13 @@ def test_a_waiver_names_only_its_key(scope):
     _insert(
         conn,
         "elster_confirmation",
-        {"workspace_id": a, "tax_year": 2026, "role": "waiver", "waiver_key": "extraordinary"},
+        {
+            "workspace_id": a,
+            "tax_year": 2026,
+            "role": "waiver",
+            "waiver_key": "extraordinary",
+            "recorded_by": _user(conn, a),
+        },
     )
 
 

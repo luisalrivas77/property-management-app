@@ -13,6 +13,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     Column,
+    Computed,
     Date,
     DateTime,
     Identity,
@@ -1531,6 +1532,7 @@ elster_transmission = Table(
     _text("purpose"),
     _text("phase"),
     _uuid("follows_id", nullable=True),
+    _text("follows_link", nullable=True),
     _text("xml_sha256", nullable=True),
     _text("outcome", nullable=True),
     Column("eric_code", Integer, nullable=True),
@@ -1545,6 +1547,17 @@ elster_transmission = Table(
     _uuid("owner_id", nullable=True),
     _timestamp("recorded_at"),
     _uuid("recorded_by", nullable=True),
+    # generated: what may follow this row (started | unknown | closed)
+    Column(
+        "link",
+        Text,
+        Computed(
+            "CASE WHEN phase = 'started' THEN 'started' "
+            "WHEN phase = 'finished' AND outcome = 'unknown' THEN 'unknown' ELSE 'closed' END",
+            persisted=True,
+        ),
+        nullable=False,
+    ),
 )
 # D694, D697, D700: confirmations of one XML and the claims given up; append-only.
 elster_confirmation = Table(
@@ -1558,5 +1571,5 @@ elster_confirmation = Table(
     _text("waiver_key", nullable=True),
     _text("note", nullable=True),
     _timestamp("recorded_at"),
-    _uuid("recorded_by", nullable=True),
+    _uuid("recorded_by"),
 )

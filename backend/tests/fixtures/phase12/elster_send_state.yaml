@@ -12,7 +12,7 @@ cases:
       - {confirm: {role: other_owner, hash: h1}}
     current_hash: h2
     action: {send: {hash: h1, test: false}}
-    result: elster.hash_changed
+    result: elster.preview_stale
 
   - name: changed_fact_voids_the_confirmation
     # A fact changed after the preview: the XML's hash changed, the confirmations name the old
@@ -79,15 +79,104 @@ cases:
     result: elster.outcome_unknown
 
   - name: unknown_answered_from_mein_elster
-    # A person looked in Mein ELSTER: the answer is one more finished row following it.
+    # A person looked in Mein ELSTER: the answer is its own row (phase answered) following
+    # the call whose outcome is unknown, recorded by that person (D695 as amended).
     log:
       - {transmission: {id: t1, purpose: send, phase: started, hash: h1, test_mark: false}}
     current_hash: h1
     action: {resolve_unknown: {arrived: true}}
     result: ok
     writes:
-      - {transmission: {purpose: send, phase: finished, follows: t1, outcome: ok, test_mark: false}}
+      - {transmission: {purpose: send, phase: answered, follows: t1, outcome: ok, test_mark: false}}
     status: filed
+
+  - name: unknown_answered_not_arrived
+    # „Nicht angekommen“ closes the unknown send; the year is not filed.
+    log:
+      - {transmission: {id: t1, purpose: send, phase: started, hash: h1, test_mark: false}}
+      - {transmission: {id: t2, purpose: send, phase: finished, follows: t1, hash: h1, outcome: unknown, test_mark: false}}
+    current_hash: h1
+    action: {resolve_unknown: {arrived: false}}
+    result: ok
+    writes:
+      - {transmission: {purpose: send, phase: answered, follows: t2, outcome: not_arrived, test_mark: false}}
+    status: not_filed
+
+  - name: new_send_after_not_arrived_needs_new_confirmations
+    # The confirmations named the send that did not arrive: a new send goes through the
+    # preview and both confirmations again.
+    log:
+      - {confirm: {role: sender, hash: h1}}
+      - {confirm: {role: other_owner, hash: h1}}
+      - {transmission: {id: t1, purpose: send, phase: started, hash: h1, test_mark: false}}
+      - {transmission: {purpose: send, phase: answered, follows: t1, outcome: not_arrived, test_mark: false}}
+    current_hash: h1
+    action: {send: {hash: h1, test: false}}
+    result: elster.preview_stale
+
+  - name: new_send_after_not_arrived_confirmed_again
+    log:
+      - {confirm: {role: sender, hash: h1}}
+      - {confirm: {role: other_owner, hash: h1}}
+      - {transmission: {id: t1, purpose: send, phase: started, hash: h1, test_mark: false}}
+      - {transmission: {purpose: send, phase: answered, follows: t1, outcome: not_arrived, test_mark: false}}
+      - {confirm: {role: sender, hash: h1}}
+      - {confirm: {role: other_owner, hash: h1}}
+    current_hash: h1
+    action: {send: {hash: h1, test: false}, runner: ok}
+    result: ok
+    writes:
+      - {transmission: {purpose: send, phase: started, hash: h1, test_mark: false}}
+      - {transmission: {purpose: send, phase: finished, hash: h1, outcome: ok, test_mark: false}}
+
+  - name: runner_crash_during_send_is_unknown
+    # The child process died after the call began: the service writes a finished row of
+    # outcome unknown, never a retry.
+    log:
+      - {confirm: {role: sender, hash: h1}}
+      - {confirm: {role: other_owner, hash: h1}}
+    current_hash: h1
+    action: {send: {hash: h1, test: false}, runner: crash}
+    result: ok
+    writes:
+      - {transmission: {purpose: send, phase: started, hash: h1, test_mark: false}}
+      - {transmission: {purpose: send, phase: finished, hash: h1, outcome: unknown, test_mark: false}}
+    status: outcome_unknown
+
+  - name: finished_unknown_in_the_log_is_unknown
+    log:
+      - {confirm: {role: sender, hash: h1}}
+      - {confirm: {role: other_owner, hash: h1}}
+      - {transmission: {id: t1, purpose: send, phase: started, hash: h1, test_mark: false}}
+      - {transmission: {purpose: send, phase: finished, follows: t1, hash: h1, outcome: unknown, test_mark: false}}
+    current_hash: h1
+    action: {send: {hash: h1, test: false}}
+    result: elster.outcome_unknown
+
+  - name: answer_refused_when_nothing_is_unknown
+    log:
+      - {transmission: {id: t1, purpose: send, phase: started, hash: h1, test_mark: false}}
+      - {transmission: {purpose: send, phase: finished, follows: t1, hash: h1, outcome: ok, test_mark: false}}
+    current_hash: h1
+    action: {resolve_unknown: {arrived: false}}
+    result: elster.nothing_to_answer
+
+  - name: answer_refused_when_already_answered
+    log:
+      - {transmission: {id: t1, purpose: send, phase: started, hash: h1, test_mark: false}}
+      - {transmission: {purpose: send, phase: answered, follows: t1, outcome: not_arrived, test_mark: false}}
+    current_hash: h1
+    action: {resolve_unknown: {arrived: true}}
+    result: elster.nothing_to_answer
+
+  - name: not_arrived_refused_while_a_call_is_in_flight
+    # The lock of §10: a person's answer and a late runner result cannot cross.
+    state: {call_in_flight: true}
+    log:
+      - {transmission: {id: t1, purpose: send, phase: started, hash: h1, test_mark: false}}
+    current_hash: h1
+    action: {resolve_unknown: {arrived: false}}
+    result: elster.call_in_flight
 
   - name: second_real_send_refused
     log:

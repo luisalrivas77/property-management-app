@@ -22,13 +22,16 @@ it or it came from ELSTER's master data (`elster_stammdaten`, D698), then with t
 document; that document cannot be deleted while the row names it (no cascade).
 
 `elster_transmission` (D695, D704): every call to ELSTER as a `started` row written before
-the call and a `finished` row after it that names it (`follows_id`, the same purpose by a
-composite foreign key; one follower per row). A started row nothing follows, or a finished
-row with outcome `unknown`, is an unknown outcome: never retried; a person answers it from
-Mein ELSTER and that answer is one more finished row following it (`recorded_by` set, no
-ERiC code). `messages` holds ERiC's and the server's messages as field id, rule code and
-ELSTER's text, never a value. The XML sent, the receipt PDF and the server's answer are
-documents (no cascade: they are the proof of the filing).
+the call and a `finished` row after it that names it (`follows_id`, one follower per row). A
+follower carries its started row's workspace, purpose, tax year, test mark, XML hash and owner
+(composite foreign keys). A started row nothing follows, or a finished row with outcome
+`unknown`, is an unknown outcome: never retried. A person answers it from Mein ELSTER once,
+as an `answered` row following it (`ok`: arrived, `not_arrived`), with `recorded_by` set and
+no ERiC code, server code or ticket; no other row can be followed (the generated `link`).
+`messages` holds ERiC's and the server's messages as field id, rule code and ELSTER's text,
+never a value. The XML sent, the receipt PDF and the server's answer are documents (no
+cascade: they are the proof of the filing). One accepted send per year is the service's rule,
+not the table's: a correction later is another send through preview and confirmation.
 
 `elster_confirmation` (D694, D697, D700): the sender's and the other owner's confirmation of
 one XML (by its SHA-256), and the claims a person gave up for the year (`waiver`, with its
@@ -254,10 +257,14 @@ CREATE TABLE elster_transmission (
     workspace_id         uuid NOT NULL REFERENCES workspace (id),
     tax_year             smallint NOT NULL CHECK (tax_year >= 2000),
     purpose              text NOT NULL CHECK (purpose IN ({_sql_list(PURPOSES)})),
-    phase                text NOT NULL CHECK (phase IN ('started', 'finished')),
+    phase                text NOT NULL CHECK (phase IN ('started', 'finished', 'answered')),
     follows_id           uuid UNIQUE,
+    -- What the row it follows must be: a started call, or a finished one whose outcome is
+    -- unknown (only a person's answer follows that one).
+    follows_link         text CHECK (follows_link IN ('started', 'unknown')),
     xml_sha256           text CHECK (xml_sha256 ~ '^[0-9a-f]{{64}}$'),
-    outcome              text CHECK (outcome IN ('ok', 'rejected', 'failed', 'unknown')),
+    outcome              text
+        CHECK (outcome IN ('ok', 'rejected', 'failed', 'unknown', 'not_arrived')),
     eric_code            integer,
     server_code          text CHECK (char_length(server_code) BETWEEN 1 AND 40),
     transfer_ticket      text CHECK (char_length(transfer_ticket) BETWEEN 1 AND 100),
@@ -271,31 +278,67 @@ CREATE TABLE elster_transmission (
     owner_id             uuid,
     recorded_at          timestamptz NOT NULL DEFAULT now(),
     recorded_by          uuid,
+    -- What a row can be followed by: a started call by its finished row or a person's
+    -- answer, a finished call of unknown outcome by a person's answer, any other row by none.
+    link                 text NOT NULL GENERATED ALWAYS AS (
+        CASE
+            WHEN phase = 'started' THEN 'started'
+            WHEN phase = 'finished' AND outcome = 'unknown' THEN 'unknown'
+            ELSE 'closed'
+        END
+    ) STORED,
     UNIQUE (workspace_id, id),
-    UNIQUE (workspace_id, purpose, id),
-    FOREIGN KEY (workspace_id, purpose, follows_id)
-        REFERENCES elster_transmission (workspace_id, purpose, id),
+    UNIQUE (workspace_id, purpose, tax_year, test_mark, id, link),
+    UNIQUE (workspace_id, id, xml_sha256),
+    UNIQUE (workspace_id, id, owner_id),
+    -- A follower is of its started call's workspace, purpose, year and test mark, has its
+    -- XML hash and its owner (a purpose fixes whether either is set, so a NULL on both sides
+    -- is the only way past the last two keys).
+    FOREIGN KEY (workspace_id, purpose, tax_year, test_mark, follows_id, follows_link)
+        REFERENCES elster_transmission (workspace_id, purpose, tax_year, test_mark, id, link),
+    FOREIGN KEY (workspace_id, follows_id, xml_sha256)
+        REFERENCES elster_transmission (workspace_id, id, xml_sha256),
+    FOREIGN KEY (workspace_id, follows_id, owner_id)
+        REFERENCES elster_transmission (workspace_id, id, owner_id),
     FOREIGN KEY (workspace_id, xml_document_id) REFERENCES document (workspace_id, id),
     FOREIGN KEY (workspace_id, receipt_document_id) REFERENCES document (workspace_id, id),
     FOREIGN KEY (workspace_id, answer_document_id) REFERENCES document (workspace_id, id),
     FOREIGN KEY (workspace_id, owner_id) REFERENCES owner (workspace_id, id),
     FOREIGN KEY (workspace_id, recorded_by) REFERENCES app_user (workspace_id, id),
     CHECK (follows_id IS NULL OR follows_id <> id),
-    -- A started row names no earlier row and no outcome; a finished row both.
+    -- started: before the call, nothing of its result. finished: the runner's result after
+    -- the call, following its started row; an ERiC code unless the outcome is unknown, and a
+    -- transfer ticket on a send that went through. answered: a person's answer to an unknown
+    -- outcome from Mein ELSTER (arrived or not), recorded by that person, no ERiC result.
     CONSTRAINT elster_transmission_phase CHECK (
         CASE phase
-            WHEN 'started' THEN follows_id IS NULL AND outcome IS NULL
-            ELSE follows_id IS NOT NULL AND outcome IS NOT NULL
+            WHEN 'started' THEN
+                follows_id IS NULL AND follows_link IS NULL AND outcome IS NULL
+                AND eric_code IS NULL AND server_code IS NULL AND transfer_ticket IS NULL
+                AND receipt_document_id IS NULL AND answer_document_id IS NULL
+            WHEN 'finished' THEN
+                follows_id IS NOT NULL AND follows_link = 'started'
+                AND outcome IN ('ok', 'rejected', 'failed', 'unknown')
+                AND (outcome = 'unknown') = (eric_code IS NULL)
+                AND (outcome = 'ok' OR transfer_ticket IS NULL)
+                AND (outcome <> 'ok' OR purpose NOT IN ('test_send', 'send')
+                     OR transfer_ticket IS NOT NULL)
+            ELSE
+                follows_id IS NOT NULL AND follows_link IN ('started', 'unknown')
+                AND outcome IN ('ok', 'not_arrived') AND recorded_by IS NOT NULL
+                AND eric_code IS NULL AND server_code IS NULL AND transfer_ticket IS NULL
+                AND receipt_document_id IS NULL AND answer_document_id IS NULL
+                AND purpose IN ('test_send', 'send')
         END
     ),
     -- A call under a certificate names its owner; a validation runs without one.
     CONSTRAINT elster_transmission_owner CHECK (
         (purpose IN ({_sql_list(SIGNED)})) = (owner_id IS NOT NULL)
     ),
-    -- A return's call names the hash of its XML; a test send carries the test mark, a real
-    -- send never.
+    -- A return's call, and only a return's, names the hash of its XML; a test send carries
+    -- the test mark, a real send never.
     CONSTRAINT elster_transmission_return CHECK (
-        (purpose NOT IN ('validate', 'test_send', 'send') OR xml_sha256 IS NOT NULL)
+        (purpose IN ('validate', 'test_send', 'send')) = (xml_sha256 IS NOT NULL)
         AND (purpose <> 'send' OR NOT test_mark)
         AND (purpose <> 'test_send' OR test_mark)
     )
@@ -303,7 +346,8 @@ CREATE TABLE elster_transmission (
 CREATE INDEX elster_transmission_year ON elster_transmission (workspace_id, tax_year);
 COMMENT ON TABLE elster_transmission IS
     'Phase 12 D695, D704: every call to ELSTER, a started row before and a finished row after; '
-    'append-only. A started row nothing follows is an unknown outcome, never retried.';
+    'append-only. A started row nothing follows, or a finished one of outcome unknown, is an '
+    'unknown outcome, never retried; a person answers it once (phase answered).';
 
 CREATE TRIGGER elster_transmission_append_only BEFORE UPDATE OR DELETE ON elster_transmission
     FOR EACH ROW EXECUTE FUNCTION forbid_mutation();
@@ -319,7 +363,8 @@ CREATE TABLE elster_confirmation (
     waiver_key    text CHECK (waiver_key IN ({_sql_list(WAIVER_KEYS)})),
     note          text CHECK (char_length(note) BETWEEN 1 AND 500),
     recorded_at   timestamptz NOT NULL DEFAULT now(),
-    recorded_by   uuid,
+    -- A confirmation or a waiver is a person's act.
+    recorded_by   uuid NOT NULL,
     UNIQUE (workspace_id, id),
     FOREIGN KEY (workspace_id, recorded_by) REFERENCES app_user (workspace_id, id),
     -- A waiver names its key; a confirmation names the XML it confirms.

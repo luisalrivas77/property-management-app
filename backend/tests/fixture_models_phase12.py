@@ -27,6 +27,7 @@ from hausbuch.schemas.elster import (
     BlockerCode,
     ElsterForm,
     ElsterHeader,
+    SendRefusal,
     WaiverKey,
     WarningCode,
 )
@@ -356,16 +357,22 @@ class ConfirmRow(Schema):
 class TransmissionRow(Schema):
     id: str | None = None
     purpose: Literal["validate", "test_send", "send", "permission", "unlock", "fetch"]
-    phase: Literal["started", "finished"]
+    phase: Literal["started", "finished", "answered"]
     hash: str | None = None
     follows: str | None = None
-    outcome: Literal["ok", "rejected", "failed", "unknown"] | None = None
+    outcome: Literal["ok", "rejected", "failed", "unknown", "not_arrived"] | None = None
     test_mark: bool
 
     @model_validator(mode="after")
     def _shape(self) -> TransmissionRow:
-        if (self.phase == "finished") != (self.outcome is not None):
-            raise ValueError("a finished row has an outcome, a started row none")
+        if (self.phase == "started") != (self.outcome is None):
+            raise ValueError("a finished or answered row has an outcome, a started row none")
+        if self.phase == "answered" and (
+            self.outcome not in ("ok", "not_arrived") or self.follows is None
+        ):
+            raise ValueError("an answer follows its call and says whether it arrived")
+        if self.phase == "finished" and self.outcome == "not_arrived":
+            raise ValueError("only a person answers „not arrived“")
         if (self.purpose == "test_send") != self.test_mark and self.purpose in (
             "send",
             "test_send",
@@ -402,6 +409,7 @@ class Action(Schema):
 class SendState(Schema):
     live: bool = True
     library_beta: bool = False
+    call_in_flight: bool = False
 
 
 class SendCase(Schema):
@@ -411,7 +419,7 @@ class SendCase(Schema):
     current_hash: str | None = None
     certificate: dict[str, str] | None = None
     action: Action
-    result: str
+    result: Literal["ok"] | BlockerCode | SendRefusal
     writes: list[LogRow] = Field(default_factory=list)
     status: Literal["outcome_unknown", "filed", "not_filed"] | None = None
     pin_absent_from: list[Literal["events", "rows", "log_lines", "response"]] = Field(
@@ -507,5 +515,13 @@ CASES = {
         "test_send_never_counts_as_filed",
         "pin_absent_from_events_logs_and_rows",
         "certificate_bound_to_workspace_and_owner",
+        # review of 14 Dec 2026 (D695 as amended, §10)
+        "unknown_answered_not_arrived",
+        "new_send_after_not_arrived_needs_new_confirmations",
+        "runner_crash_during_send_is_unknown",
+        "finished_unknown_in_the_log_is_unknown",
+        "answer_refused_when_nothing_is_unknown",
+        "answer_refused_when_already_answered",
+        "not_arrived_refused_while_a_call_is_in_flight",
     },
 }

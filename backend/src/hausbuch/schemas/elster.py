@@ -540,8 +540,11 @@ TransmissionPurpose = Literal[
     "revoke",  # SpezRechtStorno
     "fetch",  # ElsterVaStDaten
 ]
-TransmissionPhase = Literal["started", "finished"]
-TransmissionOutcome = Literal["ok", "rejected", "failed", "unknown"]
+# started: before the call; finished: the runner's result after it; answered: a person's
+# answer to an unknown outcome, read in Mein ELSTER (D695 as amended in step 0).
+TransmissionPhase = Literal["started", "finished", "answered"]
+TransmissionOutcome = Literal["ok", "rejected", "failed", "unknown", "not_arrived"]
+FollowsLink = Literal["started", "unknown"]
 # Purposes that go out under a certificate (and so name its owner).
 SIGNED_PURPOSES = frozenset(
     {"test_send", "send", "permission", "unlock", "permission_list", "revoke", "fetch"}
@@ -560,14 +563,17 @@ class ElsterMessage(Schema):
 
 class ElsterTransmission(Schema):
     """One elster_transmission row (D695): a `started` row before the call and a `finished`
-    row after it, which names the started one. A started row nothing finishes is an unknown
-    outcome, never retried."""
+    row after it, which names the started one. A started row nothing finishes, or a finished
+    row of outcome `unknown`, is an unknown outcome, never retried; a person answers it once
+    (`answered`, outcome `ok` = arrived or `not_arrived`). Mirrors migration 0077's checks;
+    the follower's year, test mark, hash and owner are checked by the table's keys."""
 
     id: UUID
     tax_year: TaxYear
     purpose: TransmissionPurpose
     phase: TransmissionPhase
     follows_id: UUID | None = None
+    follows_link: FollowsLink | None = None
     xml_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     outcome: TransmissionOutcome | None = None
     eric_code: int | None = None
@@ -586,15 +592,41 @@ class ElsterTransmission(Schema):
     @model_validator(mode="after")
     def _shape(self) -> Self:
         problems = []
+        result = (
+            self.eric_code,
+            self.server_code,
+            self.transfer_ticket,
+            self.receipt_document_id,
+            self.answer_document_id,
+        )
+        sends = ("test_send", "send")
         if self.phase == "started":
-            if self.follows_id is not None or self.outcome is not None:
-                problems.append("a started row names no earlier row and no outcome")
-        elif self.follows_id is None or self.outcome is None:
-            problems.append("a finished row names its started row and an outcome")
+            if self.follows_id is not None or self.follows_link is not None:
+                problems.append("a started row follows no row")
+            if self.outcome is not None or any(v is not None for v in result):
+                problems.append("a started row has no result yet")
+        elif self.phase == "finished":
+            if self.follows_id is None or self.follows_link != "started":
+                problems.append("a finished row follows its started row")
+            if self.outcome not in ("ok", "rejected", "failed", "unknown"):
+                problems.append("a finished row has the runner's outcome")
+            elif (self.outcome == "unknown") != (self.eric_code is None):
+                problems.append("a finished row has ERiC's code unless its outcome is unknown")
+            if self.outcome != "ok" and self.transfer_ticket is not None:
+                problems.append("only a call that went through has a transfer ticket")
+            if self.outcome == "ok" and self.purpose in sends and self.transfer_ticket is None:
+                problems.append("a send that went through has its transfer ticket")
+        else:
+            if self.follows_id is None or self.follows_link is None:
+                problems.append("an answer follows the call whose outcome is unknown")
+            if self.outcome not in ("ok", "not_arrived") or self.purpose not in sends:
+                problems.append("an answer says whether a send arrived")
+            if self.recorded_by is None or any(v is not None for v in result):
+                problems.append("an answer is a person's, without ERiC's result")
         if (self.purpose in SIGNED_PURPOSES) != (self.owner_id is not None):
             problems.append("a call under a certificate names its owner, a validation none")
-        if self.purpose in ("validate", "test_send", "send") and self.xml_sha256 is None:
-            problems.append("a return's call names the hash of its XML")
+        if (self.purpose in ("validate", *sends)) != (self.xml_sha256 is not None):
+            problems.append("a return's call, and only a return's, names the hash of its XML")
         if self.purpose == "send" and self.test_mark:
             problems.append("a real send carries no test mark")
         if self.purpose == "test_send" and not self.test_mark:
@@ -619,7 +651,7 @@ class ElsterConfirmation(Schema):
     waiver_key: WaiverKey | None = None
     note: str | None = Field(default=None, max_length=500)
     recorded_at: datetime
-    recorded_by: UUID | None = None
+    recorded_by: UUID  # a person's act (0077)
 
     @model_validator(mode="after")
     def _shape(self) -> Self:
@@ -658,6 +690,13 @@ BlockerCode = Literal[
     "elster.notices_unseen",
     "elster.other_owner_unconfirmed",
     "elster.before_year_end",  # §3a: ERiC refuses a year before it has ended
+]
+# What the send service refuses besides the blockers (§10, D694, D695 as amended).
+SendRefusal = Literal[
+    "elster.preview_stale",  # the XML's hash is not the previewed and confirmed one
+    "elster.call_in_flight",  # another call to ELSTER runs for the workspace (the lock)
+    "elster.nothing_to_answer",  # no unknown outcome is open, or it was answered already
+    "elster.certificate_unreadable",  # the stored certificate does not open for this owner
 ]
 WarningCode = Literal[
     "elster.deduction_proposals_open",
