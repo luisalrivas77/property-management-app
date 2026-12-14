@@ -347,20 +347,20 @@ How it reads the spec where the spec leaves a choice (change the spec to change 
 
 ### Step 2, review round (14 Dec 2026)
 
-The review of PR #1124 found twelve points (C1–C12) and six side notes (S1–S6); the orchestrator decided the open ones. Each fixture and spec change went in its own commit before the code. As built (the code commits follow; this section is completed with them):
+The review of PR #1124 found twelve points (C1–C12) and six side notes (S1–S6); the orchestrator decided the open ones. The fixtures and this spec went in first (6f429f44), then the code: the finder and the rule (0a9fb02c), D293's input and the decisions of every year (8cfe79f9), the read job's backstop (c0bb2d4b). No migration, no API change, no AI call. Each point, with its test:
 
-- **C1/S2, year of a document without a payment line:** §8.1 amended (the year it covers, else asked).
-- **C2, an own-home class after its year changes:** covered by a row of any year naming the document and class; a year without a catalogue shows `deduction.no_rules_for_year`.
-- **C3, D293 proposing a bill already taken over:** `services/deductions.booked_feed` also leaves out the lines whose Beleg is a document a live decision or a current fact names (`booked_inputs.py` and its fixtures untouched).
-- **C4, an insurer as two items:** D679 (3) amended; the insurer's name read (sender) is the certificate's payee label when the reading has one.
-- **C5, childcare:** the bill's meals come off a joined candidate; the fact is compared with the proposed amount or provider.
-- **C6, membership fee:** a question card (§8.2).
-- **C7, the four haushaltsnah words:** the attribution in `2026.yaml` to „Luis's review“ was wrong (Luis never decided it; the note came from step 1's review); corrected. While the list is unverified the share is proposed as labour to confirm.
-- **C8, the insurer's type:** basic health and care words are read before „zusatz“; Zahnzusatz and Krankenzusatz stay supplementary.
+- **C1/S2, year of a document without a payment line:** §8.1 amended (the year it covers, else asked). Fixtures `kita_certificate_takes_the_year_it_covers`, `kita_bill_without_a_year_asks_it`, `donation_receipt_without_a_day_asks_the_year`.
+- **C2, an own-home class after its year changes:** covered by a row of any year naming the document and class; a year without a catalogue shows `deduction.no_rules_for_year` in the year the statement arrived (never covered by a fact, since the person moved the year; its own dismissal hides it). Fixtures `statement_class_taken_in_another_year_is_covered`, `statement_year_without_rules_asks_the_year`; DB test `test_statement_year_changed_after_take_over`.
+- **C3, D293 proposing a bill already taken over:** `services/deductions.booked_feed` also leaves out the lines whose Beleg is a document a live decision or a current fact names (`booked_inputs.py` and its fixtures untouched); the finder keeps a live decision on a document whose line is in a D293 code, so the card stays „übernommen“. DB test `test_a_bill_taken_over_is_not_proposed_again_by_d293` (both bank spellings). A fact D293 itself wrote with that document as Beleg also takes the line out of D293's input; that it may then over-cover the payee's other lines is the lesser failure, as in D679 (2).
+- **C4, an insurer as two items:** D679 (3) amended, narrowed to an item of the same insurance type (or a candidate whose type is not known yet): an accident insurer after a liability item is another entry, not asked. The insurer's name read (`sender` or `provider`) is the certificate's payee label when the reading has one; the general reading of a certificate asks neither yet, so today it is the title (asking it changes the request and needs a recording). Fixtures `insurer_premiums_after_its_certificate_was_taken_over_ask`, `insurer_certificate_uploaded_twice_asks`, `insurer_of_another_type_joins_the_row`, `insurer_name_read_is_the_payee`.
+- **C5, childcare:** the bill's meals come off a joined candidate; the fact is compared with the proposed amount, a childcare fact also by provider. Fixtures `childcare_lines_with_their_bill_take_the_meals_off` (1,440.00), `childcare_bill_uploaded_twice_asks`, `childcare_lines_after_the_bill_was_taken_over_ask`.
+- **C6, membership fee:** a question card (§8.2). Fixtures `membership_fee_receipt_is_asked`, `receipt_naming_both_choices_is_a_donation`.
+- **C7, the four haushaltsnah words:** the attribution in `2026.yaml` to „Luis's review“ was wrong (Luis never decided it; the note came from step 1's review); corrected. While the list is unverified the share is proposed as labour to confirm. `own_home_statement.yaml` (three classes now `labour_to_confirm`) and the DB test of one card per class.
+- **C8, the insurer's type:** basic health and care words („kranken“, „pflege“, „basis“) are read before anything else; Zahnzusatz, Krankenzusatz, Pflegezusatz and a Zusatzversicherung stay supplementary. Fixture `health_certificate_with_its_zusatzbeitrag_is_the_wage_certificates`, `test_the_insurers_printed_type_is_read_by_code`.
 - **C9:** the stale §13 line corrected.
-- **C10:** `read_year` reads the decisions stored on documents' own candidates of every year.
+- **C10:** `read_year` reads the decisions stored on documents' own candidates of every year (one more query, only when documents exist). Fixture `dismissed_bill_paid_next_year_stays_dismissed`.
 - **C11:** not changed (an as-built choice).
-- **C12:** a printed Beschäftigungsverhältnis line is the mini-job's class.
-- **S1, the tenant gate:** a code backstop in the read job (D681 amended).
+- **C12:** a printed Beschäftigungsverhältnis line is the mini-job's class. Fixture `certified_employment_line_is_the_minijob` (300.00 → 60.00).
+- **S1, the tenant gate:** a code backstop in the read job (D681 amended): with tenant documents off nothing of the reading is handed over (the extract call's own `ai_call` row keeps its scrubbed output, as every call's does); with them on the rental reading is a second extract call. Tests `test_an_own_home_statement_at_a_let_flat_is_tenant_data`, `…_is_read_as_the_rentals`, `test_an_own_home_statement_elsewhere_keeps_its_reading` (fake classifier answers).
 - **Open, not in this round:** S3 and S6 (review notes of 14 Dec 2026, left open by the orchestrator); S5's `deduction.not_own_home` (§8.2 names it) is not built yet.
 
