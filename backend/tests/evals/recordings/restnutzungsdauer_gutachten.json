@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "restnutzungsdauer_gutachten",
  "synthetic": false,
- "recorded_on": "2026-11-11",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "0d36ed06f609e1ebfdb62f18a8f3da8f4301dab1149085cac50cf74256d57cba",
+  "prompt_version": "2d2a463007da4260",
+  "request_sha256": "3a5401e242a5ed5c73a3d53f4af3d310ba6e78fd60e858b4fcef7f4195484223",
   "message": {
-   "id": "msg_011CgwiohPixMCovtEQtsoft",
+   "id": "msg_011Ci1pkohq3xzAJ3DHMWJsv",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 8759,
+    "input_tokens": 9122,
     "output_tokens": 43,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "b22e6a28979f77bcc0c15206b1c8c43215410babd5314c67a0d9db119ba6104e",
    "message": {
-    "id": "msg_011CgwioZjbpjcxJQvvwAx4E",
+    "id": "msg_011Ci1pkb1LqkVZZJaqSTiHE",
     "container": null,
     "content": [
      {

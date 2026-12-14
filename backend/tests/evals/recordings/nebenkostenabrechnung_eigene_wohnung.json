@@ -1,0 +1,223 @@
+{
+ "format": 1,
+ "doc": "nebenkostenabrechnung_eigene_wohnung",
+ "synthetic": false,
+ "recorded_on": "2026-12-14",
+ "sdk_version": "2.6.0",
+ "classify": {
+  "prompt_version": "2d2a463007da4260",
+  "request_sha256": "11fc5381299d1281a21623b44e43a345d4c9e257ab0118718e4a08e7628884d3",
+  "message": {
+   "id": "msg_011Ci1pns4Yke8i92HVrkEYu",
+   "container": null,
+   "content": [
+    {
+     "citations": null,
+     "text": "{\"type\":\"letter\",\"subtype\":\"own_home_costs_statement\",\"contains_tenant_data\":false,\"language\":\"de\",\"confidence\":\"medium\"}",
+     "type": "text"
+    }
+   ],
+   "diagnostics": null,
+   "model": "claude-haiku-5-5",
+   "role": "assistant",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "stop_sequence": null,
+   "type": "message",
+   "usage": {
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "us",
+    "input_tokens": 7540,
+    "output_tokens": 50,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": null,
+    "service_tier": "standard",
+    "speed": "standard"
+   }
+  }
+ },
+ "extract": [
+  {
+   "prompt_version": "5a4e4a41623c9f1a",
+   "request_sha256": "c8101f2bd9ca83eb6b2e6345a994661e663d7e049a506a50390304a5f6470e81",
+   "message": {
+    "id": "msg_011Ci1pngTKVcnSRyc5LYt1G",
+    "container": null,
+    "content": [
+     {
+      "citations": null,
+      "text": "title: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Hausverwaltung Beispiel GmbH, Verwalterweg 5, 12345 Musterstadt\r\nHerrn und Frau Beispielmann\r\nBirkenweg 12\r\n54321 Beispielstadt\r\nNebenkostenabrechnung 2025 vom 20.06.2026\r\nAbrechnungszeitraum 01.01.2025 – 31.12.2025, Wohnung Birkenweg 12, 2. ",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Nebenkostenabrechnung",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\ndocument_date: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Hausverwaltung Beispiel GmbH, Verwalterweg 5, 12345 Musterstadt\r\nHerrn und Frau Beispielmann\r\nBirkenweg 12\r\n54321 Beispielstadt\r\nNebenkostenabrechnung 2025 vom 20.06.2026\r\nAbrechnungszeitraum 01.01.2025 – 31.12.2025, Wohnung Birkenweg 12, 2. ",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "20.06.2026",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nstreet: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Hausverwaltung Beispiel GmbH, Verwalterweg 5, 12345 Musterstadt\r\nHerrn und Frau Beispielmann\r\nBirkenweg 12\r\n54321 Beispielstadt\r\nNebenkostenabrechnung 2025 vom 20.06.2026\r\nAbrechnungszeitraum 01.01.2025 – 31.12.2025, Wohnung Birkenweg 12, 2. ",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Birkenweg",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nhouse_number: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Hausverwaltung Beispiel GmbH, Verwalterweg 5, 12345 Musterstadt\r\nHerrn und Frau Beispielmann\r\nBirkenweg 12\r\n54321 Beispielstadt\r\nNebenkostenabrechnung 2025 vom 20.06.2026\r\nAbrechnungszeitraum 01.01.2025 – 31.12.2025, Wohnung Birkenweg 12, 2. ",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "12",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\npostal_code: unbekannt\nstatement_period: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Hausverwaltung Beispiel GmbH, Verwalterweg 5, 12345 Musterstadt\r\nHerrn und Frau Beispielmann\r\nBirkenweg 12\r\n54321 Beispielstadt\r\nNebenkostenabrechnung 2025 vom 20.06.2026\r\nAbrechnungszeitraum 01.01.2025 – 31.12.2025, Wohnung Birkenweg 12, 2. ",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "01.01.2025 – 31.12.2025",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\npositions: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "OG links\r\nKostenart Gesamtkosten Ihr Anteil\r\nHausmeister 4.660,00 EUR 186,40 EUR\r\nTreppenhausreinigung 2.302,50 EUR 92,10 EUR\r\nSchornsteinfeger 615,00 EUR 24,60 EUR\r\nMüllabfuhr 5.250,00 EUR 210,00 EUR\r\nSumme 513,10 EUR\r\nVorauszahlungen 480,00 EUR\r\nNachzahlung 33,10 EUR\r\nBescheinigung nach § 35a EStG\r\nHaushaltsnahe Dienstleistungen (Hausmeister, Reinigung): 278,50 EUR\r\nHandwerkerleistungen (Arbeitskosten Schornsteinfeger): 18,40 EUR",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Hausmeister | 186,40 EUR; Treppenhausreinigung | 92,10 EUR; Schornsteinfeger | 24,60 EUR; Müllabfuhr | 210,00 EUR",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\ncertified_35a: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "OG links\r\nKostenart Gesamtkosten Ihr Anteil\r\nHausmeister 4.660,00 EUR 186,40 EUR\r\nTreppenhausreinigung 2.302,50 EUR 92,10 EUR\r\nSchornsteinfeger 615,00 EUR 24,60 EUR\r\nMüllabfuhr 5.250,00 EUR 210,00 EUR\r\nSumme 513,10 EUR\r\nVorauszahlungen 480,00 EUR\r\nNachzahlung 33,10 EUR\r\nBescheinigung nach § 35a EStG\r\nHaushaltsnahe Dienstleistungen (Hausmeister, Reinigung): 278,50 EUR\r\nHandwerkerleistungen (Arbeitskosten Schornsteinfeger): 18,40 EUR",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Haushaltsnahe Dienstleistungen (Hausmeister, Reinigung) | 278,50 EUR | haushaltsnahe Dienstleistung; Handwerkerleistungen (Arbeitskosten Schornsteinfeger) | 18,40 EUR | Handwerkerleistung",
+      "type": "text"
+     }
+    ],
+    "diagnostics": null,
+    "model": "claude-sonnet-5-5",
+    "role": "assistant",
+    "stop_details": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "type": "message",
+    "usage": {
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "inference_geo": "us",
+     "input_tokens": 4116,
+     "output_tokens": 395,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": null,
+     "service_tier": "standard",
+     "speed": "standard"
+    }
+   },
+   "page_offset": 0
+  }
+ ]
+}

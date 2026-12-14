@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "mietvertrag",
  "synthetic": false,
- "recorded_on": "2026-11-11",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "899ee654f750bb227dd735b865a4db8a300cbf55f0223fd47e2e28376e647454",
+  "prompt_version": "2d2a463007da4260",
+  "request_sha256": "2346d738e3f7f64d1de80d04ade8836685684f0f5981236631378c16ddda1ffa",
   "message": {
-   "id": "msg_011CgwuusEGEX2GZsLXZS3M3",
+   "id": "msg_011Ci1peqQrgVjMnzCT6Gxr7",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 8651,
+    "input_tokens": 9014,
     "output_tokens": 42,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "cf58b30921441a2ee16885988fc4a0797bcfd5feee9fbab1e6c864e5cd07c611",
    "message": {
-    "id": "msg_011CgwuuZyBdVSN6xJjRLWe4",
+    "id": "msg_011Ci1peX5HyUfJkBBsefCq4",
     "container": null,
     "content": [
      {

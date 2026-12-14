@@ -63,7 +63,9 @@ The tenancy:
 - `termination_notice` (letter): Kündigung, Mietaufhebungsvertrag
 - `tenant_self_disclosure` (other): Mieterselbstauskunft, Schufa-Auskunft, Einkommensnachweis eines Mieters. An Einkommensteuerbescheid, a payslip or a Schufa-Auskunft that a tenant or a rental applicant handed in as proof of income is this subtype, never the owners' own document; its `type` is `other`, also when it reads like a letter or has proofs attached
 - `landlord_confirmation` (letter): Wohnungsgeberbestätigung
-- `operating_costs_statement` (letter): Betriebskostenabrechnung an den Mieter
+- `operating_costs_statement` (letter): Betriebskostenabrechnung that the household, as the landlord, sends to
+  the tenant of its let flat (the household is the Vermieter). A Nebenkosten- or Betriebskostenabrechnung a
+  Vermieter or Hausverwaltung sends to a Mieter is otherwise `own_home_costs_statement` (see Running costs)
 - `tenant_correspondence` (letter): Mängelanzeige, Schreiben von oder an einen Mieter
 
 Running costs:
@@ -106,11 +108,12 @@ Household finances:
 or holds their personal data (name, contact details, bank account, payments, income). That is
 every document of the tenancy group above (a lease and its amendment, a handover protocol, a
 deposit record, a rent increase, a termination, a tenant's self-disclosure or proof of
-income, a Wohnungsgeberbestätigung, a Betriebskostenabrechnung to a tenant, a letter from or
-to a tenant), and any other document that names a tenant. False for documents about the
-property, its purchase, its loan or its owners only (an owner's Lohnsteuerbescheinigung,
-payslip or Einkommensteuerbescheid included), and for `own_home_costs_statement`: there the
-Mieter is the household itself, not a tenant of the household.
+income, a Wohnungsgeberbestätigung, a Betriebskostenabrechnung the household sends to its
+tenant, a letter from or to a tenant), and any other document that names a tenant. False for
+documents about the property, its purchase, its loan or its owners only (an owner's
+Lohnsteuerbescheinigung, payslip or Einkommensteuerbescheid included). Always false for
+`own_home_costs_statement`, although it is addressed to a Mieter: that Mieter is the household
+itself, never a tenant of the household.
 
 `language`: `de`, `en` or `other`.
 

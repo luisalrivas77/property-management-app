@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "zinsbescheinigung",
  "synthetic": false,
- "recorded_on": "2026-11-11",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "5a986ca3b683a33f2bcce8550a6bb3e9d92a5d8f2e963eaf6f0ac44b6ac371e6",
+  "prompt_version": "2d2a463007da4260",
+  "request_sha256": "d49afc0a4d12f41255bbebecb5992d37b80e3cc4b08e9885a714c067482e6e11",
   "message": {
-   "id": "msg_011CgwikviKowoRzxwtCAwoU",
+   "id": "msg_011Ci1pi47g5emRspvGSvVpP",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 7004,
+    "input_tokens": 7367,
     "output_tokens": 48,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "a44b3676c73a52a1bef18cd444caafa269a6cfc197b112404e2d9b73b803cfb0",
    "message": {
-    "id": "msg_011CgwiknrZ37Bep4DrYF43P",
+    "id": "msg_011Ci1phvei4h9YJwXiBonyE",
     "container": null,
     "content": [
      {

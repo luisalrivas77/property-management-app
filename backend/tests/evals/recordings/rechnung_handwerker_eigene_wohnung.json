@@ -1,0 +1,323 @@
+{
+ "format": 1,
+ "doc": "rechnung_handwerker_eigene_wohnung",
+ "synthetic": false,
+ "recorded_on": "2026-12-14",
+ "sdk_version": "2.6.0",
+ "classify": {
+  "prompt_version": "2d2a463007da4260",
+  "request_sha256": "f64d5499589e8d4e540c8e9335bb64e8650a9ca55a1ae39e95d0f3cb8b70bb7c",
+  "message": {
+   "id": "msg_011Ci1pnB1GQxHs3RRmMZCrH",
+   "container": null,
+   "content": [
+    {
+     "citations": null,
+     "text": "{\"type\":\"invoice\",\"subtype\":\"household_services_invoice\",\"contains_tenant_data\":false,\"language\":\"de\",\"confidence\":\"high\"}",
+     "type": "text"
+    }
+   ],
+   "diagnostics": null,
+   "model": "claude-haiku-5-5",
+   "role": "assistant",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "stop_sequence": null,
+   "type": "message",
+   "usage": {
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "us",
+    "input_tokens": 7370,
+    "output_tokens": 48,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": null,
+    "service_tier": "standard",
+    "speed": "standard"
+   }
+  }
+ },
+ "extract": [
+  {
+   "prompt_version": "5a4e4a41623c9f1a",
+   "request_sha256": "5103e8991c64bb9ca6b49da2f18bb92ca28100b23258c1b8cd73d81814fcbb57",
+   "message": {
+    "id": "msg_011Ci1pmwpGcH5ZD5EPF4SZm",
+    "container": null,
+    "content": [
+     {
+      "citations": null,
+      "text": "title: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "M-2026-0412 vom 12.03.2026\r\nMalerarbeiten Wohnzimmer in Ihrer Wohnung\r\nArbeitskosten (Lohn) 16 Stunden 640,00 EUR\r\nMaterialkosten Farbe und Abdeckung 210,00 EUR\r\nRechnungsbetrag 850,00 EUR\r\nDarin enthaltene Arbeitskosten nach § 35a EStG: 640,00 EUR\r\nBitte überweisen Sie den Betrag bis 26.03.2026 auf DE02 1203 0000 0000 2020 51.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Malerrechnung Wohnzimmer",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\ndocument_date: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "M-2026-0412 vom 12.03.2026\r\nMalerarbeiten Wohnzimmer in Ihrer Wohnung\r\nArbeitskosten (Lohn) 16 Stunden 640,00 EUR\r\nMaterialkosten Farbe und Abdeckung 210,00 EUR\r\nRechnungsbetrag 850,00 EUR\r\nDarin enthaltene Arbeitskosten nach § 35a EStG: 640,00 EUR\r\nBitte überweisen Sie den Betrag bis 26.03.2026 auf DE02 1203 0000 0000 2020 51.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "12.03.2026",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nsender: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Malerbetrieb Beispiel GmbH, Farbweg 9, 12345 Musterstadt\r\nRechnung Nr. ",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Malerbetrieb Beispiel GmbH",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nsubject: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "M-2026-0412 vom 12.03.2026\r\nMalerarbeiten Wohnzimmer in Ihrer Wohnung\r\nArbeitskosten (Lohn) 16 Stunden 640,00 EUR\r\nMaterialkosten Farbe und Abdeckung 210,00 EUR\r\nRechnungsbetrag 850,00 EUR\r\nDarin enthaltene Arbeitskosten nach § 35a EStG: 640,00 EUR\r\nBitte überweisen Sie den Betrag bis 26.03.2026 auf DE02 1203 0000 0000 2020 51.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Malerarbeiten Wohnzimmer in Ihrer Wohnung",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\namount_total: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "M-2026-0412 vom 12.03.2026\r\nMalerarbeiten Wohnzimmer in Ihrer Wohnung\r\nArbeitskosten (Lohn) 16 Stunden 640,00 EUR\r\nMaterialkosten Farbe und Abdeckung 210,00 EUR\r\nRechnungsbetrag 850,00 EUR\r\nDarin enthaltene Arbeitskosten nach § 35a EStG: 640,00 EUR\r\nBitte überweisen Sie den Betrag bis 26.03.2026 auf DE02 1203 0000 0000 2020 51.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "850,00 €",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\namount_net: unbekannt\nreference: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "M-2026-0412 vom 12.03.2026\r\nMalerarbeiten Wohnzimmer in Ihrer Wohnung\r\nArbeitskosten (Lohn) 16 Stunden 640,00 EUR\r\nMaterialkosten Farbe und Abdeckung 210,00 EUR\r\nRechnungsbetrag 850,00 EUR\r\nDarin enthaltene Arbeitskosten nach § 35a EStG: 640,00 EUR\r\nBitte überweisen Sie den Betrag bis 26.03.2026 auf DE02 1203 0000 0000 2020 51.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "M-2026-0412",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\niban: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "M-2026-0412 vom 12.03.2026\r\nMalerarbeiten Wohnzimmer in Ihrer Wohnung\r\nArbeitskosten (Lohn) 16 Stunden 640,00 EUR\r\nMaterialkosten Farbe und Abdeckung 210,00 EUR\r\nRechnungsbetrag 850,00 EUR\r\nDarin enthaltene Arbeitskosten nach § 35a EStG: 640,00 EUR\r\nBitte überweisen Sie den Betrag bis 26.03.2026 auf DE02 1203 0000 0000 2020 51.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "DE02 1203 0000 0000 2020 51",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\ndue_on: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "M-2026-0412 vom 12.03.2026\r\nMalerarbeiten Wohnzimmer in Ihrer Wohnung\r\nArbeitskosten (Lohn) 16 Stunden 640,00 EUR\r\nMaterialkosten Farbe und Abdeckung 210,00 EUR\r\nRechnungsbetrag 850,00 EUR\r\nDarin enthaltene Arbeitskosten nach § 35a EStG: 640,00 EUR\r\nBitte überweisen Sie den Betrag bis 26.03.2026 auf DE02 1203 0000 0000 2020 51.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "26.03.2026",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\ncost_lines: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "M-2026-0412 vom 12.03.2026\r\nMalerarbeiten Wohnzimmer in Ihrer Wohnung\r\nArbeitskosten (Lohn) 16 Stunden 640,00 EUR\r\nMaterialkosten Farbe und Abdeckung 210,00 EUR\r\nRechnungsbetrag 850,00 EUR\r\nDarin enthaltene Arbeitskosten nach § 35a EStG: 640,00 EUR\r\nBitte überweisen Sie den Betrag bis 26.03.2026 auf DE02 1203 0000 0000 2020 51.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Arbeitskosten (Lohn) 16 Stunden | 640,00 EUR | renovation; Materialkosten Farbe und Abdeckung | 210,00 EUR | renovation",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nlabour_cost: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "M-2026-0412 vom 12.03.2026\r\nMalerarbeiten Wohnzimmer in Ihrer Wohnung\r\nArbeitskosten (Lohn) 16 Stunden 640,00 EUR\r\nMaterialkosten Farbe und Abdeckung 210,00 EUR\r\nRechnungsbetrag 850,00 EUR\r\nDarin enthaltene Arbeitskosten nach § 35a EStG: 640,00 EUR\r\nBitte überweisen Sie den Betrag bis 26.03.2026 auf DE02 1203 0000 0000 2020 51.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "640,00 €",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nmaterial_cost: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "M-2026-0412 vom 12.03.2026\r\nMalerarbeiten Wohnzimmer in Ihrer Wohnung\r\nArbeitskosten (Lohn) 16 Stunden 640,00 EUR\r\nMaterialkosten Farbe und Abdeckung 210,00 EUR\r\nRechnungsbetrag 850,00 EUR\r\nDarin enthaltene Arbeitskosten nach § 35a EStG: 640,00 EUR\r\nBitte überweisen Sie den Betrag bis 26.03.2026 auf DE02 1203 0000 0000 2020 51.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "210,00 €",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\npaid_in_cash: unbekannt\nservice_text: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "M-2026-0412 vom 12.03.2026\r\nMalerarbeiten Wohnzimmer in Ihrer Wohnung\r\nArbeitskosten (Lohn) 16 Stunden 640,00 EUR\r\nMaterialkosten Farbe und Abdeckung 210,00 EUR\r\nRechnungsbetrag 850,00 EUR\r\nDarin enthaltene Arbeitskosten nach § 35a EStG: 640,00 EUR\r\nBitte überweisen Sie den Betrag bis 26.03.2026 auf DE02 1203 0000 0000 2020 51.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Malerarbeiten Wohnzimmer",
+      "type": "text"
+     }
+    ],
+    "diagnostics": null,
+    "model": "claude-sonnet-5-5",
+    "role": "assistant",
+    "stop_details": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "type": "message",
+    "usage": {
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "inference_geo": "us",
+     "input_tokens": 4294,
+     "output_tokens": 505,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": null,
+     "service_tier": "standard",
+     "speed": "standard"
+    }
+   },
+   "page_offset": 0
+  }
+ ]
+}

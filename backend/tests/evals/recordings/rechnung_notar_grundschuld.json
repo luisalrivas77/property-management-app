@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "rechnung_notar_grundschuld",
  "synthetic": false,
- "recorded_on": "2026-11-11",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "ab6d2cf37c985537377be1a7e39c1c344ef0f5b547d5997bfa56b086a1229ef7",
+  "prompt_version": "2d2a463007da4260",
+  "request_sha256": "116ce7c26125022d6c37bcf18ab34133bb8c375f04543793184f0b98ccbf4975",
   "message": {
-   "id": "msg_011CgwijHh6QS967iZ46DHev",
+   "id": "msg_011Ci1pg3JzjA4EW7QVaVTa9",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 6985,
+    "input_tokens": 7348,
     "output_tokens": 42,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "7271b2e726bf718f0de9087e748be9966a79e99013916db44c1171f5fb4109c9",
    "message": {
-    "id": "msg_011Cgwij6TuTBksEq7AQmj5s",
+    "id": "msg_011Ci1pfoYWzfwGb8vnax4J6",
     "container": null,
     "content": [
      {

@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "wohnflaechenberechnung",
  "synthetic": false,
- "recorded_on": "2026-11-11",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "130b87e0a997e4ff4d656e0dbf9175bda5b95c4affcf41d78a2fdc8d704dc0e2",
+  "prompt_version": "2d2a463007da4260",
+  "request_sha256": "d0675e661c253d44e27585881e430992acbe6c12fab6390f35646441f5f29c08",
   "message": {
-   "id": "msg_011Cgwiytch9xGVLrwf2VHwP",
+   "id": "msg_011Ci1pkVkLGrsf8WbBKotZc",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 7024,
+    "input_tokens": 7387,
     "output_tokens": 42,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "8fbe2b2734d7914acf21f1747cd7eee946c3b1912c87fe33d142c65f6175b09b",
    "message": {
-    "id": "msg_011CgwiygA667c4ARHjTztYy",
+    "id": "msg_011Ci1pkJVB17QhMGgoX3YtF",
     "container": null,
     "content": [
      {
@@ -168,27 +168,7 @@
         "type": "page_location"
        }
       ],
-      "text": "WE 1 | 48,20 m² | 62/1000 | EG links",
-      "type": "text"
-     },
-     {
-      "citations": null,
-      "text": "; ",
-      "type": "text"
-     },
-     {
-      "citations": [
-       {
-        "cited_text": "Architekturbüro Beispiel\r\nWohnflächenberechnung nach der Wohnflächenverordnung (WoFlV)\r\nWohnungseigentümergemeinschaft Lindenstraße 7, 10115 Berlin\r\nAufgestellt am 02.03.1998\r\nWohnung Lage Wohnfläche MEA\r\nWE 1 EG links 48,20 m² 62/1000\r\nWE 2 EG rechts 52,10 m² 67/1000\r\nWE 3 1. ",
-        "document_index": 0,
-        "document_title": null,
-        "end_page_number": 2,
-        "file_id": null,
-        "start_page_number": 1,
-        "type": "page_location"
-       }
-      ],
-      "text": "WE 2 | 52,10 m² | 67/1000 | EG rechts",
+      "text": "WE 1 | 48,20 m² | 62/1000 | EG links; WE 2 | 52,10 m² | 67/1000 | EG rechts",
       "type": "text"
      },
      {
@@ -268,7 +248,7 @@
      "cache_read_input_tokens": 0,
      "inference_geo": "us",
      "input_tokens": 3902,
-     "output_tokens": 420,
+     "output_tokens": 401,
      "output_tokens_details": {
       "thinking_tokens": 0
      },

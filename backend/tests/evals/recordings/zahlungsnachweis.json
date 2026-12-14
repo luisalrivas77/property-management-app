@@ -2,7 +2,7 @@
  "format": 1,
  "doc": "zahlungsnachweis",
  "synthetic": false,
- "recorded_on": "2026-11-11",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": null,
  "pretyped": {
@@ -14,7 +14,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "c040b3fdda89c69f323d78d3109df0c16b695bb5a4acf140cdde15efdf71c5a3",
    "message": {
-    "id": "msg_011CgwipatLks1qs9avaFotU",
+    "id": "msg_011Ci1pmbine8k8ZyU35sx6g",
     "container": null,
     "content": [
      {
@@ -34,7 +34,7 @@
         "type": "page_location"
        }
       ],
-      "text": "Überweisungsbeleg Notarkosten",
+      "text": "Überweisungsbestätigung Notarkosten",
       "type": "text"
      },
      {
@@ -154,7 +154,7 @@
      "cache_read_input_tokens": 0,
      "inference_geo": "us",
      "input_tokens": 3734,
-     "output_tokens": 207,
+     "output_tokens": 208,
      "output_tokens_details": {
       "thinking_tokens": 0
      },

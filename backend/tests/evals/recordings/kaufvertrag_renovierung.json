@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "kaufvertrag_renovierung",
  "synthetic": false,
- "recorded_on": "2026-11-23",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "72f011bd235b655f40125c806846c0c8da2ef69e79c0237621f03d9a9af0ec22",
+  "prompt_version": "2d2a463007da4260",
+  "request_sha256": "86bb22e79cbba26abe910934cc38c03eed38fb4a1ba806969d75ed88e411dfb5",
   "message": {
-   "id": "msg_011ChL1b9TqETRUb1JWaJgBz",
+   "id": "msg_011Ci1pe71wJmZACyhv3uWeJ",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 10467,
+    "input_tokens": 10830,
     "output_tokens": 46,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "47d75cda225608d962bd77fb90b1575dbccb2844a6d98ca8861a124f2d03c15f",
    "message": {
-    "id": "msg_011ChL1aqqvpQaDj3P9eUFv6",
+    "id": "msg_011Ci1pdoJaM9VCghWapN6Ce",
     "container": null,
     "content": [
      {
@@ -79,7 +79,7 @@
      {
       "citations": [
        {
-        "cited_text": "0567/2026\r\nVerhandelt zu Beispielstadt am 3. März 2026\r\nvor der Notarin Dr. Ina Muster.\r\n",
+        "cited_text": "0567/2026\r\nVerhandelt zu Beispielstadt am 3. ",
         "document_index": 0,
         "document_title": null,
         "end_page_number": 2,
@@ -199,7 +199,7 @@
      {
       "citations": [
        {
-        "cited_text": "0567/2026\r\nVerhandelt zu Beispielstadt am 3. März 2026\r\nvor der Notarin Dr. Ina Muster.\r\n",
+        "cited_text": "0567/2026\r\nVerhandelt zu Beispielstadt am 3. ",
         "document_index": 0,
         "document_title": null,
         "end_page_number": 2,
@@ -488,7 +488,7 @@
      "cache_read_input_tokens": 0,
      "inference_geo": "us",
      "input_tokens": 7842,
-     "output_tokens": 738,
+     "output_tokens": 730,
      "output_tokens_details": {
       "thinking_tokens": 0
      },

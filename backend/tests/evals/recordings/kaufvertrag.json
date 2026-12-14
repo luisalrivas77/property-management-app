@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "kaufvertrag",
  "synthetic": false,
- "recorded_on": "2026-11-23",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "d65e52c902008cd99fbf7a399ccf378e018a1c782b34ae57f13e72f6f6861b8a",
+  "prompt_version": "2d2a463007da4260",
+  "request_sha256": "d5824d9c45e8461f4ad5e9525fd1e2e725f32ad8c3b42e173e25aa8367ea9897",
   "message": {
-   "id": "msg_011ChL1aidLPD5LLPra7m7nD",
+   "id": "msg_011Ci1pdiB15Q25A3itmC7FJ",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 10319,
+    "input_tokens": 10682,
     "output_tokens": 46,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "aac94b7d7658f2ce7f101f2ba12825b6a30996df520d269e7e328ce2f32172c3",
    "message": {
-    "id": "msg_011ChL1aSPnYSLXnhKBwu43p",
+    "id": "msg_011Ci1pdSEJsMJygtZufzk2w",
     "container": null,
     "content": [
      {

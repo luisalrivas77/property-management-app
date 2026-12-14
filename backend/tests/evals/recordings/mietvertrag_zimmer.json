@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "mietvertrag_zimmer",
  "synthetic": false,
- "recorded_on": "2026-11-11",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "1a3d8aabbada1c97e06ca2a99d805383a357254699276208337f979827b910fb",
+  "prompt_version": "2d2a463007da4260",
+  "request_sha256": "4cb52f4d8a67bf892dbad46d1d6e1e447658ead9fbbd942c80b3b514443ce406",
   "message": {
-   "id": "msg_011CgwuvK9yXq7Lm3VSirAZG",
+   "id": "msg_011Ci1pfEccdo8kcDbqnuMqj",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 8725,
+    "input_tokens": 9088,
     "output_tokens": 42,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "2037fabc335e4900f8f6e056e176a2bb5edf2fd9ac0b2a72e4a266656fb00f8c",
    "message": {
-    "id": "msg_011Cgwuuy7yehWyLdHviYn2M",
+    "id": "msg_011Ci1pevAbyrC6dEKEHoMpN",
     "container": null,
     "content": [
      {
@@ -319,7 +319,7 @@
      {
       "citations": [
        {
-        "cited_text": "Betriebs-, Heiz-, Warmwasser, Strom 90,00 Euro\r\nEine gesonderte Neben- oder Betriebskostenabrechnung erfolgt nicht.\r\n",
+        "cited_text": "§ 3 Miete\r\nKostenart Höhe in Euro\r\nKaltmiete 420,00 Euro\r\nNebenkosten inkl. Betriebs-, Heiz-, Warmwasser, Strom 90,00 Euro\r\nEine gesonderte Neben- oder Betriebskostenabrechnung erfolgt nicht.\r\n",
         "document_index": 0,
         "document_title": null,
         "end_page_number": 3,
@@ -348,7 +348,7 @@
         "type": "page_location"
        }
       ],
-      "text": "Nebenkosten inkl. Betriebs-, Heiz-, Warmwasser, Strom 90,00 Euro. Eine gesonderte Neben- oder Betriebskostenabrechnung erfolgt nicht.",
+      "text": "Eine gesonderte Neben- oder Betriebskostenabrechnung erfolgt nicht.",
       "type": "text"
      },
      {
@@ -388,7 +388,7 @@
      "cache_read_input_tokens": 0,
      "inference_geo": "us",
      "input_tokens": 6195,
-     "output_tokens": 777,
+     "output_tokens": 738,
      "output_tokens_details": {
       "thinking_tokens": 0
      },

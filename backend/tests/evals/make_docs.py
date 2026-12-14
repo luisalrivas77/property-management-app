@@ -1357,7 +1357,7 @@ DOCS: list[Doc] = [
         pages=[
             [
                 "Hausverwaltung Beispiel GmbH, Verwalterweg 5, 12345 Musterstadt",
-                "Herrn und Frau Testmieter",
+                "Herrn und Frau Beispielmann",
                 "Birkenweg 12",
                 "54321 Beispielstadt",
                 "",
