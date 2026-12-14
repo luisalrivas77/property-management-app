@@ -258,7 +258,7 @@ cases:
     # sum is the rows minus it.
     household: joint_two_employees_one_flat
     present:
-      - {key: training.items, part: row, row_field: amount, person: B, row: 1, value: "380"}
+      - {key: training.items, part: row, row_field: amount, person: B, row: 1, value: "380.00"}
       - {key: training.reimbursed, person: B, value: "0"}
       - {key: training.total, part: sum, person: B, value: "380"}
     absent:
