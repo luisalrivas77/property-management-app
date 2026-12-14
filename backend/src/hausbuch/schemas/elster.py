@@ -18,14 +18,13 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
-from decimal import Decimal
 from enum import StrEnum
 from typing import Literal, Self, get_args
 from uuid import UUID
 
 from pydantic import Field, model_validator
 
-from .common import Schema, TaxYear
+from .common import Money, Schema, TaxYear
 from .tax import SourceKind
 
 # --- Forms ----------------------------------------------------------------------------
@@ -849,7 +848,7 @@ class ElsterValue(Schema):
     send_edaten: bool = False
     # A derived sum or total: the draft's own figure for the line (`draft_source`), so the
     # preview shows where the rounded rows differ from it (Q-O424). Never sent.
-    draft: Decimal | None = None
+    draft: Money | None = None
 
 
 class ElsterHeader(Schema):
