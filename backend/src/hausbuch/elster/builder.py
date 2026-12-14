@@ -1123,6 +1123,20 @@ class _Builder:
                 for v in self.values
             ]
 
+    def church_assessment(self) -> None:
+        """D705 (14): „Ja“ to church tax by assessment with no row typed is a gap."""
+        said_yes = any(
+            a.key == "household.church_tax_assessment" and a.confirmed and a.value == "yes"
+            for a in self.inputs.answers
+        )
+        rows = self._church_assessments("church_tax_paid") + self._church_assessments(
+            "church_tax_refunded"
+        )
+        if said_yes and not rows:
+            self.issue(
+                "elster.gap", {"form": "SA", "key": "sa.church_tax_assessment", "field": "amount"}
+            )
+
     def planned_letting(self) -> None:
         """D705 (13), (15): a holiday flat or short-term letting needs Anlage V-FeWo, and a
         third owner a form for more than two persons; neither is built, neither waivable."""
@@ -1137,6 +1151,7 @@ class _Builder:
         self.pay_unknown()
         self.cash_services()
         self.planned_letting()
+        self.church_assessment()
         for form in (
             ElsterForm.VORSATZ,
             ElsterForm.EST1A,

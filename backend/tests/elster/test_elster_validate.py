@@ -156,3 +156,26 @@ def test_a_rules_verdict_is_printed_for_each_return(environ, monkeypatch, capsys
     out = capsys.readouterr().out
     assert "joint_two_employees_one_flat 2026 rule 1073: FAIL" in out
     assert "two_church_tax_payers 2026 rule 1073: pass" in out
+
+
+def test_a_rule_is_not_checked_when_eric_refused_before_its_check(environ, monkeypatch, capsys):
+    """A refusal that is not ERiC's plausibility error says nothing about the rule."""
+    refused = runner.answer(
+        "validate",
+        ok=False,
+        error="elster.eric_error",
+        stage="process",
+        code=runner.ERIC_IO_TESTHERSTELLERID_GESPERRT,
+        code_text="Fehler",
+        eric_version="fake",
+        messages=[],
+    )
+    fake = FakeRunner(
+        [RunResult(answer=refused, error="elster.eric_error", seconds=0.1, peak_mb=None)]
+    )
+    monkeypatch.setattr(process, "run", fake)
+    cli.main(
+        ["elster-validate", "--fixture", "two_church_tax_payers", "--rule", "1073"],
+        environ=environ,
+    )
+    assert "two_church_tax_payers 2026 rule 1073: not checked" in capsys.readouterr().out

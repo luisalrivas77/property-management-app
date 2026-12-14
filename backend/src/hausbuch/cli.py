@@ -2037,11 +2037,32 @@ def elster_validate(args: argparse.Namespace, environ: Mapping[str, str]) -> int
                 f"form={m.get('form_index')} line={m.get('line')}"
             )
         for rule in args.rule or ():  # D705 (10): one rule's verdict, e.g. 1073 (church tax)
-            hit = any(str(m.get("rule")) == str(rule) for m in answer.get("messages") or [])
-            verdict = "no answer" if result.answer is None else ("FAIL" if hit else "pass")
-            print(f"{name} {args.year} rule {rule}: {verdict}")
+            print(f"{name} {args.year} rule {rule}: {_rule_verdict(rule, result, answer)}")
         all_pass &= passed
     return EXIT_OK if all_pass else EXIT_ERROR
+
+
+# The field a rule checks, where it is known (rule 1073: the church tax sum against its rows).
+_RULE_FIELDS = {1073: "E0107601"}
+
+
+def _rule_verdict(rule: int, result, answer: dict) -> str:
+    """FAIL when one of ERiC's messages names the rule (or the field it checks); pass only when
+    ERiC's plausibility check ran (accepted, or refused for plausibility errors); else not
+    checked: a refusal before the check says nothing about the rule."""
+    from hausbuch.elster import runner
+
+    messages = answer.get("messages") or []
+    field = _RULE_FIELDS.get(rule)
+    if any(
+        str(m.get("rule")) == str(rule) or (field and m.get("field") == field) for m in messages
+    ):
+        return "FAIL"
+    if result.answer is not None and (
+        result.ok or answer.get("code") == runner.ERIC_GLOBAL_PRUEF_FEHLER
+    ):
+        return "pass"
+    return "not checked"
 
 
 def _elster_workspace_build(args, environ, hersteller_id: str, mapping):
