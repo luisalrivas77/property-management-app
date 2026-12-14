@@ -126,3 +126,33 @@ def test_a_refusal_of_the_apps_own_code_prints_its_type_never_its_text(
     assert code == cli.EXIT_ERROR
     assert "FAIL — not built (ValidationError" in out
     assert _private(out) == [] and "0123" not in out
+
+
+def test_a_rules_verdict_is_printed_for_each_return(environ, monkeypatch, capsys):
+    """D705 (10): `--rule 1073` prints that rule's verdict (church tax rows against their sum)
+    per return: FAIL when one of ERiC's messages names it, else pass."""
+    message = {"kind": "error", "field": "E0107601", "id": "1", "rule": "1073", "text": "x"}
+    refused = runner.answer(
+        "validate",
+        ok=False,
+        error="elster.eric_error",
+        stage="process",
+        code=runner.ERIC_GLOBAL_PRUEF_FEHLER,
+        code_text="Fehler",
+        eric_version="fake",
+        messages=[message],
+    )
+    fake = FakeRunner(
+        [
+            RunResult(answer=refused, error="elster.eric_error", seconds=0.1, peak_mb=None),
+            RunResult(
+                answer=runner.answer("validate", ok=True), error=None, seconds=0.1, peak_mb=None
+            ),
+        ]
+    )
+    monkeypatch.setattr(process, "run", fake)
+    for name in ("joint_two_employees_one_flat", "two_church_tax_payers"):
+        cli.main(["elster-validate", "--fixture", name, "--rule", "1073"], environ=environ)
+    out = capsys.readouterr().out
+    assert "joint_two_employees_one_flat 2026 rule 1073: FAIL" in out
+    assert "two_church_tax_payers 2026 rule 1073: pass" in out

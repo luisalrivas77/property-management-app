@@ -234,11 +234,15 @@ def test_a_let_flat_is_read_with_the_letting_proposal_unconfirmed(world):
     assert [p.property_id for p in inputs.properties] == [world.property_id]
     flat = inputs.properties[0]
     assert flat.draft.property_id == world.property_id
-    assert flat.let_to_relatives is None  # Q-O431: unknown, never „Nein“
+    # Q-O431 as answered (D705 (16)): „an Angehörige vermietet“ is never proposed
     assert sorted((a.key, a.value, a.confirmed) for a in flat.answers) == [
         ("property.holiday_flat", "no", False),
         ("property.short_term_letting", "no", False),
     ]
     built = builder.build(inputs, registry.elster_mapping(2026))
     open_questions = {i.params["key"] for i in built.issues if i.code == "elster.questions_open"}
-    assert {"property.holiday_flat", "property.short_term_letting"} <= open_questions
+    assert {
+        "property.holiday_flat",
+        "property.short_term_letting",
+        "property.let_to_relatives",
+    } <= open_questions

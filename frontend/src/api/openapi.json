@@ -22473,6 +22473,78 @@
             "type": "boolean",
             "title": "Paid To Account"
           },
+          "period_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period From"
+          },
+          "period_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period To"
+          },
+          "household_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Household From"
+          },
+          "household_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Household To"
+          },
+          "parents_household_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parents Household From"
+          },
+          "parents_household_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parents Household To"
+          },
           "payee_label": {
             "anyOf": [
               {
@@ -55320,7 +55392,11 @@
         "properties": {
           "expense_class": {
             "type": "string",
-            "const": "donation",
+            "enum": [
+              "donation",
+              "church_tax_paid",
+              "church_tax_refunded"
+            ],
             "title": "Expense Class"
           },
           "amount": {

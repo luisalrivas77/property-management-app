@@ -570,6 +570,36 @@ forms:
       source: anleitung_est
       de: {what: "An wen gezahlt wurde; aus den gebuchten Zahlungen übernommen.", where: "Kontoauszug, Empfänger.", example: "Kita Sonnenschein"}
       en: {what: "Who was paid; taken from the booked payments.", where: "Bank statement, payee.", example: "Kita Sonnenschein"}
+    period_from:
+      rare: true
+      source: anleitung_est
+      de: {what: "Erster Tag, für den diese Betreuung bezahlt wurde; vorgeschlagen aus den Monaten des Kindes.", where: "Betreuungsvertrag; Anlage Kind, Abschnitt Kinderbetreuungskosten.", example: "01.09.2026"}
+      en: {what: "First day this care was paid for; proposed from the child's months.", where: "Childcare contract; Anlage Kind, section on childcare costs.", example: "01.09.2026"}
+    period_to:
+      rare: true
+      source: anleitung_est
+      de: {what: "Letzter Tag, für den diese Betreuung bezahlt wurde.", where: "Betreuungsvertrag; Anlage Kind, Abschnitt Kinderbetreuungskosten.", example: "31.12.2026"}
+      en: {what: "Last day this care was paid for.", where: "Childcare contract; Anlage Kind, section on childcare costs.", example: "31.12.2026"}
+    household_from:
+      rare: true
+      source: anleitung_est
+      de: {what: "Ab wann das Kind in eurem Haushalt lebte.", where: "Meldebescheinigung; Anlage Kind, Abschnitt Kinderbetreuungskosten (Haushaltszugehörigkeit).", example: "14.03.2026"}
+      en: {what: "From when the child lived in your household.", where: "Registration certificate; Anlage Kind, section on childcare costs (household).", example: "14.03.2026"}
+    household_to:
+      rare: true
+      source: anleitung_est
+      de: {what: "Bis wann das Kind in eurem Haushalt lebte.", where: "Meldebescheinigung; Anlage Kind, Abschnitt Kinderbetreuungskosten (Haushaltszugehörigkeit).", example: "31.12.2026"}
+      en: {what: "Until when the child lived in your household.", where: "Registration certificate; Anlage Kind, section on childcare costs (household).", example: "31.12.2026"}
+    parents_household_from:
+      rare: true
+      source: anleitung_est
+      de: {what: "Ab wann die Eltern einen gemeinsamen Haushalt hatten.", where: "Meldebescheinigung; Anlage Kind, Abschnitt Kinderbetreuungskosten (Haushaltszugehörigkeit).", example: "01.01.2026"}
+      en: {what: "From when the parents shared a household.", where: "Registration certificate; Anlage Kind, section on childcare costs (household).", example: "01.01.2026"}
+    parents_household_to:
+      rare: true
+      source: anleitung_est
+      de: {what: "Bis wann die Eltern einen gemeinsamen Haushalt hatten.", where: "Meldebescheinigung; Anlage Kind, Abschnitt Kinderbetreuungskosten (Haushaltszugehörigkeit).", example: "31.12.2026"}
+      en: {what: "Until when the parents shared a household.", where: "Registration certificate; Anlage Kind, section on childcare costs (household).", example: "31.12.2026"}
 
   household_services:
     service_class:
@@ -612,13 +642,13 @@ forms:
     expense_class:
       rare: false
       source: anleitung_est
-      de: {what: "Die Art der Sonderausgabe; derzeit nur Spenden.", where: "Anlage Sonderausgaben, Zuwendungen (siehe Anleitung).", example: "Spende"}
-      en: {what: "The kind of special expense; donations only for now.", where: "Anlage Sonderausgaben, donations (see the instructions).", example: "Donation"}
+      de: {what: "Die Art der Sonderausgabe: eine Spende, oder Kirchensteuer, die laut Steuerbescheid nachgezahlt oder erstattet wurde.", where: "Anlage Sonderausgaben, Kirchensteuer und Zuwendungen (siehe Anleitung).", example: "Spende"}
+      en: {what: "The kind of special expense: a donation, or church tax paid or refunded by a tax assessment.", where: "Anlage Sonderausgaben, church tax and donations (see the instructions).", example: "Donation"}
     amount:
       rare: false
       source: anleitung_est
-      de: {what: "Der gespendete Betrag im Jahr.", where: "Zuwendungsbestätigung; bis 300 € reicht der Kontoauszug.", example: "150,00 €"}
-      en: {what: "The amount donated in the year.", where: "Donation receipt; up to €300 the bank statement is enough.", example: "€150.00"}
+      de: {what: "Der gespendete Betrag im Jahr, oder die Kirchensteuer laut Bescheid.", where: "Zuwendungsbestätigung (bis 300 € reicht der Kontoauszug) oder Steuerbescheid.", example: "150,00 €"}
+      en: {what: "The amount donated in the year, or the church tax by assessment.", where: "Donation receipt (up to €300 the bank statement is enough) or tax assessment.", example: "€150.00"}
     recipient_label:
       rare: false
       source: anleitung_est

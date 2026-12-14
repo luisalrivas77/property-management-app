@@ -38,6 +38,7 @@ KEYS_2026 = {
         "household.childcare",
         "household.services_35a",
         "household.donations",
+        "household.church_tax_assessment",
         "household.extraordinary",
         "household.other_not_modelled",
         "household.riester",  # phase 12 step 2 (14 Dec 2026): §9's blocking questions
@@ -48,6 +49,7 @@ KEYS_2026 = {
     "property": (
         "property.holiday_flat",  # phase 12 step 2 (14 Dec 2026): Anlage V line 10
         "property.short_term_letting",
+        "property.let_to_relatives",
         "property.trips",
         "property.private_costs",
     ),
@@ -68,7 +70,7 @@ def test_the_2026_keys_are_pinned():
     q = questionnaire(2026)
     by_scope = {scope: tuple(x.key for x in q.questions if x.scope == scope) for scope in KEYS_2026}
     assert {s: set(k) for s, k in by_scope.items()} == {s: set(k) for s, k in KEYS_2026.items()}
-    assert len(q.questions) == 31
+    assert len(q.questions) == 33
 
 
 def test_the_questions_serialise_for_the_screen():
@@ -85,10 +87,10 @@ def test_the_questions_serialise_for_the_screen():
 
 
 def test_the_slots_for_two_owners_and_one_property():
-    """§4.2: 17 × 2 + 10 + 4 × 1 = 48 answer slots; the progress counts slots."""
+    """§4.2: 17 × 2 + 11 + 5 × 1 = 50 answer slots; the progress counts slots."""
     q = questionnaire(2026)
     per = {s: sum(1 for x in q.questions if x.scope == s) for s in KEYS_2026}
-    assert per["owner"] * 2 + per["household"] + per["property"] * 1 == 48
+    assert per["owner"] * 2 + per["household"] + per["property"] * 1 == 50
 
 
 def test_every_target_names_a_real_kind_and_every_reminder_has_text():

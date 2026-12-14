@@ -2036,6 +2036,10 @@ def elster_validate(args: argparse.Namespace, environ: Mapping[str, str]) -> int
                 f"  {m.get('kind')} field={m.get('field')} id={m.get('id')} rule={m.get('rule')} "
                 f"form={m.get('form_index')} line={m.get('line')}"
             )
+        for rule in args.rule or ():  # D705 (10): one rule's verdict, e.g. 1073 (church tax)
+            hit = any(str(m.get("rule")) == str(rule) for m in answer.get("messages") or [])
+            verdict = "no answer" if result.answer is None else ("FAIL" if hit else "pass")
+            print(f"{name} {args.year} rule {rule}: {verdict}")
         all_pass &= passed
     return EXIT_OK if all_pass else EXIT_ERROR
 
@@ -2682,6 +2686,13 @@ def _parser() -> argparse.ArgumentParser:
         help="validate with ERiC's release-date rule too (as a send would); default off",
     )
     validate.add_argument("--timeout", type=float, default=300.0, help="seconds per return")
+    validate.add_argument(
+        "--rule",
+        type=int,
+        action="append",
+        help="print this ERiC rule's verdict per return (pass when no message names it); "
+        "may be given more than once",
+    )
     validate.set_defaults(command=elster_validate, command_name="elster-validate")
 
     api = commands.add_parser("openapi", help="print the API's OpenAPI document")

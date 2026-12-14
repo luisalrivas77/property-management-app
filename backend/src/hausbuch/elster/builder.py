@@ -85,7 +85,10 @@ SPLIT_LINES = {"dues.associations": ("dues.associations", "dues.union")}
 DERIVED_LINES = {D.CHURCH_TAX_WITHHELD.value: CHURCH_TAX_LINES}
 # Required derived values whose missing source is its own to-do (an identity field's gap names
 # the others, the sender's name and street among them).
-DERIVED_GAPS = frozenset({"derived:let_to_relatives", "derived:property_street"})
+DERIVED_GAPS = frozenset({"derived:property_street"})
+# D705 (8): a row value that is a person's answer: missing, it is an open question on its row.
+ROW_QUESTIONS = {"derived:childcare_period": "childcare_cost.period"}
+LETTING_PLANNED = ("property.holiday_flat", "property.short_term_letting")  # D705 (13)
 UMLAGEN_KEYS = frozenset(
     {"income.umlagen", "income.umlagen_settlement", "income.umlagen_not_agreed"}
 )
@@ -282,6 +285,13 @@ class _Builder:
         row: int | None = None,
         draft: Decimal | None = None,
     ) -> None:
+        if f.type == "text" and isinstance(value, str):
+            text = convert.elster_text(value)
+            if text is None:  # a character ELSTER's set does not have: never guessed at
+                extra = {"field": f.row_field or "text", "reason": "charset"}
+                self.gap(f, scope, extra | ({"row": str(row)} if row is not None else {}))
+                return
+            value = text
         person = f.person
         if person is None and scope.owner is not None and self._personal(f):
             person = scope.owner.person
@@ -664,13 +674,6 @@ class _Builder:
                 [ElsterSourceRef(kind="property", id=scope.prop.property_id)] if scope.prop else []
             )
             return one(f"{addr.street} {addr.house_number}" if addr else None, refs)
-        if d is D.LET_TO_RELATIVES:
-            p = scope.prop
-            return (
-                one(p.let_to_relatives, [ElsterSourceRef(kind="property", id=p.property_id)])
-                if p
-                else _Found()
-            )
         if d is D.AFA_KIND:
             afa = scope.prop.draft.afa if scope.prop else None
             return one("1" if afa and afa.amount else None, _refs(afa.sources) if afa else [])
@@ -706,7 +709,49 @@ class _Builder:
                     refs = _refs(s for ln in lines for s in ln.sources)
                     label = "Kirchensteuer laut Lohnsteuerbescheinigung"
                     rows.append((label if d is D.CHURCH_TAX_LABEL else total, refs))
+            for fact in self._church_assessments("church_tax_paid"):  # D705 (14)
+                label = "Kirchensteuer laut Bescheid"
+                rows.append(
+                    (label if d is D.CHURCH_TAX_LABEL else fact.value.amount, _input(fact.id))
+                )
             return _Found(rows=rows, many=True)
+        if d is D.CHURCH_TAX_REFUNDED:
+            refunds = self._church_assessments("church_tax_refunded")
+            if len(refunds) > 1:  # line 4 has one field: the assessments' refunds in one sum
+                self.issue(
+                    "elster.gap",
+                    {"form": "SA", "key": "sa.church_tax_refunded", "field": "one_row"},
+                    [r.id for r in refunds],
+                )
+                return _Found()
+            return one(refunds[0].value.amount, _input(refunds[0].id)) if refunds else _Found()
+        if d is D.CHILDCARE_PERIOD:
+            rows = []
+            for fact in self._childcare(scope):
+                v = fact.value
+                period = f"{v.period_from}/{v.period_to}" if v.period_from else None
+                rows.append((period, _input(fact.id)))
+            return _Found(rows=rows, many=True)
+        if d in (D.PARENTS_HOUSEHOLD_PERIOD, D.CHILD_HOUSEHOLD_PERIOD):
+            care = self._childcare(scope)
+            if not care:
+                return _Found()  # the household block of the childcare costs, only with them
+            name = "parents_household" if d is D.PARENTS_HOUSEHOLD_PERIOD else "household"
+            periods = {
+                f"{getattr(c.value, name + '_from')}/{getattr(c.value, name + '_to')}"
+                for c in care
+                if getattr(c.value, name + "_from") is not None
+            }
+            if not periods:
+                self.issue(
+                    "elster.questions_open",
+                    {"key": "childcare_cost.household_period", "instance": str(scope.instance)},
+                )
+                return _Found()
+            if len(periods) > 1:  # the child's rows answered it differently
+                self.gap(f, scope, {"field": name + "_period"})
+                return _Found()
+            return one(periods.pop(), [r for c in care for r in _input(c.id)])
         if d is D.CHILD_KINDERGELD_YEAR:
             c = scope.child
             return one(c.kindergeld_year, _input(c.child_input_id)) if c else _Found()
@@ -726,6 +771,26 @@ class _Builder:
                 return _Found(rows=[(period, s) for _, s in care.rows], many=True)
             return one(period, _input(c.child_input_id))
         raise ValueError(f"{d} is placed by the sums")  # rows_sum, placed_total, placed_share
+
+    def _church_assessments(self, expense_class: str) -> list[ReturnInputFact]:
+        return [
+            f
+            for f in self.inputs.facts
+            if f.kind.value == "special_expense"
+            and not f.withdrawn
+            and f.value.expense_class == expense_class
+        ]
+
+    def _childcare(self, scope: _Scope) -> list[ReturnInputFact]:
+        if scope.child is None:
+            return []
+        return [
+            f
+            for f in self.inputs.facts
+            if f.kind.value == "childcare_cost"
+            and not f.withdrawn
+            and f.value.child_id == scope.child.child_input_id
+        ]
 
     def _owner_facts(self, kind: str, scope: _Scope) -> list[ReturnInputFact]:
         return [
@@ -834,7 +899,13 @@ class _Builder:
             for rf, (f, _) in resolved.items():
                 value, refs = row.get(rf, (None, []))
                 if value is None or (f.type in ("count",) and _empty(value)):
-                    if rf in DESCRIBING:  # D705 (4): the row's own gap
+                    if f.source in ROW_QUESTIONS:  # D705 (8): a person's answer is missing
+                        where = {"instance": str(scope.instance)} if scope.instance else {}
+                        self.issue(
+                            "elster.questions_open",
+                            {"key": ROW_QUESTIONS[f.source], **where, "row": str(n)},
+                        )
+                    elif rf in DESCRIBING:  # D705 (4): the row's own gap
                         self.gap(f, scope, {"field": rf, "row": str(n)})
                     continue
                 if isinstance(value, str) and not value.strip():
@@ -891,12 +962,18 @@ class _Builder:
             return
 
         def euros(ids: list[str]) -> tuple[list[int], list[ElsterSourceRef]]:
-            """Q-O424: each placed row (or sum) rounded to whole euros by the sum's rule."""
-            amounts, refs = [], []
+            """Q-O424: each placed row (or sum) rounded to whole euros by the sum's rule; rows
+            in cents are added first and rounded once (D705 (10), ERiC's rule 1073)."""
+            amounts, refs, cents = [], [], []
             for g, v in placed:
                 if g.feldkennung in ids and not isinstance(v.value, bool):
-                    amounts.append(convert.rows_sum([Decimal(v.value)], f.rounding))
+                    if g.type == "euro_cent":
+                        cents.append(Decimal(v.value))
+                    else:
+                        amounts.append(convert.rows_sum([Decimal(v.value)], f.rounding))
                     refs += [r for r in v.sources if r not in refs]
+            if cents:
+                amounts.append(convert.cents_sum(cents, f.rounding))
             return amounts, refs
 
         adds, refs = euros(f.adds)
@@ -1020,9 +1097,46 @@ class _Builder:
                     [fact.id],
                 )
 
+    def benefits(self) -> None:
+        """D705 (7): a benefit its payer does not report to ELSTER goes out with its sum (the
+        rows follow the sum); a kind the mapping does not list is an open question."""
+        reporting = self.mapping.benefit_reporting
+        for o in self.inputs.owners:
+            kinds = {
+                f.value.benefit
+                for f in self.inputs.facts
+                if f.kind.value == "replacement_income"
+                and not f.withdrawn
+                and f.owner_id == o.owner_id
+            }
+            for kind in sorted(kinds - set(reporting)):
+                self.issue(
+                    "elster.questions_open",
+                    {"key": "owner.replacement_income", "person": o.person, "benefit": kind},
+                )
+            if not any(reporting.get(k) == "not_reported" for k in kinds):
+                continue
+            self.values = [
+                v.model_copy(update={"send_edaten": True})
+                if (v.key, v.part, v.person) == ("est1a.replacement", "sum", o.person)
+                else v
+                for v in self.values
+            ]
+
+    def planned_letting(self) -> None:
+        """D705 (13), (15): a holiday flat or short-term letting needs Anlage V-FeWo, and a
+        third owner a form for more than two persons; neither is built, neither waivable."""
+        for n, p in enumerate(self.inputs.properties, start=1):
+            for a in p.answers:
+                if a.key in LETTING_PLANNED and a.confirmed and a.value == "yes":
+                    self.issue("elster.form_planned", {"key": a.key, "instance": str(n)})
+            if len(p.draft.owners) > 2:
+                self.issue("elster.form_planned", {"key": "property.co_owners", "instance": str(n)})
+
     def build(self) -> ElsterBuild:
         self.pay_unknown()
         self.cash_services()
+        self.planned_letting()
         for form in (
             ElsterForm.VORSATZ,
             ElsterForm.EST1A,
@@ -1035,6 +1149,7 @@ class _Builder:
         ):
             if any(f.form is form for f in self.mapping.fields):
                 self.form(form)
+        self.benefits()
         self.unplaced_lines()
         header = self.header()
         values = (

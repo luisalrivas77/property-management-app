@@ -122,10 +122,10 @@ _owner_b: &owner_b
 
 _flat_1: &flat_1
   property_id: "@property_1"
-  let_to_relatives: false
   answers:
     - {key: property.holiday_flat, value: "no", answer_id: "@answer_holiday_flat_1", confirmed: true}
     - {key: property.short_term_letting, value: "no", answer_id: "@answer_short_term_1", confirmed: true}
+    - {key: property.let_to_relatives, value: "no", answer_id: "@answer_relatives_1", confirmed: true}
   rows:
     wk.interest:
       - {label: Bank A, amount: "7300.40", sources: [{kind: loan, id: "@loan_1"}]}
@@ -215,3 +215,14 @@ households:
       - {id: "@donation_1", kind: special_expense, tax_year: 2026, value: {expense_class: donation, amount: "150.00", recipient_label: "Gemeinnütziger Verein e. V."}}
       - {id: "@services_1", kind: household_services, tax_year: 2026, value: {service_class: haushaltsnah, labour_cost: "140.00", paid_to_account: true, source: nebenkostenabrechnung, service_text: Treppenhausreinigung}}
       - {id: "@services_2", kind: household_services, tax_year: 2026, value: {service_class: handwerker, labour_cost: "85.00", paid_to_account: true, source: own_invoice, service_text: Schornsteinfeger}}
+
+  # D705 (10): both owners paid church tax through their pay; Anlage SA line 4 has a row per
+  # owner in cents and a sum ERiC checks against the rows (rule 1073): 649.37 + 300.49 =
+  # 949.86, up → 950 (rounding each row first would give 951).
+  two_church_tax_payers:
+    <<: *base
+    append:
+      owners/0/anlage_n/lines:
+        - {key: pay.church_tax, label: Kirchensteuer, amount: "649.37", sources: [{kind: return_input, id: "@wage_a"}]}
+      owners/1/anlage_n/lines:
+        - {key: pay.church_tax, label: Kirchensteuer, amount: "300.49", sources: [{kind: return_input, id: "@wage_b"}]}

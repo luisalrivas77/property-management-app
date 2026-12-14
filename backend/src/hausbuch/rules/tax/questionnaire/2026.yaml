@@ -285,8 +285,23 @@ questions:
     why_de: "Sie zählen als Sonderausgaben, bis zu 20 Prozent der Einkünfte."
     answer_type: yes_no
     targets:
-      - {kind: return_input, input_kind: special_expense}
+      - {kind: return_input, input_kind: special_expense, value_match: {expense_class: donation}}
     carry_forward: copy
+  # Phase 12 D705 (14): Anlage Sonderausgaben lines 4 and 5 take church tax paid or refunded by
+  # an assessment (Bescheid) during the year, beside what was withheld from pay.
+  - key: household.church_tax_assessment
+    section: haushalt
+    scope: household
+    topic: household
+    question_de: "Wurde in diesem Jahr Kirchensteuer laut einem Steuerbescheid nachgezahlt oder erstattet?"
+    why_de: >-
+      Nachgezahlte Kirchensteuer zählt als Sonderausgabe, erstattete wird abgezogen. Beides
+      steht im Bescheid des Finanzamts, nicht auf der Lohnsteuerbescheinigung.
+    answer_type: yes_no
+    targets:
+      - {kind: return_input, input_kind: special_expense, value_match: {expense_class: church_tax_paid}}
+      - {kind: return_input, input_kind: special_expense, value_match: {expense_class: church_tax_refunded}}
+    carry_forward: none
   - key: household.extraordinary
     section: haushalt
     scope: household
@@ -361,6 +376,17 @@ questions:
     scope: property
     question_de: "Wurde die Wohnung in diesem Jahr kurzzeitig vermietet, etwa an Gäste für wenige Tage oder Wochen?"
     why_de: "Die Anlage V fragt es jedes Jahr, neben der Ferienwohnung."
+    answer_type: yes_no
+    carry_forward: none
+  # D705 (16), Q-O431: ERiC requires the answer (rule 100700069); the app stores no tenant's
+  # relation to the owners, so it proposes nothing.
+  - key: property.let_to_relatives
+    section: immobilie
+    scope: property
+    question_de: "Wurde die Wohnung an Angehörige vermietet?"
+    why_de: >-
+      Die Anlage V fragt es jedes Jahr. Bei Angehörigen prüft das Finanzamt, ob der Mietvertrag
+      wie unter Fremden gilt.
     answer_type: yes_no
     carry_forward: none
   - key: property.trips

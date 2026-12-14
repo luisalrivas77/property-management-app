@@ -11,6 +11,7 @@ household into the fixtures' placeholder form again.
 
 from __future__ import annotations
 
+import copy
 from functools import cache
 from importlib.resources import files
 from typing import Any
@@ -82,8 +83,16 @@ def resolve(node: Any) -> Any:
 
 
 def raw_household(name: str) -> dict[str, Any]:
-    """The household's data before validation (a fixture case changes it first)."""
-    return resolve(_raw()[name])
+    """The household's data before validation (a fixture case changes it first). A household
+    may name `append`: items added to a list of the household it merges (YAML cannot extend
+    an anchored list), by a slash-separated path."""
+    data = copy.deepcopy(resolve(_raw()[name]))
+    for path, items in data.pop("append", {}).items():
+        node: Any = data
+        for part in path.split("/"):
+            node = node[int(part)] if isinstance(node, list) else node[part]
+        node.extend(items)
+    return data
 
 
 def household(name: str, *, hersteller_id: str | None = None) -> ElsterBuildInputs:

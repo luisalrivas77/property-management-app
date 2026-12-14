@@ -230,6 +230,13 @@ class DerivedValue(StrEnum):
     # „Telekommunikationskosten (Arbeitsanteil)“), then the draft's other items but ferry
     OTHER_ITEM_LABEL = "other_item_label"
     OTHER_ITEM_AMOUNT = "other_item_amount"
+    # D705 (8): a childcare row's period and the child's two household periods of line 70, as
+    # a person answered them on the childcare rows
+    CHILDCARE_PERIOD = "childcare_period"
+    PARENTS_HOUSEHOLD_PERIOD = "parents_household_period"
+    CHILD_HOUSEHOLD_PERIOD = "child_household_period"
+    # D705 (14): church tax refunded by an assessment (Anlage SA line 4, „erstattet“)
+    CHURCH_TAX_REFUNDED = "church_tax_refunded"
     # Σ over the owner's business trips (TripDetail): days of more than 8 hours, arrival and
     # departure days, days of 24 hours, the breakfast cut
     TRIP_DAY_TRIP_DAYS = "trip_day_trip_days"
@@ -237,7 +244,6 @@ class DerivedValue(StrEnum):
     TRIP_FULL_DAYS = "trip_full_days"
     TRIP_BREAKFAST_CUT = "trip_breakfast_cut"
     PROPERTY_STREET = "property_street"  # „<street> <house number>“ of the property
-    LET_TO_RELATIVES = "let_to_relatives"  # the reduced-rent rule found a tenant related
     AFA_KIND = "afa_kind"  # Z33 Art: 1 linear, 2 degressiv (AfaLine.method)
     # Σ of the owner's other_insurance items of type supplementary_health
     SUPPLEMENTARY_HEALTH_SUM = "supplementary_health_sum"
@@ -402,6 +408,8 @@ class ElsterMapping(Schema):
     fields: list[ElsterField]
     not_sent: list[ElsterNotSent] = Field(default_factory=list)
     questions_planned: list[PlannedQuestion] = Field(default_factory=list)
+    # D705 (7): a benefit kind's payer reports it to ELSTER, or not
+    benefit_reporting: dict[str, Literal["reported", "not_reported"]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _complete(self) -> Self:
@@ -998,7 +1006,6 @@ class PropertyFiling(Schema):
     draft: AnlageVDraft
     rows: dict[str, list[VRowDetail]] = Field(default_factory=dict)
     answers: list[FilingAnswer] = Field(default_factory=list)
-    let_to_relatives: bool | None = None  # None: not known (Q-O431), a gap
 
 
 class ChildFiling(Schema):

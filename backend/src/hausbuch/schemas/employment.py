@@ -573,11 +573,30 @@ class ChildcareFact(Schema):
     child_id: UUID  # the child's return_input row
     amount: NonNegativeMoney
     paid_to_account: bool
+    # Phase 12 D705 (8): a person's answers for Anlage Kind lines 68 and 70, proposed from the
+    # child's months by the screen: the period of this care, the child in the household, and
+    # the parents' common household. None: not answered (the return is blocked).
+    period_from: date | None = Field(default=None, exclude_if=lambda v: v is None)
+    period_to: date | None = Field(default=None, exclude_if=lambda v: v is None)
+    household_from: date | None = Field(default=None, exclude_if=lambda v: v is None)
+    household_to: date | None = Field(default=None, exclude_if=lambda v: v is None)
+    parents_household_from: date | None = Field(default=None, exclude_if=lambda v: v is None)
+    parents_household_to: date | None = Field(default=None, exclude_if=lambda v: v is None)
     # The payee a proposal from the bookings named (phase 10 D293): the row covers that
     # payee's payments first. None for a row typed by hand or saved before.
     payee_label: str | None = Field(
         default=None, min_length=1, max_length=120, exclude_if=lambda v: v is None
     )
+
+    @model_validator(mode="after")
+    def _periods(self) -> Self:
+        for name in ("period", "household", "parents_household"):
+            start, end = getattr(self, f"{name}_from"), getattr(self, f"{name}_to")
+            if (start is None) != (end is None):
+                raise ValueError(f"{name}: a period has both its days")
+            if start is not None and (start > end or start.year != end.year):
+                raise ValueError(f"{name}: a period runs forward within one year")
+        return self
 
 
 class HouseholdServicesFact(Schema):
@@ -600,7 +619,9 @@ class HouseholdServicesFact(Schema):
 
 
 class SpecialExpenseFact(Schema):
-    expense_class: Literal["donation"]
+    # phase 12 D705 (14): church tax paid or refunded by an assessment (Anlage SA lines 4, 5);
+    # only a donation counts in the estimate's donations
+    expense_class: Literal["donation", "church_tax_paid", "church_tax_refunded"]
     amount: NonNegativeMoney
     recipient_label: str = Field(min_length=1, max_length=120)
 

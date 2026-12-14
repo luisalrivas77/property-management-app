@@ -8827,6 +8827,18 @@ export interface components {
             amount: string;
             /** Paid To Account */
             paid_to_account: boolean;
+            /** Period From */
+            period_from?: string | null;
+            /** Period To */
+            period_to?: string | null;
+            /** Household From */
+            household_from?: string | null;
+            /** Household To */
+            household_to?: string | null;
+            /** Parents Household From */
+            parents_household_from?: string | null;
+            /** Parents Household To */
+            parents_household_to?: string | null;
             /** Payee Label */
             payee_label?: string | null;
         };
@@ -21390,9 +21402,9 @@ export interface components {
         SpecialExpenseFact: {
             /**
              * Expense Class
-             * @constant
+             * @enum {string}
              */
-            expense_class: "donation";
+            expense_class: "donation" | "church_tax_paid" | "church_tax_refunded";
             /** Amount */
             amount: string;
             /** Recipient Label */

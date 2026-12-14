@@ -219,7 +219,7 @@ test("the 2026 questions are walked to all answered, and 2027 carries and reconf
   // The server's own answer, read until the last save has landed.
   await expect
     .poll(async () => (await apiCall<{ progress: { answered: number; total: number } }>(page, "GET", `/api/tax/questionnaire?tax_year=${YEAR}`)).progress)
-    .toMatchObject({ answered: 48, total: 48 });
+    .toMatchObject({ answered: 50, total: 50 });
   const commute = await apiCall<Row[]>(page, "GET", `/api/return-inputs?tax_year=${YEAR}&kind=commute&owner_id=${ownerA.id}`);
   expect(commute).toHaveLength(1);
   expect(commute[0]?.supersedes_id).not.toBeNull();
