@@ -1,0 +1,157 @@
+# Phase 12 step 2 (docs/phases/phase-12.md §15, D702, D693, Q-O424, Q-O425): the builder's
+# contract, from what a workspace stores (a household of src/hausbuch/elster/households.yaml:
+# the drafts of phase 3 and 4b, the facts, the identities, the answers) to the placed values
+# (schemas.elster.ElsterValue) and the gaps (schemas.elster.ElsterIssue). The renderer's
+# contract, from the placed values to the XML, is elster_xml.yaml.
+#
+# A case names its `household` and may change it first: `set` puts a value at a slash-separated path of
+# the household's raw data (a list index is a number; `null` removes the value), `append` adds
+# items to a list at a path. Then it states one or more of:
+# - `values_of`: the placed values equal that elster_xml.yaml case's values exactly (key, part,
+#   row_field, person, instance, row, value, draft, send_edaten; the sources are ids here and
+#   labels there, so they are compared by being present);
+# - `golden`: the rendered XML, with the placeholders put back, is that golden file byte for byte;
+# - `present`: placed values that must be among the builder's (the same fields as an
+#   elster_xml value; a field left out is not compared); `absent`: values that must not be;
+# - `issues`: exactly the to-dos the builder returns, by code and params (empty: none).
+# Every placed value names at least one source (principle 2), in every case.
+
+cases:
+  - name: joint_two_employees_one_flat
+    household: joint_two_employees_one_flat
+    values_of: joint_two_employees_one_flat
+    golden: joint_two_employees_one_flat.xml
+    issues: []
+
+  - name: one_owner_no_pay
+    # D195: owner B has no Anlage N draft; owner B is still on ESt 1 A.
+    household: one_owner_no_pay
+    values_of: one_owner_no_pay
+    golden: one_owner_no_pay.xml
+    issues: []
+
+  - name: child_born_in_year
+    # Anlage Kind from the child fact and its identity; owner B's Elterngeld rows are placed
+    # with their e-Daten sum and left to the Finanzamt (D693 as amended).
+    household: child_born_in_year
+    values_of: child_born_in_year
+    golden: child_born_in_year.xml
+    issues: []
+
+  - name: identity_missing_is_a_gap
+    # §6, first row: an identity field the return needs and nobody typed is a to-do naming the
+    # field; nothing is placed for it.
+    household: joint_two_employees_one_flat
+    set:
+      owners/1/identity/idnr: null
+      household/identity/tax_number: null
+    absent:
+      - {key: vorsatz.idnr, person: B}
+      - {key: vorsatz.tax_number}
+    issues:
+      - {code: elster.gap, params: {form: Vorsatz, key: vorsatz.idnr, person: B, field: owner.idnr}}
+      - {code: elster.gap, params: {form: Vorsatz, key: vorsatz.tax_number, field: household.tax_number}}
+
+  - name: required_identity_missing_is_a_gap
+    # A field ELSTER requires (owner A's birth date on ESt 1 A) is a gap like any other.
+    household: joint_two_employees_one_flat
+    set:
+      owners/0/identity/birth_date: null
+    absent:
+      - {key: owner.birth_date, person: A}
+    issues:
+      - {code: elster.gap, params: {form: ESt1A, key: owner.birth_date, person: A, field: owner.birth_date}}
+
+  - name: holiday_flat_unanswered_is_an_open_question
+    # Review of 14 Dec 2026, finding 6: holiday flat and short-term letting are a person's
+    # answers per property and year; without them nothing is placed and the question is open.
+    household: joint_two_employees_one_flat
+    set:
+      properties/0/answers: []
+    absent:
+      - {key: header.holiday_flat, instance: 1}
+      - {key: header.short_term, instance: 1}
+    issues:
+      - {code: elster.questions_open, params: {key: property.holiday_flat, instance: "1"}}
+      - {code: elster.questions_open, params: {key: property.short_term_letting, instance: "1"}}
+
+  - name: holiday_flat_proposed_not_confirmed_is_open
+    # The app proposed „Nein“ (every tenancy a long-term lease); until a person confirms, the
+    # question stays open and nothing is placed.
+    household: joint_two_employees_one_flat
+    set:
+      properties/0/answers:
+        - {key: property.holiday_flat, value: "no", confirmed: false}
+        - {key: property.short_term_letting, value: "no", confirmed: false}
+    absent:
+      - {key: header.holiday_flat, instance: 1}
+    issues:
+      - {code: elster.questions_open, params: {key: property.holiday_flat, instance: "1"}}
+      - {code: elster.questions_open, params: {key: property.short_term_letting, instance: "1"}}
+
+  - name: other_insurance_of_kind_other_is_a_gap
+    # Q-O425 as answered: an insurance of type `other` goes on no line until a person says which
+    # kind it is; the liability insurance beside it goes on its line.
+    household: joint_two_employees_one_flat
+    append:
+      facts:
+        - {id: "@insurance_a", owner_id: "@owner_a", kind: other_insurance, tax_year: 2026, value: {amount: "200.00", items: [{insurance_type: liability, payee_label: Haftpflicht Beispiel, amount: "80.00"}, {insurance_type: other, amount: "120.00"}]}}
+    present:
+      - {key: vor.other.liability, part: row, row_field: label, row: 1, value: Haftpflicht Beispiel}
+      - {key: vor.other.liability, part: row, row_field: amount, row: 1, value: "80.00"}
+      - {key: vor.other.liability, part: sum, value: "80"}
+    absent:
+      - {key: vor.other.liability, part: row, row: 2}
+    issues:
+      - {code: elster.gap, params: {form: VOR, key: vor.other, field: insurance_type, insurance_type: other}}
+
+  - name: v_rows_that_do_not_add_up_go_as_one_row
+    # D702: the rows of a block are the line's own sources; when they do not add up to the
+    # draft's line, the line goes out as one row under its own label, so no figure is invented.
+    household: joint_two_employees_one_flat
+    set:
+      properties/0/rows/wk.interest:
+        - {label: Bank A, amount: "7000.00", sources: [{kind: loan, id: "@loan_1"}]}
+    present:
+      - {key: wk.interest, part: row, row_field: label, instance: 1, row: 1, value: Schuldzinsen}
+      - {key: wk.interest, part: row, row_field: amount, instance: 1, row: 1, value: "7300.40"}
+      - {key: wk.interest, part: sum, instance: 1, value: "7301", draft: "7300.40"}
+    issues: []
+
+  - name: church_tax_withheld_on_sonderausgaben
+    # D693: Anlage Sonderausgaben line 4 is not e-Daten; the church tax withheld on pay goes
+    # there per owner from the certificates' lines (the row in cents, the sum rounded up).
+    household: joint_two_employees_one_flat
+    append:
+      owners/0/anlage_n/lines:
+        - {key: pay.church_tax, label: Kirchensteuer, amount: "649.63", sources: [{kind: return_input, id: "@wage_a"}]}
+    present:
+      - {key: sa.church_tax_paid, part: row, row_field: label, row: 1, value: Kirchensteuer laut Lohnsteuerbescheinigung}
+      - {key: sa.church_tax_paid, part: row, row_field: amount, row: 1, value: "649.63"}
+      - {key: sa.church_tax_paid, part: sum, value: "650"}
+    issues: []
+
+  - name: removal_costs_on_anlage_n
+    # D703 (step 2b): a job-related removal is a row of „Weitere Werbungskosten“ (line 69):
+    # the owner's other_expense row of class job_move, which phase 4b's rule sums like any
+    # other cost of that block; its sum is the sum of the rounded rows.
+    household: joint_two_employees_one_flat
+    set:
+      owners/0/anlage_n/wk_itemised: "3523.50"
+      owners/0/anlage_n/wk_applied: "3523.50"
+      owners/0/anlage_n/result: "48476.50"
+      owners/0/anlage_n/components/other:
+        amount: "1266.00"
+        items:
+          - {input_id: "@account_fee_a", label: Kontoführung, amount: "16.00", flat: true}
+          - {input_id: "@move_a", label: "Umzug (beruflich): Spedition", amount: "1250.00"}
+      owners/0/anlage_n/lines/11:
+        {key: other.total, label: Weitere Werbungskosten, amount: "1266.00", sources: [{kind: return_input, id: "@account_fee_a"}, {kind: return_input, id: "@move_a"}]}
+    append:
+      facts:
+        - {id: "@move_a", owner_id: "@owner_a", kind: other_expense, tax_year: 2026, value: {expense_class: job_move, label: "Umzug (beruflich): Spedition", amount: "1250.00"}}
+    present:
+      - {key: other.items, part: row, row_field: label, person: A, row: 2, value: "Umzug (beruflich): Spedition"}
+      - {key: other.items, part: row, row_field: amount, person: A, row: 2, value: "1250.00"}
+      - {key: other.total, part: sum, person: A, value: "1266", draft: "1266.00"}
+    issues: []

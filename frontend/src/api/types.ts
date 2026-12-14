@@ -16782,7 +16782,7 @@ export interface components {
              * Expense Class
              * @enum {string}
              */
-            expense_class: "account_fee" | "application" | "ferry_flight" | "other";
+            expense_class: "account_fee" | "application" | "ferry_flight" | "job_move" | "other";
             /** Label */
             label: string;
             /** Amount */

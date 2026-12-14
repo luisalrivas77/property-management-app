@@ -43356,6 +43356,7 @@
               "account_fee",
               "application",
               "ferry_flight",
+              "job_move",
               "other"
             ],
             "title": "Expense Class"

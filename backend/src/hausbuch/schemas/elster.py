@@ -25,7 +25,8 @@ from uuid import UUID
 from pydantic import Field, model_validator
 
 from .common import Money, Schema, TaxYear
-from .tax import SourceKind
+from .employment import AnlageNDraft, ReturnInputFact
+from .tax import AnlageVDraft, SourceKind, SourceRef
 
 # --- Forms ----------------------------------------------------------------------------
 
@@ -920,3 +921,116 @@ class ElsterLiveChanged(Schema):
     """workspace.elster_live_changed (D689): the switch „Echte Abgabe erlauben“."""
 
     enabled: bool
+
+
+# --- What the builder reads (step 2, §15; rules/tax/elster/builder.py) -------------------
+
+
+class OwnerFiling(Schema):
+    """One owner as the return sees them: the place (A is the sender's place unless the
+    household says otherwise), the identity typed or confirmed (filer_identity, D692; None
+    while nothing is stored), and the owner's Anlage N draft (None: no pay, D195)."""
+
+    owner_id: UUID
+    person: Literal["A", "B"]
+    identity_id: UUID | None = None
+    identity: OwnerIdentity = OwnerIdentity()
+    anlage_n: AnlageNDraft | None = None
+
+
+class VRowDetail(Schema):
+    """One row of an Anlage V block (D702) as the stored records give it: what the row is
+    (the payee, the lender, the invoice's subject), who issued it, on which day, the whole
+    invoice and the deductible amount. The service reads them from the line's sources; the
+    builder never makes one up. A line whose rows do not add up to it goes out as one row."""
+
+    label: str = Field(min_length=1, max_length=999)
+    issuer: str | None = Field(default=None, min_length=1, max_length=200)
+    dated: date | None = None  # the invoice's date (row_field `date`)
+    total: Money | None = None
+    amount: Money
+    sources: list[SourceRef] = Field(min_length=1)
+
+
+AnswerValue = Literal["yes", "no"]
+
+
+class FilingAnswer(Schema):
+    """A yearly question's answer for the return (questionnaire_answer), or the app's own
+    proposal not yet confirmed (`confirmed` false, no row): an unconfirmed proposal is an open
+    question (elster.questions_open)."""
+
+    key: str = Field(pattern=KEY.pattern)
+    value: AnswerValue | None = None
+    answer_id: UUID | None = None
+    confirmed: bool = False
+
+    @model_validator(mode="after")
+    def _confirmed_has_a_row(self) -> Self:
+        if self.confirmed and (self.answer_id is None or self.value is None):
+            raise ValueError("a confirmed answer is a stored row with its value")
+        return self
+
+
+class PropertyFiling(Schema):
+    """One property's Anlage V: phase 3's draft, the rows of its blocks by line key
+    (`v_rows:`), its yearly answers (holiday flat, short-term letting) and whether a tenant
+    is related (Z10, from the tenancies)."""
+
+    property_id: UUID
+    draft: AnlageVDraft
+    rows: dict[str, list[VRowDetail]] = Field(default_factory=dict)
+    answers: list[FilingAnswer] = Field(default_factory=list)
+    let_to_relatives: bool = False
+
+
+class ChildFiling(Schema):
+    """One child (return_input kind child): its first row's id (filer_identity's key), the
+    identity, and what code computed for the year (Kindergeld, the months)."""
+
+    child_input_id: UUID
+    identity_id: UUID | None = None
+    identity: ChildIdentity = ChildIdentity()
+    kindergeld_year: Money | None = None
+    period_from: date
+    period_to: date
+
+
+class HouseholdFiling(Schema):
+    identity_id: UUID | None = None
+    identity: HouseholdIdentity = HouseholdIdentity()
+    state: str = Field(pattern=r"^[A-Z]{2}$")  # the federal state (Empfaenger/Ziel)
+    joint: bool = True  # Zusammenveranlagung (D687)
+
+
+class ElsterBuildInputs(Schema):
+    """Everything the builder places, read once by services.elster_build: the drafts phase 3
+    and 4b compute, the facts (return_input rows of the year), the identities, the answers.
+    The builder does no I/O and computes no euro figure; it places, rounds by the field's rule
+    and adds rounded rows (Q-O424)."""
+
+    tax_year: TaxYear
+    test: bool = True
+    hersteller_id: str = Field(pattern=r"^(\{HERSTELLER_ID\}|[0-9]{5})$")
+    copyright: str = Field(min_length=1, max_length=50)
+    household: HouseholdFiling
+    owners: list[OwnerFiling] = Field(min_length=1, max_length=2)
+    properties: list[PropertyFiling] = Field(default_factory=list)
+    children: list[ChildFiling] = Field(default_factory=list)
+    facts: list[ReturnInputFact] = Field(default_factory=list)
+    answers: list[FilingAnswer] = Field(default_factory=list)  # household and owner questions
+
+    @model_validator(mode="after")
+    def _places(self) -> Self:
+        persons = [o.person for o in self.owners]
+        if len(set(persons)) != len(persons) or "A" not in persons:
+            raise ValueError("the owners take the places A and B, A first")
+        return self
+
+
+class ElsterBuild(Schema):
+    """What the builder returns: the placed values (the renderer's input) and every gap as a
+    to-do (elster.gap with the field, elster.questions_open with the question)."""
+
+    values: ElsterReturnValues
+    issues: list[ElsterIssue] = Field(default_factory=list)

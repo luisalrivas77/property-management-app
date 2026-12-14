@@ -198,6 +198,65 @@ class XmlFixture(Schema):
         return self
 
 
+# --- elster_builder.yaml (step 2) ------------------------------------------------------
+
+
+class BuilderValue(Schema):
+    """A placed value a case expects present or absent; a field left out is not compared."""
+
+    key: str
+    part: Literal["value", "row", "sum"] | None = None
+    row_field: str | None = None
+    person: Literal["A", "B"] | None = None
+    instance: int | None = Field(default=None, ge=1)
+    row: int | None = Field(default=None, ge=1)
+    value: bool | str | None = None
+    draft: str | None = None
+
+
+class BuilderIssue(Schema):
+    code: str
+    params: dict[str, str] = Field(default_factory=dict)
+
+
+class BuilderCase(Schema):
+    name: str
+    household: str
+    set: dict[str, Any] = Field(default_factory=dict)
+    append: dict[str, list[Any]] = Field(default_factory=dict)
+    values_of: str | None = None  # an elster_xml.yaml case
+    golden: str | None = None
+    present: list[BuilderValue] = Field(default_factory=list)
+    absent: list[BuilderValue] = Field(default_factory=list)
+    issues: list[BuilderIssue] | None = None
+
+    @model_validator(mode="after")
+    def _states_something(self) -> BuilderCase:
+        if not (self.values_of or self.golden or self.present or self.absent) and (
+            self.issues is None
+        ):
+            raise ValueError("a case states what the builder must return")
+        if self.golden is not None and not (FIXTURES / "golden" / self.golden).is_file():
+            raise ValueError(f"{self.name}: golden/{self.golden} is missing")
+        return self
+
+
+class BuilderFixture(Schema):
+    cases: list[BuilderCase]
+
+    @model_validator(mode="after")
+    def _known(self) -> BuilderFixture:
+        from hausbuch.elster import households
+
+        xml_cases = {c["name"] for c in raw("elster_xml")["cases"]}
+        for case in self.cases:
+            if case.household not in households.names():
+                raise ValueError(f"{case.name}: no household {case.household}")
+            if case.values_of is not None and case.values_of not in xml_cases:
+                raise ValueError(f"{case.name}: no elster_xml case {case.values_of}")
+        return self
+
+
 # --- elster_blockers.yaml -------------------------------------------------------------
 
 
@@ -467,6 +526,7 @@ class SendFixture(Schema):
 MODELS: dict[str, type[Schema]] = {
     "elster_mapping": MappingFixture,
     "elster_xml": XmlFixture,
+    "elster_builder": BuilderFixture,
     "elster_blockers": BlockerFixture,
     "elster_belege": BelegFixture,
     "elster_send_state": SendFixture,
@@ -504,6 +564,18 @@ CASES = {
         "n_sum_of_rounded_rows",
         "living_area_in_whole_square_metres",
         "holiday_flat_answered",
+    },
+    "elster_builder": {
+        "joint_two_employees_one_flat",
+        "one_owner_no_pay",
+        "child_born_in_year",
+        "identity_missing_is_a_gap",
+        "holiday_flat_unanswered_is_an_open_question",
+        "holiday_flat_proposed_not_confirmed_is_open",
+        "other_insurance_of_kind_other_is_a_gap",
+        "v_rows_that_do_not_add_up_go_as_one_row",
+        "church_tax_withheld_on_sonderausgaben",
+        "removal_costs_on_anlage_n",
     },
     "elster_blockers": {
         "clean_year_no_blockers",

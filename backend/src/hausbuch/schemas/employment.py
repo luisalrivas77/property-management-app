@@ -475,7 +475,9 @@ class TrainingFact(Schema):
 
 
 class OtherExpenseFact(Schema):
-    expense_class: Literal["account_fee", "application", "ferry_flight", "other"]
+    # job_move (phase 12 D703, step 2b): one cost of a job-related removal, a row of the
+    # Anlage N's „Weitere Werbungskosten“ like any other cost of this block
+    expense_class: Literal["account_fee", "application", "ferry_flight", "job_move", "other"]
     label: str = Field(min_length=1, max_length=120)
     amount: NonNegativeMoney | None = None  # None only for account_fee (the 16.00 flat)
 
