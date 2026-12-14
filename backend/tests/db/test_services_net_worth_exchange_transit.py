@@ -394,3 +394,28 @@ def test_the_learned_iban_as_an_extra_iban_names_the_exchange(run, read, fresh_w
     run(ws, extra, now=NOW)
     [moving] = _moving(read(ws, net_worth.net_worth, ON))
     assert moving.account_id == exchange
+
+
+def test_a_month_end_stored_in_transit_differs_once_the_export_is_in(run, read, fresh_workspaces):
+    """Pinned as built (D708, not reshaped): a month-end captured while the money is in
+    transit stores it as a row of the exchange with no asset. Unlike a depot's (folded into
+    its balance row, which the statement then holds), the export puts the money in the
+    exchange's euro position, another row: the total agrees, but the next capture stores a
+    new run and health-check names both rows as differing."""
+    ws, _ = fresh_workspaces
+    _, exchange, _, euro = _world(run, ws)
+    first = run(ws, net_worth.capture_month_end, ON, now=NOW)
+    assert first.outcome is SnapshotOutcome.WRITTEN
+
+    def export(ctx):
+        _deposit(ctx, exchange, euro, datetime(2026, 10, 30, 10, 0, tzinfo=UTC), "500.00")
+        _export(ctx, exchange, datetime(2026, 10, 30, 10, 0, tzinfo=UTC))
+
+    run(ws, export, now=NOW)
+    stored = read(ws, net_worth.latest_month_end)
+    seen = read(ws, net_worth.net_worth, ON)
+    assert stored.total == seen.total == Decimal("1200.00")
+    checks = health._input_checks("2026-10", stored, seen)
+    assert sorted(c.agrees for c in checks if c.account_id == exchange) == [False, False]
+    again = run(ws, net_worth.capture_month_end, ON, now=NOW.replace(hour=9))
+    assert again.outcome is SnapshotOutcome.RECAPTURED  # a second run for the same day
