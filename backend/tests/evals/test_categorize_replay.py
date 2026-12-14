@@ -181,6 +181,24 @@ def test_rental_group_and_fallback_count_as_right_group():
     assert (s.exact, s.group) == (0, 0)
 
 
+def test_a_retryable_failure_is_sent_again_and_does_not_stop_the_run(monkeypatch):
+    waits = []
+    monkeypatch.setattr(categorize, "_sleep", waits.append)
+    busy = ModelCallError(retryable=True, status=429, duration_ms=1)
+    client = FakeModelClient(
+        [busy, busy, text_response(_answer(("hh_supermarket", "-63.27")))]
+        + [busy, busy, busy]  # the next line: exhausted, one failure toward the stop
+        + [text_response(_answer(("hh_streaming", "-13.99")))]
+    )
+    chosen = [BY_ID[i] for i in ("p08", "p12", "p20")]
+    run = categorize.run_cases(client, chosen, SETTINGS, workers=1)
+    assert run.answers["p08"].category.value == "hh_supermarket"
+    assert run.answers["p12"].failure == f"api:{busy.error_code}"
+    assert run.answers["p20"].category.value == "hh_streaming"
+    assert waits == [*categorize.RETRY_WAITS, *categorize.RETRY_WAITS]
+    assert run.aborted is None and run.usage.failed_calls == 5
+
+
 def test_three_failed_calls_in_a_row_stop_the_run():
     error = ModelCallError(retryable=False, status=403, duration_ms=1)
     client = FakeModelClient([error, error, error])
@@ -216,7 +234,7 @@ def test_with_similar_sends_the_earlier_answers_only_when_asked():
 def test_the_script_without_a_provider_only_estimates(capsys):
     assert categorize_eval.main(["x"], {}) == 0
     out = capsys.readouterr().out
-    assert "76 lines (synthetic 76)" in out and "nothing sent" in out
+    assert "74 lines (synthetic 74)" in out and "nothing sent" in out
     assert "input tokens a call" in out
 
 

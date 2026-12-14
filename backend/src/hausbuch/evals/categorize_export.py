@@ -22,8 +22,11 @@ code such as hh_subscriptions, a depot or a card code is never asked of the mode
 
 Never counted: proposed sets, model sets confirmed by no person (auto-confirmed), sets of a rule
 or a matcher (no person chose them for this line), split sets of two categories, lines merged
-away as duplicates, and private lines while the workspace does not allow private lines to reach
-the model (D168): the eval sends these lines to a provider.
+away as duplicates, an exchange's or a wallet's lines (booked by code), transfers between the
+household's own accounts (internal_transfer_*: booked by the transfer matcher or a person's link
+or button, D162, and a cold model cannot know which accounts the app holds), and private lines
+while the workspace does not allow private lines to reach the model (D168): the eval sends these
+lines to a provider.
 
 Each tier is capped at `limit` lines, spread over categories: round robin over the categories,
 within one in a fixed pseudo-random order (the SHA-256 of the line's id), at most `per_payee`
@@ -48,8 +51,9 @@ from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import ai_call as ai_call_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import transaction as transaction_table
+from hausbuch.rules.household.taxonomy import TRANSFER_CODES
 from hausbuch.schemas.allocation import AllocationCategory, AllocationMethod
-from hausbuch.schemas.enums import AccountPurpose, AllocationStatus
+from hausbuch.schemas.enums import AccountKind, AccountPurpose, AllocationStatus
 
 from .categorize import (
     CONFIRMED_AI,
@@ -64,6 +68,9 @@ from .categorize import (
 DEFAULT_EXPORT_LIMIT = 200  # per tier (about 35 ms a line on the dev box: the job's own builders)
 DEFAULT_PER_PAYEE = 3
 
+# An exchange's or a wallet's rows are read from its own files and booked by code (phase 6,
+# phase 7), never asked of the model.
+_NOT_ASKED_KINDS = frozenset({AccountKind.EXCHANGE.value, AccountKind.WALLET.value})
 _LLM = AllocationMethod.LLM.value
 _USER = AllocationMethod.USER.value
 _CONFIRMED = AllocationStatus.CONFIRMED.value
@@ -102,6 +109,7 @@ def _current_sets(conn: Connection) -> dict[UUID, list[Any]]:
             ai_call_table.c.model,
             t.counterparty_name,
             account_table.c.purpose,
+            account_table.c.kind,
         )
         .join(transaction_table, transaction_table.c.id == a.transaction_id)
         .join(account_table, account_table.c.id == t.account_id)
@@ -234,7 +242,10 @@ def export_cases(
     candidates: dict[str, list[_Candidate]] = defaultdict(list)
     for tx, rows in _current_sets(conn).items():
         purpose = rows[0].purpose
-        if purpose not in (AccountPurpose.RENTAL.value, AccountPurpose.PRIVATE.value):
+        if (
+            purpose not in (AccountPurpose.RENTAL.value, AccountPurpose.PRIVATE.value)
+            or rows[0].kind in _NOT_ASKED_KINDS
+        ):
             counts.left_out["other_account"] += 1
             continue
         account = PRIVATE if purpose == AccountPurpose.PRIVATE.value else RENTAL
@@ -244,6 +255,9 @@ def export_cases(
         category = AllocationCategory(rows[0].category)
         if category not in (PRIVATE_CODES if account == PRIVATE else RENTAL_CODES):
             counts.left_out["code_not_asked_of_the_model"] += 1
+            continue
+        if category in TRANSFER_CODES:
+            counts.left_out["own_account_transfer"] += 1
             continue
         if account == PRIVATE and not private_allowed:
             counts.left_out["private_lines_not_allowed_to_the_model"] += 1

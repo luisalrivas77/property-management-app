@@ -75,6 +75,9 @@ TIERS = (SYNTHETIC, PERSON, CONFIRMED_AI)
 ORIGINS = ("typed", "changed_ai", "kept_ai", "confirmed_ai")
 DEFAULT_LIMIT = 150
 ABORT_AFTER = 3  # call failures in a row: the provider refuses, stop spending
+RETRY_WAITS = (2.0, 8.0)  # seconds before sending a retryable failure (429, 5xx) again
+DEFAULT_WORKERS = 2  # lines asked at once; the Vertex quota of the project is unknown
+_sleep = time.sleep
 
 # The codes each request offers (its schema's enum): a case expecting another can never pass.
 RENTAL_CODES = frozenset(allowed_categories(AccountPurpose.RENTAL))
@@ -262,34 +265,30 @@ class Run:
     _failures_in_a_row: int = 0
 
 
-def _ask(
-    client: ModelClient,
-    request: ModelRequest,
-    amount: Decimal,
-    run: Run,
-    settings: Settings,
-    *,
-    hard: bool,
-) -> "_Parsed | str":
-    """The job's _with_one_retry: two sends at most; the parsed answer or a failure code."""
-    model = tier_model(client.provider, settings, request.tier)
-    code = "unparsable"
-    for _ in range(2):
-        if run.aborted:
-            return "aborted"
-        prepared = client.prepare(request)
+def _send(client: ModelClient, request: ModelRequest, run: Run, *, hard: bool):
+    """One call, sent again after RETRY_WAITS on a retryable error (429, 5xx, a timeout; the
+    job's retry table would send it again later). Only a refused or exhausted call counts
+    toward ABORT_AFTER. The response, or the failure code."""
+    prepared = client.prepare(request)
+    for wait in (*RETRY_WAITS, None):
         started = time.monotonic()
         try:
             response = client.send(prepared)
         except ModelCallError as exc:
             with run._lock:
                 run.usage.calls += 1
+                run.usage.hard_calls += hard
                 run.usage.failed_calls += 1
                 run.usage.seconds += time.monotonic() - started
+            if exc.retryable and wait is not None:
+                _sleep(wait)
+                continue
+            with run._lock:
                 run._failures_in_a_row += 1
                 if run._failures_in_a_row >= ABORT_AFTER and run.aborted is None:
-                    run.aborted = f"{ABORT_AFTER} calls in a row failed, last {exc.error_code}" + (
-                        f" (HTTP {exc.status})" if exc.status else ""
+                    status = f" (HTTP {exc.status})" if exc.status else ""
+                    run.aborted = (
+                        f"{ABORT_AFTER} calls in a row failed, last {exc.error_code}{status}"
                     )
             return f"api:{exc.error_code}"
         with run._lock:
@@ -300,6 +299,28 @@ def _ask(
             run.usage.output_tokens += response.output_tokens or 0
             run.usage.cache_read_tokens += response.cache_read_tokens or 0
             run.usage.seconds += time.monotonic() - started
+        return response
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+def _ask(
+    client: ModelClient,
+    request: ModelRequest,
+    amount: Decimal,
+    run: Run,
+    settings: Settings,
+    *,
+    hard: bool,
+) -> "_Parsed | str":
+    """The job's _with_one_retry: two answers at most; the parsed answer or a failure code."""
+    model = tier_model(client.provider, settings, request.tier)
+    code = "unparsable"
+    for _ in range(2):
+        if run.aborted:
+            return "aborted"
+        response = _send(client, request, run, hard=hard)
+        if isinstance(response, str):
+            return response
         if response.stop_reason in ("refusal", "max_tokens"):
             code = response.stop_reason
             continue
@@ -389,7 +410,7 @@ def run_cases(
     settings: Settings,
     *,
     with_similar: bool = False,
-    workers: int = 4,
+    workers: int = DEFAULT_WORKERS,
     progress: Callable[[int, int], None] | None = None,
 ) -> Run:
     """Every case once against one provider, `workers` lines at a time (each client serves

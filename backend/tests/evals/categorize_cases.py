@@ -11,7 +11,10 @@ Each line's input is the request's data as services.matching builds it for that 
 (categorize_input on the rental account, with the property, its tenancy and its loan;
 household_categorize_input on a private one, with the account's kind), the tenant already
 replaced as the app replaces it. Every household group the prompt offers has at least one
-line (uncategorized excepted), and every rental category but uncategorized has one. The
+line (uncategorized excepted), and every rental category but uncategorized has one. No line
+asks for a transfer to one of the household's own accounts (internal_transfer_*, an own depot
+or exchange): cold, without the accounts the app holds, the model cannot tell those from an
+investment, and the app books them by the transfer matcher or a person's link (D162). The
 expected code is the one the prompt's category list names for such a line; a line two codes
 could fairly claim was left out, so a miss is the model's, not the set's. The expected codes
 were still written by a person reading Claude's prompt, which a reader of the scores should
@@ -148,8 +151,7 @@ PRIVATE_CASES = [
     _private("p47", "2026-11-26", "49.95", "Zalando SE", "Erstattung Retoure Bestellung 10102345", "hh_refund", text=_IN),
     _private("p48", "2026-11-13", "-5.49", "Deutsche Post AG", "Internetmarke Paket national", "hh_postage"),
     # Money put aside
-    _private("p49", "2026-11-15", "-250.00", "Fondsdepot Beispielbank", "ETF-Sparplan Depot 7654321", "hh_investment_securities"),
-    _private("p50", "2026-11-15", "-100.00", "Bitpanda GmbH", "Bitcoin Sparplan Kauf", "hh_investment_crypto"),
+    _private("p49", "2026-11-15", "-150.00", "Bausparkasse Musterstadt", "Sparrate Bausparvertrag 6612345 fuer Wohneigentum", "hh_investment_property"),
     # Tax-relevant spending
     _private("p51", "2026-12-12", "-50.00", "Aerzte ohne Grenzen e.V.", "Spende Nothilfe", "hh_donation", text="Überweisung"),
     _private("p52", "2026-12-01", "-230.00", "Kita Regenbogen", "Elternbeitrag Dezember 2026", "hh_childcare"),
@@ -157,7 +159,6 @@ PRIVATE_CASES = [
     _private("p54", "2026-12-10", "-1250.00", "Finanzamt Musterstadt", "EST-VORAUSZAHLUNG IV/2026 STNR 123/456/78901", "hh_tax_payment"),
     # Movements and the bank
     _private("p55", "2026-11-07", "-200.00", "Musterbank", "Bargeldauszahlung GA 1234 Musterstadt", "hh_cash", text="Bargeldauszahlung"),
-    _private("p56", "2026-11-28", "-1000.00", "Erika Musterfrau", "Uebertrag auf eigenes Tagesgeldkonto", "internal_transfer_out", text="Überweisung", last4="7001"),
     _private("p57", "2026-12-15", "-812.44", "Musterbank Kreditkarte", "Kreditkartenabrechnung 11/2026 Karte ...1234", "hh_credit_card"),
     _private("p58", "2026-11-30", "-4.95", "Musterbank", "Kontofuehrungsentgelt 11/2026", "bank_fees", text="Entgelt"),
 ]  # fmt: skip
@@ -170,12 +171,12 @@ RENTAL_CASES = [
     _rental("r05", "2026-03-10", "-1980.00", "[Mieter]", "Rueckzahlung Mietkaution WE 2 abzgl. Einbehalt Schoenheitsreparaturen", "deposit_out"),
     _rental("r06", "2026-02-02", "1500.00", "Erika Musterfrau", "Einzahlung vom Privatkonto fuer Ruecklage", "owner_transfer_in", text=_IN, last4="7001"),
     _rental("r07", "2026-12-20", "-500.00", "Erika Musterfrau", "Uebertrag Ueberschuss auf Privatkonto", "owner_transfer_out", last4="7001"),
-    _rental("r08", "2026-03-31", "-412.33", "Beispielbank AG", "Bereitstellungszinsen Darlehen 6001234567 Q1 2026", "loan_interest", text="Abschluss"),
+    _rental("r08", "2026-03-31", "-412.33", "Beispielbank AG", "Zinsabrechnung Darlehen 6001234567 Q1 2026 Sollzinsen", "loan_interest", text="Abschluss"),
     _rental("r09", "2026-12-30", "-10000.00", "Beispielbank AG", "Sondertilgung Darlehen 6001234567", "loan_principal"),
     _rental("r10", "2026-02-20", "-386.75", "Notar Dr. Beispiel", "Kostenrechnung Grundschuldbestellung UR-Nr. 1234/2026", "loan_fees"),
     _rental("r11", "2026-04-30", "180000.00", "Beispielbank AG", "Darlehensauszahlung Darlehen 6001234567", "loan_disbursement", text=_IN),
     _rental("r12", "2026-12-03", "-310.00", "WEG Musterweg 5", "Hausgeld 12/2026 WE 2 Bewirtschaftungskosten", "hausgeld_umlagefaehig", text="Dauerauftrag"),
-    _rental("r13", "2026-06-15", "-1200.00", "WEG Musterweg 5", "Sonderumlage Erhaltungsruecklage Dachsanierung lt. Beschluss ETV 2026", "hausgeld_ruecklage"),
+    _rental("r13", "2026-06-15", "-600.00", "WEG Musterweg 5", "Zufuehrung Erhaltungsruecklage lt. Wirtschaftsplan 2026 WE 2", "hausgeld_ruecklage"),
     _rental("r14", "2026-12-05", "-29.75", "Mietverwaltung Sorglos GmbH", "SE-Verwaltung Mietverwaltung WE 2 Dezember 2026", "property_management"),
     _rental("r15", "2026-11-15", "-98.40", "Stadtkasse Musterstadt", "Grundsteuer B 4. Quartal 2026 Kassenzeichen 5.012.345", "grundsteuer"),
     _rental("r16", "2026-01-10", "-84.20", "Musterversicherung AG", "Haus- und Grundbesitzerhaftpflicht Wohnung Musterweg 5 Beitrag 2026", "insurance"),

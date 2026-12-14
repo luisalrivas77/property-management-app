@@ -101,6 +101,8 @@ def _seed(world: World, private: Private) -> dict[str, uuid.UUID]:
     _write(world, _set(tx, U, ("hh_home", "-30.00"), ("hh_gifts", "-20.00")), confirm=True)
     tx = private.line(date(2026, 11, 9), "-9.99", name="Alt Beispiel")
     _write(world, _set(tx, U, ("hh_subscriptions", "-9.99")), confirm=True)
+    tx = private.line(date(2026, 11, 10), "-500.00", name="Eigenes Tagesgeld")
+    _write(world, _set(tx, U, ("internal_transfer_out", "-500.00")), confirm=True)
     tx = world.line(date(2026, 11, 1), "1280.00", name="Mieterin", purpose="Miete 11/2026")
     _write(
         world,
@@ -157,6 +159,7 @@ def test_the_export_takes_a_persons_categories_by_tier(dbname, world, private, c
         "split_over_categories": 1,
         "code_not_asked_of_the_model": 1,
         "rule_or_matcher": 1,
+        "own_account_transfer": 1,
     }
     assert "found confirmed_ai 2, person 2" in out.err and "auto_confirmed 1" in out.err
     assert "postgresql" not in out.err

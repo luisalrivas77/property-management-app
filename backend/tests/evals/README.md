@@ -268,16 +268,23 @@ subcategory counts here); how many answers the app would confirm without a perso
 `auto_accept_llm` were on (`rules.review.route` plus the matcher-owned and split guard); of
 those, how many are wrong (the dangerous case: they skip Zu prüfen); and lines with no usable
 answer. Then per provider the models, calls, tokens in (and from the cache) and out. `--show`
-lists each wrong answer by case id with the two codes, never the line's text. Three call
-failures in a row stop a provider's run.
+lists each wrong answer by case id with the two codes, never the line's text. Two lines are
+asked at once (`--workers`); a retryable failure (429, 5xx, a timeout) is sent again after 2 and
+8 seconds, and three refused or exhausted calls in a row stop a provider's run. Gemini's
+categorize request has not been sent live yet: start with `--gemini --limit 1`.
 
-**The synthetic set** (`categorize_cases.py`, 76 lines, the default): fictional German bank
+**The synthetic set** (`categorize_cases.py`, 74 lines, the default): fictional German bank
 lines, every household group of the household prompt (`media` and `digital`, D658, included;
 `uncategorized` excepted) and every rental category but `uncategorized`, each with the code the
-prompt's own category list names for it; lines two codes could fairly claim were left out. The
+prompt's own category list names for it; lines two codes could fairly claim were left out, and
+so were transfers to the household's own accounts (cold, the model cannot know which accounts the
+app holds; the transfer matcher books them, D162). Many lines name the prompt's own example
+brands, so expect both providers near the top here: the real lines are what tells them apart. The
 expected codes were written by a person reading Claude's prompt, so read a small lead of Claude
-here with that in mind. About 265k input tokens a run per provider (rental ~2k, private ~4.3k a
-call) and ~30k output; Gemini counts against the €9 cap of the project.
+here with that in mind. About 260k input tokens a run per provider (rental ~2k, private ~4.3k a
+call; most of it the system prompt, which Claude reads from its cache at a tenth of the price
+after the first call, if the cache engages) and ~30k output; Gemini counts against the €9 cap of
+the project.
 
 **The real lines** never enter the repository. `hausbuch evals categorize-export` writes them as
 the same case file, read-only, as the app minimises them for the model (no IBAN beyond its last
@@ -304,8 +311,9 @@ line whose current set is confirmed and books one category the request offers, t
 
 Left out and counted on stderr: proposed sets, model sets no person confirmed, a rule's or a
 matcher's sets, splits over two categories, codes the model is not offered (a retired code,
-depot and card codes), and private lines while the workspace does not let them reach the model
-(D168). Each tier is capped at `--limit` (default 200), round robin over the categories, at most
+depot and card codes), transfers between the household's own accounts (booked by the transfer
+matcher or a person's link or button), an exchange's or a wallet's lines, and private lines while
+the workspace does not let them reach the model (D168). Each tier is capped at `--limit` (default 200), round robin over the categories, at most
 `--per-payee` (3) lines of a payee. The export takes about 35 ms a line on the dev box (the job's
 own input builders per line), so 400 lines about 15 s; more on the server. The runner asks at
 most `--limit` (150) lines, the main tier first (`--tier confirmed_ai` for the other).

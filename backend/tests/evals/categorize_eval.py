@@ -13,7 +13,7 @@ opt-in, never collected by pytest, never in CI.
 Without a provider flag nothing is sent: it prints the cases a run would ask and an estimate of
 its tokens. Both providers are asked live (no recorded answers are compared); the models are
 the app's settings (HAUSBUCH_AI_MODEL_CLASSIFY, _EXTRACT, _HARD; HAUSBUCH_GEMINI_MODEL_*), so
-run once per model to compare models. The synthetic set (categorize_cases.py, 76 lines) is the
+run once per model to compare models. The synthetic set (categorize_cases.py, 74 lines) is the
 default; --file takes an export, which must live outside the repository. --limit (default 150)
 caps the lines, the main tier first; --tier asks one tier only. --with-similar adds the payee's
 earlier confirmed answers the export kept (off: they may carry the answer scored against).
@@ -78,7 +78,7 @@ def main(argv: list[str], environ=os.environ, *, factories=None) -> int:
     parser.add_argument("--limit", type=int, default=categorize.DEFAULT_LIMIT)
     parser.add_argument("--tier", choices=categorize.TIERS)
     parser.add_argument("--with-similar", action="store_true")
-    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--workers", type=int, default=categorize.DEFAULT_WORKERS)
     parser.add_argument("--show", action="store_true", help="list the wrong answers")
     args = parser.parse_args(argv[1:])
     try:
