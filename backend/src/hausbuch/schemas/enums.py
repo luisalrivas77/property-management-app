@@ -196,6 +196,12 @@ class DocumentSubtype(StrEnum):
     # its reading (rules.extraction_parse CODE_ONLY_SUBTYPES), so the classify request and the
     # recorded evals stay as they are.
     OWN_HOME_COSTS_STATEMENT = "own_home_costs_statement"
+    # Phase 12 D698 (migration 0077): a certificate fetched from ELSTER by the Belegabruf
+    # (wage, benefit, insurance, pension certificate or master data), stored as the XML ERiC
+    # returned. Written by code only, never classified and never sent to a model (it holds
+    # identification numbers); read by code (rules/tax/elster/belege.py, step 4); retention
+    # tax_records, the default.
+    ELSTER_BELEG = "elster_beleg"
 
 
 class DocumentSection(StrEnum):
@@ -280,6 +286,9 @@ class EntityType(StrEnum):
     HOUSEHOLD = "household"  # household.mark_recorded (entity_id = spending_mark.id)
     # Phase 11 (migration 0076, §9): a deduction_candidate row's decision events.
     DEDUCTION = "deduction"
+    # Phase 12 (migration 0077, §8): the certificate, the transmission log and the
+    # confirmations' events (entity_id = the elster_* row).
+    ELSTER = "elster"
 
 
 class LinkTarget(StrEnum):

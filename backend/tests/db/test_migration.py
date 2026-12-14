@@ -123,6 +123,11 @@ MIGRATION_TABLES = {
     # Phase 11 §9, D678 (migration 0076)
     "deduction_candidate",
     "deduction_scan",
+    # Phase 12 §8 (migration 0077)
+    "elster_certificate",
+    "filer_identity",
+    "elster_transmission",
+    "elster_confirmation",
 }
 # Procrastinate's own tables (0005): not RLS'd, no workspace_id (D20). The one exclusion.
 QUEUE_TABLE_PREFIX = "procrastinate_"

@@ -26054,7 +26054,8 @@
           "distribution_note",
           "securities_transfer",
           "chain_sync",
-          "own_home_costs_statement"
+          "own_home_costs_statement",
+          "elster_beleg"
         ],
         "title": "DocumentSubtype",
         "description": "Finer typing where retention or the AfA basis depends on it."
@@ -26658,7 +26659,8 @@
           "health",
           "plan",
           "household",
-          "deduction"
+          "deduction",
+          "elster"
         ],
         "title": "EntityType",
         "description": "Entities that carry events. Also the prefix of every event type."
@@ -28378,7 +28380,21 @@
           "deduction.confirmed",
           "deduction.linked",
           "deduction.dismissed",
-          "deduction.reopened"
+          "deduction.reopened",
+          "elster.certificate_stored",
+          "elster.certificate_removed",
+          "elster.validated",
+          "elster.test_sent",
+          "elster.sent",
+          "elster.send_unknown",
+          "elster.send_resolved",
+          "elster.permission_requested",
+          "elster.permission_unlocked",
+          "elster.belege_fetched",
+          "elster.confirmed",
+          "elster.waived",
+          "workspace.elster_notices_seen",
+          "workspace.elster_live_changed"
         ],
         "title": "EventType"
       },

@@ -115,6 +115,7 @@ SECTION_BY_SUBTYPE: dict[DocumentSubtype, DocumentSection] = {
     DocumentSubtype.EMPLOYER_CERTIFICATE: _T,
     DocumentSubtype.WORK_EXPENSE_INVOICE: _T,
     DocumentSubtype.OWN_HOME_COSTS_STATEMENT: _T,  # phase 11 D681: the own home, never _P
+    DocumentSubtype.ELSTER_BELEG: _T,  # phase 12 D698: fetched from ELSTER
     # Household finances: the depot's and the exchanges' documents, the wallet's raw records.
     # The Jahressteuerbescheinigung stays with its depot (the catalogue's household-finances
     # group) until phase 8 reads it for the Anlage KAP.
@@ -279,6 +280,7 @@ SUBTYPE_LABELS: dict[DocumentSubtype, tuple[str, str]] = {
         "Nebenkostenabrechnung der eigenen Wohnung",
         "Own home's service charge statement",
     ),
+    DocumentSubtype.ELSTER_BELEG: ("Bescheinigung von ELSTER", "Certificate from ELSTER"),
     DocumentSubtype.DEPOT_STATEMENT: ("Depotauszug", "Depot statement"),
     DocumentSubtype.DEPOT_REPORT: ("Depotbericht", "Depot report"),
     DocumentSubtype.TRADE_CONFIRMATION: ("Wertpapierabrechnung", "Trade confirmation"),
