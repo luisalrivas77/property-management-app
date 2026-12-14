@@ -61,8 +61,8 @@ __all__ = ["eval_settings"]  # re-exported: test_recorded_evals and record.py im
 FORMAT = 1
 RECORDINGS_DIR = Path(__file__).parent / "recordings"
 # The synthetic household's properties (make_docs.py), as the job would load them from the
-# workspace: the only addresses a general reading keeps (PR #135 review). They never reach
-# the model, so they change no request hash.
+# workspace: the only addresses a general reading keeps (PR #135 review), and since phase 11
+# D681 (amended 14 Dec 2026) the let properties the classify request names.
 EVAL_PROPERTIES = (
     PropertyAddress("Lindenstraße", "7", "10115"),
     PropertyAddress("Kastanienweg", "4", "04109"),
@@ -99,7 +99,9 @@ def _pretyped_classification(typing: dict) -> ClassifyOutput:
 def build_requests(doc: Doc, settings: Settings) -> Requests:
     data = doc_pdf(doc)
     classify = (
-        None if pretyped(doc) is not None else classify_request_for(settings, data, documents.PDF)
+        None
+        if pretyped(doc) is not None
+        else classify_request_for(settings, data, documents.PDF, EVAL_PROPERTIES)
     )
     # The general reading asks the fields of the subtype's group (D131), so the subtype goes
     # in as the job passes the classified one.

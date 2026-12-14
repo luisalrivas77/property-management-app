@@ -12,6 +12,7 @@ documents through the parser (and rules.prefill.build_proposal once it exists).
 import io
 import json
 import uuid
+from datetime import date
 
 import pytest
 from make_docs import (
@@ -39,7 +40,20 @@ from recordings import (
 from hausbuch.rules.extraction_parse import cost_lines, dwellings, normalize_value
 from hausbuch.rules.iban import normalize_iban
 from hausbuch.rules.performance.wirtschaftsplan import plan_passable
-from hausbuch.schemas.enums import ExtractionKind, ExtractionSource, PropertyKind
+from hausbuch.rules.tax import registry
+from hausbuch.rules.tax.deductions.documents import (
+    certified_lines,
+    document_candidates,
+    sort_statement,
+    statement_positions,
+)
+from hausbuch.schemas.deductions import FinderDocument
+from hausbuch.schemas.enums import (
+    DocumentSubtype,
+    ExtractionKind,
+    ExtractionSource,
+    PropertyKind,
+)
 from hausbuch.schemas.extraction import EXTRACTION_MODELS, value_kind
 from hausbuch.schemas.proposal import ExistingProperty, PrefillContext
 from hausbuch.services.flat_rate_plans import plan_fact
@@ -47,6 +61,7 @@ from hausbuch.services.flat_rate_plans import plan_fact
 SETTINGS = eval_settings()
 # Documents about the owners only, which must never set contains_tenant_data (classify.md).
 OWNERS_ONLY = (
+    "nebenkostenabrechnung_eigene_wohnung",  # the Mieter there is the household (D681)
     "lohnsteuerbescheinigung",
     "gehaltsabrechnung",
     "einkommensteuerbescheid",
@@ -112,6 +127,51 @@ def check_result(doc: Doc, result, *, real: bool) -> None:
         _check_price_renovation(doc, result)
     if doc.expected_passable_unknown:
         _check_passable_unknown(doc, result)
+    if doc.expected_positions or doc.expected_35a:
+        _check_own_home_statement(doc, result, real=real)
+    if doc.expected_candidates:
+        _check_candidates(doc, result)
+
+
+def _check_candidates(doc: Doc, result) -> None:
+    """Phase 11 step 2 (§6.3): the finder, given the reading as the service reads a stored
+    one (stated values, never an address), proposes the expected kinds and amounts."""
+    fields = {
+        name: value.value
+        for name, value in result.values.items()
+        if value.value is not None and name not in ("street", "house_number", "postal_code")
+    }
+    found = document_candidates(
+        FinderDocument(
+            document_id=uuid.UUID(int=1),
+            subtype=DocumentSubtype(doc.subtype),
+            received_on=date(2026, 12, 14),
+            fields=fields,
+        ),
+        registry.deductions(2026),
+    )
+    got = [(f.deduction_key, f.paid and str(f.paid)) for f in found]
+    assert got == doc.expected_candidates, f"{doc.name}: candidates {got} from {fields}"
+
+
+def _check_own_home_statement(doc: Doc, result, *, real: bool) -> None:
+    """Phase 11 step 2 (D681): the positions and the printed §35a lines parse as the finder
+    parses them, their amounts in document order, and code sorts them into the expected
+    classes and labour (rules/tax/deductions/documents.sort_statement). A synthetic recording
+    cites only a value printed on one line, which a list never is."""
+    positions = statement_positions(result.values["positions"].value)
+    certified = certified_lines(result.values["certified_35a"].value)
+    if real:
+        for name in ("positions", "certified_35a"):
+            assert result.values[name].source is not None, f"{doc.name}: {name} uncited"
+    want = [str(normalize_value(a, "money")) for _, a in doc.expected_positions]
+    assert [str(a) for _, a in positions] == want, f"{doc.name}: positions {positions}"
+    want = [str(normalize_value(a, "money")) for _, a, _ in doc.expected_certified]
+    assert [str(a) for _, a, _ in certified] == want, f"{doc.name}: §35a lines {certified}"
+    sort = sort_statement(positions, certified, registry.deductions(2026))
+    got = {c.service_class: c.labour and str(c.labour) for c in sort.classes}
+    assert got == doc.expected_35a, f"{doc.name}: §35a classes {got}"
+    assert sort.ask == [], f"{doc.name}: positions left to the person {sort.ask}"
 
 
 def _check_passable_unknown(doc: Doc, result) -> None:
@@ -305,6 +365,8 @@ PAY_DOCUMENTS = ("lohnsteuerbescheinigung", "gehaltsabrechnung")
 GENERAL_IDENTIFIERS = {
     "vorauszahlungsbescheid": ("045/815/08154", "Beispielallee", "34117", "Kassel"),
     "mieterselbstauskunft": ("Ahornweg", "50667"),
+    # D681, D96: the own home's address is read to tell it from the let flat's, never stored.
+    "nebenkostenabrechnung_eigene_wohnung": ("Birkenweg", "54321", "Beispielstadt"),
 }
 SCRUBBED_DOCUMENTS = (
     {name: FAKE_IDENTIFIERS for name in PAY_DOCUMENTS}
@@ -339,6 +401,10 @@ def _as_written(doc: Doc) -> dict[str, str]:
     found |= doc.clauses
     if doc.expected_dwellings:
         found["dwellings"] = _dwellings_as_written(doc)
+    if doc.expected_positions:
+        found["positions"] = "; ".join(f"{t} | {a}" for t, a in doc.expected_positions)
+    if doc.expected_certified:
+        found["certified_35a"] = "; ".join(f"{t} | {a} | {c}" for t, a, c in doc.expected_certified)
     if doc.expected_cost_lines:
         found["cost_lines"] = "; ".join(
             f"{text} | {amount} | {code or 'other_expense'}"

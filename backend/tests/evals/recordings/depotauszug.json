@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "depotauszug",
  "synthetic": false,
- "recorded_on": "2026-11-11",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "13b8ebb198dc7a397e98cca4583027f63d68f181635d23ace29f6fc8d615967e",
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "50f3af03886dba7db8103e9ab6dc07b9151bf98e440cab57cee5156b983b8f9b",
   "message": {
-   "id": "msg_011Cgwip5q6BU2hjBM1e7HZA",
+   "id": "msg_011Ci1sDohpTGmp9Zs8CSaz8",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 6957,
+    "input_tokens": 7694,
     "output_tokens": 45,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "b5fc5bb6ad71eead1ea543b2f3d852fbaf118eabeef82156885902e72059f449",
    "message": {
-    "id": "msg_011Cgwioy5nnK4yjce8RHs3D",
+    "id": "msg_011Ci1sDjhiRb2Wcg396s4FW",
     "container": null,
     "content": [
      {

@@ -59,7 +59,12 @@ from hausbuch.ai.requests import parse_classification
 from hausbuch.rules.extraction_parse import PropertyAddress, extraction_kind
 from hausbuch.schemas.ai import ExtractedValue
 from hausbuch.schemas.enums import ExtractionKind
-from hausbuch.schemas.extraction import EXTRACTION_MODELS, ValueKind, value_kind
+from hausbuch.schemas.extraction import (
+    EXTRACTION_MODELS,
+    INVOICE_SUBTYPE_FIELDS,
+    ValueKind,
+    value_kind,
+)
 from hausbuch.settings import Settings, SettingsError
 
 from .reading import (
@@ -124,7 +129,7 @@ def read_document(
     as the workspace's addresses. No retry: a failed call or an unusable answer is reported
     with its code."""
     try:
-        classify = classify_request_for(settings, data, media_type)
+        classify = classify_request_for(settings, data, media_type, properties)
         response = _send(client, classify)
         if response is None:
             return Reading(error="ai.refused")
@@ -143,7 +148,11 @@ def read_document(
             if not values:
                 return Reading(kind=kind, error="ai.unparsable")
             chunks.append(values)
-        return Reading(kind=kind, values=merged_values(kind, chunks, subtype))
+        values = merged_values(kind, chunks, subtype)
+        # Phase 11 §6.3: a catalogue invoice's own fields are no field of any other invoice.
+        own = INVOICE_SUBTYPE_FIELDS.get(subtype, ()) if subtype is not None else ()
+        unasked = {n for names in INVOICE_SUBTYPE_FIELDS.values() for n in names} - set(own)
+        return Reading(kind=kind, values={n: v for n, v in values.items() if n not in unasked})
     except documents.DocumentInputError as exc:
         return Reading(error=exc.code)
     except ModelCallError as exc:  # status and code only; the SDK's message is never used
@@ -271,6 +280,8 @@ def compare(reading: Reading, golden: dict[str, Any]) -> Comparison:
     expected_fields: dict[str, Any] = golden["fields"]
     result.unknown = sorted(set(expected_fields) - set(model.model_fields))
     for name in model.model_fields:
+        if name not in reading.values and name not in expected_fields:
+            continue  # a field the request did not ask (another invoice subtype's)
         vk = value_kind(model, name)
         expected = canonical(expected_fields.get(name), vk)
         value = reading.values.get(name)

@@ -1,0 +1,203 @@
+{
+ "format": 1,
+ "doc": "zuwendungsbestaetigung",
+ "synthetic": false,
+ "recorded_on": "2026-12-14",
+ "sdk_version": "2.6.0",
+ "classify": {
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "2fda1e795989984a87720f14a3822f8e74ff71f80b49fd7966fca95426f30d8d",
+  "message": {
+   "id": "msg_011Ci1sF4v91o9d6w4HwWNQb",
+   "container": null,
+   "content": [
+    {
+     "citations": null,
+     "text": "{\"type\":\"letter\",\"subtype\":\"donation_receipt\",\"contains_tenant_data\":false,\"language\":\"de\",\"confidence\":\"high\"}",
+     "type": "text"
+    }
+   ],
+   "diagnostics": null,
+   "model": "claude-haiku-5-5",
+   "role": "assistant",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "stop_sequence": null,
+   "type": "message",
+   "usage": {
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "us",
+    "input_tokens": 7686,
+    "output_tokens": 46,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": null,
+    "service_tier": "standard",
+    "speed": "standard"
+   }
+  }
+ },
+ "extract": [
+  {
+   "prompt_version": "5a4e4a41623c9f1a",
+   "request_sha256": "17100eefb81e4c2cd1dd90708584b368eeec1249fa60e9d1994ae0d05a5a5853",
+   "message": {
+    "id": "msg_011Ci1sEwEHJpFhwzHdk4mXP",
+    "container": null,
+    "content": [
+     {
+      "citations": null,
+      "text": "title: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Beispielhilfe e.V., Hilfeweg 2, 12345 Musterstadt\r\nBestätigung über Geldzuwendungen im Sinne des § 10b EStG\r\nan eine der in § 5 Abs. ",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Zuwendungsbestätigung Geldzuwendung",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\ndocument_date: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Musterstadt, 10.05.2026",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "10.05.2026",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\namount: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "9 KStG bezeichneten Körperschaften\r\nBetrag der Zuwendung: 450,00 EUR\r\nTag der Zuwendung: 02.05.2026\r\nEs handelt sich nicht um den Verzicht auf Erstattung von Aufwendungen.\r\n",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "450,00 EUR",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\ndonation_date: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "9 KStG bezeichneten Körperschaften\r\nBetrag der Zuwendung: 450,00 EUR\r\nTag der Zuwendung: 02.05.2026\r\nEs handelt sich nicht um den Verzicht auf Erstattung von Aufwendungen.\r\n",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "02.05.2026",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nrecipient: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Beispielhilfe e.V., Hilfeweg 2, 12345 Musterstadt\r\nBestätigung über Geldzuwendungen im Sinne des § 10b EStG\r\nan eine der in § 5 Abs. ",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Beispielhilfe e.V.",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nis_membership_fee: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Beispielhilfe e.V., Hilfeweg 2, 12345 Musterstadt\r\nBestätigung über Geldzuwendungen im Sinne des § 10b EStG\r\nan eine der in § 5 Abs. ",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Bestätigung über Geldzuwendungen",
+      "type": "text"
+     }
+    ],
+    "diagnostics": null,
+    "model": "claude-sonnet-5-5",
+    "role": "assistant",
+    "stop_details": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "type": "message",
+    "usage": {
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "inference_geo": "us",
+     "input_tokens": 3802,
+     "output_tokens": 214,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": null,
+     "service_tier": "standard",
+     "speed": "standard"
+    }
+   },
+   "page_offset": 0
+  }
+ ]
+}

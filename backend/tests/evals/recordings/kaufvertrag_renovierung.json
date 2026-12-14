@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "kaufvertrag_renovierung",
  "synthetic": false,
- "recorded_on": "2026-11-23",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "72f011bd235b655f40125c806846c0c8da2ef69e79c0237621f03d9a9af0ec22",
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "d2df1cee7d424593b244e6fc8d3714985954d7a3c7ae30f12fd0f88cb94ce364",
   "message": {
-   "id": "msg_011ChL1b9TqETRUb1JWaJgBz",
+   "id": "msg_011Ci1s7PQueBPRL4n24PrPn",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 10467,
+    "input_tokens": 11204,
     "output_tokens": 46,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "47d75cda225608d962bd77fb90b1575dbccb2844a6d98ca8861a124f2d03c15f",
    "message": {
-    "id": "msg_011ChL1aqqvpQaDj3P9eUFv6",
+    "id": "msg_011Ci1s75yucViyQvbNAkg7U",
     "container": null,
     "content": [
      {

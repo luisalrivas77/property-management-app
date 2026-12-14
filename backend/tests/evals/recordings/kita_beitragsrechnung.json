@@ -1,0 +1,203 @@
+{
+ "format": 1,
+ "doc": "kita_beitragsrechnung",
+ "synthetic": false,
+ "recorded_on": "2026-12-14",
+ "sdk_version": "2.6.0",
+ "classify": {
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "4e752cd2978f41feab6e47c408bdbf8565c34c54ffe3f52938f353b4ee60ad37",
+  "message": {
+   "id": "msg_011Ci1sGRNUjd5pdUUFVwQWY",
+   "container": null,
+   "content": [
+    {
+     "citations": null,
+     "text": "{\"type\":\"invoice\",\"subtype\":\"childcare_invoice\",\"contains_tenant_data\":false,\"language\":\"de\",\"confidence\":\"high\"}",
+     "type": "text"
+    }
+   ],
+   "diagnostics": null,
+   "model": "claude-haiku-5-5",
+   "role": "assistant",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "stop_sequence": null,
+   "type": "message",
+   "usage": {
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "us",
+    "input_tokens": 7686,
+    "output_tokens": 48,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": null,
+    "service_tier": "standard",
+    "speed": "standard"
+   }
+  }
+ },
+ "extract": [
+  {
+   "prompt_version": "5a4e4a41623c9f1a",
+   "request_sha256": "ef2b19e71fc7ecccdb9a8bdfd21ae5dacc2c10e50117858dc3392c8c9ac66db7",
+   "message": {
+    "id": "msg_011Ci1sGJD87yFZk1KPDTMuj",
+    "container": null,
+    "content": [
+     {
+      "citations": null,
+      "text": "title: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Kita Beispiel gGmbH, Spielweg 3, 12345 Musterstadt\r\nBeitragsrechnung Kinderbetreuung Januar – Dezember 2026\r\nMusterstadt, 31.01.2026\r\nBetreuungsbeitrag 12 x 150,00 EUR 1.800,00 EUR\r\nVerpflegungsgeld 12 x 50,00 EUR 600,00 EUR\r\nGesamtbetrag 2.400,00 EUR\r\nDer Betrag wird monatlich von Ihrem Konto abgebucht.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Beitragsrechnung Kinderbetreuung",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\ndocument_date: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Kita Beispiel gGmbH, Spielweg 3, 12345 Musterstadt\r\nBeitragsrechnung Kinderbetreuung Januar – Dezember 2026\r\nMusterstadt, 31.01.2026\r\nBetreuungsbeitrag 12 x 150,00 EUR 1.800,00 EUR\r\nVerpflegungsgeld 12 x 50,00 EUR 600,00 EUR\r\nGesamtbetrag 2.400,00 EUR\r\nDer Betrag wird monatlich von Ihrem Konto abgebucht.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "31.01.2026",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\namount: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Kita Beispiel gGmbH, Spielweg 3, 12345 Musterstadt\r\nBeitragsrechnung Kinderbetreuung Januar – Dezember 2026\r\nMusterstadt, 31.01.2026\r\nBetreuungsbeitrag 12 x 150,00 EUR 1.800,00 EUR\r\nVerpflegungsgeld 12 x 50,00 EUR 600,00 EUR\r\nGesamtbetrag 2.400,00 EUR\r\nDer Betrag wird monatlich von Ihrem Konto abgebucht.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "2.400,00 EUR",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nperiod: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Kita Beispiel gGmbH, Spielweg 3, 12345 Musterstadt\r\nBeitragsrechnung Kinderbetreuung Januar – Dezember 2026\r\nMusterstadt, 31.01.2026\r\nBetreuungsbeitrag 12 x 150,00 EUR 1.800,00 EUR\r\nVerpflegungsgeld 12 x 50,00 EUR 600,00 EUR\r\nGesamtbetrag 2.400,00 EUR\r\nDer Betrag wird monatlich von Ihrem Konto abgebucht.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Januar – Dezember 2026",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nprovider: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Kita Beispiel gGmbH, Spielweg 3, 12345 Musterstadt\r\nBeitragsrechnung Kinderbetreuung Januar – Dezember 2026\r\nMusterstadt, 31.01.2026\r\nBetreuungsbeitrag 12 x 150,00 EUR 1.800,00 EUR\r\nVerpflegungsgeld 12 x 50,00 EUR 600,00 EUR\r\nGesamtbetrag 2.400,00 EUR\r\nDer Betrag wird monatlich von Ihrem Konto abgebucht.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Kita Beispiel gGmbH",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\nmeals_amount: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Kita Beispiel gGmbH, Spielweg 3, 12345 Musterstadt\r\nBeitragsrechnung Kinderbetreuung Januar – Dezember 2026\r\nMusterstadt, 31.01.2026\r\nBetreuungsbeitrag 12 x 150,00 EUR 1.800,00 EUR\r\nVerpflegungsgeld 12 x 50,00 EUR 600,00 EUR\r\nGesamtbetrag 2.400,00 EUR\r\nDer Betrag wird monatlich von Ihrem Konto abgebucht.",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "600,00 EUR",
+      "type": "text"
+     }
+    ],
+    "diagnostics": null,
+    "model": "claude-sonnet-5-5",
+    "role": "assistant",
+    "stop_details": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "type": "message",
+    "usage": {
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "inference_geo": "us",
+     "input_tokens": 3729,
+     "output_tokens": 205,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": null,
+     "service_tier": "standard",
+     "speed": "standard"
+    }
+   },
+   "page_offset": 0
+  }
+ ]
+}

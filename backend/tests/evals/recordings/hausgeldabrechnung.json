@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "hausgeldabrechnung",
  "synthetic": false,
- "recorded_on": "2026-11-11",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "162a020d2792635d55a0a3b90b88325ea775571a3ddd48b9945e9d6e6c416a13",
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "471849cb6d166117a56bd7be8e724faf350d7c9fff9feb6869565402ea82b23d",
   "message": {
-   "id": "msg_011CgwimBwru4kaVQZrGreuP",
+   "id": "msg_011Ci1sB83HzzVDkUyay9415",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 8686,
+    "input_tokens": 9423,
     "output_tokens": 49,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "ec33bb2e427e6905386599bdaeaaaacc24f8fb0fe8ac9dd58c20a603d8d97bd4",
    "message": {
-    "id": "msg_011Cgwim1uchoGBYtmeBSEnZ",
+    "id": "msg_011Ci1sAx8z6qQDibmz93pRB",
     "container": null,
     "content": [
      {

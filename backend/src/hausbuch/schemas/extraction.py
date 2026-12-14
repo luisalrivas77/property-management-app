@@ -319,6 +319,67 @@ BESCHEID_COST_LINES_MEANING = (
 )
 
 
+# Phase 11 §6.3 (D682): the deduction fields of the five tax documents and the own home's
+# statement (D681). Each is asked of its subtype only (INVOICE_SUBTYPE_FIELDS,
+# _SUBTYPE_FIELDS), read with page and quote like every field; code alone turns them into a
+# candidate and its figures.
+LABOUR_COST_MEANING = (
+    "the labour part of the bill: Arbeitskosten, Lohn, Fahrt- und Maschinenkosten, with "
+    "Umsatzsteuer as printed (a line „Arbeitskosten“ or „Lohnanteil“, or the §35a sentence "
+    "„enthaltene Arbeitskosten“); never the material or the total"
+)
+MATERIAL_COST_MEANING = "the material part of the bill (Material, Materialkosten), as printed"
+PAID_IN_CASH_MEANING = (
+    "the bill's own words when it says it was paid in cash (e.g. „Betrag bar erhalten“, "
+    "„Barzahlung“), copied as printed"
+)
+SERVICE_TEXT_MEANING = (
+    "what work or service the bill is for, as written (e.g. Malerarbeiten Wohnzimmer, "
+    "Fensterreinigung, Heizungswartung), at most one line"
+)
+WORK_ITEMS_MEANING = (
+    "every item or course the bill charges, each written `text | amount`: the item's text "
+    "and its gross amount (with Umsatzsteuer) as printed; never a subtotal, a shipping line "
+    "or the total"
+)
+PURCHASE_DATE_MEANING = "the day of purchase or delivery (Kaufdatum, Lieferdatum), if stated"
+DEDUCTION_AMOUNT_MEANING = (
+    "the amount the document confirms: on a Zuwendungsbestätigung the Betrag der Zuwendung, "
+    "on a childcare bill the total charged for the care (with any meals)"
+)
+DONATION_DATE_MEANING = "the Tag der Zuwendung (the day the donation was made)"
+RECIPIENT_MEANING = (
+    "the organisation that received the donation and issued the receipt, its name only"
+)
+MEMBERSHIP_FEE_MEANING = (
+    "the receipt's own words saying whether it is a Mitgliedsbeitrag or a Geldzuwendung "
+    "(the ticked or printed choice), copied as printed"
+)
+CARE_PERIOD_MEANING = "the period the care or the statement covers, as written"
+PROVIDER_MEANING = "the Kita, Tagesmutter or other carer that issued the bill, its name only"
+MEALS_AMOUNT_MEANING = (
+    "the part of the charge for meals (Essensgeld, Verpflegung), as printed; never the total"
+)
+INSURANCE_TYPE_MEANING = (
+    "the kind of insurance as printed (e.g. Privathaftpflicht, Kfz-Haftpflicht, Unfall, "
+    "Berufsunfähigkeit, Risikolebensversicherung, Zahnzusatz, Kranken- und Pflegeversicherung)"
+)
+PREMIUM_YEAR_MEANING = "the contributions paid in the year the certificate states (Beitrag)"
+CERTIFICATE_YEAR_MEANING = "the year the contributions were paid in, as the certificate states"
+STATEMENT_PERIOD_MEANING = "the Abrechnungszeitraum, as written (e.g. 01.01.2025 – 31.12.2025)"
+STATEMENT_POSITIONS_MEANING = (
+    "every cost position of the statement with the household's own share, each written "
+    "`text | amount`: the position's name and the share charged to this flat as printed "
+    "(Ihr Anteil); never the building's total, a prepayment, the balance or a sum row"
+)
+CERTIFIED_35A_MEANING = (
+    "each line of a §35a statement printed on the document (Bescheinigung nach § 35a EStG, "
+    "Anteil haushaltsnahe Dienstleistungen / Handwerkerleistungen), written `text | amount | "
+    "class`: the line's text and the labour amount as printed, then the class as printed, "
+    "haushaltsnahe Dienstleistung or Handwerkerleistung"
+)
+
+
 class InvoiceExtraction(_Typing):
     """Invoices: Nebenkosten (notary, Grundbuchamt, broker) now, repairs and others later."""
 
@@ -334,6 +395,16 @@ class InvoiceExtraction(_Typing):
     due_on: ExtractedValue = ev("date", "Zahlungsziel, if stated")
     # Phase 2 D135: kept only when they sum to amount_total (extraction_parse.derive_fields).
     cost_lines: ExtractedValue = ev("text_list", COST_LINES_MEANING)
+    # Phase 11 §6.3 (D682): asked of a §35a bill (household_services_invoice) and a bill for
+    # work equipment or training (work_expense_invoice) only (asked_fields,
+    # INVOICE_SUBTYPE_FIELDS); every other invoice's request stays as it was. Code reads them
+    # into a deduction candidate (rules/tax/deductions/documents.py), never a figure of its own.
+    labour_cost: ExtractedValue = ev("money", LABOUR_COST_MEANING)
+    material_cost: ExtractedValue = ev("money", MATERIAL_COST_MEANING)
+    paid_in_cash: ExtractedValue = ev("text", PAID_IN_CASH_MEANING)
+    service_text: ExtractedValue = ev("text", SERVICE_TEXT_MEANING)
+    items: ExtractedValue = ev("text_list", WORK_ITEMS_MEANING)
+    purchase_date: ExtractedValue = ev("date", PURCHASE_DATE_MEANING)
 
 
 class BescheidExtraction(_Typing):
@@ -768,6 +839,25 @@ class GeneralExtraction(_Typing):
         "Darlehensnummer / Vertragsnummer; when none is printed, the loan's Kontonummer. The"
         " number only, without its label",
     )
+    # Phase 11 §6.3 (D682, D681): asked of their subtype only (_SUBTYPE_FIELDS): a
+    # Zuwendungsbestätigung, a childcare bill, an insurer's Beitragsbescheinigung and the own
+    # home's Nebenkosten- or Hausgeldabrechnung. Code turns them into deduction candidates
+    # (rules/tax/deductions/documents.py). The own home's address is asked as street,
+    # house_number and postal_code and, like every general reading's, kept only when it is a
+    # property's: the app stores no home address (phase 4b D96).
+    amount: ExtractedValue = ev("money", DEDUCTION_AMOUNT_MEANING)
+    donation_date: ExtractedValue = ev("date", DONATION_DATE_MEANING)
+    recipient: ExtractedValue = ev("text", RECIPIENT_MEANING)
+    is_membership_fee: ExtractedValue = ev("text", MEMBERSHIP_FEE_MEANING)
+    period: ExtractedValue = ev("text", CARE_PERIOD_MEANING)
+    provider: ExtractedValue = ev("text", PROVIDER_MEANING)
+    meals_amount: ExtractedValue = ev("money", MEALS_AMOUNT_MEANING)
+    insurance_type: ExtractedValue = ev("text", INSURANCE_TYPE_MEANING)
+    premium_year: ExtractedValue = ev("money", PREMIUM_YEAR_MEANING)
+    tax_year: ExtractedValue = ev("year", CERTIFICATE_YEAR_MEANING)
+    statement_period: ExtractedValue = ev("text", STATEMENT_PERIOD_MEANING)
+    positions: ExtractedValue = ev("text_list", STATEMENT_POSITIONS_MEANING)
+    certified_35a: ExtractedValue = ev("text_list", CERTIFIED_35A_MEANING)
     # By hand only (lender and contract_number hold Gegenpartei and Referenz).
     amount_total: ExtractedValue = hand_ev("money", "Betrag, typed by hand")
     period_start: ExtractedValue = hand_ev("date", "Zeitraum von, typed by hand")
@@ -861,7 +951,39 @@ _LINK_FIELDS: dict[GeneralLink, tuple[str, ...]] = {
 _SUBTYPE_FIELDS: dict[DocumentSubtype, tuple[str, ...]] = {
     DocumentSubtype.BUILDING_RECORDS: ("dwellings",),
     DocumentSubtype.APPRAISAL: ("remaining_useful_life", "valuation_date"),
+    # Phase 11 §6.3 (D682): what the deduction finder needs of the tax documents.
+    DocumentSubtype.DONATION_RECEIPT: (
+        "amount",
+        "donation_date",
+        "recipient",
+        "is_membership_fee",
+    ),
+    DocumentSubtype.CHILDCARE_INVOICE: ("amount", "period", "provider", "meals_amount"),
+    DocumentSubtype.INSURANCE_CONTRIBUTION_CERTIFICATE: (
+        "insurance_type",
+        "premium_year",
+        "tax_year",
+    ),
+    # D681: the address only to tell it from the let flat's papers (kept only when it is a
+    # property's), its period, positions and a printed §35a statement.
+    DocumentSubtype.OWN_HOME_COSTS_STATEMENT: (
+        *_ADDRESS,
+        "statement_period",
+        "positions",
+        "certified_35a",
+    ),
 }
+# Phase 11 §6.3 (D682): the invoice reader's fields asked of one catalogue invoice only.
+INVOICE_SUBTYPE_FIELDS: dict[DocumentSubtype, tuple[str, ...]] = {
+    DocumentSubtype.HOUSEHOLD_SERVICES_INVOICE: (
+        "labour_cost",
+        "material_cost",
+        "paid_in_cash",
+        "service_text",
+    ),
+    DocumentSubtype.WORK_EXPENSE_INVOICE: ("items", "purchase_date"),
+}
+_INVOICE_ONLY_BY_SUBTYPE = frozenset(f for fs in INVOICE_SUBTYPE_FIELDS.values() for f in fs)
 
 
 EXTRACTION_MODELS: dict[ExtractionKind, type[_Typing]] = {
@@ -899,6 +1021,10 @@ def asked_fields(kind: ExtractionKind, subtype: DocumentSubtype | None = None) -
     Vorauszahlungsbescheid) is never stored."""
     model = EXTRACTION_MODELS[kind]
     names = tuple(name for name in model.model_fields if not is_hand_only(model, name))
+    if kind is ExtractionKind.INVOICE:
+        # Phase 11 §6.3: a catalogue invoice's own fields, for its subtype only.
+        own = INVOICE_SUBTYPE_FIELDS.get(subtype, ()) if subtype is not None else ()
+        return tuple(n for n in names if n not in _INVOICE_ONLY_BY_SUBTYPE or n in own)
     if kind is not ExtractionKind.GENERAL:
         return names
     link = GENERAL_LINK.get(subtype) if subtype is not None else None

@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "nachtrag_mietvertrag",
  "synthetic": false,
- "recorded_on": "2026-11-11",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "b35ce2c65ec5177102c87e5cb56a8fd3c1ae9b9c15d246047d6288da82d23649",
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "d57d8c3e9e12b27c2054841b73a61d14eae31a0fe47ff8efcb93ab5670ed9c1a",
   "message": {
-   "id": "msg_011CgwipJHSn1tVyqJBNsvav",
+   "id": "msg_011Ci1sE18f2ESPszKuF3zGr",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 6984,
+    "input_tokens": 7721,
     "output_tokens": 46,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "fef32f0d743ce0ebc8e46d53ada8856a535d18573219d2594aad07865695b86c",
    "message": {
-    "id": "msg_011CgwipBcrKt28rmNzv7pK5",
+    "id": "msg_011Ci1sDtu74JLCirq1LhnBo",
     "container": null,
     "content": [
      {
@@ -59,16 +59,7 @@
      {
       "citations": [
        {
-        "cited_text": "Nachtrag Nr. ",
-        "document_index": 0,
-        "document_title": null,
-        "end_page_number": 2,
-        "file_id": null,
-        "start_page_number": 1,
-        "type": "page_location"
-       },
-       {
-        "cited_text": "§ 2 Alle übrigen Vereinbarungen des Mietvertrags bleiben unverändert.\r\n",
+        "cited_text": "Nachtrag Nr. 1 zum Mietvertrag vom 01.05.2026\r\nzwischen Luis Testkauf (Vermieter)\r\nund Mia Mieterin (Mieterin)\r\nüber die Wohnung Lindenstraße 7, 10115 Berlin, WE 3, Zimmer 2\r\n§ 1 Ab dem 01.09.2026 darf die Mieterin den Kellerraum Nr. ",
         "document_index": 0,
         "document_title": null,
         "end_page_number": 2,

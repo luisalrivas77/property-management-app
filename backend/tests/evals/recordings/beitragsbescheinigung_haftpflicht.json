@@ -1,0 +1,183 @@
+{
+ "format": 1,
+ "doc": "beitragsbescheinigung_haftpflicht",
+ "synthetic": false,
+ "recorded_on": "2026-12-14",
+ "sdk_version": "2.6.0",
+ "classify": {
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "043ef190392b3f64b5a30585432e50af5ec781244f04001e20719936ebc57fb7",
+  "message": {
+   "id": "msg_011Ci1sFGDHgnhax9EAVy56w",
+   "container": null,
+   "content": [
+    {
+     "citations": null,
+     "text": "{\"type\":\"letter\",\"subtype\":\"insurance_contribution_certificate\",\"contains_tenant_data\":false,\"language\":\"de\",\"confidence\":\"high\"}",
+     "type": "text"
+    }
+   ],
+   "diagnostics": null,
+   "model": "claude-haiku-5-5",
+   "role": "assistant",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "stop_sequence": null,
+   "type": "message",
+   "usage": {
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "us",
+    "input_tokens": 7614,
+    "output_tokens": 51,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": null,
+    "service_tier": "standard",
+    "speed": "standard"
+   }
+  }
+ },
+ "extract": [
+  {
+   "prompt_version": "5a4e4a41623c9f1a",
+   "request_sha256": "bb710b27fd0f979a5fd126b527cc68dc6f8f54182f7547ca666b02261d3231bb",
+   "message": {
+    "id": "msg_011Ci1sF9GKsjzubSLNbs2k3",
+    "container": null,
+    "content": [
+     {
+      "citations": null,
+      "text": "title: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Beispiel Versicherung AG, Policenstraße 1, 12345 Musterstadt\r\nBeitragsbescheinigung für das Jahr 2026\r\nVertrag: Privathaftpflichtversicherung\r\nIm Jahr 2026 gezahlte Beiträge: 96,00 EUR\r\nMusterstadt, 15.01.2027",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Beitragsbescheinigung Privathaftpflichtversicherung",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\ndocument_date: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Beispiel Versicherung AG, Policenstraße 1, 12345 Musterstadt\r\nBeitragsbescheinigung für das Jahr 2026\r\nVertrag: Privathaftpflichtversicherung\r\nIm Jahr 2026 gezahlte Beiträge: 96,00 EUR\r\nMusterstadt, 15.01.2027",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "15.01.2027",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\ninsurance_type: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Beispiel Versicherung AG, Policenstraße 1, 12345 Musterstadt\r\nBeitragsbescheinigung für das Jahr 2026\r\nVertrag: Privathaftpflichtversicherung\r\nIm Jahr 2026 gezahlte Beiträge: 96,00 EUR\r\nMusterstadt, 15.01.2027",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "Privathaftpflichtversicherung",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\npremium_year: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Beispiel Versicherung AG, Policenstraße 1, 12345 Musterstadt\r\nBeitragsbescheinigung für das Jahr 2026\r\nVertrag: Privathaftpflichtversicherung\r\nIm Jahr 2026 gezahlte Beiträge: 96,00 EUR\r\nMusterstadt, 15.01.2027",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "96,00 EUR",
+      "type": "text"
+     },
+     {
+      "citations": null,
+      "text": "\ntax_year: ",
+      "type": "text"
+     },
+     {
+      "citations": [
+       {
+        "cited_text": "Beispiel Versicherung AG, Policenstraße 1, 12345 Musterstadt\r\nBeitragsbescheinigung für das Jahr 2026\r\nVertrag: Privathaftpflichtversicherung\r\nIm Jahr 2026 gezahlte Beiträge: 96,00 EUR\r\nMusterstadt, 15.01.2027",
+        "document_index": 0,
+        "document_title": null,
+        "end_page_number": 2,
+        "file_id": null,
+        "start_page_number": 1,
+        "type": "page_location"
+       }
+      ],
+      "text": "2026",
+      "type": "text"
+     }
+    ],
+    "diagnostics": null,
+    "model": "claude-sonnet-5-5",
+    "role": "assistant",
+    "stop_details": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "type": "message",
+    "usage": {
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "inference_geo": "us",
+     "input_tokens": 3657,
+     "output_tokens": 175,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": null,
+     "service_tier": "standard",
+     "speed": "standard"
+    }
+   },
+   "page_offset": 0
+  }
+ ]
+}

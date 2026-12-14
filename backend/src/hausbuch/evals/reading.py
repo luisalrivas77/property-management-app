@@ -50,14 +50,21 @@ def page_total(data: bytes, media_type: str) -> int:
     return documents.page_count(data) if media_type == documents.PDF else 1
 
 
-def classify_request_for(settings: Settings, data: bytes, media_type: str) -> ModelRequest:
+def classify_request_for(
+    settings: Settings,
+    data: bytes,
+    media_type: str,
+    properties: tuple[PropertyAddress, ...] = (),
+) -> ModelRequest:
+    """`properties`: the let properties' addresses the job loads from the workspace (D681)."""
     pages = page_total(data, media_type)
     first = (
         documents.pdf_pages(data, 0, min(CLASSIFY_PAGES, pages))
         if media_type == documents.PDF
         else data
     )
-    return classify_request(settings, documents.document_block(first, media_type, citations=False))
+    block = documents.document_block(first, media_type, citations=False)
+    return classify_request(settings, block, properties)
 
 
 def extract_requests_for(

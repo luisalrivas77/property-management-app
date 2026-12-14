@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "wirtschaftsplan_neufestsetzung",
  "synthetic": false,
- "recorded_on": "2026-12-05",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "90aca193decd2a090eb4f17cf1f5d11b789d88a7cd82a1204a25841dc039cf17",
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "29bc1d696c2e48d4b54ea9fd8a9adbbf657242fce687ae9998c87671a2f64b93",
   "message": {
-   "id": "msg_011Chho9s1btNChGAZJqW2Vb",
+   "id": "msg_011Ci1sAgdLQrCZoAosTqB9K",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 7081,
+    "input_tokens": 7818,
     "output_tokens": 48,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "67a5934ebd89fa6b933b5973360618d28bb6acaf429a55bb722a51408314f4e0",
    "message": {
-    "id": "msg_011Chho9eqd1rsev7j2hzquJ",
+    "id": "msg_011Ci1sAV5Z2e4xrgq8fVmRf",
     "container": null,
     "content": [
      {

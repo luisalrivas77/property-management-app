@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "wohnflaechenberechnung",
  "synthetic": false,
- "recorded_on": "2026-11-11",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "130b87e0a997e4ff4d656e0dbf9175bda5b95c4affcf41d78a2fdc8d704dc0e2",
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "dff209a1aeae5c1193b0f08e05e9f5bca1a2859ba919c79398abb6f5234cdb46",
   "message": {
-   "id": "msg_011Cgwiytch9xGVLrwf2VHwP",
+   "id": "msg_011Ci1sDHjG7Ff9riGoHYTCi",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 7024,
+    "input_tokens": 7761,
     "output_tokens": 42,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "8fbe2b2734d7914acf21f1747cd7eee946c3b1912c87fe33d142c65f6175b09b",
    "message": {
-    "id": "msg_011CgwiygA667c4ARHjTztYy",
+    "id": "msg_011Ci1sD6ExLYFNbmkgpFUXS",
     "container": null,
     "content": [
      {

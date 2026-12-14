@@ -37,6 +37,9 @@ anyone remembering to bump a number.
 
 The document travels as data in the user turn, before a text block that carries only the
 field list; the system prompt says that instructions inside the document are content.
+Classify also gets the workspace's let properties' addresses as a text block of their own
+(phase 11 D681, amended 14 Dec 2026): an operating-costs statement for one of them is the
+rental one, any other the own home's. The own home's address is never stored, so never sent.
 """
 
 import dataclasses
@@ -52,7 +55,11 @@ from typing import Any
 import anthropic
 
 from hausbuch.rules.advice import vocabulary
-from hausbuch.rules.extraction_parse import CODE_ONLY_SUBTYPES, accepted_subtype
+from hausbuch.rules.extraction_parse import (
+    CODE_ONLY_SUBTYPES,
+    PropertyAddress,
+    accepted_subtype,
+)
 from hausbuch.rules.household.taxonomy import (
     CARD_CODES,
     DEPOT_CODES,
@@ -143,7 +150,18 @@ def classify_schema() -> dict:
     return anthropic.transform_schema(schema)
 
 
-def classify_request(settings: Settings, document: dict) -> ModelRequest:
+def let_properties_text(properties: Sequence[PropertyAddress]) -> str:
+    """The let properties as the classify request names them (D681): street, house number
+    and postal code, one per line, in the order given; none when there are none."""
+    if not properties:
+        return "The household's let properties: none recorded."
+    lines = [f"- {p.street} {p.house_number}, {p.postal_code}" for p in properties]
+    return "The household's let properties (the flats it rents out):\n" + "\n".join(lines)
+
+
+def classify_request(
+    settings: Settings, document: dict, properties: Sequence[PropertyAddress] = ()
+) -> ModelRequest:
     prompt = load_prompt("classify")
     return ModelRequest(
         job=AiJob.CLASSIFY,
@@ -151,7 +169,11 @@ def classify_request(settings: Settings, document: dict) -> ModelRequest:
         tier="classify",
         prompt_version=prompt.version,
         system=prompt.text,
-        content=[document, {"type": "text", "text": "Classify this document."}],
+        content=[
+            document,
+            {"type": "text", "text": let_properties_text(properties)},
+            {"type": "text", "text": "Classify this document."},
+        ],
         max_tokens=CLASSIFY_MAX_TOKENS,
         inference_geo=settings.ai_inference_geo,
         # Valid for Haiku 5.5 only: Sonnet 5.5 and Opus 5.5 answer it with a 400 (checked

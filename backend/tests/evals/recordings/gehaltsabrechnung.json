@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "gehaltsabrechnung",
  "synthetic": false,
- "recorded_on": "2026-11-11",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "625cde7d67309bcc603eea4b1cc1f1825dd717dfc9fdf51057a1854e81bdfd9e",
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "d95806ac833ed43336b1d51304ec78e6221714a22c3b3e0a85adb63750d139ac",
   "message": {
-   "id": "msg_011Cgwin16XtDikY3B9twHGp",
+   "id": "msg_011Ci1sBxuA6JhNWAP4hQK1h",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 7205,
+    "input_tokens": 7942,
     "output_tokens": 49,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "a8623201a54f18f6f969c449edcea45e1a04ce43d00af0b580ce442edf2470fe",
    "message": {
-    "id": "msg_011Cgwimgpw5pXGaPvpcTjcP",
+    "id": "msg_011Ci1sBbBCG6Ga2nHX87eG4",
     "container": null,
     "content": [
      {

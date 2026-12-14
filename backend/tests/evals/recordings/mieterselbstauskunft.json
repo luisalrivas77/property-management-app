@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "mieterselbstauskunft",
  "synthetic": false,
- "recorded_on": "2026-11-11",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "b52b080772b5cd67145f8f603eb4c6fa491ff5074b1399b862caf596529505c5",
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "0f4c61be89bc35af67b54a17daccbb34f10675cd6e5247db6f4be901e0ae2b98",
   "message": {
-   "id": "msg_011CgwipVxAn3KkMWfSfzch1",
+   "id": "msg_011Ci1sECTndH7BXrdtYSePk",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 8679,
+    "input_tokens": 9416,
     "output_tokens": 49,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "e9cb0df307b1749f22f1b5bf5a630bfd6210c2c8f7107148b2b6c947e02818c0",
    "message": {
-    "id": "msg_011CgwipPi84KN45EdVHgw4B",
+    "id": "msg_011Ci1sE5qvNEv4NzXuDF644",
     "container": null,
     "content": [
      {

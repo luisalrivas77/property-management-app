@@ -1,0 +1,396 @@
+# Phase 11 step 2 (docs/phases/phase-11.md §6.3, D679, D682): candidates from the five tax
+# documents, and one candidate per cost when a document and a bank line are the same payment.
+# Added with the spec amendment of 14 Dec 2026 (step 2). Runner:
+# tests/rules/test_phase11_documents.py: the line finder (matchers.find), the document join
+# (documents.join_documents) and the decision rule (decide.decide). Labels become fixed UUIDs
+# (fixture_models_phase11.ident); a document's `fields` are the stored values of its reading
+# (money as stored, "850.00"; a list item as printed). Invented names and amounts only.
+#
+# An expectation names the candidate's subject: `document` (the document alone), `line` (a
+# bank line, the document its evidence) or `group` (a summed candidate). `value` is checked
+# key by key (a subset); `missing` exactly.
+
+defaults:
+  accounts: &accounts
+    - {id: K, owners: [A]}
+
+cases:
+  - name: tradesman_bill_alone_asks_how_it_was_paid
+    documents:
+      - id: d1
+        subtype: household_services_invoice
+        document_date: 2026-03-12
+        fields: {sender: Malerbetrieb Beispiel, service_text: Malerarbeiten Wohnzimmer, labour_cost: "640.00", material_cost: "210.00", amount_total: "850.00"}
+    expect:
+      - {kind: services_handwerker, subject: document, documents: [d1], paid: "850.00", value: {labour_cost: "640.00", service_class: handwerker, source: own_invoice}, state: needs_input, missing: [paid_to_account]}
+
+  - name: tradesman_bill_and_its_line_are_one_candidate
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: K, booked_on: 2026-03-20, amount: "-850.00", category: hh_housing, payee: Malerbetrieb Beispiel, document: d1}
+    documents:
+      - id: d1
+        subtype: household_services_invoice
+        document_date: 2026-03-12
+        fields: {sender: Malerbetrieb Beispiel, service_text: Malerarbeiten Wohnzimmer, labour_cost: "640.00", amount_total: "850.00"}
+    expect:
+      # §35a credit = 20 % of 640.00 labour (tariffs/2026.yaml household_services.rate)
+      - {kind: services_handwerker, subject: line, lines: [l1], documents: [d1], paid: "850.00", value: {labour_cost: "640.00", paid_to_account: true}, state: ready, missing: [], amount: "128.00"}
+
+  - name: tradesman_bill_paid_in_cash
+    documents:
+      - id: d1
+        subtype: household_services_invoice
+        document_date: 2026-03-12
+        fields: {sender: Malerbetrieb Beispiel, service_text: Malerarbeiten Flur, labour_cost: "300.00", amount_total: "380.00", paid_in_cash: Betrag bar erhalten}
+    expect:
+      - {kind: services_handwerker, subject: document, documents: [d1], paid: "380.00", state: not_deductible, state_code: deduction.cash_payment}
+
+  - name: bill_whose_words_decide_nothing_asks_the_class
+    documents:
+      - id: d1
+        subtype: household_services_invoice
+        document_date: 2026-04-02
+        fields: {sender: Beispiel Service GmbH, service_text: Arbeiten laut Auftrag, labour_cost: "200.00", amount_total: "260.00"}
+    expect:
+      - {kind: services_handwerker, subject: document, documents: [d1], paid: "260.00", state: needs_input, missing: [service_class, paid_to_account]}
+
+  - name: cleaning_bill_is_haushaltsnah
+    documents:
+      - id: d1
+        subtype: household_services_invoice
+        document_date: 2026-04-02
+        fields: {sender: Beispiel Dienste, service_text: Fensterreinigung Wohnung, labour_cost: "120.00", amount_total: "120.00"}
+    expect:
+      - {kind: services_haushaltsnah, subject: document, documents: [d1], paid: "120.00", value: {service_class: haushaltsnah}, state: needs_input, missing: [paid_to_account]}
+
+  - name: bill_paid_by_a_d293_line_is_d293s
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: K, booked_on: 2026-03-20, amount: "-850.00", category: hh_household_services, payee: Malerbetrieb Beispiel, document: d1}
+    documents:
+      - id: d1
+        subtype: household_services_invoice
+        document_date: 2026-03-12
+        fields: {sender: Malerbetrieb Beispiel, service_text: Malerarbeiten, labour_cost: "640.00", amount_total: "850.00"}
+    expect: []
+
+  - name: bill_paid_in_another_year_is_that_years
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: K, booked_on: 2027-01-04, amount: "-850.00", category: hh_housing, payee: Malerbetrieb Beispiel, document: d1}
+    documents:
+      - id: d1
+        subtype: household_services_invoice
+        document_date: 2026-12-28
+        fields: {sender: Malerbetrieb Beispiel, service_text: Malerarbeiten, labour_cost: "640.00", amount_total: "850.00"}
+    expect: []
+
+  - name: donation_receipt_proposes_a_donation
+    documents:
+      - id: d1
+        subtype: donation_receipt
+        document_date: 2026-05-10
+        fields: {amount: "450.00", donation_date: "2026-05-02", recipient: Beispielhilfe e.V.}
+    expect:
+      # over 300 € and still no receipt needed: the receipt is the document
+      - {kind: donation, subject: document, documents: [d1], paid: "450.00", value: {amount: "450.00", recipient_label: Beispielhilfe e.V.}, state: ready, missing: [], amount: "450.00"}
+
+  - name: donation_receipt_of_a_d293_line_is_d293s
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: K, booked_on: 2026-05-02, amount: "-450.00", category: hh_donation, payee: Beispielhilfe}
+    documents:
+      - id: d1
+        subtype: donation_receipt
+        document_date: 2026-05-10
+        fields: {amount: "450.00", donation_date: "2026-05-02", recipient: Beispielhilfe e.V.}
+    expect: []
+
+  - name: childcare_bill_takes_the_meals_off
+    documents:
+      - id: d1
+        subtype: childcare_invoice
+        document_date: 2026-01-31
+        fields: {amount: "2400.00", meals_amount: "600.00", provider: Kita Beispiel, period: "01.01.2026 – 31.12.2026"}
+    expect:
+      - {kind: childcare, subject: document, documents: [d1], paid: "2400.00", value: {amount: "1800.00", payee_label: Kita Beispiel}, state: needs_input, missing: [child_id, paid_to_account]}
+
+  - name: insurance_certificate_typed_by_code
+    documents:
+      - id: d1
+        subtype: insurance_contribution_certificate
+        document_date: 2027-01-15
+        owners: [A]
+        title: Beitragsbescheinigung Haftpflicht
+        fields: {insurance_type: Privathaftpflichtversicherung, premium_year: "96.00", tax_year: 2026}
+    expect:
+      - {kind: other_insurance, subject: document, documents: [d1], owner: A, paid: "96.00", value: {amount: "96.00"}, insurance_type: liability, state: ready, missing: []}
+
+  - name: insurance_certificate_of_health_cover_is_the_wage_certificates
+    documents:
+      - id: d1
+        subtype: insurance_contribution_certificate
+        document_date: 2027-01-15
+        owners: [A]
+        fields: {insurance_type: Kranken- und Pflegeversicherung, premium_year: "4800.00", tax_year: 2026}
+    expect: []
+
+  - name: insurance_certificate_proves_the_premiums_found
+    world:
+      accounts: *accounts
+      lines:
+        - {id: p, account: K, booked_on: 2026-01-15, amount: "-12.00", category: hh_ins_liability_contents, payee: Beispiel Versicherung AG, monthly: 12}
+    documents:
+      - id: d1
+        subtype: insurance_contribution_certificate
+        document_date: 2027-01-15
+        owners: [A]
+        fields: {insurance_type: Privathaftpflicht, premium_year: "144.00", tax_year: 2026}
+    expect:
+      - {kind: other_insurance, subject: group, lines: [p-1, p-2, p-3, p-4, p-5, p-6, p-7, p-8, p-9, p-10, p-11, p-12], documents: [d1], owner: A, paid: "144.00", insurance_type: liability, state: ready, missing: []}
+
+  - name: work_bill_for_a_course_is_training
+    documents:
+      - id: d1
+        subtype: work_expense_invoice
+        document_date: 2026-06-01
+        owners: [A]
+        fields: {sender: Beispiel Akademie, items: ["Online-Kurs Datenanalyse | 349,00 €"], amount_total: "349.00"}
+    expect:
+      - {kind: training, subject: document, documents: [d1], owner: A, paid: "349.00", value: {label: Online-Kurs Datenanalyse, amount: "349.00"}, state: ready, missing: []}
+
+  - name: work_bill_for_a_laptop_asks_its_share
+    documents:
+      - id: d1
+        subtype: work_expense_invoice
+        document_date: 2026-03-14
+        fields: {sender: Beispiel Elektronik, items: ["Notebook 14 Zoll | 1.299,00 €"], amount_total: "1299.00", purchase_date: "2026-03-13"}
+    expect:
+      - {kind: work_equipment, subject: document, documents: [d1], paid: "1299.00", value: {label: Notebook 14 Zoll, gross: "1299.00", bought_on: "2026-03-13"}, state: needs_input, missing: [professional_share, item_class, owner_id]}
+
+  - name: dismissed_document_keeps_its_decision_once_its_line_arrives
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: K, booked_on: 2026-03-20, amount: "-850.00", category: hh_housing, payee: Malerbetrieb Beispiel, document: d1}
+    documents:
+      - id: d1
+        subtype: household_services_invoice
+        document_date: 2026-03-12
+        fields: {sender: Malerbetrieb Beispiel, service_text: Malerarbeiten, labour_cost: "640.00", amount_total: "850.00"}
+    dismissed: [{document: d1, kind: services_handwerker}]
+    expect:
+      - {kind: services_handwerker, subject: document, lines: [l1], documents: [d1], paid: "850.00", state: dismissed}
+
+  # --- Added 14 Dec 2026 with the step 2 review (phase-11.md § As built „Step 2, review round“) ---
+
+  # C2: a class taken over in one year and its statement's year then changed is covered by
+  # that row (same document and class, any year); the other class is still open.
+  - name: statement_class_taken_in_another_year_is_covered
+    year: 2027
+    world:
+      rows:
+        - {id: t1, kind: household_services, tax_year: 2026, document: s1,
+           value: {service_class: haushaltsnah, labour_cost: "186.40", paid_to_account: true, source: nebenkostenabrechnung, items: [{label: Hausmeister, amount: "186.40"}]}}
+    documents:
+      - id: s1
+        subtype: own_home_costs_statement
+        title: Nebenkostenabrechnung
+        tax_year: 2027
+        fields: {positions: ["Hausmeister | 186,40 €", "Schornsteinfeger | 24,60 €"]}
+    expect:
+      - {kind: services_haushaltsnah, subject: document, documents: [s1], item_key: haushaltsnah, tax_year: 2027, paid: "186.40", state: covered}
+      - {kind: services_handwerker, subject: document, documents: [s1], item_key: handwerker, tax_year: 2027, paid: "24.60", state: needs_input, missing: [labour_cost]}
+
+  # C2 (decision): a year the app has no rules for shows one to-do in the year the statement
+  # arrived, never nothing.
+  - name: statement_year_without_rules_asks_the_year
+    documents:
+      - id: s1
+        subtype: own_home_costs_statement
+        title: Nebenkostenabrechnung
+        tax_year: 2025
+        received_on: 2026-08-14
+        fields: {positions: ["Hausmeister | 186,40 €"]}
+    expect:
+      - {kind: services_haushaltsnah, subject: document, documents: [s1], tax_year: 2026, paid: "186.40", state: needs_input, state_code: deduction.no_rules_for_year, state_params: {year: "2025"}, missing: [tax_year]}
+
+  # C4: the owner's insurer row of the year already holds an item of the same type, and the
+  # candidate's own item is not among them: „Ist das derselbe Eintrag?“.
+  - name: insurer_premiums_after_its_certificate_was_taken_over_ask
+    world:
+      accounts: *accounts
+      lines:
+        - {id: p, account: K, booked_on: 2026-01-15, amount: "-12.00", category: hh_ins_liability_contents, payee: Beispiel Versicherung AG, monthly: 11}
+      rows:
+        - {id: ins, owner: A, kind: other_insurance, document: d1,
+           value: {amount: "144.00", items: [{insurance_type: liability, amount: "144.00", candidate_id: "key:other_insurance:d1"}]}}
+    documents:
+      - id: d1
+        subtype: insurance_contribution_certificate
+        document_date: 2027-01-15
+        owners: [A]
+        fields: {insurance_type: Privathaftpflicht, premium_year: "144.00", tax_year: 2026}
+    stored:
+      - {document: d1, kind: other_insurance, status: confirmed, return_input: ins}
+    expect:
+      - {kind: other_insurance, subject: group, lines: [p-1, p-2, p-3, p-4, p-5, p-6, p-7, p-8, p-9, p-10, p-11], owner: A, paid: "132.00", state: maybe_covered, maybe_covered_by: [ins]}
+      - {kind: other_insurance, subject: document, documents: [d1], owner: A, paid: "144.00", state: confirmed}
+
+  - name: insurer_certificate_uploaded_twice_asks
+    world:
+      rows:
+        - {id: ins, owner: A, kind: other_insurance, document: d1,
+           value: {amount: "96.00", items: [{insurance_type: liability, amount: "96.00", candidate_id: "key:other_insurance:d1"}]}}
+    documents:
+      - {id: d1, subtype: insurance_contribution_certificate, document_date: 2027-01-15, owners: [A], fields: {insurance_type: Privathaftpflicht, premium_year: "96.00", tax_year: 2026}}
+      - {id: d2, subtype: insurance_contribution_certificate, document_date: 2027-01-15, owners: [A], fields: {insurance_type: Privathaftpflicht, premium_year: "96.00", tax_year: 2026}}
+    stored:
+      - {document: d1, kind: other_insurance, status: confirmed, return_input: ins}
+    expect:
+      - {kind: other_insurance, subject: document, documents: [d1], owner: A, paid: "96.00", state: confirmed}
+      - {kind: other_insurance, subject: document, documents: [d2], owner: A, paid: "96.00", state: maybe_covered, maybe_covered_by: [ins]}
+
+  # C4, narrowed by the insurer's type: another kind of insurance is another entry.
+  - name: insurer_of_another_type_joins_the_row
+    world:
+      rows:
+        - {id: ins, owner: A, kind: other_insurance, document: d1,
+           value: {amount: "96.00", items: [{insurance_type: liability, amount: "96.00", candidate_id: "key:other_insurance:d1"}]}}
+    documents:
+      - {id: d1, subtype: insurance_contribution_certificate, document_date: 2027-01-15, owners: [A], fields: {insurance_type: Privathaftpflicht, premium_year: "96.00", tax_year: 2026}}
+      - {id: d2, subtype: insurance_contribution_certificate, document_date: 2027-01-15, owners: [A], fields: {insurance_type: Unfallversicherung, premium_year: "120.00", tax_year: 2026}}
+    stored:
+      - {document: d1, kind: other_insurance, status: confirmed, return_input: ins}
+    expect:
+      - {kind: other_insurance, subject: document, documents: [d1], owner: A, paid: "96.00", state: confirmed}
+      - {kind: other_insurance, subject: document, documents: [d2], owner: A, paid: "120.00", insurance_type: accident, state: ready, missing: []}
+
+  # C4: the insurer's name as read is the certificate's payee label, not the document title.
+  - name: insurer_name_read_is_the_payee
+    documents:
+      - id: d1
+        subtype: insurance_contribution_certificate
+        title: Beitragsbescheinigung 2026
+        document_date: 2027-01-15
+        owners: [A]
+        fields: {sender: Beispiel Versicherung AG, insurance_type: Privathaftpflicht, premium_year: "96.00", tax_year: 2026}
+    expect:
+      - {kind: other_insurance, subject: document, documents: [d1], owner: A, payee: Beispiel Versicherung AG, paid: "96.00", state: ready, missing: []}
+
+  # C5 (a): a Kita bill joined to its lines takes its meals off the lines' sum:
+  # 2,400.00 − 600.00 = 1,800.00, of which 80 % = 1,440.00 (tariffs/2026.yaml childcare.rate).
+  - name: childcare_lines_with_their_bill_take_the_meals_off
+    world:
+      accounts: *accounts
+      lines:
+        - {id: k, account: K, booked_on: 2026-01-05, amount: "-200.00", category: hh_housing, payee: Kita Beispiel, monthly: 12}
+      rows:
+        - {id: child, kind: child, tax_year: 2021, value: {born_on: "2021-03-01"}}
+    documents:
+      - {id: d1, subtype: childcare_invoice, document_date: 2026-12-31, fields: {amount: "2400.00", meals_amount: "600.00", provider: Kita Beispiel, period: "01.01.2026 – 31.12.2026"}}
+    expect:
+      - {kind: childcare, subject: group, lines: [k-1, k-2, k-3, k-4, k-5, k-6, k-7, k-8, k-9, k-10, k-11, k-12], documents: [d1], paid: "2400.00", value: {amount: "1800.00"}, state: ready, missing: [], amount: "1440.00"}
+
+  # C5 (b): a Kita bill taken over (1,800.00, its meals off) and the same bill uploaded again:
+  # the fact is compared with the proposed amount, not the bill's gross.
+  - name: childcare_bill_uploaded_twice_asks
+    world:
+      rows:
+        - {id: child, kind: child, tax_year: 2021, value: {born_on: "2021-03-01"}}
+        - {id: f1, kind: childcare_cost, document: d1, value: {amount: "1800.00", child_id: child, paid_to_account: true, payee_label: Kita Beispiel}}
+    documents:
+      - {id: d1, subtype: childcare_invoice, document_date: 2026-12-31, fields: {amount: "2400.00", meals_amount: "600.00", provider: Kita Beispiel, period: "2026"}}
+      - {id: d2, subtype: childcare_invoice, document_date: 2026-12-31, fields: {amount: "2400.00", meals_amount: "600.00", provider: Kita Beispiel, period: "2026"}}
+    stored:
+      - {document: d1, kind: childcare, status: confirmed, return_input: f1}
+    expect:
+      - {kind: childcare, subject: document, documents: [d1], paid: "2400.00", state: confirmed}
+      - {kind: childcare, subject: document, documents: [d2], paid: "2400.00", state: maybe_covered, maybe_covered_by: [f1]}
+
+  # C5 (b): the bill taken over, then the year's Kita lines imported: the same provider.
+  - name: childcare_lines_after_the_bill_was_taken_over_ask
+    world:
+      accounts: *accounts
+      lines:
+        - {id: k, account: K, booked_on: 2026-01-05, amount: "-200.00", category: hh_housing, payee: Kita Beispiel, monthly: 12}
+      rows:
+        - {id: child, kind: child, tax_year: 2021, value: {born_on: "2021-03-01"}}
+        - {id: f1, kind: childcare_cost, document: d1, value: {amount: "1800.00", child_id: child, paid_to_account: true, payee_label: Kita Beispiel}}
+    documents:
+      - {id: d1, subtype: childcare_invoice, document_date: 2026-12-31, fields: {amount: "2400.00", meals_amount: "600.00", provider: Kita Beispiel, period: "2026"}}
+    stored:
+      - {document: d1, kind: childcare, status: confirmed, return_input: f1}
+    expect:
+      - {kind: childcare, subject: group, lines: [k-1, k-2, k-3, k-4, k-5, k-6, k-7, k-8, k-9, k-10, k-11, k-12], paid: "2400.00", state: maybe_covered, maybe_covered_by: [f1]}
+      - {kind: childcare, subject: document, documents: [d1], paid: "2400.00", state: confirmed}
+
+  # C1/S2 (decision): a Kita certificate without a payment line takes the year it covers, not
+  # the day it was written; a year already claimed asks.
+  - name: kita_certificate_takes_the_year_it_covers
+    world:
+      accounts: *accounts
+      lines:
+        - {id: k, account: K, booked_on: 2026-01-05, amount: "-200.00", category: hh_childcare, payee: Kita Beispiel, monthly: 12}
+      rows:
+        - {id: child, kind: child, tax_year: 2021, value: {born_on: "2021-03-01"}}
+        - {id: f26, kind: childcare_cost, value: {amount: "2400.00", child_id: child, paid_to_account: true, payee_label: Kita Beispiel}}
+    documents:
+      - {id: d1, subtype: childcare_invoice, document_date: 2027-01-15, received_on: 2027-01-20, fields: {amount: "2400.00", meals_amount: "600.00", provider: Kita Beispiel, period: "01.01.2026 – 31.12.2026"}}
+    expect:
+      - {kind: childcare, subject: document, documents: [d1], tax_year: 2026, paid: "2400.00", state: maybe_covered, maybe_covered_by: [f26]}
+
+  - name: kita_bill_without_a_year_asks_it
+    world:
+      rows:
+        - {id: child, kind: child, tax_year: 2021, value: {born_on: "2021-03-01"}}
+    documents:
+      - {id: d1, subtype: childcare_invoice, document_date: 2026-12-31, fields: {amount: "2400.00", meals_amount: "600.00", provider: Kita Beispiel}}
+    expect:
+      - {kind: childcare, subject: document, documents: [d1], tax_year: 2026, paid: "2400.00", state: needs_input, state_code: deduction.year_unknown, missing: [paid_to_account, tax_year]}
+
+  - name: donation_receipt_without_a_day_asks_the_year
+    year: 2027
+    documents:
+      - {id: d1, subtype: donation_receipt, document_date: 2027-01-20, received_on: 2027-01-25, fields: {amount: "240.00", recipient: Beispielhilfe e.V.}}
+    expect:
+      - {kind: donation, subject: document, documents: [d1], tax_year: 2027, paid: "240.00", state: needs_input, state_code: deduction.year_unknown, missing: [tax_year]}
+
+  # C6 (decision): a membership fee is asked, never proposed as a donation by itself.
+  - name: membership_fee_receipt_is_asked
+    documents:
+      - {id: d1, subtype: donation_receipt, document_date: 2026-05-10, fields: {amount: "120.00", donation_date: "2026-05-02", recipient: Sportverein Beispiel e.V., is_membership_fee: Es handelt sich um einen Mitgliedsbeitrag}}
+    expect:
+      - {kind: donation, subject: document, documents: [d1], paid: "120.00", state: needs_input, state_code: deduction.membership_fee, missing: [membership_fee_deductible]}
+
+  - name: receipt_naming_both_choices_is_a_donation
+    documents:
+      - {id: d1, subtype: donation_receipt, document_date: 2026-05-10, fields: {amount: "120.00", donation_date: "2026-05-02", recipient: Beispielhilfe e.V., is_membership_fee: Bestätigung über Geldzuwendungen/Mitgliedsbeitrag}}
+    expect:
+      - {kind: donation, subject: document, documents: [d1], paid: "120.00", state: ready, missing: [], amount: "120.00"}
+
+  # C8: statutory health cover with its Zusatzbeitrag is the wage certificate's, no candidate.
+  - name: health_certificate_with_its_zusatzbeitrag_is_the_wage_certificates
+    documents:
+      - {id: d1, subtype: insurance_contribution_certificate, document_date: 2027-01-15, owners: [A], fields: {insurance_type: Kranken- und Pflegeversicherung einschließlich Zusatzbeitrag, premium_year: "4800.00", tax_year: 2026}}
+    expect: []
+
+  # C10: a dismissal stored on the bill's own card in 2026 crosses the year boundary when its
+  # line is booked on 4 Jan 2027.
+  - name: dismissed_bill_paid_next_year_stays_dismissed
+    year: 2027
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: K, booked_on: 2027-01-04, amount: "-850.00", category: hh_housing, payee: Malerbetrieb Beispiel, document: d1}
+    documents:
+      - {id: d1, subtype: household_services_invoice, document_date: 2026-12-28, fields: {sender: Malerbetrieb Beispiel, service_text: Malerarbeiten, labour_cost: "640.00", amount_total: "850.00"}}
+    stored:
+      - {document: d1, kind: services_handwerker, status: dismissed, year: 2026}
+    expect:
+      - {kind: services_handwerker, subject: document, lines: [l1], documents: [d1], tax_year: 2027, paid: "850.00", state: dismissed}

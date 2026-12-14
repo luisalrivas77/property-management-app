@@ -48,23 +48,28 @@ from hausbuch.db.tables import account_ownership as ownership_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import deduction_candidate as candidate_table
 from hausbuch.db.tables import deduction_scan as scan_table
+from hausbuch.db.tables import document as document_table
+from hausbuch.db.tables import document_extraction as extraction_table
+from hausbuch.db.tables import document_link as link_table
 from hausbuch.db.tables import return_input as return_input_table
 from hausbuch.db.tables import tax_input as tax_input_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.rules.errors import RuleError
 from hausbuch.rules.matching import payee_key
 from hausbuch.rules.tax import registry
-from hausbuch.rules.tax.anlage_n._base import ZERO, rules_for
+from hausbuch.rules.tax.anlage_n._base import ZERO, current, rules_for
 from hausbuch.rules.tax.deductions.decide import (
     DecideFacts,
     _owner_with,
     apply_booked_dismissals,
+    chain_head,
     decide,
     insurance_item_current,
     line_decided,
     merge_insurance,
     proposal_row,
 )
+from hausbuch.rules.tax.deductions.documents import SUBTYPES, join_documents
 from hausbuch.rules.tax.deductions.matchers import candidate_key, find, model_lines
 from hausbuch.rules.tax.questionnaire import reminders
 from hausbuch.rules.tax.return_estimate import return_estimate
@@ -79,6 +84,7 @@ from hausbuch.schemas.deductions import (
     DeductionOverview,
     DismissBody,
     DismissBookedBody,
+    FinderDocument,
     FinderLine,
     Found,
     LinkBody,
@@ -94,7 +100,12 @@ from hausbuch.schemas.employment import (
     ReturnInputCreate,
     ReturnInputFact,
 )
-from hausbuch.schemas.enums import AccountPurpose, AllocationStatus, ReturnInputKind
+from hausbuch.schemas.enums import (
+    AccountPurpose,
+    AllocationStatus,
+    DocumentSubtype,
+    ReturnInputKind,
+)
 from hausbuch.schemas.events import DeductionRecorded, EventType
 from hausbuch.schemas.tax import TaxInputCreate, TaxInputFact, TaxInputKind
 
@@ -118,12 +129,26 @@ def _stale(message: str) -> ConflictError:
 # --- Reads -------------------------------------------------------------------------------
 
 
-def finder_lines(conn: Connection, start: date, end: date) -> list[FinderLine]:
+def finder_lines(
+    conn: Connection, start: date, end: date, *, documents: Sequence[UUID] | None = None
+) -> list[FinderLine]:
     """The confirmed allocations of every account booked from `start` to `end`, plus every
     rental-account debit of any day (the payees of the flat, §6.1), a line marked as a
     duplicate left out; with the account's current owners (a second query, once). Read for
-    the finder only: the purpose text reaches the rules, never a card or an event."""
+    the finder only: the purpose text reaches the rules, never a card or an event. With
+    `documents`: instead the confirmed allocations of any day whose Beleg is one of them
+    (phase 11 step 2, the bank lines that paid a tax document)."""
     a, t, acc = allocation_table.c, transaction_table.c, account_table.c
+    if documents is not None and not documents:
+        return []
+    which = (
+        a.document_id.in_(sorted(documents, key=str))
+        if documents is not None
+        else or_(
+            and_(t.booking_date >= start, t.booking_date <= end),
+            and_(acc.purpose == AccountPurpose.RENTAL.value, a.amount < 0),
+        )
+    )
     rows = conn.execute(
         select(
             a.id,
@@ -145,10 +170,7 @@ def finder_lines(conn: Connection, start: date, end: date) -> list[FinderLine]:
         .where(
             a.status == AllocationStatus.CONFIRMED.value,
             t.excluded_as_duplicate_of.is_(None),
-            or_(
-                and_(t.booking_date >= start, t.booking_date <= end),
-                and_(acc.purpose == AccountPurpose.RENTAL.value, a.amount < 0),
-            ),
+            which,
         )
         .order_by(t.booking_date, a.id)
     ).all()
@@ -182,6 +204,67 @@ def finder_lines(conn: Connection, start: date, end: date) -> list[FinderLine]:
     ]
 
 
+def finder_documents(conn: Connection) -> list[FinderDocument]:
+    """The documents of the six deduction subtypes as the document finder reads them (§6.3):
+    their typing, owner and property links and the stated values of their current reading.
+    Three queries, whatever their number; a document's year is decided by the rule, so every
+    year's are read (a household holds a few dozen)."""
+    d = document_table.c
+    docs = conn.execute(
+        select(d.id, d.subtype, d.title, d.document_date, d.tax_year, d.received_at).where(
+            d.subtype.in_(sorted(s.value for s in SUBTYPES))
+        )
+    ).all()
+    if not docs:
+        return []
+    ids = [r.id for r in docs]
+    owners: dict[UUID, list[UUID]] = {}
+    linked: set[UUID] = set()
+    lc = link_table.c
+    for row in conn.execute(
+        select(lc.document_id, lc.owner_id, lc.property_id).where(lc.document_id.in_(ids))
+    ):
+        if row.owner_id is not None:
+            owners.setdefault(row.document_id, []).append(row.owner_id)
+        if row.property_id is not None:
+            linked.add(row.document_id)
+    e = extraction_table.c
+    fields: dict[UUID, dict] = {
+        r.document_id: r.fields
+        for r in conn.execute(
+            select(e.document_id, e.fields)
+            .where(e.document_id.in_(ids))
+            .order_by(e.document_id, e.version.desc())
+            .distinct(e.document_id)
+        )
+    }
+    out = []
+    for r in docs:
+        stated = {
+            name: entry.get("value")
+            for name, entry in (fields.get(r.id) or {}).items()
+            if isinstance(entry, dict) and entry.get("value") is not None
+        }
+        address = any(n in stated for n in ("street", "house_number", "postal_code"))
+        for n in ("street", "house_number", "postal_code"):
+            stated.pop(n, None)  # never carried further (D96)
+        out.append(
+            FinderDocument(
+                document_id=r.id,
+                subtype=DocumentSubtype(r.subtype),
+                title=r.title,
+                document_date=r.document_date,
+                tax_year=r.tax_year,
+                received_on=r.received_at.date(),
+                owner_ids=sorted(set(owners.get(r.id, [])), key=str),
+                property_linked=r.id in linked,
+                address_read=address,
+                fields=stated,
+            )
+        )
+    return out
+
+
 def stored_rows(conn: Connection, tax_year: int | None = None) -> dict[UUID, DeductionCandidate]:
     """The current row (the one nothing supersedes) per candidate key, of one year or all."""
     c = candidate_table.c
@@ -189,6 +272,18 @@ def stored_rows(conn: Connection, tax_year: int | None = None) -> dict[UUID, Ded
     query = select(candidate_table).where(~exists().where(later.c.supersedes_id == c.id))
     if tax_year is not None:
         query = query.where(c.tax_year == tax_year)
+    return {
+        r.candidate_key: DeductionCandidate.model_validate(r._asdict()) for r in conn.execute(query)
+    }
+
+
+def document_rows(conn: Connection) -> dict[UUID, DeductionCandidate]:
+    """The current stored row per candidate key whose subject is a document, of every year."""
+    c = candidate_table.c
+    later = candidate_table.alias("later")
+    query = select(candidate_table).where(
+        c.document_id.is_not(None), ~exists().where(later.c.supersedes_id == c.id)
+    )
     return {
         r.candidate_key: DeductionCandidate.model_validate(r._asdict()) for r in conn.execute(query)
     }
@@ -264,6 +359,29 @@ def read_year(conn: Connection, tax_year: int, *, gde: Decimal | None = None) ->
         values=values,
     )
     found = find(tax_year, catalogue, lines, facts.decided_lines())
+    # Phase 11 step 2 (§6.3): the documents, joined to the lines that paid them (D679).
+    documents = finder_documents(conn)
+    if documents:
+        # C10: a decision on a document's own candidate crosses the year boundary (a bill of
+        # December paid in January keeps its dismissal), so those rows of every year are read.
+        for key, row in document_rows(conn).items():
+            facts.stored.setdefault(key, row)
+        paid_by = finder_lines(
+            conn,
+            date(tax_year, 1, 1),
+            date(tax_year, 12, 31),
+            documents=[x.document_id for x in documents],
+        )
+        found = join_documents(
+            tax_year,
+            catalogue,
+            found,
+            documents,
+            paid_by,
+            lines,
+            facts.live_keys(),
+            first_year=min(registry.deduction_years()),
+        )
     return Year(tax_year, catalogue, lines, found, facts, {f.key: f for f in found})
 
 
@@ -773,7 +891,13 @@ def booked_feed(
     phase 11 line candidate (a `confirmed` row, its correction chain included): such a fact pays a
     line outside D293's codes (D679 (1)), so it covers nothing of D293's lines (a 120 € gift
     found by its payee no longer hides an 80 € proposal of another payee). A linked fact stays:
-    it was there before the candidate. No extra query when the year has no stored row."""
+    it was there before the candidate. (3) The lines whose Beleg is a document a live phase 11
+    decision or a current fact names (C3, review of 14 Dec 2026): a §35a bill taken over on its
+    own card, whose payment is then booked into a D293 code, is not proposed again. (3) reads
+    the documents' stored rows (one query) whenever there are lines, and the allocations only
+    when a document is claimed; (1) and (2) need no extra query when the year has no stored
+    row."""
+    lines = _without_claimed_belege(conn, lines, owners, household)
     rows = [
         r
         for r in stored_rows(conn, tax_year).values()
@@ -814,6 +938,43 @@ def booked_feed(
         ]
         household = [r for r in household if r.id not in born]
     return lines, owners, household
+
+
+def _without_claimed_belege(
+    conn: Connection,
+    lines: list[BookedLine],
+    owners: list[OwnerReturnFacts],
+    household: list[ReturnInputFact],
+) -> list[BookedLine]:
+    """booked_feed (3): `lines` less those whose Beleg is a document named by a current fact
+    (any owner's row of the year, any household row) or by a live decision on a document's
+    candidate (dismissed, or confirmed or linked with its fact in force)."""
+    if not lines:
+        return lines
+    rows = current([r for f in owners for r in f.inputs] + list(household))
+    claimed = {r.document_id for r in rows if r.document_id is not None}
+    decided = [r for r in document_rows(conn).values() if r.status != "open"]
+    if decided:
+        history, _ = fact_history(conn)
+        successor = {sup: row for row, (sup, _) in history.items() if sup is not None}
+        for r in decided:
+            fact = r.return_input_id or r.tax_input_id
+            head = chain_head(successor, fact) if fact else None
+            alive = head is not None and head in history and not history[head][1]
+            if r.status == "dismissed" or alive:
+                claimed.add(r.document_id)
+    if not claimed:
+        return lines
+    a = allocation_table.c
+    gone = set(
+        conn.execute(
+            select(a.id).where(
+                a.id.in_([x.allocation_id for x in lines]),
+                a.document_id.in_(sorted(claimed, key=str)),
+            )
+        ).scalars()
+    )
+    return [x for x in lines if x.allocation_id not in gone]
 
 
 def dismiss_key(proposal: BookedProposal, by_id: dict[UUID, BookedLine]) -> str:

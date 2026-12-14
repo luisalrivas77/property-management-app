@@ -163,8 +163,12 @@ class DeductionSignal(Schema):
 
 class StatementWord(Schema):
     """A word of an own home's statement position (§5, D681), with the source that supports
-    it (the BMF letter of 9 Nov 2016, its Anlage 1 line) and whether the whole position is
-    labour (no material part)."""
+    it (the BMF letter of 9 Nov 2016, its Anlage 1 line) and whether the household's whole
+    share of such a position counts as labour (no material part). `labour_only` is read for an
+    own-home statement's positions only (rules/tax/deductions/documents.py): a bank line never
+    pre-fills a labour cost, whatever its payee (review of 14 Dec 2026). A word matches
+    anywhere in a position's text (German compounds: Treppenhausreinigung,
+    Aufzugswartung)."""
 
     word: str = Field(min_length=2)
     labour_only: bool = False
@@ -285,6 +289,26 @@ class FinderLine(Schema):
     document_id: UUID | None = None
 
 
+class FinderDocument(Schema):
+    """One stored document of the six deduction subtypes as the document finder reads it
+    (§6.3, rules/tax/deductions/documents.py): its typing as the person applied it, the
+    owners and whether a property is linked (`property_linked`), and the stated values of its
+    current reading by field name (the normalised value only; page and quote stay on the
+    reading). `fields` never holds an address: a general reading keeps only a property's
+    (D96), and `address_read` says whether one was kept."""
+
+    document_id: UUID
+    subtype: DocumentSubtype
+    title: str | None = None
+    document_date: date | None = None
+    tax_year: TaxYear | None = None  # the typing's year (a person may set it, D681)
+    received_on: date
+    owner_ids: list[UUID] = Field(default_factory=list)
+    property_linked: bool = False
+    address_read: bool = False
+    fields: dict[str, JsonValue] = Field(default_factory=dict)
+
+
 class Found(Schema):
     """A candidate as the finder found it, before the decision rule (§6, §8). Exactly one
     subject: a bank line (`transaction_id` with the first `allocation_id`), a document, or a
@@ -311,6 +335,14 @@ class Found(Schema):
     value: dict[str, JsonValue] | None = None
     document_ids: list[UUID] = Field(default_factory=list)
     paid_in_cash: bool = False
+    # A question the finder asks with the card (step 2 review, 14 Dec 2026): its state code
+    # (deduction.labour_to_confirm, deduction.year_unknown, deduction.no_rules_for_year,
+    # deduction.membership_fee), the fields it asks and their params. `ask_only`: nothing else
+    # is asked (a year without rules).
+    ask_code: str | None = None
+    ask_fields: list[str] = Field(default_factory=list)
+    ask_params: dict[str, str] = Field(default_factory=dict)
+    ask_only: bool = False
 
 
 # --- Stored decisions (migration 0076, §9) ----------------------------------------------

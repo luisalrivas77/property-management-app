@@ -574,7 +574,7 @@ def _read(
             workspace_id,
             document_id,
             original.proposal_id,
-            classify_request(settings, block),
+            classify_request(settings, block, original.properties),
         )
 
     # D168: a depot document the text layer did not show (a photo, a scan) is stopped once the
@@ -600,6 +600,26 @@ def _read(
     values, extract_id = _extract(
         deps, workspace_id, document_id, original, pages, kind, classification.subtype
     )
+    if classification.subtype is DocumentSubtype.OWN_HOME_COSTS_STATEMENT and _at_a_property(
+        values
+    ):
+        # Phase 11 D681 (S1, review of 14 Dec 2026): the classifier called it the own home's,
+        # but its address is a let property's, so it is the rental statement and tenant data.
+        # With tenant documents off the reading is not handed over (gate 3, as for an
+        # operating_costs_statement); with them on it is read again as the rental one.
+        classification = classification.model_copy(
+            update={
+                "subtype": DocumentSubtype.OPERATING_COSTS_STATEMENT,
+                "contains_tenant_data": True,
+            }
+        )
+        if not _tenant_documents_allowed(deps, workspace_id):
+            _finish(deps, workspace_id, original.proposal_id, classification, classify_id)
+            return
+        kind = extraction_kind(classification.type, classification.subtype)
+        values, extract_id = _extract(
+            deps, workspace_id, document_id, original, pages, kind, classification.subtype
+        )
     _finish(
         deps,
         workspace_id,
@@ -610,6 +630,14 @@ def _read(
         values=values,
         extract_id=extract_id,
         model=_model(deps, "extract"),
+    )
+
+
+def _at_a_property(values: dict[str, ExtractedValue]) -> bool:
+    """A general reading keeps an address only when it is a property's (D96, D131)."""
+    return any(
+        (v := values.get(name)) is not None and v.value is not None
+        for name in ("street", "house_number", "postal_code")
     )
 
 

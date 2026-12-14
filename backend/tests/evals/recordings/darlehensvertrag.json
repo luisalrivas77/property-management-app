@@ -2,13 +2,13 @@
  "format": 1,
  "doc": "darlehensvertrag",
  "synthetic": false,
- "recorded_on": "2026-11-11",
+ "recorded_on": "2026-12-14",
  "sdk_version": "2.6.0",
  "classify": {
-  "prompt_version": "1a1f1775ce7fd623",
-  "request_sha256": "7825cea8193aef3d5569044ded6479b11777163298e3472a07be3d731b93ab03",
+  "prompt_version": "d50630fe392844dc",
+  "request_sha256": "d3e4e4eaa2ef96377dd4410d387954665f508118eb034c422778758a4d98cad2",
   "message": {
-   "id": "msg_011Cgwihzesmpk2XPYBvQ449",
+   "id": "msg_011Ci1s7iBGa3jCjqvx27eum",
    "container": null,
    "content": [
     {
@@ -32,7 +32,7 @@
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "inference_geo": "us",
-    "input_tokens": 8656,
+    "input_tokens": 9393,
     "output_tokens": 45,
     "output_tokens_details": {
      "thinking_tokens": 0
@@ -48,7 +48,7 @@
    "prompt_version": "5a4e4a41623c9f1a",
    "request_sha256": "4394f3c61404c57f6c34d5f2a1d97391dc948e140462bf67f23609f8ceb07781",
    "message": {
-    "id": "msg_011CgwihjTadWzrtSuugGGCF",
+    "id": "msg_011Ci1s7UAA3mMFQBfwbuV2T",
     "container": null,
     "content": [
      {

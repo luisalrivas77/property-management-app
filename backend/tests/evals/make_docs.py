@@ -71,6 +71,17 @@ class Doc:
     # must give no passable part, whatever the model lists as cost lines or „davon
     # umlagefähig“ (the advance line marked unbekannt, or the whole-advance guard).
     expected_passable_unknown: bool = False
+    # Phase 11 step 2 (D681): an own home's statement, read as the finder reads it
+    # (rules/tax/deductions/documents.py): each position `(text, Ihr Anteil)` and each line of
+    # its printed §35a statement `(text, labour, class as printed)`, in document order, are
+    # checked on their amounts; then the classes code sorts them into, class -> labour (None:
+    # asked), must come out as given.
+    expected_positions: list[tuple[str, str]] = field(default_factory=list)
+    expected_certified: list[tuple[str, str, str]] = field(default_factory=list)
+    expected_35a: dict[str, str | None] = field(default_factory=dict)
+    # Phase 11 step 2 (§6.3): the candidates the finder proposes from the reading, as it reads
+    # a stored one (documents.document_candidates): (catalogue kind, amount paid), in order.
+    expected_candidates: list[tuple[str, str]] = field(default_factory=list)
 
 
 DOCS: list[Doc] = [
@@ -1257,6 +1268,254 @@ DOCS: list[Doc] = [
             "purpose": "Rechnung R-2026-311 Malerarbeiten",
             "document_date": "2027-01-15",
         },
+    ),
+    # Phase 11 step 2 (§6.3): a §35a bill of the flat the household lives in, its labour and
+    # material printed apart (Abs. 3: only the labour counts), paid by transfer.
+    Doc(
+        name="rechnung_handwerker_eigene_wohnung",
+        type="invoice",
+        subtype="household_services_invoice",
+        kind="invoice",
+        pages=[
+            [
+                "Malerbetrieb Beispiel GmbH, Farbweg 9, 12345 Musterstadt",
+                "Rechnung Nr. M-2026-0412 vom 12.03.2026",
+                "Malerarbeiten Wohnzimmer in Ihrer Wohnung",
+                "",
+                "Arbeitskosten (Lohn) 16 Stunden          640,00 EUR",
+                "Materialkosten Farbe und Abdeckung       210,00 EUR",
+                "Rechnungsbetrag                          850,00 EUR",
+                "",
+                "Darin enthaltene Arbeitskosten nach § 35a EStG: 640,00 EUR",
+                f"Bitte überweisen Sie den Betrag bis 26.03.2026 auf {IBAN_B}.",
+            ]
+        ],
+        expected={
+            "sender": "Malerbetrieb Beispiel GmbH",
+            "amount_total": "850.00",
+            "labour_cost": "640.00",
+            "material_cost": "210.00",
+            "reference": "M-2026-0412",
+            "document_date": "2026-03-12",
+        },
+        expected_missing=["paid_in_cash"],
+        expected_candidates=[("services_handwerker", "850.00")],
+    ),
+    # A Zuwendungsbestätigung (§10b): the amount, the day and the recipient.
+    Doc(
+        name="zuwendungsbestaetigung",
+        type="letter",
+        subtype="donation_receipt",
+        kind="general",
+        pages=[
+            [
+                "Beispielhilfe e.V., Hilfeweg 2, 12345 Musterstadt",
+                "Bestätigung über Geldzuwendungen im Sinne des § 10b EStG",
+                "an eine der in § 5 Abs. 1 Nr. 9 KStG bezeichneten Körperschaften",
+                "",
+                "Betrag der Zuwendung: 450,00 EUR",
+                "Tag der Zuwendung: 02.05.2026",
+                "Es handelt sich nicht um den Verzicht auf Erstattung von Aufwendungen.",
+                "",
+                "Musterstadt, 10.05.2026",
+            ]
+        ],
+        expected={
+            "amount": "450.00",
+            "donation_date": "2026-05-02",
+            "recipient": "Beispielhilfe e.V.",
+            "document_date": "2026-05-10",
+        },
+        expected_candidates=[("donation", "450.00")],
+    ),
+    # An insurer's yearly certificate (§10 Abs. 1 Nr. 3a): its type as printed, the year's
+    # contributions and the year; code reads the type (documents.insurance_type).
+    Doc(
+        name="beitragsbescheinigung_haftpflicht",
+        type="letter",
+        subtype="insurance_contribution_certificate",
+        kind="general",
+        pages=[
+            [
+                "Beispiel Versicherung AG, Policenstraße 1, 12345 Musterstadt",
+                "Beitragsbescheinigung für das Jahr 2026",
+                "Vertrag: Privathaftpflichtversicherung",
+                "",
+                "Im Jahr 2026 gezahlte Beiträge: 96,00 EUR",
+                "",
+                "Musterstadt, 15.01.2027",
+            ]
+        ],
+        expected={
+            "premium_year": "96.00",
+            "tax_year": 2026,
+            "insurance_type": "Privathaftpflichtversicherung",
+            "document_date": "2027-01-15",
+        },
+        expected_candidates=[("other_insurance", "96.00")],
+    ),
+    # D681: the Nebenkostenabrechnung of the flat the household rents for itself, with the
+    # landlord's §35a statement printed; the household's address is never stored. It names the
+    # household as Mieter: the classifier decides by the address, which is none of the let
+    # properties it is told (D681, amended 14 Dec 2026).
+    Doc(
+        name="nebenkostenabrechnung_eigene_wohnung",
+        type="letter",
+        subtype="own_home_costs_statement",
+        kind="general",
+        pages=[
+            [
+                "Hausverwaltung Beispiel GmbH, Verwalterweg 5, 12345 Musterstadt",
+                "Herrn und Frau Beispielmann",
+                "Birkenweg 12",
+                "54321 Beispielstadt",
+                "",
+                "Nebenkostenabrechnung 2025 vom 20.06.2026",
+                "Abrechnungszeitraum 01.01.2025 – 31.12.2025, Wohnung Birkenweg 12, 2. OG links",
+                "Mieter: Jonas und Lea Beispielmann, Mietvertrag vom 01.03.2021",
+                "",
+                "Kostenart                Gesamtkosten     Ihr Anteil",
+                "Hausmeister              4.660,00 EUR     186,40 EUR",
+                "Treppenhausreinigung     2.302,50 EUR      92,10 EUR",
+                "Schornsteinfeger           615,00 EUR      24,60 EUR",
+                "Müllabfuhr               5.250,00 EUR     210,00 EUR",
+                "Summe                                     513,10 EUR",
+                "Vorauszahlungen                           480,00 EUR",
+                "Nachzahlung                                33,10 EUR",
+                "",
+                "Bescheinigung nach § 35a EStG",
+                "Haushaltsnahe Dienstleistungen (Hausmeister, Reinigung): 278,50 EUR",
+                "Handwerkerleistungen (Arbeitskosten Schornsteinfeger): 18,40 EUR",
+            ]
+        ],
+        expected={"document_date": "2026-06-20", "statement_period": "01.01.2025 – 31.12.2025"},
+        expected_positions=[
+            ("Hausmeister", "186,40 EUR"),
+            ("Treppenhausreinigung", "92,10 EUR"),
+            ("Schornsteinfeger", "24,60 EUR"),
+            ("Müllabfuhr", "210,00 EUR"),
+        ],
+        expected_certified=[
+            ("Hausmeister, Reinigung", "278,50 EUR", "Haushaltsnahe Dienstleistungen"),
+            ("Arbeitskosten Schornsteinfeger", "18,40 EUR", "Handwerkerleistungen"),
+        ],
+        expected_35a={"haushaltsnah": "278.50", "handwerker": "18.40"},
+        expected_candidates=[("services_haushaltsnah", "278.50"), ("services_handwerker", "18.40")],
+    ),
+    # The reverse of the own home's statement: the household, as the Vermieter, settles its
+    # tenant's costs. Tenant data (D131), never a deduction of the household (D681).
+    Doc(
+        name="betriebskostenabrechnung_an_mieter",
+        type="letter",
+        subtype="operating_costs_statement",
+        kind="general",
+        contains_tenant_data=True,
+        pages=[
+            [
+                "Jonas und Lea Beispielmann (Vermieter), Beispielallee 4, 34117 Kassel",
+                "Herrn Tim Probe",
+                "Lindenstraße 7",
+                "10115 Berlin",
+                "",
+                "Betriebskostenabrechnung 2025 vom 15.05.2026",
+                "für Ihre Mietwohnung Lindenstraße 7, 10115 Berlin",
+                "Abrechnungszeitraum 01.01.–31.12.2025",
+                "",
+                "Kostenart                Ihr Anteil",
+                "Hausmeister              186,40 EUR",
+                "Treppenhausreinigung      92,10 EUR",
+                "Müllabfuhr               210,00 EUR",
+                "Summe                    488,50 EUR",
+                "Ihre Vorauszahlungen     480,00 EUR",
+                "Nachzahlung                8,50 EUR",
+                "",
+                f"Bitte überweisen Sie die Nachzahlung bis 15.06.2026 auf unser Konto {IBAN_A}.",
+            ]
+        ],
+        expected={"document_date": "2026-05-15"},
+    ),
+    # D681 (amended 14 Dec 2026): a Hausverwaltung's statement to the tenant of a let property
+    # (Lindenstraße 7, an EVAL_PROPERTIES address) is the rental one by its address, though the
+    # household is named nowhere.
+    Doc(
+        name="nebenkostenabrechnung_vermietete_wohnung",
+        type="letter",
+        subtype="operating_costs_statement",
+        kind="general",
+        contains_tenant_data=True,
+        pages=[
+            [
+                "Hausverwaltung Beispiel GmbH, Verwalterweg 5, 12345 Musterstadt",
+                "Herrn Tim Probe",
+                "Lindenstraße 7",
+                "10115 Berlin",
+                "",
+                "Nebenkostenabrechnung 2025 vom 20.06.2026",
+                "Abrechnungszeitraum 01.01.2025 – 31.12.2025, Wohnung Lindenstraße 7, 10115 Berlin",
+                "Mieter: Tim Probe, Mietvertrag vom 01.09.2024",
+                "",
+                "Kostenart                Ihr Anteil",
+                "Hausmeister              186,40 EUR",
+                "Treppenhausreinigung      92,10 EUR",
+                "Müllabfuhr               210,00 EUR",
+                "Summe                    488,50 EUR",
+                "Vorauszahlungen          480,00 EUR",
+                "Nachzahlung                8,50 EUR",
+            ]
+        ],
+        expected={"document_date": "2026-06-20"},
+    ),
+    # A work bill (§9 Abs. 1 Nr. 6): an online course is Fortbildung, by its words.
+    Doc(
+        name="rechnung_onlinekurs",
+        type="invoice",
+        subtype="work_expense_invoice",
+        kind="invoice",
+        pages=[
+            [
+                "Beispiel Akademie GmbH, Lernweg 1, 12345 Musterstadt",
+                "Rechnung Nr. A-2026-0601 vom 01.06.2026",
+                "",
+                "Online-Kurs Datenanalyse, Teilnahme 15.06.–30.06.2026     349,00 EUR",
+                "Rechnungsbetrag (darin 19 % USt. 55,72 EUR)              349,00 EUR",
+                "",
+                "Der Betrag wurde per Kreditkarte bezahlt.",
+            ]
+        ],
+        expected={
+            "sender": "Beispiel Akademie GmbH",
+            "amount_total": "349.00",
+            "reference": "A-2026-0601",
+            "document_date": "2026-06-01",
+        },
+        clauses={"items": "Online-Kurs Datenanalyse"},
+        expected_candidates=[("training", "349.00")],
+    ),
+    # A Kita's yearly bill (§10 Abs. 1 Nr. 5): the meals never count, code takes them off.
+    Doc(
+        name="kita_beitragsrechnung",
+        type="invoice",
+        subtype="childcare_invoice",
+        kind="general",
+        pages=[
+            [
+                "Kita Beispiel gGmbH, Spielweg 3, 12345 Musterstadt",
+                "Beitragsrechnung Kinderbetreuung Januar – Dezember 2026",
+                "Musterstadt, 31.01.2026",
+                "",
+                "Betreuungsbeitrag      12 x 150,00 EUR     1.800,00 EUR",
+                "Verpflegungsgeld       12 x  50,00 EUR       600,00 EUR",
+                "Gesamtbetrag                               2.400,00 EUR",
+                "",
+                "Der Betrag wird monatlich von Ihrem Konto abgebucht.",
+            ]
+        ],
+        expected={
+            "amount": "2400.00",
+            "meals_amount": "600.00",
+            "document_date": "2026-01-31",
+        },
+        expected_candidates=[("childcare", "2400.00")],
     ),
 ]
 

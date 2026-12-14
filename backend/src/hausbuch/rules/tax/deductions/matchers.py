@@ -220,10 +220,6 @@ def _label(text: str | None, fallback: str) -> str:
     return ((text or "").strip()[:LABEL_MAX].strip()) or fallback
 
 
-def _labour_only(kind: DeductionKind, payee: str | None) -> bool:
-    return any(w.labour_only and _has([w.word], payee) for w in kind.statement_words)
-
-
 def prefill(
     kind: DeductionKind,
     lines: Sequence[FinderLine],
@@ -233,7 +229,9 @@ def prefill(
 ) -> dict:
     """What code can fill of the target's value from the lines (§6.1): the payee as label,
     the amount paid, the day; the fields of the kind's `needs` it cannot tell stay out. Never
-    a figure the lines do not state (the §35a labour share only for a `labour_only` word)."""
+    a figure the lines do not state: a §35a labour cost never comes from a bank line (only
+    the bill's labour counts, read from the bill or typed; statement words' `labour_only` is
+    an own-home statement's, rules/tax/deductions/documents.py)."""
     first = min(lines, key=lambda x: (x.booking_date, str(x.allocation_id)))
     payee = first.payee
     target = kind.target
@@ -258,8 +256,6 @@ def prefill(
         case "household_services":
             if payee:
                 value["payee_label"] = _label(payee, kind.label_de)
-            if _labour_only(kind, payee):
-                value["labour_cost"] = amount
         case "special_expense":
             value |= {"amount": amount}
             if payee:
