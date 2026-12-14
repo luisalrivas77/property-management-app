@@ -34,6 +34,11 @@ sources:
     url: null
     de: "Die eigenen Belege (Rechnungen, Bescheide, Bescheinigungen, Kontoauszüge) und die Anlage der Einkommensteuererklärung, in die der Wert gehört (Anlage Kind, Haushaltsnahe Aufwendungen, Sonderausgaben, Vorsorgeaufwand); die Abschnittsnamen am 26.11.2026 mit den Anleitungen 2025 zu diesen Anlagen abgeglichen (Stand 25.09.2025, gelesen aus Drittkopien); ohne Zeilennummer, da sich die Zeilen jedes Jahr verschieben"
     en: "Your own papers (invoices, notices, certificates, bank statements) and the annex of the income tax return the value belongs to (Anlage Kind, Haushaltsnahe Aufwendungen, Sonderausgaben, Vorsorgeaufwand); section names checked on 26 Nov 2026 against the 2025 instructions for these annexes (as of 25 Sep 2025, read from third-party copies); no line number, since the lines move every year"
+  anleitung_unterhalt:
+    official: false
+    url: null
+    de: "Die eigenen Belege (Kontoauszüge, Bescheide der unterstützten Person) und die Anlage Unterhalt, in die der Wert gehört; die Abschnittsnamen am 14.12.2026 mit ELSTERs Jahresdokumentation 2026 der Anlage Unterhalt abgeglichen; ohne Zeilennummer, da sich die Zeilen jedes Jahr verschieben"
+    en: "Your own papers (bank statements, the supported person's notices) and the Anlage Unterhalt the value belongs to; section names checked on 14 Dec 2026 against ELSTER's 2026 documentation of the Anlage Unterhalt; no line number, since the lines move every year"
   payslip:
     official: false
     url: null
@@ -708,3 +713,199 @@ forms:
       source: anleitung_n
       de: {what: "Eine Erstattung des Arbeitgebers, die als eigene Zahlung in „Dienstreisen“ eingegangen ist.", where: "Kontoauszüge.", example: "Erstattung 500,00 €"}
       en: {what: "A payback from the employer that came in as its own payment in “Business trips”.", where: "Bank statements.", example: "Payback €500.00"}
+
+  # Phase 12 step 2c (D707): Anlage Unterhalt, one supported person, a payment period and the
+  # household's Opfergrenze lines.
+  supported_person:
+    household_size:
+      rare: false
+      source: anleitung_unterhalt
+      de: {what: "Wie viele Personen in dem Haushalt lebten, in dem die unterstützte Person wohnt.", where: "Anlage Unterhalt, Angaben zum Haushalt der unterstützten Person (siehe Anleitung).", example: "1"}
+      en: {what: "How many people lived in the household the supported person lives in.", where: "Anlage Unterhalt, the supported person's household (see the instructions).", example: "1"}
+    country:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Der Staat, in dem die Person wohnt, wenn nicht in Deutschland; leer, wenn sie in Deutschland wohnt.", where: "Anlage Unterhalt, Wohnsitzstaat (siehe Anleitung).", example: "Polen"}
+      en: {what: "The country the person lives in when not in Germany; empty when they live in Germany.", where: "Anlage Unterhalt, country of residence (see the instructions).", example: "Poland"}
+    relationship:
+      rare: false
+      source: anleitung_unterhalt
+      de: {what: "Wie die Person mit Ihnen verwandt ist, aus der Liste von ELSTER; nötig, wenn keiner der vier gesetzlichen Gründe zutrifft.", where: "Anlage Unterhalt, Verwandtschaftsverhältnis (siehe Anleitung).", example: "Mutter"}
+      en: {what: "How the person is related to you, from ELSTER's list; needed when none of the four legal grounds applies.", where: "Anlage Unterhalt, relationship (see the instructions).", example: "Mother"}
+    lived_in_household:
+      rare: false
+      source: anleitung_unterhalt
+      de: {what: "Ob die Person in Ihrem Haushalt in Deutschland lebte.", where: "Anlage Unterhalt, Angaben zur unterstützten Person (siehe Anleitung).", example: "Nein"}
+      en: {what: "Whether the person lived in your household in Germany.", where: "Anlage Unterhalt, the supported person (see the instructions).", example: "No"}
+    lived_in_household_period:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Nur bei „Ja“ und wenn nicht das ganze Jahr: wann die Person bei Ihnen lebte.", where: "Anlage Unterhalt, gleiche Zeile wie die Frage (siehe Anleitung).", example: "01.01.–30.06.2026"}
+      en: {what: "Only with „Yes“ and not the whole year: when the person lived with you.", where: "Anlage Unterhalt, the same line as the question (see the instructions).", example: "01/01–30/06/2026"}
+    kindergeld_claim:
+      rare: false
+      source: anleitung_unterhalt
+      de: {what: "Ob jemand für die Person Kindergeld oder Freibeträge für Kinder bekommen konnte.", where: "Bescheid der Familienkasse; Anlage Unterhalt (siehe Anleitung).", example: "Nein"}
+      en: {what: "Whether anyone could get child benefit or child allowances for the person.", where: "Family benefits office notice; Anlage Unterhalt (see the instructions).", example: "No"}
+    kindergeld_claim_period:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Nur bei „Ja“ und wenn nicht das ganze Jahr: der Zeitraum des Anspruchs.", where: "Bescheid der Familienkasse.", example: "01.01.–31.07.2026"}
+      en: {what: "Only with „Yes“ and not the whole year: the period of the claim.", where: "Family benefits office notice.", example: "01/01–31/07/2026"}
+    divorced_spouse:
+      rare: false
+      source: anleitung_unterhalt
+      de: {what: "Ob die Person Ihr geschiedener oder dauernd getrennt lebender Ehepartner ist.", where: "Anlage Unterhalt, gesetzliche Unterhaltsberechtigung (siehe Anleitung).", example: "Nein"}
+      en: {what: "Whether the person is your divorced or permanently separated spouse.", where: "Anlage Unterhalt, legal entitlement to maintenance (see the instructions).", example: "No"}
+    divorced_spouse_period:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Nur bei „Ja“ und wenn nicht das ganze Jahr: der Zeitraum.", where: "Scheidungsurteil oder Trennungsdatum.", example: "01.04.–31.12.2026"}
+      en: {what: "Only with „Yes“ and not the whole year: the period.", where: "Divorce decree or separation date.", example: "01/04–31/12/2026"}
+    spouse_abroad:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Ob die Person Ihr nicht dauernd getrennt lebender Ehepartner ist, der nicht in Deutschland steuerpflichtig ist.", where: "Anlage Unterhalt, gesetzliche Unterhaltsberechtigung (siehe Anleitung).", example: "Nein"}
+      en: {what: "Whether the person is your spouse, not permanently separated, who is not taxable in Germany.", where: "Anlage Unterhalt, legal entitlement to maintenance (see the instructions).", example: "No"}
+    spouse_abroad_period:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Nur bei „Ja“ und wenn nicht das ganze Jahr: der Zeitraum.", where: "Anlage Unterhalt (siehe Anleitung).", example: "01.01.–30.09.2026"}
+      en: {what: "Only with „Yes“ and not the whole year: the period.", where: "Anlage Unterhalt (see the instructions).", example: "01/01–30/09/2026"}
+    parent_of_young_child:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Ob die Person als Mutter oder Vater Ihres Kindes bis zu dessen drittem Geburtstag Unterhalt bekommen muss.", where: "Anlage Unterhalt, gesetzliche Unterhaltsberechtigung (siehe Anleitung).", example: "Nein"}
+      en: {what: "Whether the person, as the mother or father of your child, is entitled to maintenance until the child turns three.", where: "Anlage Unterhalt, legal entitlement to maintenance (see the instructions).", example: "No"}
+    parent_of_young_child_period:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Nur bei „Ja“ und wenn nicht das ganze Jahr: der Zeitraum.", where: "Geburtsurkunde des Kindes.", example: "01.03.–31.12.2026"}
+      en: {what: "Only with „Yes“ and not the whole year: the period.", where: "The child's birth certificate.", example: "01/03–31/12/2026"}
+    public_means_cut:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Ob der Person wegen Ihrer Zahlungen öffentliche Mittel (etwa Bürgergeld) gekürzt wurden oder würden.", where: "Bescheid des Jobcenters oder Sozialamts.", example: "Nein"}
+      en: {what: "Whether public money (such as Bürgergeld) was or would be cut for the person because of your payments.", where: "Notice of the job centre or social welfare office.", example: "No"}
+    public_means_cut_period:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Nur bei „Ja“ und wenn nicht das ganze Jahr: der Zeitraum.", where: "Bescheid des Jobcenters oder Sozialamts.", example: "01.01.–31.05.2026"}
+      en: {what: "Only with „Yes“ and not the whole year: the period.", where: "Notice of the job centre or social welfare office.", example: "01/01–31/05/2026"}
+    assets_above_limit:
+      rare: false
+      source: anleitung_unterhalt
+      de: {what: "Ob die Person mehr Vermögen hatte als die Grenze (in Deutschland 15.500 €; ein selbst bewohntes, angemessenes Haus zählt nicht).", where: "Kontoauszüge und Depotauszüge der Person.", example: "Nein"}
+      en: {what: "Whether the person had more assets than the limit (in Germany €15,500; a modest home they live in does not count).", where: "The person's bank and securities statements.", example: "No"}
+    assets:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Nur bei „Ja“: der Wert des Vermögens und der Zeitraum, in dem er über der Grenze lag.", where: "Kontoauszüge und Depotauszüge der Person.", example: "20.000 €, 01.01.–31.12.2026"}
+      en: {what: "Only with „Yes“: the assets' value and the period it was above the limit.", where: "The person's bank and securities statements.", example: "€20,000, 01/01–31/12/2026"}
+    needs_declaration:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Nur für eine Person im Ausland: ob Ihnen die Unterhaltserklärung vorliegt, die die Heimatbehörde bestätigt hat.", where: "Unterhaltserklärung (amtlicher Vordruck, von der Heimatbehörde bestätigt).", example: "Ja"}
+      en: {what: "Only for a person abroad: whether you hold the maintenance declaration confirmed by the home authority.", where: "Maintenance declaration (official form, confirmed by the home authority).", example: "Yes"}
+    has_income:
+      rare: false
+      source: anleitung_unterhalt
+      de: {what: "Ob die Person im Jahr eigene Einkünfte oder Bezüge hatte (Lohn, Rente, Zinsen, Sozialleistungen).", where: "Rentenbescheid, Lohnsteuerbescheinigung, Bescheide der Person.", example: "Nein"}
+      en: {what: "Whether the person had income of their own in the year (pay, pension, interest, benefits).", where: "The person's pension notice, wage tax certificate or other notices.", example: "No"}
+    income:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Nur bei „Ja“: jede Art von Einkünften mit Zeitraum und Betrag (bei der Rente auch der steuerpflichtige Teil).", where: "Rentenbescheid, Lohnsteuerbescheinigung, Bescheide der Person.", example: "Rente 7.200 €, 01.01.–31.12.2026"}
+      en: {what: "Only with „Yes“: each kind of income with its period and amount (for a pension also the taxable part).", where: "The person's pension notice, wage tax certificate or other notices.", example: "Pension €7,200, 01/01–31/12/2026"}
+    health_insurance:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Beiträge zur Basis-Kranken- und Pflegeversicherung der Person, die in Ihren Zahlungen enthalten sind.", where: "Beitragsbescheinigung der Krankenkasse der Person.", example: "1.200 €"}
+      en: {what: "The person's basic health and care insurance contributions contained in your payments.", where: "The contribution statement of the person's health insurer.", example: "€1,200"}
+    health_insurance_earmarked:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Ob Sie diese Beiträge zweckgebunden für die Versicherung gezahlt haben.", where: "Kontoauszug: Zahlung direkt an die Krankenkasse oder ausdrücklich dafür.", example: "Ja"}
+      en: {what: "Whether you paid these contributions earmarked for the insurance.", where: "Bank statement: paid straight to the insurer or expressly for it.", example: "Yes"}
+    sick_pay_share:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Der Teil dieser Beiträge, aus dem ein Anspruch auf Krankengeld folgt.", where: "Beitragsbescheinigung der Krankenkasse der Person.", example: "0 €"}
+      en: {what: "The part of these contributions that gives a right to sick pay.", where: "The contribution statement of the person's health insurer.", example: "€0"}
+    others_contributed:
+      rare: false
+      source: anleitung_unterhalt
+      de: {what: "Ob noch jemand anderes zum Unterhalt der Person beigetragen hat (etwa Geschwister).", where: "Absprache in der Familie; Anlage Unterhalt (siehe Anleitung).", example: "Nein"}
+      en: {what: "Whether anyone else contributed to the person's maintenance (siblings, for example).", where: "Family arrangement; Anlage Unterhalt (see the instructions).", example: "No"}
+    contributions:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Nur bei „Ja“: was jede weitere Person im Zeitraum gezahlt hat; Name und Anschrift stehen bei den geschützten Angaben.", where: "Auskunft der weiteren Person.", example: "1.200 €, 01.01.–31.12.2026"}
+      en: {what: "Only with „Yes“: what each other person paid in the period; their name and address are kept with the protected details.", where: "Ask the other person.", example: "€1,200, 01/01–31/12/2026"}
+  maintenance_payment:
+    supported_person_id:
+      rare: false
+      source: anleitung_unterhalt
+      de: {what: "An welche unterstützte Person die Zahlungen gingen.", where: "Die Person, wie unter Unterhalt angelegt.", example: "Mutter"}
+      en: {what: "Which supported person the payments went to.", where: "The person as entered under maintenance.", example: "Mother"}
+    support_period:
+      rare: false
+      source: anleitung_unterhalt
+      de: {what: "Für welchen Zeitraum der Unterhalt gezahlt wurde.", where: "Kontoauszüge; Anlage Unterhalt, Unterstützungszeitraum (siehe Anleitung).", example: "01.01.–31.12.2026"}
+      en: {what: "Which period the maintenance was paid for.", where: "Bank statements; Anlage Unterhalt, support period (see the instructions).", example: "01/01–31/12/2026"}
+    payment_period:
+      rare: false
+      source: anleitung_unterhalt
+      de: {what: "Vom Tag der ersten bis zum Tag der letzten Zahlung.", where: "Kontoauszüge: erste und letzte Überweisung.", example: "05.01.–05.12.2026"}
+      en: {what: "From the day of the first to the day of the last payment.", where: "Bank statements: the first and the last transfer.", example: "05/01–05/12/2026"}
+    amount:
+      rare: false
+      source: anleitung_unterhalt
+      de: {what: "Was Sie in diesem Zeitraum überwiesen haben, ohne Bargeld.", where: "Kontoauszüge: Summe der Überweisungen.", example: "3.600,00 €"}
+      en: {what: "What you transferred in this period, without cash.", where: "Bank statements: the sum of the transfers.", example: "€3,600.00"}
+    cash:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Ob in bar gezahlt wurde; Bargeld zählt nicht und wird nicht übertragen.", where: "Ihre Unterlagen zur Zahlung.", example: "Nein"}
+      en: {what: "Whether it was paid in cash; cash does not count and is not sent.", where: "Your records of the payment.", example: "No"}
+  maintenance_means:
+    training_aid:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Steuerfreie öffentliche Ausbildungshilfen Ihres Haushalts (etwa BAföG-Zuschüsse).", where: "BAföG-Bescheid.", example: "0 €"}
+      en: {what: "Tax-free public training aid of your household (BAföG grants, for example).", where: "BAföG notice.", example: "€0"}
+    social_benefits:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Steuerfreie Sozialleistungen Ihres Haushalts (etwa Wohngeld).", where: "Bescheid der Behörde.", example: "0 €"}
+      en: {what: "Tax-free social benefits of your household (housing benefit, for example).", where: "The authority's notice.", example: "€0"}
+    other_receipts:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Übrige Bezüge Ihres Haushalts, etwa aus einem Minijob.", where: "Abrechnung des Minijobs.", example: "0 €"}
+      en: {what: "Other receipts of your household, from a mini-job for example.", where: "The mini-job's pay statement.", example: "€0"}
+    tax_paid:
+      rare: false
+      source: anleitung_unterhalt
+      de: {what: "Einkommensteuer, Kirchensteuer und Soli, die Sie im Jahr an das Finanzamt gezahlt haben (Vorauszahlungen und Nachzahlungen); die App schlägt die Summe aus den gebuchten Zahlungen vor.", where: "Kontoauszüge: Überweisungen an das Finanzamt.", example: "250,00 €"}
+      en: {what: "Income tax, church tax and Soli you paid to the tax office in the year (prepayments and back payments); the app proposes the sum from the booked payments.", where: "Bank statements: transfers to the tax office.", example: "€250.00"}
+    tax_refunded:
+      rare: false
+      source: anleitung_unterhalt
+      de: {what: "Einkommensteuer, Kirchensteuer und Soli, die Ihnen das Finanzamt im Jahr erstattet hat; die App schlägt die Summe aus den gebuchten Erstattungen vor.", where: "Kontoauszüge: Gutschriften vom Finanzamt.", example: "412,00 €"}
+      en: {what: "Income tax, church tax and Soli the tax office refunded to you in the year; the app proposes the sum from the booked refunds.", where: "Bank statements: credits from the tax office.", example: "€412.00"}
+    tax_free_label:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Die Bezeichnung weiterer steuerfreier Einnahmen Ihres Haushalts.", where: "Bescheid oder Abrechnung der Einnahme.", example: "Elterngeld"}
+      en: {what: "The name of other tax-free receipts of your household.", where: "The notice or statement of the receipt.", example: "Parental allowance"}
+    tax_free_amount:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Der Betrag dieser weiteren steuerfreien Einnahmen.", where: "Bescheid oder Abrechnung der Einnahme.", example: "3.000,00 €"}
+      en: {what: "The amount of these other tax-free receipts.", where: "The notice or statement of the receipt.", example: "€3,000.00"}
+    allocation_ids:
+      rare: true
+      source: anleitung_unterhalt
+      de: {what: "Die gebuchten Zahlungen an und vom Finanzamt, aus denen der Vorschlag stammt; von der App gesetzt.", where: "Konten, die Buchungen in „Steuern“ und „Steuererstattung“.", example: "2 Buchungen"}
+      en: {what: "The booked payments to and from the tax office the proposal came from; set by the app.", where: "Accounts, the bookings in „Taxes“ and „Tax refund“.", example: "2 bookings"}

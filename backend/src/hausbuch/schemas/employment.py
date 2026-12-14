@@ -702,6 +702,230 @@ class BusinessTripFact(Schema):
         return [*ids, *self.reimbursement_allocation_ids]
 
 
+# --- Anlage Unterhalt (phase 12 D707 as built, step 2c) ------------------------------------
+
+# ELSTER's list for line 21 (E0120701, an open list in the 2026 Jahresdokumentation).
+SupportedRelationship = Literal[
+    "Bruder", "Cousin", "Cousine", "Enkel", "Enkelin", "Großmutter", "Großvater", "Kind",
+    "Mutter", "Neffe", "Nichte", "Onkel", "Schwager", "Schwägerin", "Schwester",
+    "Schwiegermutter", "Schwiegersohn", "Schwiegertochter", "Schwiegervater", "Sohn",
+    "Stiefkind", "Stiefmutter", "Stiefvater", "Tante", "Tochter", "Urenkel", "Urenkelin",
+    "Urgroßmutter", "Urgroßvater", "Vater",
+]  # fmt: skip
+# Lines 32–40 of the person's income, each its own ELSTER context.
+SupportedIncomeKind = Literal[
+    "wages",  # line 32, Bruttoarbeitslohn (with its Werbungskosten)
+    "civil_pension",  # line 34, Versorgungsbezüge within the pay (with lines 34's other three)
+    "pension",  # line 35, Renten (taxable part, Werbungskosten)
+    "capital_tariff",  # line 37, Kapitalvermögen (tarifliche Einkommensteuer)
+    "capital_flat",  # line 37, Kapitalerträge (Abgeltungsteuer)
+    "other",  # line 38, übrige Einkünfte
+    "benefits",  # line 39, Sozialleistungen / übrige Bezüge
+    "training_aid",  # line 39, öffentliche Ausbildungshilfen
+    "costs",  # line 40, Kosten zu allen Bezügen
+]
+_INCOME_EXTRAS: dict[str, frozenset[str]] = {
+    "wages": frozenset({"costs"}),
+    "civil_pension": frozenset({"costs", "basis", "start_year"}),
+    "pension": frozenset({"taxable_part", "costs"}),
+}
+
+
+class DatePeriod(Schema):
+    """A period within one year, as ELSTER's TT.MM-TT.MM fields take it; its text is
+    `start/end` (the builder's form of a period)."""
+
+    start: date
+    end: date
+
+    @model_validator(mode="after")
+    def _forward(self) -> Self:
+        if self.start > self.end or self.start.year != self.end.year:
+            raise ValueError("a period runs forward within one year")
+        return self
+
+    def __str__(self) -> str:
+        return f"{self.start.isoformat()}/{self.end.isoformat()}"
+
+
+class SupportedIncomeRow(Schema):
+    """One row of the supported person's income (lines 32–40): its period and amount always
+    together (ERiC's rules 303001–304201); the extras only on the rows that have them."""
+
+    kind: SupportedIncomeKind
+    period: DatePeriod
+    amount: Money
+    costs: NonNegativeMoney | None = Field(default=None, exclude_if=lambda v: v is None)
+    taxable_part: Money | None = Field(default=None, exclude_if=lambda v: v is None)
+    basis: NonNegativeMoney | None = Field(default=None, exclude_if=lambda v: v is None)
+    start_year: int | None = Field(default=None, ge=1900, le=2100, exclude_if=lambda v: v is None)
+
+    @model_validator(mode="after")
+    def _extras(self) -> Self:
+        given = {n for n in ("costs", "taxable_part", "basis", "start_year") if getattr(self, n)}
+        if given - _INCOME_EXTRAS.get(self.kind, frozenset()):
+            raise ValueError(f"{self.kind}: {', '.join(sorted(given))} not on this row")
+        if self.kind == "costs" and self.amount < 0:
+            raise ValueError("costs are never negative")
+        if self.kind == "civil_pension" and (self.basis is None or self.start_year is None):
+            raise ValueError("civil_pension: the basis and its year (rules 303141, 304351)")
+        return self
+
+
+class AssetsRow(Schema):
+    """Line 29: the assets' value while above the limit, and that period (up to three)."""
+
+    period: DatePeriod
+    value: NonNegativeMoney
+
+
+class Contribution(Schema):
+    """Lines 46–49: what another person paid (their name and address are the identity's
+    `contributors`, by position)."""
+
+    period: DatePeriod
+    amount: PositiveMoney
+    health_insurance: NonNegativeMoney | None = Field(default=None, exclude_if=lambda v: v is None)
+    sick_pay_share: NonNegativeMoney | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    @model_validator(mode="after")
+    def _within(self) -> Self:
+        if self.health_insurance is not None and self.health_insurance > self.amount:
+            raise ValueError("the insurance is part of the amount (rule 100120004)")
+        if self.sick_pay_share is not None and (
+            self.health_insurance is None or self.sick_pay_share > self.health_insurance
+        ):
+            raise ValueError("the sick-pay share is part of the insurance (100120010, 100120022)")
+        return self
+
+
+# The yes/no boxes of a supported person with a period „falls Ja (wenn nicht ganzjährig)“.
+SUPPORTED_PERIOD_BOXES = (
+    "lived_in_household",  # line 23
+    "kindergeld_claim",  # line 24
+    "divorced_spouse",  # line 25
+    "spouse_abroad",  # line 26
+    "parent_of_young_child",  # line 27
+    "public_means_cut",  # line 28
+)
+# Every yes/no box a person answers (D707 (3)); needs_declaration only for a person abroad.
+SUPPORTED_BOXES = (
+    *SUPPORTED_PERIOD_BOXES,
+    "assets_above_limit",  # line 29
+    "has_income",  # line 31
+    "others_contributed",  # line 45
+)
+
+
+class SupportedPersonFact(Schema):
+    """One supported person of a year (return_input kind supported_person, phase 12 D707): the
+    answers that identify nobody; the person's name, numbers and addresses are the
+    `filer_identity` row of subject supported_person. Every yes/no box is None until a person
+    answers it (an open question, never proposed); a box's period and rows go only with its
+    „Ja“ (ERiC's rules 100120069–100120091, 301210, 100120002, 301901)."""
+
+    household_size: int | None = Field(default=None, ge=1, le=99)  # line 12
+    country: str | None = Field(default=None, min_length=1, max_length=60)  # line 11; None: DE
+    relationship: SupportedRelationship | None = None  # line 21
+    lived_in_household: bool | None = None
+    lived_in_household_period: DatePeriod | None = None
+    kindergeld_claim: bool | None = None
+    kindergeld_claim_period: DatePeriod | None = None
+    divorced_spouse: bool | None = None
+    divorced_spouse_period: DatePeriod | None = None
+    spouse_abroad: bool | None = None
+    spouse_abroad_period: DatePeriod | None = None
+    parent_of_young_child: bool | None = None
+    parent_of_young_child_period: DatePeriod | None = None
+    public_means_cut: bool | None = None
+    public_means_cut_period: DatePeriod | None = None
+    assets_above_limit: bool | None = None
+    assets: list[AssetsRow] = Field(default_factory=list, max_length=3)
+    needs_declaration: bool | None = None  # line 30, a person abroad only
+    has_income: bool | None = None
+    income: list[SupportedIncomeRow] = Field(default_factory=list, max_length=12)
+    # lines 41, 42: basic health and care insurance within the payments (D707 (5))
+    health_insurance: NonNegativeMoney | None = None
+    health_insurance_earmarked: bool = False
+    sick_pay_share: NonNegativeMoney | None = None
+    others_contributed: bool | None = None
+    contributions: list[Contribution] = Field(default_factory=list, max_length=6)
+
+    @model_validator(mode="after")
+    def _with_yes(self) -> Self:
+        problems = [
+            f"{box}_period goes only with „Ja“"
+            for box in SUPPORTED_PERIOD_BOXES
+            if getattr(self, f"{box}_period") is not None and getattr(self, box) is not True
+        ]
+        for box, rows in (
+            ("assets_above_limit", "assets"),
+            ("has_income", "income"),
+            ("others_contributed", "contributions"),
+        ):
+            if getattr(self, rows) and getattr(self, box) is not True:
+                problems.append(f"{rows} go only with „Ja“ to {box}")
+        if self.needs_declaration is not None and self.country is None:
+            problems.append("needs_declaration is asked only for a person abroad")
+        if self.sick_pay_share is not None and (
+            self.health_insurance is None or self.sick_pay_share > self.health_insurance
+        ):
+            problems.append("the sick-pay share is part of the insurance (100190001, 100190010)")
+        if self.health_insurance_earmarked and not self.health_insurance:
+            problems.append("earmarked goes with the insurance (rule 100120100)")
+        kinds = [r.kind for r in self.income]
+        limits = (
+            ("pension", 4),
+            ("capital_tariff", 4),
+            ("capital_flat", 4),
+            ("training_aid", 6),
+            ("costs", 6),
+        )  # the schema's
+        for kind, limit in limits:
+            if kinds.count(kind) > limit:
+                problems.append(f"at most {limit} rows of {kind}")
+        if "civil_pension" in kinds and "wages" not in kinds:
+            problems.append("civil_pension is within the wages: a wages row (rule 304311)")
+        if problems:
+            raise ValueError("; ".join(problems))
+        return self
+
+
+class MaintenancePaymentFact(Schema):
+    """One maintenance payment period (return_input kind maintenance_payment, D707 (2)): the
+    person it went to (their first `supported_person` row), the support period, the period
+    from the first to the last payment and the amount. Cash does not count (marked, it is a
+    gap and not placed)."""
+
+    supported_person_id: UUID
+    support_period: DatePeriod  # line 13
+    payment_period: DatePeriod  # line 14
+    amount: PositiveMoney  # line 15
+    cash: bool = False
+
+
+class MaintenanceMeansFact(Schema):
+    """The Opfergrenze block (return_input kind maintenance_means, one per household and year,
+    D707 (6'), Q-O439 (a)): the household's own tax-free receipts and the income tax (with
+    church tax and Soli) paid and refunded in the year. The tax lines are proposed from the
+    booked Finanzamt lines (`allocation_ids` names them) and confirmed by saving the row."""
+
+    training_aid: Money | None = None  # line 4
+    social_benefits: Money | None = None  # line 5
+    other_receipts: NonNegativeMoney | None = None  # line 6
+    tax_paid: NonNegativeMoney  # line 7
+    tax_refunded: NonNegativeMoney  # line 8
+    tax_free_label: str | None = Field(default=None, min_length=1, max_length=120)  # line 9
+    tax_free_amount: Money | None = None
+    allocation_ids: list[UUID] = Field(default_factory=list, max_length=200)
+
+    @model_validator(mode="after")
+    def _together(self) -> Self:
+        if (self.tax_free_label is None) != (self.tax_free_amount is None):
+            raise ValueError("line 9: the label and the amount together (rule 61)")
+        return self
+
+
 ReturnInputValue = (
     WageCertificate
     | Payslip
@@ -722,6 +946,9 @@ ReturnInputValue = (
     | SpecialExpenseFact
     | NoPayFact
     | BusinessTripFact
+    | SupportedPersonFact
+    | MaintenancePaymentFact
+    | MaintenanceMeansFact
 )
 
 R = ReturnInputKind
@@ -745,6 +972,9 @@ RETURN_INPUT_VALUES: dict[ReturnInputKind, type[Schema]] = {
     R.SPECIAL_EXPENSE: SpecialExpenseFact,
     R.NO_PAY: NoPayFact,
     R.BUSINESS_TRIP: BusinessTripFact,
+    R.SUPPORTED_PERSON: SupportedPersonFact,
+    R.MAINTENANCE_PAYMENT: MaintenancePaymentFact,
+    R.MAINTENANCE_MEANS: MaintenanceMeansFact,
 }
 # A document required: the certificate and the payslip are their documents (D96, D105).
 DOCUMENT_REQUIRED = frozenset({R.WAGE_CERTIFICATE, R.PAYSLIP})

@@ -86,7 +86,15 @@ TOPIC_KINDS: dict[GuideTopicKind, frozenset[ReturnInputKind]] = {
     "insurance": frozenset({K.OTHER_INSURANCE, K.VORSORGE_OVERRIDE}),
     "benefits": frozenset({K.REPLACEMENT_INCOME}),
     "children": frozenset({K.CHILD, K.CHILDCARE_COST}),
-    "household": frozenset({K.HOUSEHOLD_SERVICES, K.SPECIAL_EXPENSE}),
+    "household": frozenset(
+        {
+            K.HOUSEHOLD_SERVICES,
+            K.SPECIAL_EXPENSE,
+            K.SUPPORTED_PERSON,  # phase 12 D707: Anlage Unterhalt, asked under household
+            K.MAINTENANCE_PAYMENT,
+            K.MAINTENANCE_MEANS,
+        }
+    ),
 }
 TOPIC_OF_KIND: dict[str, GuideTopicKind] = {
     kind.value: topic for topic, kinds in TOPIC_KINDS.items() for kind in kinds
