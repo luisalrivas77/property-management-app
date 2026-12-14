@@ -27,6 +27,9 @@ class Workspace(Schema):
     advice_mode: AdviceMode = AdviceMode.OWN_USE
     # Phase 10 §7.59 1 (migration 0075, D666): the one provider the workspace's AI calls go to.
     ai_provider: AiProvider = AiProvider.ANTHROPIC
+    # Phase 12 D689 (migration 0077): „Echte Abgabe erlauben“, changed only with its own
+    # workspace.elster_live_changed event; off by default.
+    elster_live: bool = False
 
 
 class AppUser(Record):

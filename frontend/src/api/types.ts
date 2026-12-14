@@ -24422,6 +24422,11 @@ export interface components {
             advice_mode: components["schemas"]["AdviceMode"];
             /** @default anthropic */
             ai_provider: components["schemas"]["AiProvider"];
+            /**
+             * Elster Live
+             * @default false
+             */
+            elster_live: boolean;
         };
         /**
          * WorkspaceSettings

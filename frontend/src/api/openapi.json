@@ -62724,6 +62724,11 @@
           "ai_provider": {
             "$ref": "#/components/schemas/AiProvider",
             "default": "anthropic"
+          },
+          "elster_live": {
+            "type": "boolean",
+            "title": "Elster Live",
+            "default": false
           }
         },
         "additionalProperties": false,

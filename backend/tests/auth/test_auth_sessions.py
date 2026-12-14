@@ -34,6 +34,27 @@ def test_lifetimes_come_from_settings(signed_in, household, sql):
     assert revoked is None
 
 
+def test_me_reads_every_column_of_the_workspace_row(signed_in, household, sql):
+    """/auth/me validates the whole workspace row: a new column the Workspace schema does not
+    know refused every sign-in with 422 (ai_provider in 0075, elster_live in 0077)."""
+    me = signed_in.get("/api/auth/me")
+    assert me.status_code == 200, me.text
+    assert me.json()["workspace"]["elster_live"] is False
+    sql(
+        "UPDATE workspace SET elster_live = true WHERE id = %s",
+        (household.workspace_id,),
+        workspace=household.workspace_id,
+    )
+    me = signed_in.get("/api/auth/me")
+    assert me.status_code == 200, me.text
+    assert me.json()["workspace"]["elster_live"] is True
+    [(columns,)] = sql(
+        "SELECT array_agg(column_name::text) FROM information_schema.columns"
+        " WHERE table_name = 'workspace'"
+    )
+    assert set(columns) <= set(me.json()["workspace"]), "a workspace column /auth/me drops"
+
+
 def test_custom_lifetimes(app_engine, household, authenticator, tmp_path, sql):
     settings = make_settings(session_max_age_s=3600, session_idle_s=600)
     api = build_app(settings, engine=app_engine, blob_store=LocalBlobStore(tmp_path))
