@@ -255,6 +255,35 @@ cases:
         "E10/N[Person='PersonA']/Wk/Arbeitsmittel/Einz[1]/E0204402": "450"
         "E10/V/Einn/Mieteinn/Whg/Einz/E0700302": "62,00"
 
+  - name: unterhalt_rounded_in_the_taxpayers_favour
+    # D707 fix 5: each Anlage Unterhalt amount rounds by its effect on the §33a deduction: up
+    # where more raises it (payments, insurance, the person's costs, the household's own
+    # receipts and refunds, which raise the Opfergrenze), down where more lowers it (tax paid,
+    # the sick-pay share, the person's income and assets, other contributors' payments).
+    base: joint_two_employees_one_flat
+    add:
+      - {key: maintenance.social_benefits, value: "100.01", src: rule}
+      - {key: maintenance.tax_paid, value: "250.99", src: rule}
+      - {key: maintenance.tax_refunded, value: "412.01", src: rule}
+      - {key: supported.address, instance: 1, value: "Lindenweg 3, 54321 Beispielstadt", src: rule}
+      - {key: maintenance.payments, part: row, row_field: amount, instance: 1, row: 1, value: "3600.01", src: rule}
+      - {key: supported.income_wages, part: row, row_field: amount, instance: 1, row: 1, value: "1500.99", src: rule}
+      - {key: supported.income_wages, part: row, row_field: costs, instance: 1, row: 1, value: "100.01", src: rule}
+      - {key: supported.income_civil_pension, part: row, row_field: basis, instance: 1, row: 1, value: "900.01", src: rule}
+      - {key: supported.health_insurance, instance: 1, value: "1200.01", src: rule}
+      - {key: supported.sick_pay_share, instance: 1, value: "10.99", src: rule}
+    expect:
+      present:
+        "E10/ESt1A_U/OG_Ber/E0125002": "101"
+        "E10/ESt1A_U/OG_Ber/E0125003": "250"
+        "E10/ESt1A_U/OG_Ber/E0125004": "413"
+        "E10/ESt1A_U/Ang_HH_unt_P_Unt_Leist/AW_U/U_Ztr/E0120103": "3601"
+        "E10/ESt1A_U/Ang_HH_unt_P_Unt_Leist/Ang_Unt_Pers/Ek_Bez_u_P/Ek_ns_A/Br_AL/E0121101": "1500"
+        "E10/ESt1A_U/Ang_HH_unt_P_Unt_Leist/Ang_Unt_Pers/Ek_Bez_u_P/Ek_ns_A/Br_AL/E0121501": "101"
+        "E10/ESt1A_U/Ang_HH_unt_P_Unt_Leist/Ang_Unt_Pers/Ek_Bez_u_P/Ek_ns_A/VBez/E0125301": "901"
+        "E10/ESt1A_U/Ang_HH_unt_P_Unt_Leist/Ang_Unt_Pers/KV_PV/E0124401": "1201"
+        "E10/ESt1A_U/Ang_HH_unt_P_Unt_Leist/Ang_Unt_Pers/KV_PV/E0124501": "10"
+
   - name: test_mark_only_when_test
     base: joint_two_employees_one_flat
     header: {test: false}
