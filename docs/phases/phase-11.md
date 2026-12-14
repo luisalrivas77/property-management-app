@@ -1,11 +1,11 @@
 # Phase 11 spec: Absetzbares finden — the app looks for costs that lower the tax
 
-Dec 14, 2026 · **Status: spec drafted 14 Dec 2026 by the architect on Luis's go of that day (build plan from 14 Dec 2026, point 2; the parked idea „Help finding deductible costs“ of 19 Nov 2026). Luis's go for steps 0 and 1 came the same day; step 0 is written (see its row and § As built at the end).**
+Dec 14, 2026 · **Status: spec drafted 14 Dec 2026 by the architect on Luis's go of that day (build plan from 14 Dec 2026, point 2; the parked idea „Help finding deductible costs“ of 19 Nov 2026). Luis's go for steps 0 and 1 came the same day; both are built (see their rows and § As built at the end). Steps 2–5 are not started.**
 
 | Step | What | State |
 | --- | --- | --- |
 | 0 | Spec PR: `schemas/deductions.py`, migration `0076_deduction_candidate` (the next free number on 14 Dec 2026; check again when the PR is opened), `rules/tax/deductions/2026.yaml`, the five fixture files of §13, the eval cases of §14 without recordings | **built 14 Dec 2026** (migration 0076; the readings of the spec it took are in § As built) |
-| 1 | Rules and reads without a model: catalogue loader, code matchers, the decision rule, the stored decisions, the API | not started |
+| 1 | Rules and reads without a model: catalogue loader, code matchers, the decision rule, the stored decisions, the API | **built 14 Dec 2026**: the consent-off mode of §7 is complete (§ As built) |
 | 2 | Documents: the extra fields of five document kinds, the own-home statement, candidates from documents | not started |
 | 3 | The model flag behind the consent switch, its eval recorded for both providers | not started |
 | 4 | Screens: the Steuern card and panel, the Zu prüfen card, the guide points (from the mockup of §12) | not started |
@@ -287,3 +287,21 @@ Readings of the spec this step took (each is a choice the spec left open; change
 7. **The reminder kinds of §4** (außergewöhnliche Belastungen and the rest) are not in the YAML: they have no target fact, and the catalogue refuses a kind without one. They stay the guide's points.
 8. **The weak signals' thresholds** in `2026.yaml` (electronics 100 €, software and books 50 €, home and online shopping 150 €) are first guesses, data to be tuned on the closing (§16).
 9. **§35a word lists not verified against the BMF letter.** The BMF's handbook sites answered HTTP 503 on 14 Dec 2026, so Anlage 1 of the BMF letter of 9 Nov 2016 could not be read; every `statement_words` entry carries `UNVERIFIED` in its source. The laws the catalogue quotes (`basis.sentence_de`) were read on gesetze-im-internet.de that day. §150 Abs. 7 S. 2 AO is not used by this phase.
+
+### Step 1 (14 Dec 2026)
+
+Built: `rules/tax/deductions/matchers.py` (the code finder, `candidate_key`, `model_lines` for step 3), `rules/tax/deductions/decide.py` (the decision rule, `merge_insurance`, `apply_booked_dismissals`, `tax_year_of`), `services/deductions.py`, `api/routes/deductions.py` (the six routes of §11), the `from_candidate` checks in `services/return_inputs.create_input` and `services/tax_inputs.create_tax_input`, and D293's dismissals applied in `services/return_inputs.booked_input_proposals`. Tests: `tests/rules/test_phase11_deductions.py` (every case of the three step 0–1 fixtures), `tests/db/test_services_deductions.py`, `tests/api/test_deductions_api.py`, `tests/db/test_phase11_deduction_migration.py`.
+
+How it reads the spec where the spec leaves a choice:
+
+1. **The effect** (§8.4) is the whole-return estimate's `result` without the fact minus with it (positive: the household pays that much less or gets that much more back), computed only for `ready` cards, from inputs read once per request (one „without“ run, one „with“ run per ready card). A rental cost moves its property's Anlage V result by the amount the decision rule counted for it, the line it adds to the draft; the draft is not run again.
+2. **The routes by key** (`/deduction-candidates/{key}/…`) take the candidate's stable key. A candidate never stored is found again in the year of its stored row or, without one, in each year that has a catalogue up to this one, newest first (one year today).
+3. **Dismiss** takes an open candidate only (`maybe_covered`, `not_deductible`, `needs_input`, `ready`); a confirmed or linked one ends with its fact (withdrawing the fact opens it again). **Reopen** takes a dismissed or linked one, a D293 dismissal included (the proposal returns whole).
+4. **dismiss-booked** stores the dismissed sum cumulatively (a second dismissal of the part that came back adds to the first) and refuses (409 `deduction.candidate_stale`) a body whose amount is not the proposal's current difference. Its row's `deduction_key` is `d293_<group>`, `group_key` `booked:<group>:<payee key>`; `DismissBookedBody` gained an optional `reason` (default `other`), since a dismissal names one.
+5. **The insurer's item** is posted as `{amount, items: [item]}`; the service sets the item's `candidate_id`, merges it into the owner's current row of the year and supersedes that row. A candidate confirmed this way stays `confirmed` while a current row of the year holds an item naming it.
+6. **`scan`** answers `{queued: 0, held_back}` and writes nothing until step 3 builds the job; `held_back` counts the private debits of the year the finder skips for none of its reasons and found nothing in, not yet scanned for this catalogue version, while the switch is off.
+7. **The read is not kept** (not in `api/kept_answers.KEPT_ROUTES`): step 4 adds it with its screen and the warm decision.
+
+Timings on the dev box (8 cores, not the server's quarter vCPU), on an invented year of 1,884 lines (1,800 private ones in 16 codes, 108 rental ones over three years) with 451 candidates, 12 of them ready: the read 0.33–0.43 s, of which the finder's query 0.09 s and the finder's rules 0.07 s once the word patterns were compiled once per process (they were compiled per line first: 0.19 s of 0.74 s); taking a candidate over 0.55 s, dismissing 0.58 s (both find the year's candidates again under the lock), reopening 0.04 s, `scan` 0.21 s, D293's proposals with the dismissals 0.08 s. No single query is above 0.2 s. On the live data the orchestrator measures the read before the review (§8 „Speed“).
+
+What step 2 needs from step 1: a document candidate is a `Found` with `document_id` (and `item_key` for a class of an own-home statement) instead of a line; `decide` already treats a document named by a current fact as `covered`, and `services/deductions.read_year` is where the document finder joins the line finder. Step 3 stores model-found candidates as `open` rows (`found_by: model`) and must rebuild their `Found` from the stored row and its line, since the code finder does not find them again; `model_lines` and `deduction_scan` are ready for it.

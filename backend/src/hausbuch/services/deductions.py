@@ -1,0 +1,829 @@
+"""Absetzbares finden (docs/phases/phase-11.md §6–§11): the year's deduction candidates, what
+code decides about them, and the person's decisions.
+
+**The read** (`deduction_overview`, GET /tax/{year}/deductions). One query reads the confirmed
+bank and card lines (`finder_lines`: the year's, plus every rental-account debit, so a payee
+of the flat is known from any year); the pure finder (rules/tax/deductions/matchers.find)
+turns them into candidates with a stable key; the pure decision rule (decide.decide) gives each
+its state from the current return_input, income_input and private_cost rows and the stored
+decisions (`deduction_candidate`, read once). The effect of a `ready` card is the whole-return
+estimate (rules/tax/return_estimate) run with and without the proposed fact, from inputs read
+once per request: one „without“ run, one „with“ run per ready card, never a read per card
+(§8 „Speed“). A rental cost moves its property's Anlage V result by the amount the decision
+rule counted for it, the line it adds to the draft (draft._private_costs); the draft itself
+is not run again.
+
+**Nothing is stored for a candidate code found** until a person decides it (D678): the key is
+a uuid5 of year, kind and subject, so the same candidate is found again on the next read.
+
+**Writes** (each under the workspace lock, the lock return_input writes take, so two decisions
+on one candidate queue behind each other):
+- `POST /return-inputs` or `POST /properties/{id}/tax-inputs` with `from_candidate`
+  (`check_from_candidate` before the write, `record_confirmed` after it, in the same
+  transaction): the candidate, found again now, must be open (ready, needs_input or
+  maybe_covered) and of this target, else 409 deduction.candidate_stale and nothing is
+  written. An insurer's premium joins the owner's current other_insurance row of the year
+  (`merge_insurance_body`, §10).
+- link, dismiss, reopen (`/deduction-candidates/{key}/…`), dismiss-booked (§9: the dismissal
+  D293's proposals lack; `apply_booked_dismissals` in services/return_inputs reads them).
+
+Every write appends one deduction.* event with ids and codes only (never a line's text).
+
+The model flag is step 3: `scan` answers what it would queue and holds back (`queued` is 0
+until the job exists) and stores nothing.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import Connection, and_, exists, func, insert, or_, select
+
+from hausbuch.db.tables import account as account_table
+from hausbuch.db.tables import account_ownership as ownership_table
+from hausbuch.db.tables import allocation as allocation_table
+from hausbuch.db.tables import deduction_candidate as candidate_table
+from hausbuch.db.tables import deduction_scan as scan_table
+from hausbuch.db.tables import transaction as transaction_table
+from hausbuch.rules.errors import RuleError
+from hausbuch.rules.matching import payee_key
+from hausbuch.rules.tax import registry
+from hausbuch.rules.tax.anlage_n._base import ZERO, rules_for
+from hausbuch.rules.tax.deductions.decide import (
+    DecideFacts,
+    _owner_with,
+    apply_booked_dismissals,
+    decide,
+    insurance_item_current,
+    merge_insurance,
+    proposal_row,
+)
+from hausbuch.rules.tax.deductions.matchers import candidate_key, find, model_lines
+from hausbuch.rules.tax.questionnaire import reminders
+from hausbuch.rules.tax.return_estimate import return_estimate
+from hausbuch.schemas.booked_inputs import BookedProposal
+from hausbuch.schemas.deductions import (
+    GROUP_ORDER,
+    CandidateCard,
+    CandidateGroup,
+    CandidateSource,
+    DeductionCandidate,
+    DeductionCatalogue,
+    DeductionOverview,
+    DismissBody,
+    DismissBookedBody,
+    FinderLine,
+    Found,
+    LinkBody,
+    ScanAnswer,
+)
+from hausbuch.schemas.employment import (
+    HOUSEHOLD_KINDS,
+    InsuranceItem,
+    OtherInsuranceFact,
+    OwnerReturnFacts,
+    PropertyIncome,
+    ReturnEstimate,
+    ReturnInputCreate,
+    ReturnInputFact,
+)
+from hausbuch.schemas.enums import AccountPurpose, AllocationStatus, ReturnInputKind
+from hausbuch.schemas.events import DeductionRecorded, EventType
+from hausbuch.schemas.tax import TaxInputCreate, TaxInputFact, TaxInputKind
+
+from .allocations import user_id
+from .context import CommandContext
+from .errors import ConflictError, NotFoundError
+from .events import append_event
+from .workspace_settings import private_ai_allowed
+
+CANDIDATE_STALE = "deduction.candidate_stale"
+BOOKED_PREFIX = "d293_"  # the deduction_key of a dismissed D293 proposal (§9)
+OPEN_STATES = frozenset({"maybe_covered", "needs_input", "ready"})
+_SHOWN_OPEN = ("maybe_covered", "not_deductible", "needs_input", "ready")
+_PAYEE_KEY_MAX = 200  # group_key holds at most 300 characters (0076)
+
+
+def _stale(message: str) -> ConflictError:
+    return ConflictError(message, constraint=CANDIDATE_STALE)
+
+
+# --- Reads -------------------------------------------------------------------------------
+
+
+def finder_lines(conn: Connection, start: date, end: date) -> list[FinderLine]:
+    """The confirmed allocations of every account booked from `start` to `end`, plus every
+    rental-account debit of any day (the payees of the flat, §6.1), a line marked as a
+    duplicate left out; with the account's current owners (a second query, once). Read for
+    the finder only: the purpose text reaches the rules, never a card or an event."""
+    a, t, acc = allocation_table.c, transaction_table.c, account_table.c
+    rows = conn.execute(
+        select(
+            a.id,
+            a.transaction_id,
+            a.amount,
+            a.category,
+            a.property_id,
+            a.document_id,
+            t.booking_date,
+            t.counterparty_name,
+            t.purpose,
+            t.counterparty_iban_hmac,
+            t.account_id,
+            acc.purpose.label("account_purpose"),
+            acc.kind.label("account_kind"),
+        )
+        .join(transaction_table, t.id == a.transaction_id)
+        .join(account_table, acc.id == t.account_id)
+        .where(
+            a.status == AllocationStatus.CONFIRMED.value,
+            t.excluded_as_duplicate_of.is_(None),
+            or_(
+                and_(t.booking_date >= start, t.booking_date <= end),
+                and_(acc.purpose == AccountPurpose.RENTAL.value, a.amount < 0),
+            ),
+        )
+        .order_by(t.booking_date, a.id)
+    ).all()
+    if not rows:
+        return []
+    o = ownership_table.c
+    owners: dict[UUID, list[UUID]] = {}
+    for account_id, owner_id in conn.execute(
+        select(o.account_id, o.owner_id).where(
+            o.account_id.in_({r.account_id for r in rows}), o.superseded_by.is_(None)
+        )
+    ):
+        owners.setdefault(account_id, []).append(owner_id)
+    return [
+        FinderLine(
+            allocation_id=r.id,
+            transaction_id=r.transaction_id,
+            account_purpose=AccountPurpose(r.account_purpose),
+            account_kind=r.account_kind,
+            owner_ids=sorted(owners.get(r.account_id, []), key=str),
+            property_id=r.property_id,
+            booking_date=r.booking_date,
+            amount=r.amount,
+            category=r.category,
+            payee=r.counterparty_name,
+            purpose=r.purpose,
+            iban_key=None if r.counterparty_iban_hmac is None else r.counterparty_iban_hmac.hex(),
+            document_id=r.document_id,
+        )
+        for r in rows
+    ]
+
+
+def stored_rows(conn: Connection, tax_year: int | None = None) -> dict[UUID, DeductionCandidate]:
+    """The current row (the one nothing supersedes) per candidate key, of one year or all."""
+    c = candidate_table.c
+    later = candidate_table.alias("later")
+    query = select(candidate_table).where(~exists().where(later.c.supersedes_id == c.id))
+    if tax_year is not None:
+        query = query.where(c.tax_year == tax_year)
+    return {
+        r.candidate_key: DeductionCandidate.model_validate(r._asdict()) for r in conn.execute(query)
+    }
+
+
+def _stored_one(conn: Connection, key: UUID) -> DeductionCandidate | None:
+    c = candidate_table.c
+    later = candidate_table.alias("later")
+    row = conn.execute(
+        select(candidate_table).where(
+            c.candidate_key == key, ~exists().where(later.c.supersedes_id == c.id)
+        )
+    ).one_or_none()
+    return None if row is None else DeductionCandidate.model_validate(row._asdict())
+
+
+@dataclass
+class Year:
+    """One year's candidates and what the decision rule reads, read once per request."""
+
+    tax_year: int
+    catalogue: DeductionCatalogue
+    lines: list[FinderLine]
+    found: list[Found]
+    facts: DecideFacts
+    by_key: dict[UUID, Found] = field(default_factory=dict)
+
+    def card(self, key: UUID) -> CandidateCard | None:
+        found = self.by_key.get(key)
+        return None if found is None else decide(found, self.catalogue, self.facts)
+
+
+def read_year(conn: Connection, tax_year: int, *, gde: Decimal | None = None) -> Year:
+    """The year's lines, candidates and facts. RuleError tax.no_rule_set before the first
+    catalogue or Anlage N rule set."""
+    from .questionnaire import _private_costs
+    from .return_inputs import household_rows, owner_facts
+
+    catalogue = registry.deductions(tax_year)
+    rs = rules_for(tax_year)
+    lines = finder_lines(conn, date(tax_year, 1, 1), date(tax_year, 12, 31))
+    found = find(tax_year, catalogue, lines)
+    facts = DecideFacts(
+        owner_facts=owner_facts(conn, tax_year),
+        household_rows=household_rows(conn),
+        private_costs=_private_costs(conn, tax_year),
+        tariff=registry.tariff(tax_year),
+        rs=rs,
+        rule_set=registry.rule_set_or_latest(tax_year),
+        stored=stored_rows(conn, tax_year),
+        gde=gde,
+    )
+    return Year(tax_year, catalogue, lines, found, facts, {f.key: f for f in found})
+
+
+def _sources(found: Found, lines: dict[UUID, FinderLine]) -> list[CandidateSource]:
+    return [
+        CandidateSource(
+            allocation_id=x.allocation_id,
+            booking_date=x.booking_date,
+            amount=x.amount,
+            payee=x.payee,
+        )
+        for x in (lines[i] for i in found.allocation_ids if i in lines)
+    ]
+
+
+@dataclass
+class _Estimate:
+    """The whole-return estimate's inputs, read once; `run` is pure."""
+
+    tax_year: int
+    profiles: list
+    owner_facts: list[OwnerReturnFacts]
+    household: list[ReturnInputFact]
+    properties: list[PropertyIncome]
+    progress: object
+    answers: list
+    reminders: list[str]
+
+    def run(
+        self,
+        owner_facts: Sequence[OwnerReturnFacts] | None = None,
+        household: Sequence[ReturnInputFact] | None = None,
+        properties: Sequence[PropertyIncome] | None = None,
+    ) -> ReturnEstimate:
+        return return_estimate(
+            self.tax_year,
+            self.profiles,
+            self.owner_facts if owner_facts is None else owner_facts,
+            self.household if household is None else household,
+            self.properties if properties is None else properties,
+            self.progress,  # type: ignore[arg-type]
+            self.answers,
+            registry.tariff(self.tax_year),
+            rules_for(self.tax_year),
+            reminders=self.reminders,
+        )
+
+
+def _estimate_inputs(conn: Connection, year: Year, today: date) -> _Estimate:
+    from .income_inputs import owner_profiles
+    from .questionnaire import current_answers, questionnaire_progress
+    from .return_inputs import property_results
+
+    answers = current_answers(conn, year.tax_year)
+    return _Estimate(
+        tax_year=year.tax_year,
+        profiles=owner_profiles(conn),
+        owner_facts=year.facts.owner_facts,
+        household=year.facts.household_rows,
+        properties=property_results(conn, year.tax_year, today),
+        progress=questionnaire_progress(conn, year.tax_year),
+        answers=answers,
+        reminders=reminders(answers, registry.questionnaire(year.tax_year)),
+    )
+
+
+def _effect(year: Year, est: _Estimate, base: ReturnEstimate, card: CandidateCard):
+    """The estimate's result without minus with the card's fact (positive: the household
+    pays that much less or gets that much more back), or None when the rules refuse."""
+    found = year.by_key[card.key]
+    kind = year.catalogue.kind(card.deduction_key)
+    value = (card.proposal or {}).get("value")
+    if not isinstance(value, dict):
+        return None
+    row = proposal_row(found, kind, year.facts, value, found.owner_id)
+    try:
+        if isinstance(row, TaxInputFact):
+            if card.amount is None:
+                return None
+            props = [
+                p.model_copy(update={"result": p.result - card.amount})
+                if p.property_id == row.property_id
+                else p
+                for p in est.properties
+            ]
+            with_it = est.run(properties=props)
+        elif isinstance(row, ReturnInputFact) and row.kind in HOUSEHOLD_KINDS:
+            with_it = est.run(household=[*est.household, row])
+        elif isinstance(row, ReturnInputFact):
+            with_it = est.run(
+                owner_facts=[
+                    _owner_with(f, row) if f.owner_id == row.owner_id else f
+                    for f in est.owner_facts
+                ]
+            )
+        else:
+            return None
+    except RuleError:
+        return None
+    return base.result - with_it.result
+
+
+def deduction_overview(conn: Connection, tax_year: int, *, today: date) -> DeductionOverview:
+    """GET /tax/{year}/deductions (§11): the year's candidates by group with their states,
+    the decided ones apart, the counts and the consent state. RuleError tax.no_rule_set
+    before the first catalogue or Anlage N rule set."""
+    year = read_year(conn, tax_year)
+    est: _Estimate | None = None
+    base: ReturnEstimate | None = None
+    if year.found:
+        est = _estimate_inputs(conn, year, today)
+        try:
+            base = est.run()
+        except RuleError:
+            base = None
+        if base is not None:
+            year.facts.gde = base.total_income  # the donation ceiling's base (§10b)
+    lines = {x.allocation_id: x for x in year.lines}
+    cards: list[CandidateCard] = []
+    for found in year.found:
+        card = decide(found, year.catalogue, year.facts)
+        if card.state == "covered":
+            continue
+        update: dict = {"sources": _sources(found, lines)}
+        if (
+            card.state == "ready"
+            and card.effect_code is None
+            and est is not None
+            and base is not None
+        ):
+            update["effect"] = _effect(year, est, base, card)
+        cards.append(card.model_copy(update=update))
+
+    order = {g: i for i, g in enumerate(GROUP_ORDER)}
+    shown = sorted(
+        (c for c in cards if c.state in _SHOWN_OPEN),
+        key=lambda c: (order.get(c.group, 99), -c.paid),
+    )
+    groups: dict[str, list[CandidateCard]] = {}
+    for card in shown:
+        groups.setdefault(card.group, []).append(card)
+    counts: dict[str, int] = {}
+    for card in cards:
+        counts[card.state] = counts.get(card.state, 0) + 1
+    allowed = private_ai_allowed(conn)
+    held, last = _held_back(conn, year, allowed)
+    return DeductionOverview(
+        tax_year=tax_year,
+        catalogue_version=year.catalogue.version,
+        reused_from=year.catalogue.reused_from,
+        groups=[CandidateGroup(group=g, cards=c) for g, c in groups.items()],  # type: ignore[arg-type]
+        confirmed=[c for c in cards if c.state in ("confirmed", "linked")],
+        dismissed=[c for c in cards if c.state == "dismissed"],
+        counts=counts,
+        open=sum(1 for c in cards if c.state in OPEN_STATES),
+        ai_private_active=allowed,
+        held_back=held,
+        last_scan_at=last,
+    )
+
+
+def _held_back(conn: Connection, year: Year, allowed: bool):
+    """(lines the model may not see while the switch is off, the last scan's time)."""
+    s = scan_table.c
+    version = year.catalogue.version
+    scanned = set(
+        conn.execute(
+            select(s.allocation_id).where(
+                s.catalogue_version == version, s.allocation_id.is_not(None)
+            )
+        ).scalars()
+    )
+    last = conn.execute(select(func.max(s.scanned_at))).scalar_one_or_none()
+    eligible = model_lines(year.tax_year, year.catalogue, year.lines, year.found)
+    waiting = sum(1 for x in eligible if x.allocation_id not in scanned)
+    return (0 if allowed else waiting), last
+
+
+def scan(ctx: CommandContext, tax_year: int) -> ScanAnswer:
+    """POST /tax/{year}/deductions/scan (§11): what the model flag would queue. The job is
+    phase 11 step 3; until then nothing is queued and nothing is written."""
+    year = read_year(ctx.conn, tax_year)
+    allowed = private_ai_allowed(ctx.conn)
+    held, _ = _held_back(ctx.conn, year, allowed)
+    return ScanAnswer(queued=0, held_back=held)
+
+
+# --- Writes ------------------------------------------------------------------------------
+
+
+def lock_workspace(ctx: CommandContext) -> None:
+    from .return_inputs import _lock_workspace
+
+    _lock_workspace(ctx.conn, ctx.workspace_id)
+
+
+def _subject(found: Found | DeductionCandidate) -> dict:
+    return {
+        "transaction_id": found.transaction_id,
+        "allocation_id": found.allocation_id,
+        "document_id": found.document_id,
+        "item_key": found.item_key,
+        "group_key": found.group_key,
+    }
+
+
+def _subject_name(row: dict) -> str:
+    if row["transaction_id"] is not None:
+        return "transaction"
+    if row["document_id"] is not None:
+        return "document"
+    return "group"
+
+
+_EVENTS = {
+    "open": EventType.DEDUCTION_REOPENED,
+    "confirmed": EventType.DEDUCTION_CONFIRMED,
+    "linked": EventType.DEDUCTION_LINKED,
+    "dismissed": EventType.DEDUCTION_DISMISSED,
+}
+
+
+def _record(
+    ctx: CommandContext,
+    *,
+    key: UUID,
+    tax_year: int,
+    deduction_key: str,
+    subject: dict,
+    found_by: str,
+    catalogue_version: str,
+    reason: dict,
+    status: str,
+    dismiss_reason: str | None = None,
+    dismissed_amount: Decimal | None = None,
+    return_input_id: UUID | None = None,
+    tax_input_id: UUID | None = None,
+) -> DeductionCandidate:
+    """One row superseding the candidate's current row (or its first), and its event."""
+    current = _stored_one(ctx.conn, key)
+    row = ctx.conn.execute(
+        insert(candidate_table)
+        .values(
+            workspace_id=ctx.workspace_id,
+            candidate_key=key,
+            tax_year=tax_year,
+            deduction_key=deduction_key,
+            **subject,
+            found_by=found_by,
+            catalogue_version=catalogue_version,
+            reason=reason,
+            status=status,
+            dismiss_reason=dismiss_reason,
+            dismissed_amount=dismissed_amount,
+            return_input_id=return_input_id,
+            tax_input_id=tax_input_id,
+            supersedes_id=None if current is None else current.id,
+            recorded_at=ctx.now,
+            recorded_by=user_id(ctx),
+        )
+        .returning(*candidate_table.c)
+    ).one()
+    stored = DeductionCandidate.model_validate(row._asdict())
+    append_event(
+        ctx,
+        _EVENTS[status],
+        stored.id,
+        DeductionRecorded(
+            candidate_key=key,
+            tax_year=tax_year,
+            deduction_key=deduction_key,
+            subject=_subject_name(subject),  # type: ignore[arg-type]
+            found_by=found_by,  # type: ignore[arg-type]
+            status=status,  # type: ignore[arg-type]
+            supersedes_id=stored.supersedes_id,
+            dismiss_reason=dismiss_reason,  # type: ignore[arg-type]
+            return_input_id=return_input_id,
+            tax_input_id=tax_input_id,
+        ),
+    )
+    return stored
+
+
+def _record_found(
+    ctx: CommandContext, year: Year, found: Found, status: str, **decision
+) -> DeductionCandidate:
+    return _record(
+        ctx,
+        key=found.key,
+        tax_year=found.tax_year,
+        deduction_key=found.deduction_key,
+        subject=_subject(found),
+        found_by=found.found_by,
+        catalogue_version=year.catalogue.version,
+        reason=dict(found.reason),
+        status=status,
+        **decision,
+    )
+
+
+def _find_year(ctx: CommandContext, key: UUID) -> Year:
+    """The year a candidate of `key` is found in now: its stored row's, else each year with a
+    catalogue up to this one, newest first (the key holds its year, but only as a hash).
+    409 deduction.candidate_stale when no year finds it."""
+    stored = _stored_one(ctx.conn, key)
+    if stored is not None:
+        years = [stored.tax_year]
+    else:
+        first = min(registry.deduction_years())
+        years = list(range(max(first, ctx.now.year), first - 1, -1))
+    for tax_year in years:
+        try:
+            year = read_year(ctx.conn, tax_year)
+        except RuleError:
+            continue
+        if key in year.by_key:
+            return year
+    raise _stale(f"no deduction candidate {key} is found now; reload the list")
+
+
+def _open_card(year: Year, key: UUID) -> CandidateCard:
+    card = year.card(key)
+    if card is None or card.state not in OPEN_STATES:
+        state = "gone" if card is None else card.state
+        raise _stale(f"the deduction candidate is {state} now; reload the list")
+    return card
+
+
+def check_from_candidate(
+    ctx: CommandContext, data: ReturnInputCreate | TaxInputCreate
+) -> tuple[Year, Found, ReturnInputCreate | TaxInputCreate]:
+    """Before a fact taken over from a card is written (§11), under the workspace lock the
+    caller holds: the candidate is found again in the body's year, open, and of this target.
+    Returns the year, the candidate and the body to write: for an insurer, the new item merged
+    into the owner's current other_insurance row of the year, superseding it (§10). 409
+    deduction.candidate_stale otherwise; nothing is written then."""
+    key = data.from_candidate
+    assert key is not None
+    try:
+        year = read_year(ctx.conn, data.tax_year)  # type: ignore[arg-type]
+    except RuleError:
+        raise _stale("the deduction candidate's year has no catalogue") from None
+    _open_card(year, key)
+    found = year.by_key[key]
+    kind = year.catalogue.kind(found.deduction_key)
+    target = kind.target
+    if isinstance(data, TaxInputCreate):
+        ok = target.table == "tax_input" and data.kind is TaxInputKind.PRIVATE_COST
+        ok = ok and (found.property_id is None or found.property_id == data.property_id)
+    else:
+        ok = target.table == "return_input" and data.kind == ReturnInputKind(target.kind)
+    if not ok:
+        raise _stale("the body is not the fact this deduction candidate becomes")
+    if isinstance(data, ReturnInputCreate) and data.kind is ReturnInputKind.OTHER_INSURANCE:
+        data = merge_insurance_body(year, data)
+    return year, found, data
+
+
+def merge_insurance_body(year: Year, data: ReturnInputCreate) -> ReturnInputCreate:
+    """§10: the posted item (the body's only item, naming the candidate) joins the owner's
+    current row of the year, which the new row supersedes."""
+    value = data.value
+    assert isinstance(value, OtherInsuranceFact)
+    if not value.items or len(value.items) != 1:
+        raise _stale("an insurer is taken over as one item")
+    item: InsuranceItem = value.items[0].model_copy(update={"candidate_id": data.from_candidate})
+    current = next(
+        (
+            r
+            for r in year.facts.return_rows()
+            if r.kind is ReturnInputKind.OTHER_INSURANCE
+            and r.owner_id == data.owner_id
+            and r.tax_year == data.tax_year
+        ),
+        None,
+    )
+    merged = merge_insurance(current, item)
+    return ReturnInputCreate.model_validate(
+        data.model_dump(mode="json")
+        | {
+            "value": merged.model_dump(mode="json"),
+            "supersedes_id": None if current is None else str(current.id),
+        }
+    )
+
+
+def record_confirmed(
+    ctx: CommandContext,
+    year: Year,
+    found: Found,
+    *,
+    return_input_id: UUID | None = None,
+    tax_input_id: UUID | None = None,
+) -> DeductionCandidate:
+    """After the fact is written, in the same transaction: the candidate's `confirmed` row."""
+    return _record_found(
+        ctx,
+        year,
+        found,
+        "confirmed",
+        return_input_id=return_input_id,
+        tax_input_id=tax_input_id,
+    )
+
+
+def link_candidate(ctx: CommandContext, key: UUID, body: LinkBody) -> CandidateCard:
+    """POST /deduction-candidates/{key}/link (§11): the candidate is a fact already there
+    (D679 (3) „Ja, ist schon drin“). The fact must be current, of the candidate's target and
+    year. No fact is written. 409 deduction.candidate_stale, 404 for an unknown fact."""
+    lock_workspace(ctx)
+    year = _find_year(ctx, key)
+    _open_card(year, key)
+    found = year.by_key[key]
+    target = year.catalogue.kind(found.deduction_key).target
+    if body.return_input_id is not None:
+        row = next((r for r in year.facts.return_rows() if r.id == body.return_input_id), None)
+        if row is None:
+            raise NotFoundError("return_input", body.return_input_id)
+        ok = target.table == "return_input" and row.kind == ReturnInputKind(target.kind)
+    else:
+        assert body.tax_input_id is not None
+        row = next((r for r in year.facts.private_costs if r.id == body.tax_input_id), None)
+        if row is None:
+            raise NotFoundError("tax_input", body.tax_input_id)
+        ok = target.table == "tax_input"
+    if not ok or row.tax_year != found.tax_year:
+        raise _stale("the fact is not of this deduction candidate's kind and year")
+    _record_found(
+        ctx,
+        year,
+        found,
+        "linked",
+        return_input_id=body.return_input_id,
+        tax_input_id=body.tax_input_id,
+    )
+    return _card_now(ctx, key)
+
+
+def dismiss_candidate(ctx: CommandContext, key: UUID, body: DismissBody) -> CandidateCard:
+    """POST /deduction-candidates/{key}/dismiss (§11): „Nicht absetzbar“ with a reason; it
+    never comes back on its own (D678). An open candidate only (a confirmed or linked one
+    ends with its fact). 409 deduction.candidate_stale."""
+    lock_workspace(ctx)
+    year = _find_year(ctx, key)
+    card = year.card(key)
+    if card is None or card.state in ("confirmed", "linked", "dismissed", "covered"):
+        raise _stale("the deduction candidate is not open; reload the list")
+    _record_found(ctx, year, year.by_key[key], "dismissed", dismiss_reason=body.reason)
+    return _card_now(ctx, key)
+
+
+def reopen_candidate(ctx: CommandContext, key: UUID) -> DeductionCandidate:
+    """POST /deduction-candidates/{key}/reopen (§11): a dismissed or linked candidate is open
+    again (a new `open` row). A dismissed D293 proposal returns whole. 409
+    deduction.candidate_stale when its current row is neither."""
+    lock_workspace(ctx)
+    stored = _stored_one(ctx.conn, key)
+    if stored is None or stored.status not in ("dismissed", "linked"):
+        raise _stale("only a dismissed or linked deduction candidate is reopened")
+    return _record(
+        ctx,
+        key=key,
+        tax_year=stored.tax_year,
+        deduction_key=stored.deduction_key,
+        subject=_subject(stored),
+        found_by=stored.found_by,
+        catalogue_version=stored.catalogue_version,
+        reason=dict(stored.reason),
+        status="open",
+    )
+
+
+def _card_now(ctx: CommandContext, key: UUID) -> CandidateCard:
+    card = _find_year(ctx, key).card(key)
+    assert card is not None
+    return card
+
+
+# --- D293's proposals (§9) ------------------------------------------------------------------
+
+
+def _booked_payee(payee: str | None) -> str:
+    return payee_key(payee)[:_PAYEE_KEY_MAX]
+
+
+def booked_key(tax_year: int, group: str, payee: str | None) -> tuple[UUID, str]:
+    """A dismissed D293 proposal's candidate key and group_key: its group and payee."""
+    group_key = f"booked:{group}:{_booked_payee(payee)}"
+    return candidate_key(tax_year, f"{BOOKED_PREFIX}{group}", group_key), group_key
+
+
+def booked_dismissals(conn: Connection, tax_year: int) -> dict[tuple[str, str], Decimal]:
+    """The dismissed amount per (group, payee key) of the year's D293 proposals."""
+    out: dict[tuple[str, str], Decimal] = {}
+    for row in stored_rows(conn, tax_year).values():
+        if row.deduction_key.startswith(BOOKED_PREFIX) and row.status == "dismissed":
+            assert row.group_key is not None
+            _, group, payee = row.group_key.split(":", 2)
+            out[(group, payee)] = row.dismissed_amount or ZERO
+    return out
+
+
+def apply_dismissals(
+    proposals: list[BookedProposal], dismissed: dict[tuple[str, str], Decimal]
+) -> list[BookedProposal]:
+    """D293's proposals less what was dismissed of them: a proposal returns with the part
+    above its dismissed amount only, and goes when nothing is above it (§9). The payload's
+    amount follows the difference where it carried it."""
+    if not dismissed:
+        return proposals
+    keys = [(str(p.group), _booked_payee(p.payee)) for p in proposals]
+    left = apply_booked_dismissals(
+        [(g, k, p.difference) for (g, k), p in zip(keys, proposals, strict=True)], dismissed
+    )
+    out = []
+    for p, (g, k), rest in zip(proposals, keys, left, strict=True):
+        if (g, k) not in dismissed:
+            out.append(p)
+            continue
+        if rest <= 0:
+            continue
+        payload = dict(p.payload)
+        value = dict(payload.get("value") or {})
+        if value.get("amount") == str(p.difference):
+            value["amount"] = str(rest)
+            payload["value"] = value
+        out.append(p.model_copy(update={"difference": rest, "payload": payload}))
+    return out
+
+
+def dismiss_booked(
+    ctx: CommandContext, tax_year: int, body: DismissBookedBody
+) -> DeductionCandidate:
+    """POST /tax/{year}/deductions/dismiss-booked (§11): a D293 proposal dismissed at the
+    difference its card showed; it returns only with the part above the dismissed sum. 409
+    deduction.candidate_stale when no current proposal has this group, payee and difference."""
+    from .return_inputs import booked_input_proposals
+
+    lock_workspace(ctx)
+    pk = _booked_payee(body.payee)
+    match = [
+        p
+        for p in booked_input_proposals(ctx.conn, tax_year)
+        if p.group == body.group and _booked_payee(p.payee) == pk and p.difference == body.amount
+    ]
+    if not match:
+        raise _stale("the proposal has changed or is gone; reload the guide")
+    key, group_key = booked_key(tax_year, body.group, body.payee)
+    current = _stored_one(ctx.conn, key)
+    before = (
+        current.dismissed_amount or ZERO
+        if current is not None and current.status == "dismissed"
+        else ZERO
+    )
+    return _record(
+        ctx,
+        key=key,
+        tax_year=tax_year,
+        deduction_key=f"{BOOKED_PREFIX}{body.group}",
+        subject={
+            "transaction_id": None,
+            "allocation_id": None,
+            "document_id": None,
+            "item_key": None,
+            "group_key": group_key,
+        },
+        found_by="rule",
+        catalogue_version=registry.deductions(tax_year).version,
+        reason={"code": "deduction.booked_proposal", "params": {"group": body.group}},
+        status="dismissed",
+        dismiss_reason=body.reason,
+        dismissed_amount=before + body.amount,
+    )
+
+
+__all__ = [
+    "CANDIDATE_STALE",
+    "apply_dismissals",
+    "booked_dismissals",
+    "check_from_candidate",
+    "deduction_overview",
+    "dismiss_booked",
+    "dismiss_candidate",
+    "insurance_item_current",
+    "link_candidate",
+    "record_confirmed",
+    "reopen_candidate",
+    "scan",
+]

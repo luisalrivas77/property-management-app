@@ -43,6 +43,7 @@ from .routes import (
     auth,
     bank_sync,
     crypto_refresh,
+    deductions,
     documents,
     exchange,
     health_figures,
@@ -108,6 +109,7 @@ ROUTE_MODULES = (
     wallet_cards,
     tax,
     tax_guide,  # phase 10 D290: /tax/{tax_year}/guide
+    deductions,  # phase 11: /tax/{tax_year}/deductions, /deduction-candidates/{key}/…
     year_end,  # phase 3 D329: /tax/year-end
     tax_inputs,
     tax_exports,

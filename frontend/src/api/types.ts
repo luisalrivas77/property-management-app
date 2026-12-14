@@ -4500,6 +4500,137 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tax/{tax_year}/deductions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Deductions Get
+         * @description The year's candidates by group with their state (maybe_covered, not_deductible,
+         *     needs_input, ready), the confirmed, linked and dismissed ones apart, the counts per state
+         *     and whether the model may look at private lines (`ai_private_active`, `held_back`). Each
+         *     card carries the create body „Übernehmen“ posts, the room left under its cap and, when
+         *     ready, the estimate's change (`effect`). 422 tax.no_rule_set before the first catalogue.
+         */
+        get: operations["deductions_get_api_tax__tax_year__deductions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tax/{tax_year}/deductions/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deductions Scan
+         * @description Asks the model to look at the private lines not yet seen (§6.2). Until phase 11 step 3
+         *     builds the job nothing is queued; `held_back` counts the lines the switch „Private Konten
+         *     mit KI zuordnen“ keeps from the model while it is off.
+         */
+        post: operations["deductions_scan_api_tax__tax_year__deductions_scan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tax/{tax_year}/deductions/dismiss-booked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deductions Dismiss Booked
+         * @description A proposal from the bookings (phase 10 D293) dismissed at the difference its card
+         *     showed: it returns only with the part above it. 409 deduction.candidate_stale when no
+         *     current proposal has this group, payee and difference.
+         */
+        post: operations["deductions_dismiss_booked_api_tax__tax_year__deductions_dismiss_booked_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deduction-candidates/{key}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deduction Link
+         * @description „Ja, ist schon drin“: the candidate is the named current fact; nothing else is
+         *     written. 409 deduction.candidate_stale (not open, or the fact is of another kind or
+         *     year); 404 for an unknown fact.
+         */
+        post: operations["deduction_link_api_deduction_candidates__key__link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deduction-candidates/{key}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deduction Dismiss
+         * @description „Nicht absetzbar“ with its reason; the candidate does not come back on its own. 409
+         *     deduction.candidate_stale when it is not open.
+         */
+        post: operations["deduction_dismiss_api_deduction_candidates__key__dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deduction-candidates/{key}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deduction Reopen
+         * @description A dismissed or linked candidate open again. 409 deduction.candidate_stale otherwise.
+         */
+        post: operations["deduction_reopen_api_deduction_candidates__key__reopen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tax/year-end": {
         parameters: {
             query?: never;
@@ -8102,6 +8233,126 @@ export interface components {
             /** Deductible */
             deductible: string;
         };
+        /** CandidateCard */
+        CandidateCard: {
+            /**
+             * Key
+             * Format: uuid
+             */
+            key: string;
+            /** Deduction Key */
+            deduction_key: string;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "arbeit" | "haushalt" | "spenden" | "versicherung" | "kinder" | "vermietung";
+            /** Tax Year */
+            tax_year: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "covered" | "maybe_covered" | "not_deductible" | "needs_input" | "ready" | "confirmed" | "linked" | "dismissed";
+            /** State Code */
+            state_code?: string | null;
+            /** State Params */
+            state_params?: {
+                [key: string]: string;
+            };
+            /**
+             * Found By
+             * @default rule
+             * @enum {string}
+             */
+            found_by: "rule" | "model";
+            /** Reason */
+            reason?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Question De */
+            question_de?: string | null;
+            /** Question En */
+            question_en?: string | null;
+            /** Needs */
+            needs?: string[];
+            /** Missing */
+            missing?: string[];
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "return_input" | "tax_input" | "rebook";
+            /** Proposal */
+            proposal?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Payee */
+            payee?: string | null;
+            /** Paid */
+            paid: string;
+            /** Amount */
+            amount?: string | null;
+            /** Line Key */
+            line_key?: string | null;
+            room_left?: components["schemas"]["RoomLeft"] | null;
+            /** Effect */
+            effect?: string | null;
+            /** Effect Code */
+            effect_code?: ("deduction.below_allowance" | "deduction.cap_full") | null;
+            /** Effect Params */
+            effect_params?: {
+                [key: string]: string;
+            };
+            /** Maybe Covered By */
+            maybe_covered_by?: string[];
+            /** Sources */
+            sources?: components["schemas"]["CandidateSource"][];
+            /** Document Ids */
+            document_ids?: string[];
+            /**
+             * Status
+             * @default open
+             * @enum {string}
+             */
+            status: "open" | "confirmed" | "linked" | "dismissed";
+            /** Dismiss Reason */
+            dismiss_reason?: ("private" | "reimbursed" | "already_claimed" | "not_ours" | "other") | null;
+            /** Return Input Id */
+            return_input_id?: string | null;
+            /** Tax Input Id */
+            tax_input_id?: string | null;
+        };
+        /** CandidateGroup */
+        CandidateGroup: {
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "arbeit" | "haushalt" | "spenden" | "versicherung" | "kinder" | "vermietung";
+            /** Cards */
+            cards: components["schemas"]["CandidateCard"][];
+        };
+        /**
+         * CandidateSource
+         * @description A payment behind a candidate: date, amount and payee, never the purpose text.
+         */
+        CandidateSource: {
+            /**
+             * Allocation Id
+             * Format: uuid
+             */
+            allocation_id: string;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Amount */
+            amount: string;
+            /** Payee */
+            payee?: string | null;
+        };
         /**
          * CardLoan
          * @description A loan of the property: its Restschuld on `as_of` (as services.loans.loan_summary
@@ -9435,6 +9686,111 @@ export interface components {
             /** Balances */
             balances: components["schemas"]["HoldingBalance"][];
         };
+        /**
+         * DeductionCandidate
+         * @description One row of `deduction_candidate`: a found candidate (`open`) or a decision on it.
+         *     Rows are never changed; a decision supersedes the candidate's current row. The subject
+         *     is exactly one of: a bank line (`transaction_id`, with the allocation it was decided on),
+         *     a document (with `item_key` for a class of an own-home statement), or a group
+         *     (`group_key`: a D293 group and payee, a telecom year, an insurer's year).
+         */
+        DeductionCandidate: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /**
+             * Candidate Key
+             * Format: uuid
+             */
+            candidate_key: string;
+            /** Tax Year */
+            tax_year: number;
+            /** Deduction Key */
+            deduction_key: string;
+            /** Allocation Id */
+            allocation_id?: string | null;
+            /** Transaction Id */
+            transaction_id?: string | null;
+            /** Document Id */
+            document_id?: string | null;
+            /** Item Key */
+            item_key?: string | null;
+            /** Group Key */
+            group_key?: string | null;
+            /**
+             * Found By
+             * @enum {string}
+             */
+            found_by: "rule" | "model";
+            /** Catalogue Version */
+            catalogue_version: string;
+            /** Reason */
+            reason?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "confirmed" | "linked" | "dismissed";
+            /** Dismiss Reason */
+            dismiss_reason?: ("private" | "reimbursed" | "already_claimed" | "not_ours" | "other") | null;
+            /** Dismissed Amount */
+            dismissed_amount?: string | null;
+            /** Return Input Id */
+            return_input_id?: string | null;
+            /** Tax Input Id */
+            tax_input_id?: string | null;
+            /** Supersedes Id */
+            supersedes_id?: string | null;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Recorded By */
+            recorded_by?: string | null;
+        };
+        /** DeductionOverview */
+        DeductionOverview: {
+            /** Tax Year */
+            tax_year: number;
+            /** Catalogue Version */
+            catalogue_version: string;
+            /** Reused From */
+            reused_from?: number | null;
+            /** Groups */
+            groups?: components["schemas"]["CandidateGroup"][];
+            /** Confirmed */
+            confirmed?: components["schemas"]["CandidateCard"][];
+            /** Dismissed */
+            dismissed?: components["schemas"]["CandidateCard"][];
+            /** Counts */
+            counts?: {
+                [key: string]: number;
+            };
+            /**
+             * Open
+             * @default 0
+             */
+            open: number;
+            /** Ai Private Active */
+            ai_private_active: boolean;
+            /**
+             * Held Back
+             * @default 0
+             */
+            held_back: number;
+            /** Last Scan At */
+            last_scan_at?: string | null;
+        };
         /** DeductionsOverride */
         DeductionsOverride: {
             /** Amount */
@@ -9644,6 +10000,36 @@ export interface components {
             new_date?: string | null;
             /** Principal */
             principal?: string | null;
+        };
+        /** DismissBody */
+        DismissBody: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "private" | "reimbursed" | "already_claimed" | "not_ours" | "other";
+        };
+        /**
+         * DismissBookedBody
+         * @description POST /tax/{year}/deductions/dismiss-booked: a D293 proposal dismissed as it stands
+         *     (`group`, its `payee` as the card showed it, `amount` its difference).
+         */
+        DismissBookedBody: {
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "benefit" | "donation" | "childcare" | "household_services";
+            /** Payee */
+            payee?: string | null;
+            /** Amount */
+            amount: string;
+            /**
+             * Reason
+             * @default other
+             * @enum {string}
+             */
+            reason: "private" | "reimbursed" | "already_claimed" | "not_ours" | "other";
         };
         /**
          * DistributionNoteExtraction
@@ -14799,15 +15185,6 @@ export interface components {
             basis_additions?: components["schemas"]["BasisAddition"][];
             /** Warnings */
             warnings?: components["schemas"]["DraftWarning"][];
-        };
-        /** LinkBody */
-        LinkBody: {
-            target_type: components["schemas"]["LinkTarget"];
-            /**
-             * Target Id
-             * Format: uuid
-             */
-            target_id: string;
         };
         /**
          * LinkTarget
@@ -20137,6 +20514,24 @@ export interface components {
              */
             in_transaction_id: string;
         };
+        /**
+         * RoomLeft
+         * @description The room under the kind's cap after the candidate (§8.3), in the cap's own unit:
+         *     `credit` for §35a (the tax credit), `deduction` for a deduction cap.
+         */
+        RoomLeft: {
+            /** Cap */
+            cap: string;
+            /** Rate */
+            rate?: string | null;
+            /** Left */
+            left: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "credit" | "deduction" | "monthly";
+        };
         /** RoomRent */
         RoomRent: {
             /**
@@ -20436,6 +20831,17 @@ export interface components {
              * @default false
              */
             one_offs_left_out: boolean;
+        };
+        /**
+         * ScanAnswer
+         * @description POST /tax/{year}/deductions/scan: the lines queued for the model and those held back
+         *     while „Private Konten mit KI zuordnen“ is off (§7).
+         */
+        ScanAnswer: {
+            /** Queued */
+            queued: number;
+            /** Held Back */
+            held_back: number;
         };
         /** Scenario */
         Scenario: {
@@ -24345,6 +24751,22 @@ export interface components {
             /** Quote */
             quote: string;
         };
+        /** LinkBody */
+        hausbuch__schemas__api__LinkBody: {
+            target_type: components["schemas"]["LinkTarget"];
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+        };
+        /** LinkBody */
+        hausbuch__schemas__deductions__LinkBody: {
+            /** Return Input Id */
+            return_input_id?: string | null;
+            /** Tax Input Id */
+            tax_input_id?: string | null;
+        };
         /**
          * SourceRef
          * @description What a figure came from (principle 2). `rule` is the rule set and `tariff` the income
@@ -27286,7 +27708,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["LinkBody"];
+                "application/json": components["schemas"]["hausbuch__schemas__api__LinkBody"];
             };
         };
         responses: {
@@ -32637,6 +33059,204 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FieldHelp"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deductions_get_api_tax__tax_year__deductions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tax_year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionOverview"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deductions_scan_api_tax__tax_year__deductions_scan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tax_year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanAnswer"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deductions_dismiss_booked_api_tax__tax_year__deductions_dismiss_booked_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tax_year: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissBookedBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionCandidate"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deduction_link_api_deduction_candidates__key__link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["hausbuch__schemas__deductions__LinkBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateCard"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deduction_dismiss_api_deduction_candidates__key__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateCard"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deduction_reopen_api_deduction_candidates__key__reopen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionCandidate"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

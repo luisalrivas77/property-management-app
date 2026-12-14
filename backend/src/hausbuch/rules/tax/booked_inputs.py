@@ -70,9 +70,11 @@ rules/matching.payee from the counterparty name, so two spellings of one payee a
   A Nebenkostenabrechnung's row covers no payment of the household's own, labelled or not.
 
 These three are not `blocking`: an amount the person lowers (meals at the Kita) or a labour
-share below its bill would otherwise stay open for ever, since the rule reads only
-return_input rows and nothing stores a dismissal. A benefit is blocking, as its
-to-do was.
+share below its bill would otherwise stay open for ever, since this rule reads only
+return_input rows. Since phase 11 (§9) a proposal can be dismissed on Steuern: the service
+stores it in `deduction_candidate` and takes it off this rule's answer afterwards
+(services/deductions.apply_dismissals; it returns with the part above the dismissed sum),
+so this rule stays pure and unchanged. A benefit is blocking, as its to-do was.
 """
 
 import re

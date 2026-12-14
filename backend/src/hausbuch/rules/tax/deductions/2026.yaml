@@ -208,7 +208,8 @@ kinds:
       preset: {service_class: handwerker, paid_to_account: true, source: own_invoice}
     scope: household
     signals:
-      - {payee_words: [schornsteinfeger, kaminkehrer]}
+      # A word matches at a word's start only; German compounds need their own entry.
+      - {payee_words: [schornsteinfeger, bezirksschornsteinfeger, kaminkehrer]}
       - codes: [hh_housing, hh_home]
         payee_words: [maler, sanitär, installateur, elektroinstallation, heizungsbau, dachdecker, fliesenleger, tischlerei, schreinerei, schlüsseldienst]
     model_flag: true
@@ -220,6 +221,7 @@ kinds:
     form: {form: haushaltsnahe, line_key: null}
     statement_words:
       - {word: schornsteinfeger, labour_only: true, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
+      - {word: bezirksschornsteinfeger, labour_only: true, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
       - {word: kaminkehrer, labour_only: true, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
       - {word: aufzug, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}
       - {word: wartung, source: "UNVERIFIED: BMF 9.11.2016 Anlage 1 not reachable 14 Dec 2026"}

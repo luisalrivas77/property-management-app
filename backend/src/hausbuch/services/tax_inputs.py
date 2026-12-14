@@ -238,6 +238,15 @@ def create_tax_input(ctx: CommandContext, property_id: UUID, data: TaxInputCreat
         raise RuleViolationError(
             [TAX_INPUT_SCOPE_INVALID], "the body names another property than the path"
         )
+    candidate = None
+    if data.from_candidate is not None:
+        # Phase 11 §11: the workspace lock first (the order every deduction write takes),
+        # then the candidate must still be open and of this property.
+        from .deductions import check_from_candidate, lock_workspace
+
+        lock_workspace(ctx)
+        year, found, _ = check_from_candidate(ctx, data)
+        candidate = (year, found)
     prop = _lock_property(ctx.conn, property_id)
     allocation = _check_scope(ctx.conn, prop, data)
     _check_useful_life(prop, data)
@@ -302,6 +311,10 @@ def create_tax_input(ctx: CommandContext, property_id: UUID, data: TaxInputCreat
         enqueue.enqueue_rematch_on_evidence(
             ctx.conn, workspace_id=ctx.workspace_id, document_id=created.document_id
         )
+    if candidate is not None:
+        from .deductions import record_confirmed
+
+        record_confirmed(ctx, *candidate, tax_input_id=created.id)
     return created
 
 

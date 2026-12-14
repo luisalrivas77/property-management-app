@@ -495,6 +495,7 @@ class DismissBookedBody(Schema):
     group: BookedGroup
     payee: str | None = Field(default=None, max_length=120)
     amount: NonNegativeMoney
+    reason: DismissReason = "other"
 
 
 class ScanAnswer(Schema):
