@@ -51,6 +51,7 @@ TEST_NUMBERS: dict[str, str] = {
     "{IDNR_A}": make_test_idnr("0123456779"),
     "{IDNR_B}": make_test_idnr("0234567889"),
     "{IDNR_C}": make_test_idnr("0345678991"),
+    "{IDNR_P}": make_test_idnr("0456789124"),  # a supported person (step 2c)
     "{STNR}": TEST_TAX_NUMBER,
 }
 

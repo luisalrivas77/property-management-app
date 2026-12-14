@@ -307,6 +307,8 @@ class BlockerYear(Schema):
         default_factory=dict
     )
     job_move_recorded: dict[Literal["A", "B"], bool] = Field(default_factory=dict)
+    # D707 (7'): the supported persons typed for the year (Anlage Unterhalt, step 2c)
+    supported_persons: int = Field(default=0, ge=0)
     draft_findings: list[FixtureFinding] = Field(default_factory=list)
     unanswered: list[str] = Field(default_factory=list)
     # proposed by the app (property.holiday_flat „Nein“ for long-term leases), not confirmed
