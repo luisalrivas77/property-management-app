@@ -1035,3 +1035,60 @@ class ElsterBuild(Schema):
 
     values: ElsterReturnValues | None
     issues: list[ElsterIssue] = Field(default_factory=list)
+
+
+# --- The check before sending (§9, rules/tax/elster/blockers.py, elster_blockers.yaml) ----
+
+
+class HeldDisposal(Schema):
+    """A coin or a property: the day it was bought (a property: the purchase contract) and the
+    day it was sold, swapped or spent (a property: the sale contract)."""
+
+    bought_on: date
+    sold_on: date
+
+
+class CapitalIncome(Schema):
+    """A distribution, sale or interest on a depot or an exchange in the year, and whether
+    capital-income tax was booked for that account in the year."""
+
+    kind: Literal["distribution", "sale", "interest"]
+    account_id: UUID | None = None
+    tax_withheld: bool
+
+
+class ElsterCheckInputs(Schema):
+    """What the check before sending reads (§9), as the service gathers it once: the year's
+    facts as the blocking rules need them, the builder's gaps and the send state."""
+
+    tax_year: TaxYear
+    today: date
+    purpose: Literal["send", "test_send"] = "send"
+    pay: dict[Literal["A", "B"], Literal["certificate", "payslip", "expected", "none"]]
+    crypto_disposals: list[HeldDisposal] = Field(default_factory=list)
+    crypto_rewards: list[date] = Field(default_factory=list)  # staking, lending, airdrops
+    capital: list[CapitalIncome] = Field(default_factory=list)
+    properties_sold: list[HeldDisposal] = Field(default_factory=list)
+    # confirmed answers by key (a property question: „yes“ for any property counts)
+    answers: dict[str, Literal["yes", "no", "not_applicable"]] = Field(default_factory=dict)
+    # unanswered, or only proposed by the app and not confirmed
+    open_questions: list[str] = Field(default_factory=list)
+    waivers: list[WaiverKey] = Field(default_factory=list)
+    # an other_expense row of class job_move is recorded for the year (D703, Anlage N)
+    job_move_recorded: bool = False
+    mapping_status: Literal["provisional", "final"]
+    rule_files_provisional: bool = False
+    insurance: dict[Literal["A", "B"], Literal["statutory", "private"]] = Field(
+        default_factory=dict
+    )
+    deduction_proposals_open: int = Field(default=0, ge=0)
+    beleg_differs_kept: bool = False
+    refund_changed: bool = False
+    build_issues: list[ElsterIssue] = Field(default_factory=list)  # the builder's to-dos
+    live: bool
+    library_beta: bool
+    certificate_valid: bool
+    notices_seen: bool
+    other_owner_confirmed: bool
+    already_sent: bool
+    outcome_unknown: bool = False
