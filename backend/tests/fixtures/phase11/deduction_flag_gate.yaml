@@ -4,8 +4,14 @@
 # a line is sent at most once per catalogue version; an answer is dropped when its kind is not
 # a model_flag kind of the catalogue, when its cited_text is not a substring of the line
 # (rules/quote_check.py), or when its confidence is under flag_min_confidence (0.6 in 2026);
-# an amount or any other unknown key in an answer is ignored. Invented payees only. Until step
-# 3 only the shape is checked.
+# an amount or any other unknown key in an answer is ignored. Invented payees only.
+#
+# Added 14 Dec 2026 (step 3 review): a bank transaction goes whole or not at all (the texts
+# sent are the transaction's): not when one of its private parts is in a never code or code
+# found a candidate in one of its parts; a part below min_amount, a credit part or a D293/D401
+# part blocks nothing. hh_pregnancy_birth is a never code (health). A cited_text shorter than
+# 4 characters is no quote. A reason naming an amount, a percentage or a currency keeps the
+# flag and loses the model's text (the card shows the catalogue's own wording).
 
 defaults: &accounts
   - {id: giro, owners: [A]}
@@ -85,3 +91,55 @@ cases:
       - {line: 1, kind: work_equipment, cited_text: Fachbuch, reason_de: "Vielleicht ein Fachbuch.", confidence: "0.4"}
     expect_sent: [l1]
     expect_stored: []
+
+  - name: pregnancy_birth_line_never_sent
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: giro, booked_on: 2026-03-02, amount: "-89.00", category: hh_pregnancy_birth, payee: Hebammenpraxis Beispiel, purpose: Kurs Rückbildung}
+    expect_sent: []
+
+  - name: split_with_a_never_code_part_not_sent
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, tx: t1, account: giro, booked_on: 2026-03-10, amount: "-60.00", category: hh_doctor, payee: Praxis Beispiel, purpose: Rechnung 5 Behandlung und Attest}
+        - {id: l2, tx: t1, account: giro, booked_on: 2026-03-10, amount: "-30.00", category: hh_other, payee: Praxis Beispiel, purpose: Rechnung 5 Behandlung und Attest}
+    expect_sent: []
+
+  - name: split_with_a_part_code_found_not_sent
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, tx: t1, account: giro, booked_on: 2026-03-09, amount: "-120.00", category: hh_electronics, payee: Versand Beispiel, purpose: Bestellung 9 Monitor Fachbuch}
+        - {id: l2, tx: t1, account: giro, booked_on: 2026-03-09, amount: "-30.00", category: hh_books_media, payee: Versand Beispiel, purpose: Bestellung 9 Monitor Fachbuch}
+    expect_sent: []
+
+  - name: split_with_a_small_part_is_sent
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, tx: t1, account: giro, booked_on: 2026-03-11, amount: "-24.00", category: hh_online_shopping, payee: Versand Beispiel, purpose: Bestellung 12 Fachbuch}
+        - {id: l2, tx: t1, account: giro, booked_on: 2026-03-11, amount: "-4.90", category: hh_other, payee: Versand Beispiel, purpose: Bestellung 12 Fachbuch}
+    expect_sent: [l1]
+
+  - name: short_quote_dropped
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: giro, booked_on: 2026-03-02, amount: "-34.90", category: hh_online_shopping, payee: Versandhaus Beispiel, purpose: Fachbuch Steuerrecht}
+    answers:
+      - {line: 1, kind: work_equipment, cited_text: "Fac", reason_de: "Ein Fachbuch.", confidence: "0.9"}
+    expect_sent: [l1]
+    expect_stored: []
+
+  - name: figure_in_reason_keeps_the_flag_without_its_text
+    world:
+      accounts: *accounts
+      lines:
+        - {id: l1, account: giro, booked_on: 2026-03-02, amount: "-34.90", category: hh_online_shopping, payee: Versandhaus Beispiel, purpose: Fachbuch Steuerrecht}
+    answers:
+      - {line: 1, kind: work_equipment, cited_text: Fachbuch, reason_de: "Fachbuch 34,90 EUR, davon 100 % absetzbar.", confidence: "0.9"}
+    expect_sent: [l1]
+    expect_stored:
+      - {line: l1, kind: work_equipment, found_by: model, reason: {cited_text: Fachbuch, confidence: "0.9"}}

@@ -93,6 +93,8 @@ never_codes:
   - hh_pharmacy
   - hh_doctor
   - hh_dental_optical
+  # Added 14 Dec 2026 (step 3 review): pregnancy and birth are health data, like the others.
+  - hh_pregnancy_birth
 
 # Positions of an own home's statement that never count (§5): waste, water, property tax,
 # insurance, administration, heating fuel, the reserve, electricity.
