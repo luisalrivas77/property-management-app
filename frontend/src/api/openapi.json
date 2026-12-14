@@ -24788,6 +24788,27 @@
             "title": "Held Back",
             "default": 0
           },
+          "held_back_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "consent_off",
+                  "provider_not_evaluated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Held Back Reason"
+          },
+          "unreadable": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Unreadable",
+            "default": 0
+          },
           "last_scan_at": {
             "anyOf": [
               {
@@ -54135,6 +54156,21 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Held Back"
+          },
+          "held_back_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "consent_off",
+                  "provider_not_evaluated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Held Back Reason"
           }
         },
         "additionalProperties": false,
@@ -54144,7 +54180,7 @@
           "held_back"
         ],
         "title": "ScanAnswer",
-        "description": "POST /tax/{year}/deductions/scan: the lines queued for the model and those held back\nwhile „Private Konten mit KI zuordnen“ is off (§7)."
+        "description": "POST /tax/{year}/deductions/scan: the lines queued for the model and those held back\nwhile „Private Konten mit KI zuordnen“ is off or the provider has no recorded flag eval\n(§7, D684 amended)."
       },
       "Scenario": {
         "properties": {

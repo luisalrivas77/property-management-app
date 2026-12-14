@@ -9791,6 +9791,13 @@ export interface components {
              * @default 0
              */
             held_back: number;
+            /** Held Back Reason */
+            held_back_reason?: ("consent_off" | "provider_not_evaluated") | null;
+            /**
+             * Unreadable
+             * @default 0
+             */
+            unreadable: number;
             /** Last Scan At */
             last_scan_at?: string | null;
         };
@@ -20877,13 +20884,16 @@ export interface components {
         /**
          * ScanAnswer
          * @description POST /tax/{year}/deductions/scan: the lines queued for the model and those held back
-         *     while „Private Konten mit KI zuordnen“ is off (§7).
+         *     while „Private Konten mit KI zuordnen“ is off or the provider has no recorded flag eval
+         *     (§7, D684 amended).
          */
         ScanAnswer: {
             /** Queued */
             queued: number;
             /** Held Back */
             held_back: number;
+            /** Held Back Reason */
+            held_back_reason?: ("consent_off" | "provider_not_evaluated") | null;
         };
         /** Scenario */
         Scenario: {
