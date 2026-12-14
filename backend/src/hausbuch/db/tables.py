@@ -1485,6 +1485,20 @@ deduction_scan = Table(
     _uuid("document_id", nullable=True),
     _text("catalogue_version"),
     _timestamp("scanned_at"),
+    # Phase 11 step 3 review (migration 0078, D684 amended): read or unreadable
+    _text("outcome", server_default=text("'read'::text")),
+)
+
+deduction_scan_attempt = Table(
+    "deduction_scan_attempt",
+    metadata,
+    _id(),
+    _workspace_id(),
+    _uuid("transaction_id"),
+    _text("catalogue_version"),
+    _text("reason"),
+    _uuid("ai_call_id", nullable=True),
+    _timestamp("attempted_at"),
 )
 
 # --- Phase 12: filing through ERiC (migration 0077, docs/phases/phase-12.md §8) ----------
