@@ -107,7 +107,7 @@ jobs:
           docker rm "$id" > /dev/null
           head -1 "$RUNNER_TEMP/eric/MANIFEST"
 
-      - name: Validate the synthetic returns with ERiC
+      - name: Validate the synthetic returns with ERiC (the spike's and the builder's)
         env:
           HAUSBUCH_ERIC_HOME: ${{ runner.temp }}/eric/lib
           HAUSBUCH_ELSTER_HERSTELLER_ID: ${{ secrets.ELSTER_HERSTELLER_ID }}
@@ -119,6 +119,7 @@ jobs:
           fi
           uv run hausbuch elster-spike validate --case all --year 2026
           uv run hausbuch elster-spike validate --case joint-base --year 2025
+          uv run hausbuch elster-validate --fixture all --year 2026
 
       - name: Remove ERiC
         if: always()
