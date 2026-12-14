@@ -132,3 +132,19 @@ def test_an_identity_sealed_under_another_key_does_not_open(world):
     with workspace_transaction(world.engine, world.ws) as conn:
         assert current_identities(conn, SETTINGS)[("owner", a.id)][1].first_name == "Ada"
         assert current_identities(conn, OTHER) == {}
+
+
+def test_the_letting_proposal_is_one_quick_read(world):
+    from hausbuch.services.questionnaire import long_term_let, questionnaire_view
+
+    _owner(world, "Person A")
+    with workspace_transaction(world.engine, world.ws) as conn:
+        questionnaire_view(conn, 2026)  # the year's files load once per process
+        started = time.perf_counter()
+        assert long_term_let(conn, 2026) == []
+        lets = time.perf_counter() - started
+        started = time.perf_counter()
+        questionnaire_view(conn, 2026)
+        view = time.perf_counter() - started
+    print(f"long_term_let {lets * 1000:.1f} ms, questionnaire_view {view * 1000:.0f} ms")
+    assert lets < 0.1
