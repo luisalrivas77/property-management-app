@@ -127,6 +127,8 @@ RETURN_INPUT_SCOPE_INVALID = "return_input.scope_invalid"  # the kind's scope is
 RETURN_INPUT_NOT_CURRENT = "return_input.not_current"  # supersedes a superseded/withdrawn row
 RETURN_INPUT_WORK_ROOM_CONFLICT = "return_input.work_room_conflict"  # D106, 12-month room
 RETURN_INPUT_CARRIED_FROM_INVALID = "return_input.carried_from_invalid"  # D110
+# phase 12 D707 (review of step 2c): a supported person withdrawn while payments name them
+RETURN_INPUT_PERSON_HAS_PAYMENTS = "return_input.person_has_payments"
 QUESTIONNAIRE_SCOPE_INVALID = "questionnaire.scope_invalid"
 QUESTIONNAIRE_UNKNOWN_KEY = "questionnaire.unknown_key"  # not in the year's file
 QUESTIONNAIRE_NOT_CURRENT = "questionnaire.not_current"

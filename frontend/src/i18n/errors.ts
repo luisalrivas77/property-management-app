@@ -237,6 +237,8 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
   "return_input.work_room_conflict":
     "A home study that is the centre of the work all year rules out the home-office daily flat rate. Remove the home-office days first, or give fewer than 12 months.",
   "return_input.carried_from_invalid": "This entry cannot be carried over from the previous year.",
+  "return_input.person_has_payments":
+    "Maintenance payments to this person are still recorded for this year. Please withdraw the payments first.",
   "anlage_n.no_pay":
     "No pay is recorded for this year yet (Lohnsteuerbescheinigung, payslip or expected gross pay).",
   "anlage_n.no_pay_declared":

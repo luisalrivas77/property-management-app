@@ -29,6 +29,7 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from hausbuch.rules.tax.elster import convert
+from hausbuch.rules.tax.rounding import whole_euros
 from hausbuch.schemas.elster import (
     ChildFiling,
     DerivedValue,
@@ -487,8 +488,9 @@ class _Builder:
         if value is None or row_id is None:
             return _Found()
         ref = [ElsterSourceRef(kind="filer_identity", id=row_id)]
-        if isinstance(value, list):  # a contributor's name and address, by position (D707)
-            return _Found(rows=[(v, ref) for v in value], many=True)
+        if isinstance(value, dict):  # the contributors' names of the year (D707 fix 6)
+            names = value.get(self.inputs.tax_year, [])
+            return _Found(rows=[(v, ref) for v in names], many=True)
         return _Found(rows=[(value, ref)])
 
     def anlage_n(self, path: str, scope: _Scope) -> _Found:
@@ -1257,6 +1259,108 @@ class _Builder:
             return
         for f in fields:
             self.value_field(f, _Scope())
+        row = rows[0]
+        v: MaintenanceMeansFact = row.value  # type: ignore[assignment]
+        p = self.inputs.means_proposal
+        if v.allocation_ids or p is not None:  # D707 fix 4: the booked lines changed
+            current = p is not None and (
+                set(v.allocation_ids) == set(p.allocation_ids)
+                and v.tax_paid == p.tax_paid
+                and v.tax_refunded == p.tax_refunded
+            )
+            if not current:
+                proposal = (
+                    {
+                        "proposed_paid": f"{p.tax_paid:.2f}",
+                        "proposed_refunded": f"{p.tax_refunded:.2f}",
+                    }
+                    if p is not None
+                    else {}
+                )
+                self.issue(
+                    "elster.gap",
+                    {
+                        "form": "ESt1A_U",
+                        "key": "household.maintenance_means",
+                        "reason": "booked_lines_changed",
+                        **proposal,
+                    },
+                    [row.id, *(p.allocation_ids if p is not None else ())],
+                )
+        amount = next((f for f in fields if f.key == "maintenance.tax_free_amount"), None)
+        if (
+            amount is not None
+            and v.tax_free_amount is not None
+            and whole_euros(v.tax_free_amount, amount.rounding or "none") == 0
+        ):  # rule 61: the label would stand alone
+            self._drop({"maintenance.tax_free_label", "maintenance.tax_free_amount"})
+            self.issue(
+                "elster.gap",
+                {
+                    "form": "ESt1A_U",
+                    "key": "maintenance.tax_free_amount",
+                    "reason": "rounds_to_zero",
+                },
+                [row.id],
+            )
+
+    def _drop(self, keys: set[str], instance: int | None = None, row_above: int = 0) -> None:
+        """Take placed values back (a to-do replaces them): the keys, of one instance, from
+        the row after `row_above` on."""
+        self.values = [
+            x
+            for x in self.values
+            if not (
+                x.key in keys
+                and (instance is None or x.instance == instance)
+                and (row_above == 0 or (x.row or 0) > row_above)
+            )
+        ]
+
+    def _pair_civil_pensions(self, n: int, v: SupportedPersonFact, refs: list[UUID]) -> None:
+        """D707 fix 8, ERiC rule 304311: a civil pension goes into the Ek_ns_A block of the
+        first unpaired wages row whose period overlaps it; with none, its own block and a
+        to-do (the gross pay belongs beside it)."""
+        wages = [r for r in v.income if r.kind == "wages" and not _empty(r.amount)]
+        civil = [r for r in v.income if r.kind == "civil_pension" and not _empty(r.amount)]
+        if not civil:
+            return
+        taken: set[int] = set()
+        target: dict[int, int] = {}
+        spare = len(wages)
+        for k, c in enumerate(civil, start=1):
+            j = next(
+                (
+                    j
+                    for j, w in enumerate(wages, start=1)
+                    if j not in taken
+                    and w.period.start <= c.period.end
+                    and c.period.start <= w.period.end
+                ),
+                None,
+            )
+            if j is None:
+                spare += 1
+                j = spare
+                self.issue(
+                    "elster.gap",
+                    {
+                        "form": "ESt1A_U",
+                        "key": "supported.income_civil_pension",
+                        "instance": str(n),
+                        "row": str(j),
+                        "reason": "no_wages_in_period",
+                    },
+                    refs,
+                )
+            taken.add(j)
+            target[k] = j
+        self.values = [
+            x.model_copy(update={"row": target.get(x.row or 0, x.row)})
+            if x.key == "supported.income_civil_pension" and x.instance == n
+            else x
+            for x in self.values
+        ]
 
     def maintenance(self) -> None:
         """D707 (3), (4'), (5), (7') and ERiC's rules of Anlage Unterhalt as to-dos: every
@@ -1314,6 +1418,27 @@ class _Builder:
                 )
             if not counted:  # rule 300131
                 self.issue("elster.gap", {"key": "maintenance.payments", **where}, refs)
+            if len(counted) > 12:  # U_Ztr takes 12 rows (D707 fix 7)
+                self._drop({"maintenance.payments"}, n, row_above=12)
+                self.issue(
+                    "elster.gap",
+                    {"key": "maintenance.payments", **where, "reason": "more_than_12"},
+                    [p.id for p in counted[12:]],
+                )
+            death = ident.death_date
+            if death is not None and death.year < self.inputs.tax_year:  # rule 308110
+                self._drop({"supported.death_date"}, n)
+                self.issue(
+                    "elster.gap",
+                    {
+                        "key": "supported.death_date",
+                        **where,
+                        "field": "supported_person.death_date",
+                        "reason": "before_year",
+                    },
+                    refs,
+                )
+            self._pair_civil_pensions(n, v, refs)
             paid = sum((p.value.amount for p in counted), Decimal(0))  # type: ignore[union-attr]
             if v.health_insurance is not None and v.health_insurance > paid:  # 100190019
                 self.issue(
@@ -1328,12 +1453,9 @@ class _Builder:
             ):
                 if getattr(v, box) is True and not rows:
                     self.issue("elster.gap", {"key": key, **where}, refs)
-            if v.contributions and len(v.contributions) != len(ident.contributors):  # 301810
-                self.values = [
-                    x
-                    for x in self.values
-                    if not (x.key == "supported.contributions" and x.instance == n)
-                ]
+            names = ident.contributors.get(self.inputs.tax_year, [])
+            if v.contributions and len(v.contributions) != len(names):  # 301810
+                self._drop({"supported.contributions"}, n)
                 self.issue(
                     "elster.gap",
                     {

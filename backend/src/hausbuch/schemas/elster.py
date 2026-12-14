@@ -202,7 +202,7 @@ class IdentityField(StrEnum):
     SUPPORTED_OCCUPATION = "supported_person.occupation"  # „Beruf, Familienstand“ (line 20)
     SUPPORTED_ADDRESS = "supported_person.address"  # the household's address (line 10)
     SUPPORTED_SPOUSE_NAME = "supported_person.spouse_name"  # line 22
-    SUPPORTED_CONTRIBUTORS = "supported_person.contributors"  # line 46, by position
+    SUPPORTED_CONTRIBUTORS = "supported_person.contributors"  # line 46, per year, by position
 
 
 class DerivedValue(StrEnum):
@@ -253,6 +253,8 @@ class DerivedValue(StrEnum):
     TRAINING_REIMBURSED = "training_reimbursed"
     # D707: the supported person's identification number, never an owner's (rule 100120046)
     SUPPORTED_IDNR = "supported_idnr"
+    # D707 review fix 6: the contributors' names of the tax year, by position (line 46)
+    SUPPORTED_CONTRIBUTORS = "supported_contributors"
     # Σ over the owner's business trips (TripDetail): days of more than 8 hours, arrival and
     # departure days, days of 24 hours, the breakfast cut
     TRIP_DAY_TRIP_DAYS = "trip_day_trip_days"
@@ -602,13 +604,24 @@ class SupportedPersonIdentity(Schema):
     occupation: str | None = Field(default=None, min_length=1, max_length=120)
     address: str | None = Field(default=None, min_length=1, max_length=200)
     spouse_name: str | None = Field(default=None, min_length=1, max_length=120)
-    contributors: list[str] = Field(default_factory=list, max_length=6)
+    # per tax year (review fix 6): last year's names never name this year's contributions
+    contributors: dict[int, list[str]] = Field(default_factory=dict)
+
+    @field_validator("contributors", mode="before")
+    @classmethod
+    def _legacy(cls, value: object) -> object:
+        # step 2c stored a list without a year: it names no year's contributions (the count
+        # to-do asks again)
+        return {} if isinstance(value, list) else value
 
     @field_validator("contributors")
     @classmethod
-    def _names(cls, value: list[str]) -> list[str]:
-        if any(not 1 <= len(v.strip()) <= 200 for v in value):
-            raise ValueError("a contributor's name and address has 1 to 200 characters")
+    def _names(cls, value: dict[int, list[str]]) -> dict[int, list[str]]:
+        for year, names in value.items():
+            if not 2000 <= year <= 2100 or len(names) > 6:
+                raise ValueError("contributors: up to 6 names per tax year")
+            if any(not 1 <= len(v.strip()) <= 200 for v in names):
+                raise ValueError("a contributor's name and address has 1 to 200 characters")
         return value
 
 

@@ -26,7 +26,6 @@ from uuid import UUID
 from sqlalchemy import Connection, select
 
 from hausbuch.db.tables import filer_identity as identity_table
-from hausbuch.db.tables import return_input as return_input_table
 from hausbuch.rules.errors import (
     ANLAGE_N_NO_PAY,
     ANLAGE_N_NO_PAY_DECLARED,
@@ -61,7 +60,13 @@ from .bank_credentials import Sealed, _aad, derive_key, seal, unseal
 from .owners import list_owners
 from .properties import list_properties
 from .questionnaire import current_answers, long_term_let
-from .return_inputs import anlage_n_draft, booked_lines, current_rows, owner_facts
+from .return_inputs import (
+    anlage_n_draft,
+    booked_lines,
+    chain_roots,
+    current_rows,
+    owner_facts,
+)
 from .tax import anlage_v_draft
 
 IDENTITY_INFO = b"hausbuch/elster-identity/v1"
@@ -136,26 +141,6 @@ def _year_facts(rows: list[ReturnInputFact], tax_year: int) -> list[ReturnInputF
     ]
 
 
-def _child_roots(
-    conn: Connection, kind: ReturnInputKind = ReturnInputKind.CHILD
-) -> dict[UUID, UUID]:
-    """Every row of `kind` → the first row of its chain (filer_identity's key for a child and
-    a supported person): through its corrections and, for a supported person carried from
-    the year before (D707), through `carried_from_id` too."""
-    c = return_input_table.c
-    rows = conn.execute(
-        select(c.id, c.supersedes_id, c.carried_from_id).where(c.kind == kind.value)
-    ).all()
-    parent = {r.id: r.supersedes_id or r.carried_from_id for r in rows}
-    roots = {}
-    for row_id in parent:
-        root = row_id
-        while parent.get(root) is not None:
-            root = parent[root]
-        roots[row_id] = root
-    return roots
-
-
 def _month_end(year: int, month: int) -> date:
     return date(year, month, calendar.monthrange(year, month)[1])
 
@@ -164,7 +149,7 @@ def _children(
     conn: Connection, facts: list[ReturnInputFact], identities, tax_year: int
 ) -> list[ChildFiling]:
     figures = registry.tariff(tax_year).children
-    roots = _child_roots(conn)
+    roots = chain_roots(conn, ReturnInputKind.CHILD)
     out = []
     for fact in facts:
         if fact.kind is not ReturnInputKind.CHILD or not isinstance(fact.value, ChildFact):
@@ -200,7 +185,7 @@ def _supported_persons(
     mine = [f for f in facts if f.kind is ReturnInputKind.SUPPORTED_PERSON]
     if not mine:
         return []
-    roots = _child_roots(conn, ReturnInputKind.SUPPORTED_PERSON)
+    roots = chain_roots(conn, ReturnInputKind.SUPPORTED_PERSON)
     out = []
     for fact in mine:
         root = roots.get(fact.id, fact.id)

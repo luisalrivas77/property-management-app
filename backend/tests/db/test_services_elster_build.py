@@ -334,3 +334,127 @@ def test_a_payment_names_the_persons_first_row(world):
     }
     with pytest.raises(RuleViolationError, match="first row"):
         world.cmd(create_input, ReturnInputCreate.model_validate(payment), now=world.now)
+
+
+def _payment(person_id, amount="100.00") -> ReturnInputCreate:
+    return ReturnInputCreate.model_validate(
+        {
+            "kind": "maintenance_payment",
+            "tax_year": 2026,
+            "value": {
+                "supported_person_id": str(person_id),
+                "support_period": {"start": "2026-01-01", "end": "2026-12-31"},
+                "payment_period": {"start": "2026-01-05", "end": "2026-12-05"},
+                "amount": amount,
+            },
+        }
+    )
+
+
+def test_a_person_is_carried_into_the_year_once(world):
+    """D707, review of step 2c (S1): a second carry of the same first row is refused while a
+    current row of the year descends from it; after its withdrawal the carry is open again."""
+    from hausbuch.services.errors import RuleViolationError
+
+    first = _person_2025(world)
+    started = time.perf_counter()
+    carried = world.cmd(create_input, _person(2026, carried_from_id=first.id), now=world.now)
+    print(f"carry a supported person: {(time.perf_counter() - started) * 1000:.0f} ms")
+    with pytest.raises(RuleViolationError) as refused:
+        world.cmd(create_input, _person(2026, carried_from_id=first.id), now=world.now)
+    assert refused.value.code == "return_input.carried_from_invalid"
+    corrected = world.cmd(
+        create_input,
+        _person(2026, supersedes_id=carried.id, carried_from_id=first.id),
+        now=world.now,
+    )  # a correction of the carried row is no second carry
+    world.cmd(
+        create_input,
+        ReturnInputCreate.model_validate(
+            {
+                "kind": "supported_person",
+                "tax_year": 2026,
+                "value": {"relationship": "Mutter"},
+                "supersedes_id": str(corrected.id),
+                "withdrawn": True,
+            }
+        ),
+        now=world.now,
+    )
+    world.cmd(create_input, _person(2026, carried_from_id=first.id), now=world.now)
+
+
+def test_a_payment_needs_the_person_in_its_year(world):
+    """Review of step 2c (S4): a payment naming a person without a current row in the year is
+    refused; with the person confirmed for the year it is taken."""
+    from hausbuch.services.errors import RuleViolationError
+
+    first = _person_2025(world)
+    with pytest.raises(RuleViolationError, match="current row in its year") as refused:
+        world.cmd(create_input, _payment(first.id), now=world.now)
+    assert refused.value.code == "return_input.scope_invalid"
+    world.cmd(create_input, _person(2026, carried_from_id=first.id), now=world.now)
+    started = time.perf_counter()
+    world.cmd(create_input, _payment(first.id), now=world.now)
+    print(f"write a maintenance payment: {(time.perf_counter() - started) * 1000:.0f} ms")
+
+
+def test_a_person_with_payments_is_not_withdrawn(world):
+    """Review of step 2c (S3), the orchestrator's decision: withdrawing a person whose year
+    still has current payments naming them is refused, naming the payments; once the payments
+    are withdrawn, the person is. A correction (no withdrawal) stays open."""
+    from hausbuch.services.errors import RuleViolationError
+
+    person = world.cmd(create_input, _person(2026), now=world.now)
+    paid = world.cmd(create_input, _payment(person.id), now=world.now)
+    fixed = world.cmd(
+        create_input,
+        ReturnInputCreate.model_validate(
+            {
+                "kind": "supported_person",
+                "tax_year": 2026,
+                "value": {"relationship": "Vater"},
+                "supersedes_id": str(person.id),
+            }
+        ),
+        now=world.now,
+    )
+    withdrawal = ReturnInputCreate.model_validate(
+        {
+            "kind": "supported_person",
+            "tax_year": 2026,
+            "value": {"relationship": "Vater"},
+            "supersedes_id": str(fixed.id),
+            "withdrawn": True,
+        }
+    )
+    started = time.perf_counter()
+    with pytest.raises(RuleViolationError) as refused:
+        world.cmd(create_input, withdrawal, now=world.now)
+    print(f"refuse a person's withdrawal: {(time.perf_counter() - started) * 1000:.0f} ms")
+    assert refused.value.code == "return_input.person_has_payments"
+    assert str(paid.id) in str(refused.value)
+    world.cmd(
+        create_input,
+        _payment(person.id).model_copy(update={"supersedes_id": paid.id, "withdrawn": True}),
+        now=world.now,
+    )
+    world.cmd(create_input, withdrawal, now=world.now)
+
+
+def test_contributors_stored_without_a_year_name_no_year(world):
+    """Review of step 2c (fix 6): step 2c stored the contributors' names as a list without a
+    year; it opens, and names no year's contributions."""
+    import json
+
+    person = world.cmd(create_input, _person(2026), now=world.now)
+    legacy = json.loads(
+        SupportedPersonIdentity(name="Beispiel, Erika").model_dump_json(exclude_none=True)
+    )
+    legacy["contributors"] = ["Muster, Pia"]
+    raw = SimpleNamespace(model_dump_json=lambda **_: json.dumps(legacy))
+    _identity(world, "supported_person", person.id, raw)
+    with workspace_transaction(world.engine, world.ws) as conn:
+        found = current_identities(conn, SETTINGS)
+    _, identity = found[("supported_person", person.id)]
+    assert identity.name == "Beispiel, Erika" and identity.contributors == {}

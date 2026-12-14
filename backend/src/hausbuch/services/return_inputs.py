@@ -35,7 +35,12 @@ yearly kind: a 422 validation error on the body):
   computed screen: a childcare cost names a current child (`return_input.scope_invalid`) not
   14 before the year began (`return.childcare_age`); a §35a cost is paid to an account
   (`return.household_services_cash`); an `other` work item states its useful life
-  (`anlage_n.useful_life_missing`). A withdrawal is not re-checked.
+  (`anlage_n.useful_life_missing`). A withdrawal is not re-checked;
+- Anlage Unterhalt (phase 12 D707, review of step 2c): a maintenance payment names a supported
+  person's first row that has a current row in the payment's year, and a person carried from
+  the year before is carried once (`return_input.carried_from_invalid` when a current row of
+  the year already descends from the same first row); a person is not withdrawn while the
+  year's current payments name them (`return_input.person_has_payments`).
 
 Writes of one workspace are serialised by locking the workspace row (FOR NO KEY UPDATE), so
 the "no other current row" checks cannot race; `supersedes_id` is UNIQUE in the table as well.
@@ -69,6 +74,7 @@ from hausbuch.rules.errors import (
     RETURN_HOUSEHOLD_SERVICES_CASH,
     RETURN_INPUT_CARRIED_FROM_INVALID,
     RETURN_INPUT_NOT_CURRENT,
+    RETURN_INPUT_PERSON_HAS_PAYMENTS,
     RETURN_INPUT_SCOPE_INVALID,
     RETURN_INPUT_WORK_ROOM_CONFLICT,
     TAX_YEAR_NOT_AVAILABLE,
@@ -506,7 +512,8 @@ def create_input(ctx: CommandContext, data: ReturnInputCreate) -> ReturnInput:
     Raises NotFoundError for an unknown owner, document or referenced row;
     RuleViolationError return_input.scope_invalid, return_input.not_current,
     return_input.carried_from_invalid, return_input.work_room_conflict,
-    return.childcare_age, return.household_services_cash or anlage_n.useful_life_missing;
+    return_input.person_has_payments, return.childcare_age, return.household_services_cash or
+    anlage_n.useful_life_missing;
     ConflictError return_input.proposal_stale when `from_proposal` no longer matches a current
     booked proposal. Nothing is written then."""
     if data.kind not in SPANNING_KINDS:
@@ -533,6 +540,8 @@ def create_input(ctx: CommandContext, data: ReturnInputCreate) -> ReturnInput:
         _check_supersedes(ctx.conn, data)
     if data.carried_from_id is not None:
         _check_carried_from(ctx.conn, data)
+    if data.withdrawn and data.kind is K.SUPPORTED_PERSON:
+        _check_person_withdrawal(ctx.conn, data)
     if not data.withdrawn:
         _check_no_other_current(ctx.conn, data)
         _check_work_room(ctx.conn, data)
@@ -658,6 +667,67 @@ def _check_carried_from(conn: Connection, data: ReturnInputCreate) -> None:
         raise _violation(
             RETURN_INPUT_CARRIED_FROM_INVALID,
             "carried_from_id names a current row of the same kind and owner of the year before",
+        )
+    if data.kind is K.SUPPORTED_PERSON and not data.withdrawn:  # D707: carried once
+        roots = chain_roots(conn, K.SUPPORTED_PERSON)
+        if any(
+            roots.get(r.id) == roots.get(origin.id)
+            for r in _find_current(conn, data.kind, data.tax_year, None)
+            if r.id != data.supersedes_id
+        ):
+            raise _violation(
+                RETURN_INPUT_CARRIED_FROM_INVALID,
+                "this supported person already has a current row in the year",
+            )
+
+
+def chain_roots(conn: Connection, kind: K) -> dict[UUID, UUID]:
+    """Every row of `kind` → the first row of its chain (filer_identity's key for a child and
+    a supported person): through its corrections and, for a supported person carried from
+    the year before (D707), through `carried_from_id` too. One read of the kind's rows."""
+    c = return_input_table.c
+    rows = conn.execute(
+        select(c.id, c.supersedes_id, c.carried_from_id).where(c.kind == kind.value)
+    ).all()
+    parent = {r.id: r.supersedes_id or r.carried_from_id for r in rows}
+    roots = {}
+    for row_id in parent:
+        root = row_id
+        while parent.get(root) is not None:
+            root = parent[root]
+        roots[row_id] = root
+    return roots
+
+
+def _current_persons(conn: Connection, tax_year: int) -> dict[UUID, list[UUID]]:
+    """D707: a supported person's first row → the person's current rows of the year."""
+    roots = chain_roots(conn, K.SUPPORTED_PERSON)
+    out: dict[UUID, list[UUID]] = {}
+    for r in _find_current(conn, K.SUPPORTED_PERSON, tax_year, None):
+        out.setdefault(roots[r.id], []).append(r.id)
+    return out
+
+
+def _check_person_withdrawal(conn: Connection, data: ReturnInputCreate) -> None:
+    """D707 (review of step 2c, S3): a person whose year still has current payments naming
+    them is not withdrawn; the payments are withdrawn first."""
+    assert data.supersedes_id is not None
+    root = chain_roots(conn, K.SUPPORTED_PERSON).get(data.supersedes_id)
+    if root is None:
+        return  # _check_supersedes has refused it already
+    rows = _current_persons(conn, data.tax_year).get(root, [])
+    if any(r != data.supersedes_id for r in rows):
+        return  # another current row of the same person stays
+    payments = [
+        r.id
+        for r in _find_current(conn, K.MAINTENANCE_PAYMENT, data.tax_year, None)
+        if isinstance(r.value, MaintenancePaymentFact) and r.value.supported_person_id == root
+    ]
+    if payments:
+        raise _violation(
+            RETURN_INPUT_PERSON_HAS_PAYMENTS,
+            "withdraw the year's maintenance payments to this person first: "
+            + ", ".join(str(p) for p in payments),
         )
 
 
@@ -825,6 +895,11 @@ def _check_value(conn: Connection, data: ReturnInputCreate) -> None:
             raise _violation(
                 RETURN_INPUT_SCOPE_INVALID,
                 "a maintenance payment names a supported person's first row",
+            )
+        if person.id not in _current_persons(conn, data.tax_year):  # review of step 2c
+            raise _violation(
+                RETURN_INPUT_SCOPE_INVALID,
+                "a maintenance payment names a person with a current row in its year",
             )
     if isinstance(v, ChildcareFact):
         children = {
