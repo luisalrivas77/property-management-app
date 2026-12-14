@@ -37,7 +37,12 @@ from typing import Literal, Protocol
 from uuid import UUID
 
 from hausbuch.rules.tax.questionnaire import _answer_of, slots
-from hausbuch.rules.tax_guide import BENEFIT_LETTER_CODE, NO_PAY_CODE, REFUSED_CODE
+from hausbuch.rules.tax_guide import (
+    BENEFIT_LETTER_CODE,
+    DEDUCTIONS_OPEN_CODE,
+    NO_PAY_CODE,
+    REFUSED_CODE,
+)
 from hausbuch.schemas.booked_inputs import BookedGroup
 from hausbuch.schemas.employment import Questionnaire, QuestionnaireAnswer
 from hausbuch.schemas.enums import ReturnInputKind
@@ -187,7 +192,20 @@ class _Proposal(Protocol):
     def owner_id(self) -> UUID | None: ...
 
 
+# Phase 11 step 4: a group of deduction candidates is listed in its topic (the rental group
+# is the Immobilie step's, no topic).
+DEDUCTION_TOPIC: dict[str, GuideTopicKind] = {
+    "arbeit": "work_costs",
+    "haushalt": "household",
+    "spenden": "household",
+    "versicherung": "insurance",
+    "kinder": "children",
+}
+
+
 def topic_of_point(point: GuidePoint) -> GuideTopicKind | None:
+    if point.code == DEDUCTIONS_OPEN_CODE:
+        return DEDUCTION_TOPIC.get(point.deduction_group or "")
     if point.code == REFUSED_CODE:
         return REFUSED_TOPIC.get(point.refused or "")
     return POINT_TOPIC.get(point.code)

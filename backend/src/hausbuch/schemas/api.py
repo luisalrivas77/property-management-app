@@ -777,6 +777,8 @@ class InboxItemKind(StrEnum):
     UNMATCHED = "unmatched"  # "Nicht zugeordnet": no allocation set at all
     # phase 4b D110: last year's Jahresfragen, from 1 January until every slot is answered
     QUESTIONNAIRE_OPEN = "questionnaire_open"
+    # phase 11 step 4 (§12): a tax year with open deduction candidates, counted once (`count`)
+    DEDUCTION_CANDIDATES = "deduction_candidates"
     # Phase 5 (§5.4, §6.2, D117, D120, D122); the screen groups them under "Automatisch".
     BANK_APPROVAL_NEEDED = "bank_approval_needed"  # a scheduled sync met a pushTAN demand
     BANK_SYNC_FAILED = "bank_sync_failed"  # a run failed and waits for a person
@@ -929,6 +931,8 @@ class InboxItem(Schema):
     group_id: UUID | None = None
     # payout_portfolio (phase 10 §7.47 12, D645): the depots to choose from, one button each
     portfolios: list[PortfolioChoice] = Field(default_factory=list)
+    # deduction_candidates (phase 11 step 4): the year's open candidates
+    count: int | None = None
     # unmatched (phase 10 §7.57 6, D663): a private line no rule or receipt explains while the AI
     # may not see private lines; the payment panel then shows no reason line (the list keeps it)
     ai_off: bool = False

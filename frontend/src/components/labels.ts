@@ -1543,6 +1543,7 @@ const INBOX_ITEM_KIND_DE: Record<InboxItemKind, string> = {
   allocation_proposed: "Vorschlag prüfen",
   unmatched: "Nicht zugeordnet",
   questionnaire_open: "Jahresfragen",
+  deduction_candidates: "Absetzbares",
   // phase 5 (§11): grouped under "Automatisch" once steps 1-4 build their cards
   bank_approval_needed: "Freigabe nötig",
   bank_sync_failed: "Bankabruf fehlgeschlagen",
@@ -1604,6 +1605,7 @@ const INBOX_ITEM_KIND_EN: Record<InboxItemKind, string> = {
   allocation_proposed: "Check suggestion",
   unmatched: "Not categorised",
   questionnaire_open: "Yearly questions",
+  deduction_candidates: "Deductible costs",
   bank_approval_needed: "Approval needed",
   bank_sync_failed: "Bank sync failed",
   bank_balance_drift: "Balance differs",

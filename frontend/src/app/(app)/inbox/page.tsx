@@ -26,6 +26,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 
 import { AllocationPanel, type TransactionAllocations } from "@/components/allocations";
+import { useDeductionsChanged } from "@/components/deductions";
 import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
 import { CameraIcon, PageStripCard, PhotoInput, usePageStrip } from "@/components/capture";
 import { documentLabel, storeAsDocument, UPLOAD_ACCEPT, type Uploaded } from "@/components/documents";
@@ -96,6 +97,8 @@ function Inbox() {
   const linked = search.get("umsatz");
   const selected = detail.id ?? linked;
   const inbox = useLoad(loadInbox);
+  // A deduction decided in the panel „Absetzbares“ on top: its card's count (phase 11 step 4).
+  useDeductionsChanged(inbox.reload);
   const [saved, setSaved] = useState<TransactionAllocations | null>(null);
   // §7.35 (a), D455: „So zählt die Zahlung“ on a payment not confirmed yet, written after „Bestätigen“.
   const [held, setHeld] = useState<{ id: string; kind: PaymentKind } | null>(null);

@@ -278,6 +278,7 @@ NEVER_STALE: dict[str, str] = {
     "/api/tax/anlage-n/years": _TAX,
     "/api/tax/questionnaire": _TAX,
     "/api/tax/{tax_year}/guide": _TAX,
+    "/api/tax/{tax_year}/deductions": _TAX,
     "/api/income-inputs": _TAX,
     "/api/tax-rate": _TAX,
     "/api/return-inputs": _TAX,

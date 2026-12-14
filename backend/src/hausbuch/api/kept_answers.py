@@ -261,6 +261,10 @@ KEPT_ROUTES: tuple[str, ...] = (
     "/api/tax/questionnaire",
     # Phase 10 D290: composes kept reads only (checklists, drafts, estimate, questionnaire)
     "/api/tax/{tax_year}/guide",
+    # Phase 11 step 4: the year's deduction candidates; rows (lines, documents, facts, the
+    # stored decisions and scan marks, the workspace's switch, consents and provider), the
+    # rule files and the Berlin day only
+    "/api/tax/{tax_year}/deductions",
     "/api/properties/{property_id}/ownership",
     "/api/properties/{property_id}/acquisition-costs",
     "/api/properties/{property_id}/price-splits",
@@ -1483,6 +1487,7 @@ NOT_WARMED: dict[str, str] = {
     "/api/tax/anlage-n/years": _DETAIL,
     "/api/tax/questionnaire": _DETAIL,
     "/api/tax/{tax_year}/guide": _DETAIL,
+    "/api/tax/{tax_year}/deductions": _DETAIL,
     "/api/properties/{property_id}/ownership": _DETAIL,
     "/api/properties/{property_id}/acquisition-costs": _DETAIL,
     "/api/properties/{property_id}/price-splits": _DETAIL,

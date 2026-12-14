@@ -891,6 +891,19 @@ TEXTS = i18n.Texts(
             "Möchtest du die Jahresfragen {year} jetzt beantworten?",
             "Would you like to answer the yearly questions for {year} now?",
         ),
+        # Phase 11 step 4 (§12): one card per tax year with open deduction candidates
+        "deductions": (
+            "Absetzbares {year}: {count} Vorschläge",
+            "Deductible costs {year}: {count} proposals",
+        ),
+        "deductions.one": (
+            "Absetzbares {year}: 1 Vorschlag",
+            "Deductible costs {year}: 1 proposal",
+        ),
+        "deductions.question": (
+            "Möchtest du die Vorschläge jetzt durchgehen?",
+            "Would you like to go through the proposals now?",
+        ),
     },
 )
 _PROPOSAL_TEXTS = {
@@ -964,6 +977,7 @@ def inbox_timed(
 
         sections += [
             ("questionnaire", lambda: _questionnaire_items(conn, today)),
+            ("deductions", lambda: _deduction_items(conn, today)),
             ("spending_kind", lambda: spending_kind_items(conn, today)),
             ("transfers", lambda: transfer_inbox_items(conn, today)),
             ("reminders", lambda: reminder_inbox_items(conn, today)),
@@ -1142,6 +1156,38 @@ def _questionnaire_items(conn: Connection, today: date) -> list[InboxItem]:
             tax_year=year,
         )
     ]
+
+
+def _deduction_items(conn: Connection, today: date) -> list[InboxItem]:
+    """Phase 11 step 4 (§12): one card per tax year with open deduction candidates, from the
+    first catalogue's year to this one, counted once (services/deductions.open_counts, the
+    decision rule without the estimate). Never raises: a year that cannot be read gives no
+    card, so the queue always loads. Dated 1 January of the year after (or today, for this
+    year), so it sorts below the payments of the day."""
+    from .deductions import flag_years, open_counts  # it imports the tax services
+
+    items = []
+    for year in flag_years(today):
+        try:
+            count = sum((open_counts(conn, year) or {}).values())
+        except (RuleError, ValueError):
+            continue
+        if count <= 0:
+            continue
+        day = date(year + 1, 1, 1) if year < today.year else date(year, 1, 1)
+        items.append(
+            InboxItem(
+                kind=InboxItemKind.DEDUCTION_CANDIDATES,
+                created_at=datetime(day.year, day.month, day.day, tzinfo=UTC),
+                reasoning=TEXTS(
+                    "deductions.one" if count == 1 else "deductions", year=year, count=count
+                ),
+                question=TEXTS("deductions.question"),
+                tax_year=year,
+                count=count,
+            )
+        )
+    return items
 
 
 def _proposal_items(conn: Connection) -> list[InboxItem]:

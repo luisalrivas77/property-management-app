@@ -1,0 +1,107 @@
+/* Steuern › Absetzbares (phase 11 step 4, components/deductions.tsx; mockup 35e frames 30–36).
+   Kit tokens only; the cards are the kit's, these are the panel's own parts: the field with its
+   „vorbelegt“ chip and unit (35e `.ev-f`, `.ev-in`), the reason chips (`.nzc`), the stacked
+   buttons (`.btns.under.col`) and the decided rows. */
+
+.deductions { display: flex; flex-direction: column; gap: 12px; }
+
+.deductions-card { display: flex; flex-direction: column; gap: 4px; }
+
+.deductions-note { margin: 0; font-size: 13px; font-weight: 600; color: var(--kit-muted); }
+
+.deductions-search { display: flex; flex-direction: column; gap: 6px; }
+
+.deductions-consent .k-btns { margin-top: 8px; }
+
+/* A folded card: its head is the <summary>, with the count and a chevron. */
+.deductions-fold > summary { list-style: none; cursor: pointer; }
+.deductions-fold > summary::-webkit-details-marker { display: none; }
+.deductions-chev::after { content: "▾"; margin-left: 4px; }
+.deductions-fold[open] .deductions-chev::after { content: "▴"; }
+
+.deductions-decided-rows { list-style: none; margin: 8px 0 0; padding: 0; }
+.deductions-decided-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--kit-border);
+}
+.deductions-decided-row:first-child { border-top: 0; }
+.deductions-decided-n { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.deductions-decided-row .k-btn { padding: 4px 10px; font-size: 13px; }
+.deductions-decided-fig, .deductions-fig { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* The form: one field per `needs` name. */
+.deductions-field { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
+.deductions-field:first-of-type { margin-top: 6px; }
+.deductions-field-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--kit-muted);
+}
+.deductions-input {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  border: 1.5px solid var(--kit-border);
+  border-radius: 10px;
+  padding: 0 11px;
+  background: var(--kit-surf);
+}
+.deductions-input:focus-within { border-color: var(--kit-accent); }
+.deductions .deductions-input input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  border: 0;
+  padding: 8px 0;
+  background: transparent;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--kit-text);
+}
+.deductions .deductions-input input:focus { outline: none; }
+.deductions-input span { font-weight: 800; color: var(--kit-text); }
+.deductions-field select { width: 100%; min-height: 40px; border-radius: 10px; font-weight: 700; }
+.deductions-form .k-calc { margin-top: 12px; }
+
+/* „Nicht absetzbar“: five reasons, one tap each (35e `.nzc`). */
+.deductions-q { margin: 6px 0 8px; font-weight: 700; }
+.deductions-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.deductions-chip {
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 800;
+  padding: 8px 13px;
+  border-radius: 16px;
+  border: 1.5px solid var(--kit-border);
+  background: var(--kit-surf);
+  color: var(--kit-text2);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.deductions-chip:not(:disabled):hover { border-color: var(--kit-accent); color: var(--kit-accent); }
+.deductions-chips-card .deductions-note { margin-top: 10px; }
+
+/* The statement's positions (frame 35). */
+.deductions-positions ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.deductions-positions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 0;
+  border-top: 1px solid var(--kit-border);
+}
+.deductions-positions li:first-child { border-top: 0; }
+.deductions-positions li > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+
+/* The buttons under the cards, one per line (35e `.btns.under.col`). */
+.deductions-buttons { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }

@@ -4547,6 +4547,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tax/{tax_year}/deductions/{key}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deductions Preview
+         * @description One open card with what the person typed so far (the form of „Übernehmen“), decided
+         *     as the read decides it: once nothing is missing it carries the amount, the room left and
+         *     the effect on the estimate. A read: nothing is written. 409 deduction.candidate_stale
+         *     when the card is not open in this year now.
+         */
+        post: operations["deductions_preview_api_tax__tax_year__deductions__key__preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tax/{tax_year}/deductions/dismiss-booked": {
         parameters: {
             query?: never;
@@ -8254,6 +8277,10 @@ export interface components {
             key: string;
             /** Deduction Key */
             deduction_key: string;
+            /** Label De */
+            label_de?: string | null;
+            /** Label En */
+            label_en?: string | null;
             /**
              * Group
              * @enum {string}
@@ -8334,6 +8361,8 @@ export interface components {
             return_input_id?: string | null;
             /** Tax Input Id */
             tax_input_id?: string | null;
+            /** Never Items */
+            never_items?: components["schemas"]["StatementItem"][];
         };
         /** CandidateGroup */
         CandidateGroup: {
@@ -8347,7 +8376,8 @@ export interface components {
         };
         /**
          * CandidateSource
-         * @description A payment behind a candidate: date, amount and payee, never the purpose text.
+         * @description A payment behind a candidate: date, amount and payee, never the purpose text; its
+         *     transaction (the payment panel opens by it) and its account's label (step 4).
          */
         CandidateSource: {
             /**
@@ -8364,6 +8394,10 @@ export interface components {
             amount: string;
             /** Payee */
             payee?: string | null;
+            /** Transaction Id */
+            transaction_id?: string | null;
+            /** Account Label */
+            account_label?: string | null;
         };
         /**
          * CardLoan
@@ -13476,6 +13510,10 @@ export interface components {
             blocking: boolean;
             /** Topic */
             topic?: ("couple" | "pay" | "work_costs" | "insurance" | "benefits" | "children" | "household") | null;
+            /** Count */
+            count?: number | null;
+            /** Deduction Group */
+            deduction_group?: string | null;
         };
         /** GuideStep */
         GuideStep: {
@@ -14615,6 +14653,8 @@ export interface components {
             group_id?: string | null;
             /** Portfolios */
             portfolios?: components["schemas"]["PortfolioChoice"][];
+            /** Count */
+            count?: number | null;
             /**
              * Ai Off
              * @default false
@@ -14626,7 +14666,7 @@ export interface components {
          * @description GET /inbox (§8.3): one list, newest first.
          * @enum {string}
          */
-        InboxItemKind: "proposal" | "read_failed" | "blocked_tenant_data" | "import_unreconciled" | "import_pending_balance" | "possible_duplicate" | "allocation_proposed" | "unmatched" | "questionnaire_open" | "bank_approval_needed" | "bank_sync_failed" | "bank_balance_drift" | "bank_statements_refused" | "email_received" | "email_failed" | "email_inbox_failed" | "reminder" | "transfer_link" | "transfer_unmatched" | "property_cost_row" | "property_cost_bill" | "property_cost_year" | "property_cost_document" | "statement_no_bookings" | "holdings_mismatch" | "depot_iban_check" | "payout_portfolio" | "depot_trade_without_units" | "depot_statement_trade_differs" | "price_source_failed" | "price_no_source" | "price_report_differs" | "exchange_pending_balance" | "exchange_unreconciled" | "exchange_withdrawals" | "exchange_movement" | "returned_payment" | "wallet_groups" | "wallet_change" | "wallet_question" | "wallet_sync" | "wallet_unreconciled" | "wallet_coins_left" | "app_secret_unreadable" | "budget_check" | "spending_kind";
+        InboxItemKind: "proposal" | "read_failed" | "blocked_tenant_data" | "import_unreconciled" | "import_pending_balance" | "possible_duplicate" | "allocation_proposed" | "unmatched" | "questionnaire_open" | "deduction_candidates" | "bank_approval_needed" | "bank_sync_failed" | "bank_balance_drift" | "bank_statements_refused" | "email_received" | "email_failed" | "email_inbox_failed" | "reminder" | "transfer_link" | "transfer_unmatched" | "property_cost_row" | "property_cost_bill" | "property_cost_year" | "property_cost_document" | "statement_no_bookings" | "holdings_mismatch" | "depot_iban_check" | "payout_portfolio" | "depot_trade_without_units" | "depot_statement_trade_differs" | "price_source_failed" | "price_no_source" | "price_report_differs" | "exchange_pending_balance" | "exchange_unreconciled" | "exchange_withdrawals" | "exchange_movement" | "returned_payment" | "wallet_groups" | "wallet_change" | "wallet_question" | "wallet_sync" | "wallet_unreconciled" | "wallet_coins_left" | "app_secret_unreadable" | "budget_check" | "spending_kind";
         /**
          * InboxLines
          * @description GET /inbox/lines (phase 10 §7.3 (5)): the bank lines and statement imports Zu prüfen's
@@ -18431,6 +18471,25 @@ export interface components {
             treatment: "rent";
         };
         /**
+         * PreviewBody
+         * @description POST /tax/{year}/deductions/{key}/preview (step 4): what the person typed so far into a
+         *     card's form, laid over the finder's pre-fill. Every field named here counts as answered,
+         *     the finder's own questions too (a labour to confirm, the year), so the card comes back
+         *     with the rule's figures when nothing is missing. Nothing is written.
+         */
+        PreviewBody: {
+            /** Value */
+            value?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Owner Id */
+            owner_id?: string | null;
+            /** Property Id */
+            property_id?: string | null;
+            /** Tax Year */
+            tax_year?: number | null;
+        };
+        /**
          * PriceLabel
          * @description Where a shown price comes from, in the screen's words (D174 (4)).
          */
@@ -21892,6 +21951,16 @@ export interface components {
             derived_opening_balance_on?: string | null;
         };
         /**
+         * StatementItem
+         * @description A position of the own home's statement as the card shows it (step 4, frame 35).
+         */
+        StatementItem: {
+            /** Label */
+            label: string;
+            /** Amount */
+            amount: string;
+        };
+        /**
          * StatementNewAccount
          * @description „Konto anlegen und einlesen“ (phase 6, 13 Nov 2026, amends D176 (3) and D165 (b)): the
          *     account the file's own content implies, offered when no account holds the file's IBAN or
@@ -22321,6 +22390,8 @@ export interface components {
             unavailable?: string[];
             /** Topics */
             topics?: components["schemas"]["GuideTopic"][] | null;
+            /** Deductions Open */
+            deductions_open?: number | null;
         };
         /**
          * TaxInput
@@ -33358,6 +33429,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScanAnswer"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deductions_preview_api_tax__tax_year__deductions__key__preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tax_year: number;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateCard"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
