@@ -166,3 +166,69 @@ cases:
     year:
       answers: {property.holiday_flat: "no", property.short_term_letting: "no"}
     blockers: []
+
+  # --- The step 2 review (14 Dec 2026, D705) -----------------------------------------------
+
+  - name: pay_unknown_is_a_gap
+    # D705 (6): no certificate, payslip or expected pay and no „Kein Arbeitslohn“: the
+    # owner's Anlage N cannot be left out silently; „Lohnsteuerbescheinigung fehlt“.
+    year:
+      pay: {A: certificate, B: none}
+    blockers: [elster.gap]
+
+  - name: pay_declared_none_ok
+    # „Kein Arbeitslohn in 2026“ (D195): no Anlage N for B, nothing to do.
+    year:
+      pay: {A: certificate, B: declared_none}
+    blockers: []
+
+  - name: draft_warning_blocks_until_waived
+    # D705 (11): a draft warning of severity `warning` blocks with its own text until a
+    # person waives that one finding for the year.
+    year:
+      draft_findings: [{form: N, subject: A, kind: warning, code: anlage_n.church_mismatch}]
+    blockers: [elster.draft_warning]
+    waivable: {elster.draft_warning: "draft:N:A:anlage_n.church_mismatch"}
+
+  - name: draft_warning_waived_ok
+    year:
+      draft_findings: [{form: N, subject: A, kind: warning, code: anlage_n.church_mismatch}]
+      waivers: ["draft:N:A:anlage_n.church_mismatch"]
+    blockers: []
+
+  - name: draft_warning_waiver_is_per_finding
+    # A waiver of A's finding does not waive B's.
+    year:
+      draft_findings:
+        - {form: N, subject: A, kind: warning, code: anlage_n.church_mismatch}
+        - {form: N, subject: B, kind: warning, code: anlage_n.church_mismatch}
+      waivers: ["draft:N:A:anlage_n.church_mismatch"]
+    blockers: [elster.draft_warning]
+    waivable: {elster.draft_warning: "draft:N:B:anlage_n.church_mismatch"}
+
+  - name: provisional_line_blocks
+    year:
+      draft_findings:
+        - {form: V, subject: 0000000c-0000-4000-8000-000000000001, kind: provisional_line, code: wk.afa}
+    blockers: [elster.draft_warning]
+    waivable: {elster.draft_warning: "draft:V:0000000c-0000-4000-8000-000000000001:wk.afa"}
+
+  - name: anlage_n_estimate_blocks
+    year:
+      draft_findings: [{form: N, subject: B, kind: estimate, code: anlage_n.estimate}]
+    blockers: [elster.draft_warning]
+    waivable: {elster.draft_warning: "draft:N:B:anlage_n.estimate"}
+
+  - name: job_move_yes_without_costs_blocks_per_owner
+    # D705 (12): the removal question is an owner's; A's recorded costs do not answer B's „yes“.
+    year:
+      owner_answers: {B: {owner.job_move: "yes"}}
+      job_move_recorded: {A: true, B: false}
+    blockers: [elster.form_planned]
+    waivable: {elster.form_planned: job_move}
+
+  - name: job_move_yes_with_that_owners_costs_ok
+    year:
+      owner_answers: {B: {owner.job_move: "yes"}}
+      job_move_recorded: {A: false, B: true}
+    blockers: []

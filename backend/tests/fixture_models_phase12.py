@@ -219,6 +219,15 @@ class BuilderIssue(Schema):
     params: dict[str, str] = Field(default_factory=dict)
 
 
+class FixtureFinding(Schema):
+    """D705 (11): a draft's warning, provisional line or estimate status that blocks."""
+
+    form: Literal["N", "V"]
+    subject: str  # the owner's letter, or the property's id
+    kind: Literal["warning", "provisional_line", "estimate"]
+    code: str  # the warning's code, the line's key, or anlage_n.estimate
+
+
 class BuilderCase(Schema):
     name: str
     household: str
@@ -229,11 +238,13 @@ class BuilderCase(Schema):
     present: list[BuilderValue] = Field(default_factory=list)
     absent: list[BuilderValue] = Field(default_factory=list)
     issues: list[BuilderIssue] | None = None
+    # D705 (11): what blockers.draft_findings reads from the same inputs, exactly
+    findings: list[FixtureFinding] | None = None
 
     @model_validator(mode="after")
     def _states_something(self) -> BuilderCase:
         if not (self.values_of or self.golden or self.present or self.absent) and (
-            self.issues is None
+            self.issues is None and self.findings is None
         ):
             raise ValueError("a case states what the builder must return")
         if self.golden is not None and not (FIXTURES / "golden" / self.golden).is_file():
@@ -280,18 +291,27 @@ class BlockerYear(Schema):
     """A 2026 year; every default is the clean year of clean_year_no_blockers."""
 
     today: date = date(2027, 3, 1)
-    pay: dict[Literal["A", "B"], Literal["certificate", "payslip", "expected", "none"]] = Field(
-        default_factory=lambda: {"A": "certificate", "B": "certificate"}
-    )
+    # D705 (6): declared_none is „Kein Arbeitslohn“; none is no pay source known (a gap)
+    pay: dict[
+        Literal["A", "B"],
+        Literal["certificate", "payslip", "expected", "declared_none", "none"],
+    ] = Field(default_factory=lambda: {"A": "certificate", "B": "certificate"})
     crypto_disposals: list[Disposal] = Field(default_factory=list)
     crypto_rewards: list[Reward] = Field(default_factory=list)
     capital: list[CapitalEvent] = Field(default_factory=list)
     properties_sold: list[Disposal] = Field(default_factory=list)
-    answers: dict[str, Literal["yes", "no"]] = Field(default_factory=dict)
+    answers: dict[str, Literal["yes", "no"]] = Field(default_factory=dict)  # the household's
+    # D705 (12): each owner's own answers, and whether a removal's costs are recorded for them
+    owner_answers: dict[Literal["A", "B"], dict[str, Literal["yes", "no"]]] = Field(
+        default_factory=dict
+    )
+    job_move_recorded: dict[Literal["A", "B"], bool] = Field(default_factory=dict)
+    draft_findings: list[FixtureFinding] = Field(default_factory=list)
     unanswered: list[str] = Field(default_factory=list)
     # proposed by the app (property.holiday_flat „Nein“ for long-term leases), not confirmed
     proposed_unconfirmed: list[str] = Field(default_factory=list)
-    waivers: list[WaiverKey] = Field(default_factory=list)
+    # a claim's key (D700) or one draft finding's `draft:<form>:<subject>:<code>` (D705 (11))
+    waivers: list[str] = Field(default_factory=list)
     mapping_status: Literal["provisional", "final"] = "final"
     rule_files_provisional: bool = False
     deduction_proposals_open: int = Field(default=0, ge=0)
@@ -313,8 +333,8 @@ class BlockerCase(Schema):
     purpose: Literal["send", "test_send"] = "send"
     blockers: list[BlockerCode]
     warnings: list[WarningCode] = Field(default_factory=list)
-    waivable: dict[BlockerCode, WaiverKey] = Field(default_factory=dict)
-    recorded_waivers: list[WaiverKey] = Field(default_factory=list)
+    waivable: dict[BlockerCode, str] = Field(default_factory=dict)
+    recorded_waivers: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _shape(self) -> BlockerCase:

@@ -178,3 +178,34 @@ cases:
       - {key: header.let_to_relatives, instance: 1}
     issues:
       - {code: elster.gap, params: {form: V, key: header.let_to_relatives, instance: "1"}}
+
+  # --- The step 2 review (14 Dec 2026, D705) -----------------------------------------------
+
+  - name: owner_without_pay_source_is_a_gap
+    # D705 (6): only „Kein Arbeitslohn“ leaves an owner's Anlage N out without a word; an
+    # owner of whose pay nothing is known is the to-do „Lohnsteuerbescheinigung fehlt“.
+    household: one_owner_no_pay
+    set:
+      owners/1/pay: none
+    absent:
+      - {key: pay.gross, person: B}
+    issues:
+      - {code: elster.gap, params: {form: N, key: pay.gross, person: B, field: wage_certificate}}
+
+  - name: draft_findings_are_read_from_the_drafts
+    # D705 (11): a warning of severity `warning` (not `info`), a provisional line and an
+    # Anlage N of status `estimate` are each one finding; the builder's own output is unchanged.
+    household: joint_two_employees_one_flat
+    set:
+      owners/1/anlage_n/status: estimate
+      properties/0/draft/lines/3/provisional: true
+    append:
+      owners/0/anlage_n/warnings:
+        - {code: anlage_n.church_mismatch, severity: warning}
+        - {code: anlage_n.form_provisional, severity: info}
+    values_of: joint_two_employees_one_flat
+    issues: []
+    findings:
+      - {form: N, subject: A, kind: warning, code: anlage_n.church_mismatch}
+      - {form: N, subject: B, kind: estimate, code: anlage_n.estimate}
+      - {form: V, subject: "@property_1", kind: provisional_line, code: wk.afa}
