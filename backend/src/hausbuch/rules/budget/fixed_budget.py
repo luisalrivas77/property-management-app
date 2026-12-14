@@ -79,11 +79,6 @@ from .household_reference import TypedReference
 
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
-# The codes a legacy line (retired_in) still stands for: D658's retired hh_subscriptions its
-# former codes; phase 10 D671 (§7.60): a Lebensmittel line of a budget saved before Drogerie
-# became a group of its own, hh_drugstore (only in the budget: a spending change of
-# hh_groceries plans Lebensmittel without it, rules.plan.spending.members).
-LEGACY_COVERS = {**FORMER_MEMBERS, C.HH_GROCERIES: frozenset({C.HH_DRUGSTORE})}
 MOVED_SHARE = Decimal("0.05")  # Q-O192, D325: more than 5 % is a change
 
 
@@ -97,11 +92,10 @@ def category_of(
     retired: Collection[C] = (),
 ) -> C | None:
     """The key a spending code's regular spending is budgeted under (see the module), None for
-    a code no budget holds (not spending, one-off in force, no class). `retired`: the legacy
-    lines a saved budget holds (`retired_in`); such a line still stands for the codes of its
-    class it stood for when it was saved (LEGACY_COVERS; phase 10 D658: a budget saved with
-    „Abos & Verträge“ keeps covering streaming and software; D671: a Lebensmittel line saved
-    before Drogerie left it keeps covering hh_drugstore)."""
+    a code no budget holds (not spending, one-off in force, no class). `retired`: the retired
+    keys a saved budget holds a line for (`retired_in`); such a line still stands for the codes
+    of its class it stood for when it was saved (phase 10 D658: a budget saved with
+    „Abos & Verträge“ keeps covering streaming, software and the memberships)."""
     if not is_spending(code) or code in one_off_codes:
         return None
     if code is C.UNCATEGORIZED:
@@ -111,7 +105,7 @@ def category_of(
         return None
     for key in retired:
         if (
-            code in LEGACY_COVERS.get(key, ())
+            code in FORMER_MEMBERS.get(key, ())
             and key not in one_off_codes
             and class_of(key, overrides, one_off_codes) is own
         ):
@@ -1185,17 +1179,9 @@ __all__ = [
 
 
 def retired_in(amounts: Iterable[C]) -> frozenset[C]:
-    """The legacy lines a budget gives an amount, category_of's `retired`: phase 10 D658's
-    retired keys (a budget saved before „Abos & Verträge“ went holds `hh_subscriptions`), and
-    since D671 a Lebensmittel line (`hh_groceries`) beside no Drogerie line (`hh_drugstore`): a
-    budget saved before Drogerie left Lebensmittel, whose Lebensmittel amount was sized with the
-    drugstore's spending. A write keeps such a line only while the budget in force holds it
-    (services.fixed_budget.legacy_keys), so a budget already on today's keys is never read so."""
-    keys = set(amounts)
-    legacy = set(RETIRED & keys)
-    if C.HH_GROCERIES in keys and C.HH_DRUGSTORE not in keys:
-        legacy.add(C.HH_GROCERIES)
-    return frozenset(legacy)
+    """Phase 10 D658: the retired keys a budget gives an amount (a budget saved before
+    „Abos & Verträge“ went holds `hh_subscriptions`); category_of's `retired`."""
+    return RETIRED.intersection(amounts)
 
 
 def line_keys(
@@ -1203,15 +1189,12 @@ def line_keys(
     fixed_codes: Iterable[C],
     overrides: Mapping[C, BudgetClass],
     one_off_codes: Collection[C] = ONE_OFF,
-    retired: Collection[C] | None = None,
 ) -> frozenset[C]:
     """The budget categories a budget holds a line for: those it gives an amount and those a
     fixed payment it lists is booked under (cancelled ones too: the budget decided them); a
-    fixed payment on a code a retired line stands for under that line (D658). `retired`: the
-    legacy lines, by default those of the amounts (`retired_in`); a write passes the ones it
-    keeps (services.fixed_budget.written_legacy, D671)."""
+    fixed payment on a code a retired line stands for under that line (D658)."""
     keys = set(amounts)
-    retired = retired_in(keys) if retired is None else retired
+    retired = retired_in(keys)
     for code in fixed_codes:
         key = category_of(code, overrides, one_off_codes, retired)
         if key is not None:
@@ -1251,13 +1234,11 @@ def on_line(
     from_month: str,
     overrides: Mapping[C, BudgetClass],
     one_off_codes: Collection[C] = ONE_OFF,
-    retired: Collection[C] | None = None,
 ) -> C | None:
     """The budget category of `keys` a change plans in a month the budget applies to (from
     `from_month` on), else None: a change of a code no line holds, or one that ends before. A
-    retired line among `keys` holds the codes it stood for (D658); `retired` as in line_keys."""
-    legacy = retired_in(keys) if retired is None else retired
-    key = category_of(change.code, overrides, one_off_codes, legacy)
+    retired line among `keys` holds the codes it stood for (D658)."""
+    key = category_of(change.code, overrides, one_off_codes, retired_in(keys))
     if key is None or key not in keys:
         return None
     if change.to_month is not None and change.to_month < from_month:

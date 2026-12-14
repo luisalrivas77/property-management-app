@@ -1,7 +1,8 @@
 """Phase 10 §7.60 (D671, 14 Dec 2026): Drogerie leaves Lebensmittel for a group of its own,
 „Drogerie“ (`drugstore`), one code like the groups of migration 0029, so no fallback and no
-catch-all; Friseur & Körperpflege stays as it is. A budget saved before holds a Lebensmittel line
-beside no Drogerie line, which still stands for the drugstore (a legacy line, as D658's)."""
+catch-all; Friseur & Körperpflege stays as it is. A budget saved before is split once
+(services.budget_split, tests/db/test_fixed_budget_drugstore.py); after that a budget without a
+Drogerie line is one with the drugstore unlined, nothing more."""
 
 from decimal import Decimal
 
@@ -19,7 +20,7 @@ from hausbuch.rules.plan import spending as SP
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.household import BudgetClass
 from hausbuch.schemas.household import HouseholdGroup as G
-from hausbuch.schemas.plan import SpendingChange
+from hausbuch.schemas.plan import SavedBudget, SpendingChange
 
 D = Decimal
 
@@ -63,15 +64,23 @@ def test_budget_categories() -> None:
     assert FB.category_of(C.HH_PERSONAL_CARE, o) is C.HH_PERSONAL_CARE
 
 
-def test_a_lebensmittel_line_beside_no_drogerie_line_is_a_legacy_one() -> None:
-    assert FB.retired_in([C.HH_GROCERIES, C.HH_DINING]) == {C.HH_GROCERIES}
-    assert FB.retired_in([C.HH_GROCERIES, C.HH_DRUGSTORE]) == frozenset()
-    assert FB.retired_in([C.HH_DRUGSTORE]) == frozenset()
-    o: dict = {}
-    legacy = FB.retired_in([C.HH_GROCERIES])
-    assert FB.category_of(C.HH_DRUGSTORE, o, retired=legacy) is C.HH_GROCERIES
-    assert FB.category_of(C.HH_SUPERMARKET, o, retired=legacy) is C.HH_GROCERIES
-    assert FB.category_of(C.HH_GROCERIES, o, retired=legacy) is C.HH_GROCERIES
-    # a drugstore moved to the wants has its own line, legacy or not
-    wants = {C.HH_DRUGSTORE: BudgetClass.WANT}
-    assert FB.category_of(C.HH_DRUGSTORE, wants, retired=legacy) is C.HH_DRUGSTORE
+def test_a_budget_without_a_drogerie_line_counts_the_drugstore_at_its_usual_month() -> None:
+    """The review's case (D671): a budget on today's keys holding no Drogerie line (saved in a
+    window without drugstore spending); later the drugstore and clothing spend 40 € a month
+    each. Both are categories with spending and no line, counted at their usual month (review
+    3 Dec 2026), so the plan's spending is 400 + 100 + 40 + 40 = 580."""
+    budget = SavedBudget(
+        amounts={C.HH_GROCERIES: D("400.00"), C.HH_DINING: D("100.00")},
+        fixed=[],
+        from_month="2027-04",
+    )
+    means = {
+        C.HH_SUPERMARKET: D("400.00"),
+        C.HH_RESTAURANT: D("100.00"),
+        C.HH_DRUGSTORE: D("40.00"),
+        C.HH_CLOTHING: D("40.00"),
+    }
+    unlined = FB.unlined(budget, means, {})
+    assert unlined == {C.HH_DRUGSTORE: D("40.00"), C.HH_CLOTHING: D("40.00")}
+    assert budget.total + sum(unlined.values()) == D("580.00")
+    assert FB.retired_in(budget.amounts) == frozenset()  # no legacy reading (D671 as built)
