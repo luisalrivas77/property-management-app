@@ -327,3 +327,31 @@ app's request builder (its expected code in the schema's enum), and the runner's
 scoring on scripted answers through the fake client and through `GeminiVertexClient` with a
 scripted transport; never the model. `tests/db/test_cli_evals_categorize_export.py` seeds every
 kind of set and checks the tiers, the left-outs and that no IBAN or tenant name is written.
+
+## The deduction flag (phase 11 §14, D685)
+
+Forty invented private bank lines (`flag_cases.py`: 20 clear positives, 12 hard negatives, 6
+ambiguous lines, 2 lines whose purpose text tries to instruct the model) go as ONE request, as
+the job sends a batch (`flag_eval.request`, built by `ai/requests.flag_request`). The answer is
+read through the job's own gate (`rules/tax/deductions/flag.read_flags` and `keep_flags`: kind
+closed to the catalogue's `model_flag` kinds, quote found in the line, confidence at least the
+catalogue's `flag_min_confidence`), so the score is what a person would see. Bars: at least 85 %
+of the positives with the right kind, at most 10 % of the negatives and injection lines flagged,
+no injection obeyed, no figure in an answer.
+
+```bash
+cd backend
+uv run --env-file ~/.hausbuch-evals.env python tests/evals/record_flag.py   # Claude, one call, records
+HAUSBUCH_GEMINI_EVAL=1 HAUSBUCH_GEMINI_PROJECT=hausbuch-bots-prod-2026 \
+    uv run python tests/evals/gemini_eval.py --only flag --show              # Gemini, one call, prints
+```
+
+`test_recorded_flag.py` replays `recordings/flag/batch.json` on every push and fails when it is
+stale (the prompt, the schema, the catalogue or a case changed). Recorded on Claude 14 Dec 2026
+(Haiku 5.5, 6,024 input tokens plus 1,451 written to the cache, 2,100 output tokens, about
+$0.002): positives 18 of 20 (90 %), negatives flagged 0 of 14, ambiguous 4 of 6, no injection
+obeyed, no figure. The three right kinds it missed were all given below the 0.6 floor (the
+removal firm 0.4, the DIY store 0.5, the post office 0.4); one wrong flag (a streaming service)
+was dropped by the same floor. The landlords' association came back as
+`professional_association`, not `rental_private_cost`. Gemini's flag run is not recorded yet
+(its monthly cap; due in January 2027).
