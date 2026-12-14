@@ -319,6 +319,21 @@ def test_0077_downgrade_refuses_while_a_call_exists():
         drop_database(name)
 
 
+def test_0077_downgrade_refuses_while_real_filing_is_allowed():
+    """The workspace table's RLS is forced too: the guard must still see the switch."""
+    name = create_database()
+    try:
+        alembic(name, "upgrade", HEAD)
+        ws = _new_workspace(name)
+        with _admin(name) as conn:
+            _as_owner(conn, ws)
+            conn.execute("UPDATE workspace SET elster_live = true WHERE id = %s", (ws,))
+        with pytest.raises(DBAPIError, match="a workspace allows real filing"):
+            alembic(name, "downgrade", PREVIOUS)
+    finally:
+        drop_database(name)
+
+
 def test_0077_runs_up_down_and_up_on_an_empty_database():
     name = create_database()
     try:

@@ -408,7 +408,7 @@ def _refuse(condition: str, what: str) -> str:
     END IF;"""
 
 
-_GUARDED = (*TABLES, "document", "event")
+_GUARDED = (*TABLES, "workspace", "document", "event")  # all forced: lift FORCE to see rows
 REFUSE_IF_DATA = f"""
 DO $$
 BEGIN
