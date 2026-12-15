@@ -64,7 +64,9 @@ FAILED_BEFORE_SENDING = frozenset(
     }
 )
 # `rejected`: the server answered with an error, or ERiC refused the data before sending (the
-# plausibility check, a real case or test mark not allowed, the reader's formal checks).
+# plausibility check, a real case or test mark not allowed, the input reader's checks). The
+# generic I/O codes (a file's structure, parsing, the data record's generation, control
+# characters, UTF-8) are not listed: ERiC also parses the server's reply.
 REJECTED = frozenset(
     {
         610101210,  # ERIC_TRANSFER_ERR_XML_THEADER (the server's answer)
@@ -72,10 +74,6 @@ REJECTED = frozenset(
         610001002,  # ERIC_GLOBAL_PRUEF_FEHLER
         610001019,  # ERIC_GLOBAL_ECHTFALL_NICHT_ERLAUBT
         610001025,  # ERIC_GLOBAL_TESTMERKER_UNGUELTIG
-        610301005,  # ERIC_IO_DATEI_INKORREKT
-        610301006,  # ERIC_IO_PARSE_FEHLER
-        610301007,  # ERIC_IO_NDS_GENERIERUNG_FEHLGESCHLAGEN
-        610301014,  # ERIC_IO_STEUERZEICHEN_IM_NDS
         610301104,  # ERIC_IO_FALSCHES_VERFAHREN
         610301105,  # ERIC_IO_READER_MEHRFACHE_STEUERFAELLE
         610301106,  # ERIC_IO_READER_UNERWARTETE_ELEMENTE
@@ -92,7 +90,6 @@ REJECTED = frozenset(
         610301200,  # ERIC_IO_READER_SCHEMA_VALIDIERUNGSFEHLER
         610301201,  # ERIC_IO_READER_UNBEKANNTE_XML_ENTITY
         610301202,  # ERIC_IO_TESTHERSTELLERID_GESPERRT
-        610301400,  # ERIC_IO_UNGUELTIGE_UTF8_SEQUENZ
     }
 )
 
