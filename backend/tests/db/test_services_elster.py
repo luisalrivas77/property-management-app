@@ -791,3 +791,69 @@ def test_a_failed_real_send_closes_the_confirmations(box):
     sent = box.send(sha)
     assert sent.outcome == "ok" and sent.xml_document_id == failed.xml_document_id
     assert box.view().status == "filed"
+
+
+def test_an_unknown_outcome_keeps_what_came_back(box):
+    """Review finding 3: ERiC's code and the ticket stay empty (0077's CHECK), the server's
+    answer, the PDF and the server's code are kept as evidence."""
+    sha = box.ready()
+    box.runner.script.append(
+        RunResult(
+            answer={
+                "ok": False,
+                "code": 610201125,  # the reply could not be decrypted: not known
+                "stage": "process",
+                "server_codes": [{"code": "571", "text": "…"}],
+            },
+            error="elster.eric_error",
+            seconds=1,
+            peak_mb=None,
+            pdfs={"eric.pdf": b"%PDF-1.4 receipt"},
+            files={"server_answer.xml": b"<Antwort>unklar</Antwort>"},
+        )
+    )
+    result = box.send(sha)
+    assert (result.outcome, result.eric_code, result.transfer_ticket) == ("unknown", None, None)
+    assert result.receipt_document_id and result.answer_document_id
+    (row,) = [r for r in box.rows() if r.phase == "finished" and r.purpose == "send"]
+    assert (row.receipt_document_id, row.answer_document_id, row.server_code) == (
+        result.receipt_document_id,
+        result.answer_document_id,
+        "571",
+    )
+    assert box.view().status == "outcome_unknown"
+
+
+class FailingSecondPut:
+    """A blob store whose second write fails (the receipt after the XML went in)."""
+
+    def __init__(self, inner):
+        self.inner, self.puts = inner, 0
+
+    def put(self, key, data, media_type):
+        self.puts += 1
+        if self.puts == 2:
+            raise OSError("disk full")
+        return self.inner.put(key, data, media_type)
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+
+def test_the_finished_row_survives_a_storage_failure(box, caplog):
+    """Review finding 2: the originals go first in their own transaction; when that fails,
+    the finished row is still written with its outcome and ticket, without the links."""
+    sha = box.ready()
+    box.store = FailingSecondPut(box.store)
+    caplog.set_level(logging.ERROR)
+    result = box.send(sha)
+    assert result.outcome == "ok" and result.transfer_ticket
+    assert result.xml_document_id and result.receipt_document_id is None
+    (row,) = [r for r in box.rows() if r.phase == "finished" and r.purpose == "send"]
+    assert (row.outcome, row.transfer_ticket, row.receipt_document_id) == (
+        "ok",
+        result.transfer_ticket,
+        None,
+    )
+    assert "elster.originals_not_stored" in caplog.text and PIN not in caplog.text
+    assert box.view().status == "filed"

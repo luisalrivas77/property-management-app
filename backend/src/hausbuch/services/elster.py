@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import logging
 import os
 import re
 import tempfile
@@ -110,6 +111,8 @@ from .elster_check import year_facts
 from .errors import ConflictError, ElsterRefusedError, NotFoundError, RuleViolationError
 from .events import append_event
 from .owners import get_owner
+
+logger = logging.getLogger("hausbuch.services.elster")
 
 # The child process, swapped for elster.fake.FakeRunner in tests (process.run's signature).
 RUN: Callable[..., process.RunResult] = process.run
@@ -1301,14 +1304,57 @@ def _prepare(
     return _Prepared(started, request, year.secrets(), purpose, sha)
 
 
-def _finish(
+@dataclass
+class _Originals:
+    receipt: UUID | None = None
+    answer: UUID | None = None
+
+
+def _store_originals(
     ctx: CommandContext,
     store: BlobStore,
     tax_year: int,
+    test: bool,
+    result: process.RunResult,
+) -> _Originals:
+    """ERiC's PDF and ELSTER's answer as documents (D696), in a transaction of their own."""
+    out = _Originals()
+    label = "Testübertragung" if test else "Einkommensteuererklärung"
+    pdf = next(iter(result.pdfs.values()), None)
+    if pdf:
+        out.receipt = _store_original(
+            ctx,
+            store,
+            pdf,
+            media_type="application/pdf",
+            filename=f"ESt_{tax_year}_Protokoll.pdf",
+            title=f"{label} {tax_year}: Übertragungsprotokoll",
+            tax_year=tax_year,
+        )
+    server_answer = result.files.get(runner.SERVER_ANSWER_FILE)
+    if server_answer:
+        out.answer = _store_original(
+            ctx,
+            store,
+            server_answer,
+            media_type="application/xml",
+            filename=f"ESt_{tax_year}_Antwort.xml",
+            title=f"{label} {tax_year}: Antwort von ELSTER",
+            tax_year=tax_year,
+        )
+    return out
+
+
+def _finish(
+    ctx: CommandContext,
+    tax_year: int,
     prepared: _Prepared,
     result: process.RunResult,
+    originals: _Originals,
 ) -> ElsterSendResult:
-    """After the child process: the originals and the finished row (§10 (4))."""
+    """After the child process: the finished row (§10 (4)). An unknown outcome keeps what
+    came back (the PDF, ELSTER's answer, the server's code) as evidence; only ERiC's code and
+    the ticket stay empty, as migration 0077's CHECK wants."""
     answer = result.answer or {}
     outcome, code = send_state.outcome_of(prepared.purpose, answer)
     started = prepared.started
@@ -1323,33 +1369,7 @@ def _finish(
         ),
         None,
     )
-    receipt = answer_doc = None
-    label = "Testübertragung" if test else "Einkommensteuererklärung"
-    pdf = next(iter(result.pdfs.values()), None)
-    if pdf:
-        receipt = _store_original(
-            ctx,
-            store,
-            pdf,
-            media_type="application/pdf",
-            filename=f"ESt_{tax_year}_Protokoll.pdf",
-            title=f"{label} {tax_year}: Übertragungsprotokoll",
-            tax_year=tax_year,
-        )
-    server_answer = result.files.get(runner.SERVER_ANSWER_FILE)
-    if server_answer:
-        answer_doc = _store_original(
-            ctx,
-            store,
-            server_answer,
-            media_type="application/xml",
-            filename=f"ESt_{tax_year}_Antwort.xml",
-            title=f"{label} {tax_year}: Antwort von ELSTER",
-            tax_year=tax_year,
-        )
-    if outcome == "unknown":
-        receipt = answer_doc = None  # the CHECK keeps an unknown row without a result
-        server_code = None
+    receipt, answer_doc = originals.receipt, originals.answer
     finished = _insert_call(
         ctx,
         tax_year=tax_year,
@@ -1426,7 +1446,19 @@ def send(
         finally:
             prepared.request["pin"] = ""
             prepared.request["certificate"] = {}
-        return session.run(_finish, store, tax_year, prepared, result)
+        # The originals first, in their own transaction: a storage failure must not cost the
+        # finished row (its outcome and ticket), which is written without the links then.
+        try:
+            originals = session.run(
+                _store_originals, store, tax_year, prepared.started.test_mark, result
+            )
+        except Exception as exc:  # noqa: BLE001 - logged by type only, never a value
+            logger.error(
+                "elster.originals_not_stored",
+                extra={"transmission_id": str(prepared.started.id), "error": type(exc).__name__},
+            )
+            originals = _Originals()
+        return session.run(_finish, tax_year, prepared, result, originals)
 
 
 # --- Ausgang unbekannt (§10 (5), D695 as amended) -----------------------------------------
