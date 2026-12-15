@@ -8,6 +8,7 @@ import glob
 import os
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -159,9 +160,18 @@ def _cert_check(certificate, pin="123456"):
     return {"kind": "cert_check", "certificate": certificate, "pin": pin}
 
 
-def test_a_certificate_check_reads_the_expiry_and_the_holder(run):
+def test_a_certificate_check_reads_the_expiry_and_the_holder(run, monkeypatch):
     pfx = base64.b64encode(b"pfx").decode()
-    before = set(glob.glob("/dev/shm/hausbuch-*")) | set(glob.glob("/tmp/hausbuch-cert-*"))
+    made: list[str] = []
+    real_mkdtemp = tempfile.mkdtemp
+
+    def recording_mkdtemp(*args, **kwargs):
+        path = real_mkdtemp(*args, **kwargs)
+        made.append(path)
+        return path
+
+    # Only the folders this call made: parallel workers make their own at the same time.
+    monkeypatch.setattr(process.tempfile, "mkdtemp", recording_mkdtemp)
     result = run(_cert_check({"pfx_b64": pfx}))
     assert result.ok, result.answer
     assert result.answer["certificate"] == {
@@ -173,8 +183,8 @@ def test_a_certificate_check_reads_the_expiry_and_the_holder(run):
         "test": True,
     }
     assert "1000872896" not in str(result.answer)  # the subject's CN, the account's id
-    after = set(glob.glob("/dev/shm/hausbuch-*")) | set(glob.glob("/tmp/hausbuch-cert-*"))
-    assert after == before  # neither the certificate nor its private directory is left
+    assert any(path.startswith("/dev/shm/hausbuch-secret-") for path in made)
+    assert not [path for path in made if os.path.exists(path)]  # nothing it made is left
 
 
 def test_a_certificate_check_with_a_wrong_pin_stops_at_the_certificate(run):
