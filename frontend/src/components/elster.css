@@ -1,0 +1,129 @@
+/* Über ELSTER abgeben and Einstellungen › ELSTER (phase 12 step 5; components/elster*.tsx;
+   mockups 35e frames 37–44, 35f frames 17a–c). Kit tokens only; the cards and rows are the kit's,
+   these are the panels' own parts: the tinted boxes (35e `.box`), the PIN field with its grey
+   „wird nicht gespeichert“ inside the box, the ticks, the preview's field rows and the stacked
+   full-width buttons. No word breaks inside a word (long compounds wrap at their spaces). */
+
+.elster { display: flex; flex-direction: column; gap: 12px; }
+.elster-card { display: flex; flex-direction: column; gap: 6px; }
+.elster-card .k-oneline { margin: 0; }
+
+.elster-note { margin: 0; font-size: 13px; font-weight: 600; color: var(--kit-muted); }
+.elster-text { margin: 6px 0 0; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--kit-text); }
+.elster-strong { font-weight: 800; }
+.elster-why { color: var(--kit-warn); }
+.elster-chips { margin: 0; }
+
+/* A tinted box inside a card (35e `.box.warn`, `.box.good`). */
+.elster-box {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.elster-box p { margin: 0; }
+.elster-box p + p { margin-top: 6px; }
+.elster-box ul { margin: 6px 0 0; padding-left: 18px; }
+.elster-box .k-btn { margin-top: 8px; }
+.elster-warn { background: var(--kit-warntint); color: var(--kit-text); }
+.elster-good { background: var(--kit-uptint); color: var(--kit-up); }
+.elster-bad { background: var(--kit-downtint); color: var(--kit-text); }
+
+.elster-small { padding: 5px 12px; font-size: 13px; }
+.elster .k-btns > .k-btn.elster-wide,
+.elster .k-btns > a.k-btn.elster-wide { flex: 1 1 100%; text-align: center; }
+.elster-full { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.elster-full > .k-btn { width: 100%; white-space: normal; text-align: center; }
+
+.elster-waive + .elster-waive { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--kit-border); }
+
+/* The preview's rows: title and value on one line, the line number and „Woher?“ under them. */
+.elster-field { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1px solid var(--kit-border); list-style: none; }
+.elster-field:first-child { border-top: 0; }
+.elster-field-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.elster-field-t { font-weight: 800; font-size: 14.5px; min-width: 0; overflow-wrap: break-word; hyphens: manual; }
+.elster-field-v { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 14.5px; }
+.elster-field .k-chip { vertical-align: middle; }
+.elster-whence { font-weight: 800; color: var(--kit-go); white-space: nowrap; text-decoration: none; }
+.elster-group ul.tax-k-list { padding: 0; margin: 4px 0 0; }
+
+.elster-sources { list-style: none; padding: 0; margin: 4px 0 0; }
+.elster-source { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--kit-border); font-weight: 700; }
+.elster-source:first-child { border-top: 0; }
+
+/* Two lines: a grey label over a bold value (35e `.kv`), or side by side. */
+.elster-kv { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--kit-border); }
+.elster-kv:first-of-type { border-top: 0; }
+.elster-kv > span { color: var(--kit-muted); font-weight: 700; }
+.elster-kv-stack { flex-direction: column; gap: 2px; }
+
+/* The PIN: a password field with the grey note inside its box (35e frame 42, 35f frame 17c). */
+.elster-pin, .elster-field-input { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.elster-label, .elster-pin > label, .elster-field-input > label { font-size: 12.5px; font-weight: 800; color: var(--kit-muted); margin-top: 6px; }
+.elster-pin-box, .elster-select-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1.5px solid var(--kit-border);
+  border-radius: 10px;
+  padding: 0 11px;
+  background: var(--kit-surf);
+  min-height: 44px;
+}
+.elster-pin-box:focus-within, .elster-select-box:focus-within { border-color: var(--kit-accent); }
+.elster .elster-pin-box input,
+.elster .elster-select-box select {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--kit-text);
+  padding: 10px 0;
+  outline: none;
+}
+.elster-pin-note { white-space: nowrap; font-size: 12.5px; font-weight: 600; color: var(--kit-muted); }
+.elster-field-input input,
+.elster-field-input select {
+  min-height: 44px;
+  padding: 0 11px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--kit-text);
+  background: var(--kit-surf);
+  border: 1.5px solid var(--kit-border);
+  border-radius: 10px;
+}
+
+/* The file: its name and size in a bordered box, the input itself hidden behind it. */
+.elster-file {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--kit-border);
+  border-radius: 10px;
+  background: var(--kit-surf);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.elster-file > span { font-size: 12.5px; font-weight: 600; color: var(--kit-muted); }
+.elster-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+.elster-tick { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; font-weight: 800; font-size: 14.5px; line-height: 1.35; }
+.elster-tick input { width: 20px; height: 20px; flex: none; margin: 1px 0 0; accent-color: var(--kit-accent); }
+
+.elster-messages { margin: 6px 0 0; padding-left: 18px; font-size: 13.5px; font-weight: 600; }
+
+.elster-cert + .elster-cert { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--kit-border); }
+.elster-choose .k-btn { flex: none; }
+
+.elster-switch { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-top: 6px; }
+.elster-switch > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.elster-switch .elster-text { margin: 0; }
+.elster-switch .k-toggle { flex: none; }

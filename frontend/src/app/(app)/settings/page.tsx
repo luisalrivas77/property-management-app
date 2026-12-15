@@ -8,7 +8,8 @@
 // switches (docs/phases/phase-2.md D42), the reminder email switch (docs/phases/phase-5.md D123),
 // the email-in address (docs/phases/phase-5.md §5.2), the bank connections (§7.40 D557) and the
 // provider keys typed in the app (docs/phases/phase-6.md D260), each key opening its own panel.
-// „Hinweis-Modus“ is gone from the screen (D556). What the first page shows is read once, here,
+// „Hinweis-Modus“ is gone from the screen (D556). Phase 12 step 5 (mockup 35f section 8): a row
+// „ELSTER ›“ opens Einstellungen › ELSTER (components/elsterSettings.tsx), whose forms open on top. What the first page shows is read once, here,
 // and handed to the panels, so a change in a panel moves the state on the right at once. The old
 // anchors `#ki` and `#zugangsschluessel` (links from Zu prüfen and Planung) open their group's
 // panel and keep their URL; closing that panel drops the anchor.
@@ -18,10 +19,12 @@ import { api, ok } from "@/api/client";
 import type { Invite, WorkspaceSettings } from "@/api/schemas";
 import { useAuth } from "@/auth/AuthGate";
 import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
+import { ElsterSettingsBody } from "@/components/elsterSettings";
 import { Button, Chip, MainCard } from "@/components/kit";
 import { AI_SETTINGS_ANCHOR, APP_SECRETS_ANCHOR } from "@/components/labels";
 import { useLoad, type Loaded } from "@/components/useLoad";
 import { useLocale, useT } from "@/i18n";
+import { elsterSettings } from "@/i18n/elster";
 import { settings as messages } from "@/i18n/settings";
 import { settingsForms } from "@/i18n/settingsForms";
 import { ErrorNotice } from "@/lib/ErrorNotice";
@@ -46,8 +49,8 @@ const loadSecrets = () => ok(api.GET("/api/app-secrets"));
 const loadInbox = () => ok(api.GET("/api/inbound-mail/address"));
 const loadBanks = () => ok(api.GET("/api/bank-connections"));
 
-type Group = "theme" | "language" | "passkeys" | "members" | "invitation" | "ai" | "reminders" | "inbox" | "banks" | "secrets";
-const GROUPS: readonly Group[] = ["theme", "language", "passkeys", "members", "invitation", "ai", "reminders", "inbox", "banks", "secrets"];
+type Group = "theme" | "language" | "passkeys" | "members" | "invitation" | "ai" | "reminders" | "inbox" | "banks" | "secrets" | "elster";
+const GROUPS: readonly Group[] = ["theme", "language", "passkeys", "members", "invitation", "ai", "reminders", "inbox", "banks", "secrets", "elster"];
 const KEY_PREFIX = "key-";
 
 /** The old in-page anchors, which other screens still link to. */
@@ -78,6 +81,7 @@ function dropLegacyAnchor(): void {
 export default function SettingsPage() {
   const t = useT(messages);
   const forms = useT(settingsForms);
+  const e = useT(elsterSettings);
   const { signOut } = useAuth();
   const theme = useTheme();
   const locale = useLocale();
@@ -124,6 +128,7 @@ export default function SettingsPage() {
     inbox: t.inbox,
     banks: t.banksTitle,
     secrets: t.secretsTitle,
+    elster: e.title,
   };
   // Panels opened from inside a panel stack on it; their „‹ …“ names this panel.
   const child = (id: string, parent: string) => detail.childLinkProps(id, parent);
@@ -190,6 +195,10 @@ export default function SettingsPage() {
     case "secrets":
       title = titles.secrets;
       body = <AppSecrets secrets={secrets} keyLink={(name) => child(secretPanelId(name), titles.secrets)} />;
+      break;
+    case "elster":
+      title = titles.elster;
+      body = <ElsterSettingsBody />;
       break;
     case "key":
       title = keyRow?.label ?? "";
@@ -285,6 +294,11 @@ export default function SettingsPage() {
                 </div>
               </Panel>
               <BanksCard banks={banks} link={link("banks")} />
+              <Panel tone="cdr" letter="S" title={e.group}>
+                <div className="st-rows">
+                  <StateRow link={link("elster")} tone="cdr" letter="E" title={e.title} hint={e.rowHint} />
+                </div>
+              </Panel>
               <Panel tone="kp" letter="Z" title={t.secretsGroup}>
                 <div className="st-rows">
                   <StateRow
