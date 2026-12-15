@@ -61,7 +61,7 @@ from hausbuch.db.tables import workspace as workspace_table
 from hausbuch.elster import builder, process, render, runner
 from hausbuch.rules.errors import RuleError
 from hausbuch.rules.tax import registry
-from hausbuch.rules.tax.elster import blockers, send_state
+from hausbuch.rules.tax.elster import blockers, offices, send_state
 from hausbuch.rules.tax.elster.send_state import Call, Confirmation
 from hausbuch.schemas.api import InboxItem, InboxItemKind
 from hausbuch.schemas.app_secrets import AppSecretName
@@ -147,6 +147,9 @@ CERTIFICATE_EXPIRED = "elster.certificate_expired"
 CERTIFICATE_TOO_LARGE = "elster.certificate_too_large"
 HERSTELLER_ID_MISSING = "elster.hersteller_id_missing"
 NOT_BUILT = "elster.not_built"  # the year forms no XML yet (the gaps say why)
+# A test send is a test case (rules/tax/elster/offices.py): none is documented for the
+# household's state or its owners' religions, so the app sends no test.
+TEST_CASE_UNAVAILABLE = "elster.test_case_unavailable"
 RENDER_FAILED = "elster.render_failed"
 BAD_REQUEST = "elster.bad_request"
 NEEDS_MEMBER = "elster.needs_member"  # an act that names the member (a confirmation, …)
@@ -666,16 +669,26 @@ class Year:
         return None if self.xml is None else hashlib.sha256(self.xml.encode()).hexdigest()
 
     def xml_for(self, test: bool) -> str:
-        """The XML a call transmits: the canonical one, with the test mark for a test."""
+        """The XML a call transmits: the canonical one; for a test a test case (review of
+        15 Dec 2026, handbook §6.5.4/§6.5.5): the same return with the test mark, sent to the
+        state's test office under a test tax number. The identification numbers stay."""
         if self.built.values is None or self.xml is None:
             raise ElsterRefusedError(NOT_BUILT)
         if not test:
             return self.xml
-        values = self.built.values
-        marked = values.model_copy(
-            update={"header": values.header.model_copy(update={"test": True})}
-        )
-        return render.render(marked, self.mapping)
+        hh = self.inputs.household
+        owners = sorted(self.inputs.owners, key=lambda o: o.person)
+        case = offices.elster_test_case(hh.state, tuple(o.identity.religion for o in owners))
+        if case is None:
+            raise ElsterRefusedError(TEST_CASE_UNAVAILABLE)
+        office, number = case
+        identity = hh.identity.model_copy(update={"tax_office": office, "tax_number": number})
+        household = hh.model_copy(update={"identity": identity, "state": offices.state_of(office)})
+        inputs = self.inputs.model_copy(update={"test": True, "household": household})
+        built = builder.build(inputs, self.mapping)
+        if built.values is None:
+            raise ElsterRefusedError(NOT_BUILT)
+        return render.render(built.values, self.mapping)
 
     def secrets(self) -> tuple[str, ...]:
         found = [self.inputs.hersteller_id]
@@ -1258,6 +1271,10 @@ def _prepare(
         )
     if not AVAILABLE():
         raise ElsterRefusedError(UNAVAILABLE)
+    xml = year.xml_for(test)  # a test without a test case is refused here
+    # The rows and the stored copy name the XML as sent: for a test the test case's (the
+    # request's hash, checked above, is the previewed canonical one).
+    sent_sha = hashlib.sha256(xml.encode()).hexdigest()
     sender = state.sender
     pfx = open_certificate(ctx.conn, settings, sender) if sender else None
     if pfx is None:
@@ -1268,7 +1285,6 @@ def _prepare(
         check_certificate(pfx, pin, today=today)
     except RuleError as err:
         raise ElsterRefusedError(err.code) from None
-    xml = year.xml_for(test)
     purpose = "test_send" if test else "send"
     request = {
         "kind": "send",
@@ -1298,14 +1314,14 @@ def _prepare(
         tax_year=tax_year,
         purpose=purpose,
         phase="started",
-        xml_sha256=sha,
+        xml_sha256=sent_sha,
         xml_document_id=xml_doc,
         eric_version=library_version() or UNKNOWN_VERSION,
         test_mark=test,
         owner_id=sender,
         recorded_by=member,
     )
-    return _Prepared(started, request, year.secrets(), purpose, sha)
+    return _Prepared(started, request, year.secrets(), purpose, sent_sha)
 
 
 @dataclass

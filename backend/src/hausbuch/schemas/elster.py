@@ -850,6 +850,7 @@ SendRefusal = Literal[
     "elster.pin_wrong",  # ERiC's PIN check before the started row (review, 15 Dec 2026)
     "elster.pin_locked",
     "elster.call_may_still_run",  # a bare started row younger than the call's time limit
+    "elster.test_case_unavailable",  # no documented test case (offices.py) for a test send
 ]
 WarningCode = Literal[
     "elster.deduction_proposals_open",

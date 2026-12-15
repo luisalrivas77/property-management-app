@@ -27,6 +27,7 @@ from hausbuch.elster import builder, fake, households, process, render
 from hausbuch.elster.process import RunResult
 from hausbuch.rules.errors import RuleError
 from hausbuch.rules.tax import registry
+from hausbuch.rules.tax.elster import offices
 from hausbuch.schemas.enums import ActorType
 from hausbuch.schemas.property import OwnerCreate
 from hausbuch.services import elster
@@ -97,6 +98,7 @@ class Box:
         )
         self.runner = SendScript()
         self.suffix = ""  # a changed fact: the XML (and its hash) differ
+        self.household = {}  # the household's identity changed (its office, tax number)
         monkeypatch.setattr(elster, "RUN", self.runner)
         monkeypatch.setattr(elster, "AVAILABLE", lambda: True)
         monkeypatch.setattr(elster, "INSTALLED", lambda: "45.2.6.0")
@@ -109,6 +111,13 @@ class Box:
         inputs = households.household("joint_two_employees_one_flat", hersteller_id="40404")
         owners = [o.model_copy(update={"owner_id": ids[o.person]}) for o in inputs.owners]
         inputs = inputs.model_copy(update={"owners": owners, "test": False})  # canonical
+        if self.household:
+            hh = inputs.household
+            identity = hh.identity.model_copy(update=self.household)
+            state = offices.state_of(identity.tax_office)
+            inputs = inputs.model_copy(
+                update={"household": hh.model_copy(update={"identity": identity, "state": state})}
+            )
         built = builder.build(inputs, MAPPING)
         xml = render.render(built.values, MAPPING) + self.suffix
         return elster.Year(inputs, built, MAPPING, xml, dict(CLEAN_FACTS))
@@ -523,7 +532,8 @@ def test_a_test_send_has_the_test_mark_and_never_files(box):
     request = box.runner.requests[-1]
     assert request["live"] is False and "Testmerker" in request["xml"]
     rows = [r for r in box.rows() if r.purpose == "test_send"]
-    assert all(r.test_mark and r.xml_sha256 == sha for r in rows)
+    sent = hashlib.sha256(request["xml"].encode()).hexdigest()
+    assert all(r.test_mark and r.xml_sha256 == sent for r in rows)
     assert box.view().status == "not_filed"
     types = box.query(lambda c: c.execute(select(event_table.c.type)).scalars().all())
     assert "elster.test_sent" in types and "elster.sent" not in types
@@ -916,3 +926,72 @@ def test_deleting_a_document_keeps_the_file_of_an_elster_preview(box):
         lambda c: c.scalar(select(document_file.c.sha256).where(document_file.c.sha256 == sha))
     )
     assert box.query(elster.preview_pdf, box.store, 2026, view.xml_sha256) == pdf
+
+
+# An invented Bavarian office and tax number (not ELSTER's test ones): the "real" return.
+REAL_OFFICE, REAL_TAX_NUMBER = "9101", "9101012345670"
+
+
+def test_a_test_send_is_a_test_case(box):
+    """Review of 15 Dec 2026 (handbook §6.5.4/§6.5.5): a test send goes to the state's test
+    office under a test tax number; the identification numbers stay; its rows and stored copy
+    name the XML sent; the preview keeps the real return."""
+    box.household = {"tax_office": REAL_OFFICE, "tax_number": REAL_TAX_NUMBER}
+    sha = box.ready(live=False)
+    real_xml = box.query(lambda c: elster.READ_YEAR(c, SETTINGS, 2026, today=TODAY).xml_for(False))
+    assert REAL_TAX_NUMBER in real_xml and f">{REAL_OFFICE}<" in real_xml
+    result = box.send(sha, test=True)
+    assert result.outcome == "ok"
+    xml = box.runner.requests[-1]["xml"]
+    assert REAL_TAX_NUMBER not in xml and f">{REAL_OFFICE}<" not in xml
+    # both owners have religion code 11 in the synthetic household: table 6-5's 198/113/10045
+    assert "9198011310045" in xml and ">9198<" in xml
+    assert "700000004" in xml
+    year = box.query(lambda c: elster.READ_YEAR(c, SETTINGS, 2026, today=TODAY))
+    for owner in year.inputs.owners:
+        assert owner.identity.idnr in xml
+    sent = hashlib.sha256(xml.encode()).hexdigest()
+    assert sent != sha
+    rows = [r for r in box.rows() if r.purpose == "test_send"]
+    assert {r.xml_sha256 for r in rows} == {sent}
+    stored = box.store.get(
+        box.query(
+            lambda c: c.scalar(
+                text(
+                    "SELECT f.storage_key FROM document d JOIN document_file f"
+                    " ON f.sha256 = d.file_sha256 WHERE d.id = :id"
+                ),
+                {"id": result.xml_document_id},
+            )
+        )
+    )
+    assert stored == xml.encode()
+    view = box.view()
+    assert view.xml_sha256 == sha and view.status == "not_filed"
+
+
+def test_a_test_send_without_a_test_case_is_refused_before_anything(box):
+    """Test tax numbers exist for Bavaria only (§6.5.1): elsewhere no test send, no row."""
+    box.household = {"tax_office": "5101", "tax_number": "5101012345678"}
+    sha = box.ready(live=False)
+    before = len(box.runner.requests)
+    _refused(elster.TEST_CASE_UNAVAILABLE, box.send, sha, test=True)
+    assert len(box.runner.requests) == before  # not even the PIN check
+    assert [r for r in box.rows() if r.purpose == "test_send"] == []
+
+
+def test_an_unknown_test_send_of_another_hash_stays_open_and_is_answered(box):
+    box.household = {"tax_office": REAL_OFFICE, "tax_number": REAL_TAX_NUMBER}
+    sha = box.ready(live=False)
+    box.runner.script.append(
+        RunResult(answer=None, error=process.CRASHED, seconds=1.0, peak_mb=None)
+    )
+    result = box.send(sha, test=True)
+    assert result.outcome == "unknown"
+    box.cmd(elster.resolve_unknown, 2026, False, settings=SETTINGS, today=TODAY)
+    answered = [r for r in box.rows() if r.phase == "answered"]
+    assert [(r.purpose, r.outcome) for r in answered] == [("test_send", "not_arrived")]
+    assert answered[0].xml_sha256 != sha  # the test case's hash, carried from its call
+    resolve = (elster.resolve_unknown, 2026, True)
+    _refused(elster.NOTHING_TO_ANSWER, box.cmd, *resolve, settings=SETTINGS, today=TODAY)
+    assert box.send(sha, test=True).outcome == "ok"
