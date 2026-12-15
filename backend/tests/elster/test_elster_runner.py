@@ -369,3 +369,11 @@ def test_the_certificates_time_is_read_in_both_asn1_forms(value, day):
 def test_a_certificate_answer_without_its_expiry_is_none():
     assert runner.parse_certificate(b"<EricHoleZertifikatEigenschaften/>") is None
     assert runner.parse_certificate(b"not xml") is None
+
+
+def test_without_dev_shm_the_certificate_is_never_written(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "MEMORY_DIR", str(tmp_path / "missing"))
+    monkeypatch.setattr(runner.tempfile, "tempdir", str(tmp_path))
+    with pytest.raises(runner.MemoryDirMissing):
+        runner._private_certificate(b"pfx", None)
+    assert list(tmp_path.iterdir()) == []

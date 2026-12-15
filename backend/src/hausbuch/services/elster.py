@@ -132,6 +132,7 @@ _SENDS = ("test_send", "send")
 
 # Error codes (stable; the screen words them, step 5).
 UNAVAILABLE = "elster.unavailable"  # ERiC is not installed on this machine
+MEMORY_DIR_MISSING = process.MEMORY_DIR_MISSING  # no /dev/shm for the certificate (§4)
 CALL_IN_FLIGHT = "elster.call_in_flight"
 PREVIEW_STALE = "elster.preview_stale"
 NOTHING_TO_ANSWER = "elster.nothing_to_answer"
@@ -463,6 +464,8 @@ def check_certificate(data: bytes, pin: str, *, today: date) -> CheckedCertifica
             raise RuleError(PIN_LOCKED)
         if result.error == process.UNAVAILABLE:
             raise ElsterRefusedError(UNAVAILABLE)
+        if process.MEMORY_DIR_MISSING in (result.error, answer.get("error")):
+            raise ElsterRefusedError(MEMORY_DIR_MISSING)
         raise RuleError(CERTIFICATE_INVALID)
     props = answer.get("certificate") or {}
     try:

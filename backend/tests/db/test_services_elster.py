@@ -995,3 +995,18 @@ def test_an_unknown_test_send_of_another_hash_stays_open_and_is_answered(box):
     resolve = (elster.resolve_unknown, 2026, True)
     _refused(elster.NOTHING_TO_ANSWER, box.cmd, *resolve, settings=SETTINGS, today=TODAY)
     assert box.send(sha, test=True).outcome == "ok"
+
+
+def test_without_dev_shm_a_send_is_refused_before_the_started_row(box, monkeypatch):
+    sha = box.ready()
+
+    def no_memory(request, **kwargs):
+        if request.get("certificate", {}).get("pfx_b64"):
+            return RunResult(
+                answer=None, error=process.MEMORY_DIR_MISSING, seconds=0.0, peak_mb=None
+            )
+        return box.runner(request, **kwargs)
+
+    monkeypatch.setattr(elster, "RUN", no_memory)
+    _refused(elster.MEMORY_DIR_MISSING, box.send, sha)
+    assert [r for r in box.rows() if r.purpose == "send"] == []

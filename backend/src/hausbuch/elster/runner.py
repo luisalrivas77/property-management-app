@@ -651,12 +651,21 @@ class Eric:
                 self.lib.EricRueckgabepufferFreigeben(server_buffer)
 
 
+MEMORY_DIR = "/dev/shm"
+
+
+class MemoryDirMissing(Exception):
+    """/dev/shm is not writable: the certificate is never written to a disk folder."""
+
+
 def _private_certificate(pfx: bytes, directory: str | None) -> str:
     """The certificate file in a private directory in memory (§4 „Using it“): the caller's
     `secret_dir` (created and deleted by process.run, so a killed child leaves nothing), else
-    /dev/shm when there is one; mode 0600. The caller deletes the file too."""
+    /dev/shm; MemoryDirMissing without it. Mode 0600. The caller deletes the file too."""
     if directory is None:
-        directory = "/dev/shm" if os.access("/dev/shm", os.W_OK) else None
+        if not os.access(MEMORY_DIR, os.W_OK):
+            raise MemoryDirMissing  # never a disk folder (review of 15 Dec 2026)
+        directory = MEMORY_DIR
     fd, path = tempfile.mkstemp(prefix="hausbuch-cert-", suffix=".pfx", dir=directory)
     with os.fdopen(fd, "wb") as handle:
         handle.write(pfx)
@@ -780,9 +789,14 @@ def call_eric(request: Request) -> dict:
             base = {"eric_version": eric.version(), "seconds_init": seconds_init}
             path = request.certificate_path
             if request.certificate_pfx is not None:
-                private_file = path = _private_certificate(
-                    request.certificate_pfx, request.secret_dir
-                )
+                try:
+                    private_file = path = _private_certificate(
+                        request.certificate_pfx, request.secret_dir
+                    )
+                except MemoryDirMissing:
+                    return answer(
+                        kind, ok=False, error="elster.memory_dir_missing", stage="certificate"
+                    )
             return _CALLS[kind](eric, request, path, base)
         finally:
             eric.finish()

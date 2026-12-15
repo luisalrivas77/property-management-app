@@ -10,7 +10,7 @@ On a machine without the library (the aarch64 dev box, CI's pull requests, a bui
 private ERiC image) it starts nothing and answers `elster.unavailable`.
 
 A request carrying a certificate's bytes gets a second private directory, in memory
-(/dev/shm when writable, mode 0700), as its `secret_dir`: the runner writes the certificate
+(/dev/shm, mode 0700; refused without it), as its `secret_dir`: the runner writes the certificate
 file there (mode 0600) and deletes it, and this caller deletes the directory in every case,
 so a child killed at the timeout leaves no certificate behind (phase-12.md §4 „Using it“).
 
@@ -49,6 +49,9 @@ UNAVAILABLE = "elster.unavailable"
 TIMEOUT = "elster.timeout"
 CRASHED = "elster.crashed"
 BAD_ANSWER = "elster.bad_answer"
+# A call with a certificate needs /dev/shm (§4: the decrypted file only in memory); without it
+# the call is refused, never written to a disk folder (review of 15 Dec 2026).
+MEMORY_DIR_MISSING = "elster.memory_dir_missing"
 
 _X86_64 = ("x86_64", "amd64")
 _STDERR_TAIL = 2000
@@ -131,7 +134,10 @@ def run(
         payload = {"v": 1, **request, "work_dir": work_dir}
         certificate = request.get("certificate")
         if isinstance(certificate, dict) and "pfx_b64" in certificate:
-            secret_dir = tempfile.mkdtemp(prefix="hausbuch-secret-", dir=_memory_dir())
+            memory = _memory_dir()
+            if memory is None:
+                return RunResult(answer=None, error=MEMORY_DIR_MISSING, seconds=0.0, peak_mb=None)
+            secret_dir = tempfile.mkdtemp(prefix="hausbuch-secret-", dir=memory)
             payload["secret_dir"] = secret_dir
         payload.setdefault("eric_home", eric_home(environ))
         payload.setdefault("log_dir", environ.get(ERIC_LOG_DIR_ENV) or work_dir)

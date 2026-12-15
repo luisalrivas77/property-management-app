@@ -851,6 +851,7 @@ SendRefusal = Literal[
     "elster.pin_locked",
     "elster.call_may_still_run",  # a bare started row younger than the call's time limit
     "elster.test_case_unavailable",  # no documented test case (offices.py) for a test send
+    "elster.memory_dir_missing",  # /dev/shm not writable: the certificate is never on disk
 ]
 WarningCode = Literal[
     "elster.deduction_proposals_open",

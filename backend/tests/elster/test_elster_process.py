@@ -203,3 +203,14 @@ def test_a_fake_send_returns_the_servers_answer_file():
     }
     result = fake.FakeRunner()(request)
     assert result.ok and b"TransferTicket" in result.files[runner.SERVER_ANSWER_FILE]
+
+
+def test_without_dev_shm_a_call_with_a_certificate_is_refused(private_tmp, monkeypatch):
+    """Review of 15 Dec 2026: no disk folder for the certificate; no child process starts."""
+    monkeypatch.setattr(process, "_memory_dir", lambda: None)
+    monkeypatch.setattr(process.subprocess, "Popen", None)  # a child would fail loudly
+    pfx = base64.b64encode(fake.certificate("pin-fixture-1")).decode()
+    request = {"kind": "cert_check", "certificate": {"pfx_b64": pfx}, "pin": "pin-fixture-1"}
+    result = _run(request)
+    assert result.error == process.MEMORY_DIR_MISSING and result.answer is None
+    assert list(private_tmp.iterdir()) == []
