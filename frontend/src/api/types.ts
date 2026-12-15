@@ -4657,6 +4657,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/deduction-candidates/{key}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deduction Undo
+         * @description Withdraw the tax_input or return_input row created from a confirmed candidate and
+         *     reopen the candidate in one transaction. 409 deduction.candidate_stale otherwise.
+         */
+        post: operations["deduction_undo_api_deduction_candidates__key__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deduction-candidates/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deduction Manual
+         * @description Manually mark a private bank or card debit as a deduction candidate so it appears in
+         *     Absetzbares finden even if automatic matchers and AI flagging missed it.
+         */
+        post: operations["deduction_manual_api_deduction_candidates_manual_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tax/year-end": {
         parameters: {
             query?: never;
@@ -8755,6 +8797,11 @@ export interface components {
              * @enum {string}
              */
             target: "return_input" | "tax_input" | "rebook";
+            /**
+             * Allow Property Target
+             * @default false
+             */
+            allow_property_target: boolean;
             /** Proposal */
             proposal?: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -16909,6 +16956,24 @@ export interface components {
             notes?: components["schemas"]["ExtractedValue"];
         };
         /**
+         * ManualCandidateBody
+         * @description POST /deduction-candidates/manual: a person manually marks a private bank/card debit as
+         *     a deduction candidate (when automatic matchers and AI flagging missed it).
+         */
+        ManualCandidateBody: {
+            /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
+            /**
+             * Deduction Key
+             * @default work_equipment
+             * @enum {string}
+             */
+            deduction_key: "work_equipment" | "rental_private_cost";
+        };
+        /**
          * ManualDocumentFields
          * @description The fields a person types in phase 1. Per-type schemas replace this in phase 2.
          */
@@ -19635,6 +19700,8 @@ export interface components {
             property_id?: string | null;
             /** Tax Year */
             tax_year?: number | null;
+            /** Target */
+            target?: ("return_input" | "tax_input") | null;
         };
         /**
          * PriceLabel
@@ -23664,7 +23731,8 @@ export interface components {
         };
         /**
          * TelecomComponent
-         * @description §5.5: min(bills × share, cap_monthly × months) − employer reimbursement, floored at 0.
+         * @description §5.5: flat rule min(bills × 20 %, 20 € × months) − reimbursement, or custom share
+         *     bills × share − reimbursement (no 20 € cap), floored at 0.
          */
         TelecomComponent: {
             /** Amount */
@@ -23683,9 +23751,14 @@ export interface components {
             /** Months */
             months: number;
             /** Cap Monthly */
-            cap_monthly: string;
+            cap_monthly?: string | null;
             /** Cap */
-            cap: string;
+            cap?: string | null;
+            /**
+             * Custom Share
+             * @default false
+             */
+            custom_share: boolean;
             /** Employer Reimbursed */
             employer_reimbursed: string;
         };
@@ -23703,6 +23776,7 @@ export interface components {
              * @default 0
              */
             employer_reimbursed: string;
+            professional_share?: components["schemas"]["Fraction"] | null;
         };
         /** Tenancy */
         Tenancy: {
@@ -34750,6 +34824,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeductionCandidate"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deduction_undo_api_deduction_candidates__key__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionCandidate"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deduction_manual_api_deduction_candidates_manual_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualCandidateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateCard"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

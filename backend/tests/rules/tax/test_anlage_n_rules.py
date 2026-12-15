@@ -19,7 +19,7 @@ from hausbuch.rules.tax.anlage_n.draft import draft_n, itemise
 from hausbuch.rules.tax.anlage_n.equipment import equipment_amount
 from hausbuch.rules.tax.anlage_n.home_office import home_office_line
 from hausbuch.rules.tax.anlage_n.payslip import pay_certificates
-from hausbuch.rules.tax.anlage_n.telecom import telecom_line
+from hausbuch.rules.tax.anlage_n.telecom import telecom_line, telecom_result
 from hausbuch.rules.tax.anlage_n.vorsorge import vorsorge
 from hausbuch.rules.tax.anlage_n.work_room import work_room_line
 from hausbuch.rules.tax.questionnaire import in_force
@@ -29,6 +29,7 @@ from hausbuch.schemas.employment import (
     MonthAndYtd,
     Payslip,
     ReturnInputFact,
+    TelecomFact,
     WageCertificate,
     employer_key,
 )
@@ -255,3 +256,103 @@ def test_a_payslip_gap_names_its_months_and_employer():
     ]
     (gap,) = pay_certificates([], consecutive, 2026).warnings
     assert gap.params == {"month": "2026-07", "previous": "2026-06", "employer": "Muster GmbH"}
+
+
+@pytest.mark.rule
+def test_telecom_custom_professional_share_is_uncapped():
+    """Default telecom stays 20% capped at 20 €/month; a custom professional_share removes
+    the 20 €/month cap and applies bills_year × share − employer_reimbursed."""
+    rs = rules_for(2026)
+
+    flat = telecom_result(
+        TelecomFact(bills_year=Decimal("1200.00"), months=12, employer_reimbursed=ZERO),
+        rs,
+    )
+    assert flat.share == Decimal("0.20")
+    assert flat.share_amount == Decimal("240.00")
+    assert flat.cap == Decimal("240.00")
+    assert flat.amount == Decimal("240.00")
+    assert flat.custom_share is False
+
+    custom = telecom_result(
+        TelecomFact(
+            bills_year=Decimal("1200.00"),
+            months=12,
+            employer_reimbursed=ZERO,
+            professional_share=Fraction(numerator=50, denominator=100),
+        ),
+        rs,
+    )
+    assert custom.share == Decimal("0.500000")
+    assert custom.share_amount == Decimal("600.00")
+    assert custom.cap is None
+    assert custom.amount == Decimal("600.00")
+    assert custom.custom_share is True
+
+    reimbursed = telecom_result(
+        TelecomFact(
+            bills_year=Decimal("1000.00"),
+            months=12,
+            employer_reimbursed=Decimal("100.00"),
+            professional_share=Fraction(numerator=60, denominator=100),
+        ),
+        rs,
+    )
+    assert reimbursed.amount == Decimal("500.00")
+
+    floored = telecom_result(
+        TelecomFact(
+            bills_year=Decimal("200.00"),
+            months=12,
+            employer_reimbursed=Decimal("150.00"),
+            professional_share=Fraction(numerator=50, denominator=100),
+        ),
+        rs,
+    )
+    assert floored.amount == ZERO
+
+    # Also verify draft_n populates TelecomComponent with nullable cap fields.
+    from hausbuch.schemas.employment import OwnerReturnFacts
+
+    row_id = UUID("00000000-0000-0000-0000-000000000401")
+    owner_id = UUID("00000000-0000-0000-0000-000000000101")
+    fact = ReturnInputFact(
+        id=row_id,
+        owner_id=owner_id,
+        kind=ReturnInputKind.TELECOM,
+        tax_year=2026,
+        value={
+            "bills_year": "1200.00",
+            "months": 12,
+            "employer_reimbursed": "0.00",
+            "professional_share": {"numerator": 50, "denominator": 100},
+        },
+    )
+    cert_fact = ReturnInputFact(
+        id=UUID("00000000-0000-0000-0000-000000000201"),
+        owner_id=owner_id,
+        document_id=UUID("00000000-0000-0000-0000-000000000202"),
+        kind=ReturnInputKind.WAGE_CERTIFICATE,
+        tax_year=2026,
+        value=WageCertificate(
+            period_from=date(2026, 1, 1),
+            period_to=date(2026, 12, 31),
+            employer="Muster GmbH",
+            tax_class=1,
+            gross=Decimal("60000.00"),
+            income_tax=Decimal("10000.00"),
+            soli=ZERO,
+            church_tax=ZERO,
+        ).model_dump(mode="json"),
+    )
+    draft = draft_n(
+        OwnerReturnFacts(owner_id=owner_id, inputs=[cert_fact, fact]),
+        2026,
+        rs,
+        registry.tariff(2026),
+    )
+    assert draft.components.telecom is not None
+    assert draft.components.telecom.custom_share is True
+    assert draft.components.telecom.cap_monthly is None
+    assert draft.components.telecom.cap is None
+    assert draft.components.telecom.amount == Decimal("600.00")

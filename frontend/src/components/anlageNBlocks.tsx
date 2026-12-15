@@ -177,14 +177,20 @@ export function BlockRows({ blocks, year }: { blocks: Components; year: number }
           label={t.telecom}
           amount={telecom.amount}
           explain={[
-            t.telecomLine(
-              f.percent(telecom.share),
-              f.money(telecom.bills_year),
-              f.money(telecom.share_amount),
-              f.money(telecom.cap_monthly),
-              telecom.months,
-              f.money(telecom.cap),
-            ),
+            telecom.cap == null || telecom.cap_monthly == null
+              ? t.telecomCustomLine(
+                  f.percent(telecom.share),
+                  f.money(telecom.bills_year),
+                  f.money(telecom.share_amount),
+                )
+              : t.telecomLine(
+                  f.percent(telecom.share),
+                  f.money(telecom.bills_year),
+                  f.money(telecom.share_amount),
+                  f.money(telecom.cap_monthly),
+                  telecom.months,
+                  f.money(telecom.cap),
+                ),
             ...(isZero(telecom.employer_reimbursed) ? [] : [t.telecomReimbursed(f.money(telecom.employer_reimbursed))]),
           ]}
           sources={refs([telecom.input_id])}

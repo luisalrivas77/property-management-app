@@ -124,6 +124,8 @@ import { collector, Field, FormBanner, useFormErrors, type FieldMessages } from 
 import { decimalInput, toSignedMoneyString } from "./input";
 import { ALLOCATION_CATEGORY, ALLOCATION_METHOD } from "./labels";
 import { PAYMENT, useRecordLink } from "./RecordPanels";
+import { CANDIDATE_PANEL, deductionsChanged } from "./deductions";
+import { useChildLink, useDetail } from "./DetailPanel";
 import { Card, CardHead, Chip, PanelHead, Toggle, type Tone } from "./kit";
 import { CategoryField, PeriodRow, PropertyRow, ReceiptRow } from "./paymentSheets";
 import { AllocationTaxInputs } from "./taxInputs";
@@ -384,6 +386,7 @@ export function AllocationPanel({
             kindSlot={kindSlot}
           />
           <AllocationTaxInputs allocations={view.allocations} />
+          <MarkDeductibleAction view={view} account={account} />
         </>
       )}
     </Loading>
@@ -397,6 +400,63 @@ function unsigned(amount: string): string {
 
 function isCredit(amount: string): boolean {
   return !amount.startsWith("-") && !/^0+(\.0+)?$/.test(amount);
+}
+
+/** Manual fallback (phase 11): mark a confirmed private debit as a tax deduction candidate so it
+ * appears in Steuern › Absetzbares even when automatic matchers or AI flagging skipped it. */
+function MarkDeductibleAction({ view, account }: { view: TransactionAllocations; account: Account }) {
+  const t = useT(allocationsText);
+  const detail = useDetail(CANDIDATE_PANEL);
+  const openCandidate = useChildLink(detail);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [created, setCreated] = useState<{ tax_year: number; key: string } | null>(null);
+
+  const confirmed = view.allocations.some((a) => a.status === "confirmed");
+  if (account.purpose !== "private" || isCredit(view.transaction.amount) || !confirmed) {
+    return null;
+  }
+
+  async function mark() {
+    setBusy(true);
+    setError(null);
+    try {
+      const card = await ok(
+        api.POST("/api/deduction-candidates/manual", {
+          body: { transaction_id: view.transaction.id, deduction_key: "work_equipment" },
+        }),
+      );
+      deductionsChanged(card.tax_year);
+      setCreated({ tax_year: card.tax_year, key: card.key });
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="stack zp-mark-deductible">
+      {created ? (
+        <div className="row">
+          <span className="muted">{t.markDeductibleDone}</span>
+          <a {...openCandidate(`${created.tax_year}.${created.key}`)} className="link">
+            {t.openDeductible}
+          </a>
+        </div>
+      ) : (
+        <>
+          <div className="row">
+            <button type="button" className="secondary" disabled={busy} onClick={() => void mark()}>
+              {busy ? t.markingDeductible : t.markDeductible}
+            </button>
+          </div>
+          <p className="muted hint">{t.markDeductibleHint}</p>
+        </>
+      )}
+      <ErrorNotice error={error} />
+    </div>
+  );
 }
 
 function AllocationEditor({

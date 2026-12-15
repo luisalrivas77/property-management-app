@@ -18,10 +18,12 @@ from hausbuch.schemas.deductions import (
     DismissBody,
     DismissBookedBody,
     LinkBody,
+    ManualCandidateBody,
     PreviewBody,
     ScanAnswer,
 )
 from hausbuch.services.deductions import (
+    create_manual_candidate,
     deduction_overview,
     dismiss_booked,
     dismiss_candidate,
@@ -29,6 +31,7 @@ from hausbuch.services.deductions import (
     preview_candidate,
     reopen_candidate,
     scan,
+    undo_candidate,
 )
 from hausbuch.services.documents import LOCAL_TIME_ZONE
 
@@ -100,3 +103,17 @@ def deduction_dismiss(cmd: Cmd, key: UUID, body: DismissBody) -> CandidateCard:
 def deduction_reopen(cmd: Cmd, key: UUID) -> DeductionCandidate:
     """A dismissed or linked candidate open again. 409 deduction.candidate_stale otherwise."""
     return cmd.run(reopen_candidate, key)
+
+
+@router.post("/deduction-candidates/{key}/undo")
+def deduction_undo(cmd: Cmd, key: UUID) -> DeductionCandidate:
+    """Withdraw the tax_input or return_input row created from a confirmed candidate and
+    reopen the candidate in one transaction. 409 deduction.candidate_stale otherwise."""
+    return cmd.run(undo_candidate, key)
+
+
+@router.post("/deduction-candidates/manual", status_code=201)
+def deduction_manual(cmd: Cmd, body: ManualCandidateBody) -> CandidateCard:
+    """Manually mark a private bank or card debit as a deduction candidate so it appears in
+    Absetzbares finden even if automatic matchers and AI flagging missed it."""
+    return cmd.run(create_manual_candidate, body)

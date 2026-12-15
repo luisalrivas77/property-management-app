@@ -45,6 +45,7 @@ export const deductions = defineMessages({
     taken: "Übernommen",
     dismissed: "Nicht absetzbar",
     reopen: "Zurückholen",
+    undo: "Rückgängig machen",
     linkedSub: "war schon eingetragen",
     countsAs: (label: string) => `zählt als ${label}`,
     sameEntry: "Ist das derselbe Eintrag?",
@@ -114,6 +115,7 @@ export const deductions = defineMessages({
     field: (name: string) =>
       ({
         professional_share: "Anteil beruflich",
+        share: "Absetzbarer Anteil",
         item_class: "Art",
         labour_cost: "Davon Arbeitslohn",
         recipient_label: "Empfänger",
@@ -127,6 +129,14 @@ export const deductions = defineMessages({
         tax_year: "Jahr",
         document_id: "Zuwendungsbestätigung",
       })[name] ?? name,
+    targetLabel: "Wofür wurde diese Ausgabe genutzt?",
+    targetWork: "Für den Beruf (Anlage N)",
+    targetProperty: "Für eine Immobilie (Anlage V)",
+    telecomModeLabel: "Wie möchtest du Telefon & Internet absetzen?",
+    telecomFlat: "Pauschal 20 % (max. 20 €/Monat, ohne Nachweis)",
+    telecomCustom: "Eigener beruflicher Anteil (%)",
+    telecomProofNote:
+      "Über 20 % kann das Finanzamt einen Nachweis verlangen (z. B. ein einfaches 3-Monats-Protokoll deiner beruflichen Nutzung im Homeoffice).",
     pleaseChoose: "Bitte wählen",
     insurance: (code: string) =>
       ({
@@ -190,6 +200,7 @@ export const deductions = defineMessages({
     taken: "Taken over",
     dismissed: "Not deductible",
     reopen: "Bring back",
+    undo: "Undo",
     linkedSub: "was already entered",
     countsAs: (label: string) => `counts as ${label}`,
     sameEntry: "Is this the same entry?",
@@ -259,6 +270,7 @@ export const deductions = defineMessages({
     field: (name: string) =>
       ({
         professional_share: "Share used for work",
+        share: "Deductible share",
         item_class: "Kind",
         labour_cost: "Of which labour",
         recipient_label: "Recipient",
@@ -272,6 +284,14 @@ export const deductions = defineMessages({
         tax_year: "Year",
         document_id: "Zuwendungsbestätigung (donation receipt)",
       })[name] ?? name,
+    targetLabel: "What was this expense used for?",
+    targetWork: "For work (Anlage N)",
+    targetProperty: "For a property (Anlage V)",
+    telecomModeLabel: "How would you like to deduct phone & internet?",
+    telecomFlat: "Flat 20% (max €20/month, no proof)",
+    telecomCustom: "Custom work share (%)",
+    telecomProofNote:
+      "Above 20% the tax office may ask for proof (e.g. a simple 3-month log of your work-from-home usage).",
     pleaseChoose: "Please choose",
     insurance: (code: string) =>
       ({

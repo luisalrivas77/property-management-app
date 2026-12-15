@@ -218,7 +218,7 @@ def test_a_flag_is_an_open_candidate_the_rule_decides_and_a_person_takes_over(
     assert call.job == "flag_deductions" and call.transaction_id is None
     assert call.output == {
         "tax_year": 2026,
-        "catalogue_version": "2026.1",
+        "catalogue_version": "2026.2",
         "lines": 1,
         "flagged": 1,
         "marked": "read",

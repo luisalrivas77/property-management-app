@@ -438,6 +438,11 @@ forms:
       source: anleitung_n
       de: {what: "Was der Arbeitgeber davon steuerfrei erstattet hat.", where: "Gehaltsabrechnung oder Auskunft des Arbeitgebers.", example: "0,00 €"}
       en: {what: "What the employer paid back tax-free.", where: "Payslip or the employer's word.", example: "€0.00"}
+    professional_share:
+      rare: false
+      source: anleitung_n
+      de: {what: "Beruflicher Anteil in Prozent. Leer lassen für die Pauschale ohne Nachweis (20 %, höchstens 20 € pro Monat). Über 20 % kann das Finanzamt ein einfaches 3-Monats-Protokoll verlangen.", where: "Eigene Schätzung oder 3-Monats-Protokoll (Homeoffice).", example: "50 %"}
+      en: {what: "Work-use share in percent. Leave blank for the no-proof flat rule (20%, max €20/month). Above 20%, the tax office may ask for a simple 3-month usage log.", where: "Your own estimate or 3-month work-from-home log.", example: "50%"}
 
   professional_association:
     name:

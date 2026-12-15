@@ -38,6 +38,7 @@ from .common import (
     PositiveMoney,
     Rate,
     Schema,
+    Share,
     TaxYear,
 )
 from .enums import (
@@ -461,6 +462,9 @@ class TelecomFact(Schema):
     bills_year: NonNegativeMoney
     months: int = Field(default=12, ge=1, le=12)
     employer_reimbursed: NonNegativeMoney = _ZERO
+    # None: R 9.1 Abs. 5 S. 4 LStR flat rule (20 %, max 20 €/month, no proof).
+    # Set: custom work-use share (e.g. 50/100), calculated as bills × share without the 20 € cap.
+    professional_share: Fraction | None = None
 
 
 class AssociationFact(Schema):
@@ -1464,16 +1468,18 @@ class EquipmentComponent(Schema):
 
 
 class TelecomComponent(Schema):
-    """§5.5: min(bills × share, cap_monthly × months) − employer reimbursement, floored at 0."""
+    """§5.5: flat rule min(bills × 20 %, 20 € × months) − reimbursement, or custom share
+    bills × share − reimbursement (no 20 € cap), floored at 0."""
 
     amount: NonNegativeMoney
     input_id: UUID  # the return_input row the block reads
     bills_year: NonNegativeMoney
-    share: Rate
+    share: Share
     share_amount: NonNegativeMoney  # bills × share, to the cent
     months: int = Field(ge=1, le=12)
-    cap_monthly: NonNegativeMoney
-    cap: NonNegativeMoney  # cap_monthly × months
+    cap_monthly: NonNegativeMoney | None = None
+    cap: NonNegativeMoney | None = None  # cap_monthly × months (None when custom_share)
+    custom_share: bool = False
     employer_reimbursed: NonNegativeMoney
 
 

@@ -41,7 +41,7 @@ type Value = ReturnInputCreate["value"];
 
 // --- the kinds and their fields -------------------------------------------------------------
 
-type FieldType = "money" | "money_optional" | "int" | "text" | "date" | "date_optional" | "select" | "bool" | "fraction" | "area";
+type FieldType = "money" | "money_optional" | "int" | "text" | "date" | "date_optional" | "select" | "bool" | "fraction" | "fraction_optional" | "area";
 
 /** A field's label, hint and description are in the catalogue (kindText), by its name. */
 interface FieldSpec {
@@ -158,8 +158,11 @@ const KINDS: KindSpec[] = [
       { name: "bills_year", type: "money" },
       { name: "months", type: "int", initial: "12" },
       { name: "employer_reimbursed", type: "money", initial: "0" },
+      { name: "professional_share", type: "fraction_optional", initial: "" },
     ]),
-    summary: (v) => msg().telecomSummary(money(v.bills_year), str(v.months), money(v.employer_reimbursed)),
+    summary: (v) =>
+      msg().telecomSummary(money(v.bills_year), str(v.months), money(v.employer_reimbursed)) +
+      (v.professional_share ? msg().telecomShareSuffix(formatShare(v.professional_share as never)) : ""),
   },
   {
     kind: "professional_association",
@@ -265,6 +268,8 @@ function parseField(field: FieldSpec, raw: string): Parsed<unknown> {
       return { ok: true, value: text === "true" };
     case "fraction":
       return toFraction(text);
+    case "fraction_optional":
+      return text === "" ? { ok: true, value: null } : toFraction(text);
     case "area":
       return toDecimalString(text, 2);
   }
@@ -281,6 +286,7 @@ function initialText(field: FieldSpec, value: Record<string, unknown> | null, ye
       case "area":
         return decimalInput(String(stored));
       case "fraction":
+      case "fraction_optional":
         return formatFraction(stored as never);
       default:
         return String(stored);

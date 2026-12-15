@@ -36,7 +36,7 @@
 # the lines are health data, so the finder and the model never look at them for this job.
 
 tax_year: 2026
-version: "2026.1"
+version: "2026.2"
 flag_min_confidence: "0.6"
 min_amount: "10.00"
 
@@ -118,7 +118,9 @@ kinds:
       # Weak: a general shop's code; a line from its min_amount on is proposed by code, below
       # it the model may flag it (§6.1 step 5, §7).
       - {codes: [hh_electronics], strength: weak, min_amount: "100.00"}
-      - {codes: [hh_software], strength: weak, min_amount: "50.00"}
+      - {codes: [hh_software], strength: weak, min_amount: "1.00"}
+      - {codes: [hh_cloud], strength: weak, min_amount: "1.00"}
+      - {payee_words: [google cloud, scaleway, hetzner, cloudflare, vercel, digitalocean, anthropic, claude, openai, namecheap, strato, ionos]}
       - {codes: [hh_books_media], strength: weak, min_amount: "50.00"}
       - {codes: [hh_home], strength: weak, min_amount: "150.00"}
       - {codes: [hh_online_shopping], strength: weak, min_amount: "150.00"}
@@ -127,9 +129,10 @@ kinds:
       - {document_subtypes: [work_expense_invoice]}
     model_flag: true
     model_hint_de: "Arbeitsmittel: Computer, Telefon, Schreibtisch, Bürostuhl, Software, Fachbücher, Werkzeug"
-    question_de: "Hast du das beruflich genutzt? Zu welchem Anteil?"
-    question_en: "Did you use this for work? For what share?"
+    question_de: "Hast du das beruflich oder für eine vermietete Immobilie genutzt? Zu welchem Anteil?"
+    question_en: "Did you use this for work or for a rental property? For what share?"
     needs: [professional_share, item_class]
+    allow_property_target: true
     form: {form: anlage_n, line_key: equipment.total}
 
   - key: training

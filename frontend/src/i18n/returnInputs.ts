@@ -69,6 +69,8 @@ export const blocks = defineMessages({
     telecom: "Telekommunikation",
     telecomLine: (share: string, bills: string, shareAmount: string, capMonthly: string, n: number, cap: string) =>
       `${share} von ${bills} = ${shareAmount}, höchstens ${capMonthly} × ${n} Monate = ${cap}`,
+    telecomCustomLine: (share: string, bills: string, shareAmount: string) =>
+      `${share} von ${bills} = ${shareAmount} (eigener beruflicher Anteil)`,
     telecomReimbursed: (amount: string) => `− ${amount} vom Arbeitgeber erstattet`,
     dues: "Beiträge",
     training: "Fortbildung",
@@ -109,6 +111,8 @@ export const blocks = defineMessages({
     telecom: "Telecommunications",
     telecomLine: (share: string, bills: string, shareAmount: string, capMonthly: string, n: number, cap: string) =>
       `${share} of ${bills} = ${shareAmount}, at most ${capMonthly} × ${n} months = ${cap}`,
+    telecomCustomLine: (share: string, bills: string, shareAmount: string) =>
+      `${share} of ${bills} = ${shareAmount} (custom work share)`,
     telecomReimbursed: (amount: string) => `− ${amount} reimbursed by the employer`,
     dues: "Fees",
     training: "Training",
@@ -188,8 +192,16 @@ const KIND_TEXT_DE: Record<string, KindText> = {
     },
   },
   telecom: {
-    help: "Telefon- und Internetkosten: ohne Einzelnachweis zählt ein Anteil der Rechnungen bis zu einer Obergrenze.",
-    labels: { bills_year: "Rechnungen im Jahr", months: "Monate", employer_reimbursed: "Vom Arbeitgeber erstattet" },
+    help: "Telefon- und Internetkosten: ohne eigenen Anteil zählen pauschal 20 % (höchstens 20 € pro Monat, ohne Nachweis). Mit eigenem beruflichem Anteil zählt dieser ohne 20-€-Grenze.",
+    labels: {
+      bills_year: "Rechnungen im Jahr",
+      months: "Monate",
+      employer_reimbursed: "Vom Arbeitgeber erstattet",
+      professional_share: "Eigener beruflicher Anteil (optional)",
+    },
+    hints: {
+      professional_share: "Leer lassen für die 20-%-Pauschale ohne Nachweis. Sonst z. B. 50 % (über 20 % kann das Finanzamt ein 3-Monats-Protokoll verlangen).",
+    },
   },
   professional_association: {
     help: "Beiträge zu Gewerkschaften und Berufsverbänden. Gewerkschaftsbeiträge zählen ab 2026 zusätzlich zum Pauschbetrag.",
@@ -292,8 +304,16 @@ const KIND_TEXT_EN: Record<string, KindText> = {
     },
   },
   telecom: {
-    help: "Phone and internet costs: without itemised proof, a share of the bills counts up to a cap.",
-    labels: { bills_year: "Bills in the year", months: "Months", employer_reimbursed: "Reimbursed by the employer" },
+    help: "Phone and internet costs: without a custom share, 20% counts flat up to €20 per month without proof. With a custom work share, that share counts without the €20 cap.",
+    labels: {
+      bills_year: "Bills in the year",
+      months: "Months",
+      employer_reimbursed: "Reimbursed by the employer",
+      professional_share: "Custom work share (optional)",
+    },
+    hints: {
+      professional_share: "Leave empty for the 20% flat rate without proof. Otherwise e.g. 50 % (above 20% the tax office may ask for a 3-month log).",
+    },
   },
   professional_association: {
     help: "Fees to trade unions and professional associations. From 2026 union fees count on top of the Arbeitnehmer-Pauschbetrag (flat allowance).",
@@ -356,6 +376,7 @@ export const returnInputs = defineMessages({
     disposedSince: (date: string) => ` · nicht mehr genutzt seit ${date}`,
     telecomSummary: (bills: string, months: string, reimbursed: string) =>
       `${bills} in ${months} Monaten · erstattet ${reimbursed}`,
+    telecomShareSuffix: (share: string) => ` · beruflich ${share}`,
     unionSuffix: " · Gewerkschaft",
     flatSuffix: " · Pauschale",
     periodSuffix: (from: string, to: string) => ` · ${from} bis ${to}`,
@@ -399,6 +420,7 @@ export const returnInputs = defineMessages({
     disposedSince: (date: string) => ` · no longer used since ${date}`,
     telecomSummary: (bills: string, months: string, reimbursed: string) =>
       `${bills} in ${months} months · ${reimbursed} reimbursed`,
+    telecomShareSuffix: (share: string) => ` · ${share} for work`,
     unionSuffix: " · trade union",
     flatSuffix: " · flat rate",
     periodSuffix: (from: string, to: string) => ` · ${from} to ${to}`,
