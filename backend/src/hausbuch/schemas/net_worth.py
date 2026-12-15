@@ -55,7 +55,9 @@ class NetWorthLine(Schema):
     # Phase 6 D292 (3): money sent to the account (`account_id`, the receiver) whose statements
     # do not reach the payment's day yet, „unterwegs zu <Konto>“, a line of its own beside the
     # account's balance (`as_of` None, the day in `note`). A stored month-end folds it into
-    # the account's balance row (services.net_worth.merge_transit).
+    # the account's balance row (services.net_worth.merge_transit). Phase 6 D708: money in
+    # transit to an exchange names the EUR asset (`asset_id`) its euros will sit in, and a
+    # stored month-end folds it into that position's row.
     in_transit: bool = False
     # Phase 10 §7.47 11 (D644, amends D292 (3)): money paid out of the depot
     # (`account_id`) into an own account whose balance holds it, while the depot's statements

@@ -288,6 +288,8 @@ TABLES: dict[str, frozenset[str]] = {
             "unit",
         }
     ),
+    # phase 6 D708: each exchange's label and history end (services.net_worth._exchange_ends)
+    "exchange_history_ends": frozenset({"account", "asset", "asset_movement", "movement_import"}),
     "history_ends": frozenset({"bank_sync", "statement_import", "transaction"}),
     "household_budget": frozenset(
         {
@@ -622,8 +624,9 @@ USES: dict[str, frozenset[str]] = {
     # services.plan/goal `_reserve_balances(c, balances)`: the run's or today's net worth
     "reserve_balances": frozenset({"net_worth", "run"}),
     # services.net_worth `_read_balances(c, on, reads)`: the transfers in transit and the
-    # history's ends the call read before (kept on its `_Reads`)
-    "balances": frozenset({"transit", "history_ends"}),
+    # history's ends the call read before (kept on its `_Reads`), and the exchanges' history
+    # ends (phase 6 D708), read only when a transfer may go to an exchange
+    "balances": frozenset({"transit", "history_ends", "exchange_history_ends"}),
 }
 
 

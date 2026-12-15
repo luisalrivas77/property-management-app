@@ -237,6 +237,12 @@ NET_WORTH_NOTES = i18n.Patterns(
             "Sent from “{sender}” on {d}; counts here until a statement of this account covers"
             " that day",
         ),
+        (  # phase 6 D708
+            "Am {d:date} von „{sender}“ überwiesen; zählt hier, bis ein Export dieser Börse"
+            " den Tag abdeckt",
+            "Sent from “{sender}” on {d}; counts here until an export of this exchange covers"
+            " that day",
+        ),
         (
             "Am {d:date} von „{sender}“ überwiesen; zählt hier nur, soweit es die bekannte"
             " Schuld der Karte tilgt, bis ein Kontoauszug dieses Kontos den Tag abdeckt",

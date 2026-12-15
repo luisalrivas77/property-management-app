@@ -403,7 +403,9 @@ def _exchange_cash(
     """Phase 10 §7.14 (mockup 33i frames 5, 7c): per exchange account its euros after its
     trades, read from the Anlagen overview's own valuation (`assets_overview`: the EUR
     movements and every trade's EUR leg, D178 amended (2)), never a second formula, so this
-    tab's total and the Übersicht's Krypto agree. Valued cash positions only; zero left out."""
+    tab's total and the Übersicht's Krypto agree. Valued cash positions only; zero left out.
+    Phase 6 D708: the overview's money in transit to the exchange („Unterwegs zu <Exchange>“,
+    its `cash` lines) counts here too, as in the net worth's Krypto."""
     if not account_ids:
         return {}
     seen = assets_overview(conn, on, today)
@@ -419,6 +421,7 @@ def _exchange_cash(
             ),
             Decimal("0.00"),
         )
+        euros += sum((x.value_eur for x in account.cash if x.value_eur is not None), Decimal(0))
         if euros != 0:
             out[account.account_id] = euros
     return out
