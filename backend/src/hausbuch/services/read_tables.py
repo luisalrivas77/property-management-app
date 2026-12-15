@@ -289,7 +289,7 @@ TABLES: dict[str, frozenset[str]] = {
         }
     ),
     # phase 6 D708: each exchange's label and history end (services.net_worth._exchange_ends)
-    "exchange_history_ends": frozenset({"account", "asset_movement", "movement_import"}),
+    "exchange_history_ends": frozenset({"account", "asset", "asset_movement", "movement_import"}),
     "history_ends": frozenset({"bank_sync", "statement_import", "transaction"}),
     "household_budget": frozenset(
         {

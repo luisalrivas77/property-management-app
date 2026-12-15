@@ -155,7 +155,7 @@ def _moving(figure):
 
 def test_money_sent_to_an_exchange_whose_export_lags_counts_once(run, read, fresh_workspaces):
     ws, _ = fresh_workspaces
-    current, exchange, debit, _ = _world(run, ws)
+    current, exchange, debit, euro = _world(run, ws)
 
     seen = read(ws, net_worth.net_worth, ON)
     [moving] = _moving(seen)
@@ -164,7 +164,8 @@ def test_money_sent_to_an_exchange_whose_export_lags_counts_once(run, read, fres
         Decimal("500.00"),
         None,
     )
-    assert moving.kind is NetWorthLineKind.ACCOUNT and moving.asset_id is None
+    assert moving.kind is NetWorthLineKind.ACCOUNT
+    assert moving.asset_id == euro  # the EUR asset its euros will sit in
     assert moving.account_kind is AccountKind.EXCHANGE
     assert moving.net_worth_class is NetWorthClass.CRYPTO  # the exchange's, as its positions
     assert moving.label == "Unterwegs zu „Börse K“"
@@ -204,19 +205,20 @@ def test_money_sent_to_an_exchange_whose_export_lags_counts_once(run, read, fres
     reserve = read(ws, lambda conn: health._reserve_balances(conn, seen))
     assert {r.account_id for r in reserve} == {current}
 
-    # The stored month-end holds the money in a row of the exchange, one row per account
-    # beside its positions, so the stored total is the live one.
+    # The stored month-end folds the money into the exchange's EUR position (Luis, 15 Dec
+    # 2026), the row its euros sit in once the export is in; the stored total is the live one.
     merged = net_worth.merge_transit(seen.lines)
     assert not any(line.in_transit for line in merged)
     assert [
-        (line.kind, line.value_eur)
+        (line.kind, line.asset_id, line.units, line.value_eur)
         for line in merged
-        if line.account_id == exchange and line.asset_id is None
-    ] == [(NetWorthLineKind.ACCOUNT, Decimal("500.00"))]
+        if line.account_id == exchange
+    ] == [(NetWorthLineKind.POSITION, euro, Decimal("700"), Decimal("700.00"))]
     first = run(ws, net_worth.capture_month_end, ON, now=NOW)
     assert first.outcome is SnapshotOutcome.WRITTEN
     rows = {(r.account_id, r.asset_id): r.value_eur for r in _snapshot_rows(read, ws)}
-    assert rows[(exchange, None)] == Decimal("500.00")
+    assert rows[(exchange, euro)] == Decimal("700.00")
+    assert (exchange, None) not in rows
     assert read(ws, net_worth.latest_month_end).total == Decimal("1200.00")
 
 
@@ -396,16 +398,11 @@ def test_the_learned_iban_as_an_extra_iban_names_the_exchange(run, read, fresh_w
     assert moving.account_id == exchange
 
 
-def test_a_month_end_stored_in_transit_differs_once_the_export_is_in(run, read, fresh_workspaces):
-    """Pinned as built (D708, not reshaped): a month-end captured while the money is in
-    transit stores it as a row of the exchange with no asset. Unlike a depot's (folded into
-    its balance row, which the statement then holds), the export puts the money in the
-    exchange's euro position, another row: the total agrees, but the next capture stores a
-    new run and health-check names both rows as differing."""
-    ws, _ = fresh_workspaces
-    _, exchange, _, euro = _world(run, ws)
+def _stays_after_the_export(run, read, ws, exchange, euro):
+    """Capture while in transit, import the export bringing the deposit, capture again."""
     first = run(ws, net_worth.capture_month_end, ON, now=NOW)
     assert first.outcome is SnapshotOutcome.WRITTEN
+    before = sorted(map(tuple, _snapshot_rows(read, ws)), key=str)
 
     def export(ctx):
         _deposit(ctx, exchange, euro, datetime(2026, 10, 30, 10, 0, tzinfo=UTC), "500.00")
@@ -414,8 +411,57 @@ def test_a_month_end_stored_in_transit_differs_once_the_export_is_in(run, read, 
     run(ws, export, now=NOW)
     stored = read(ws, net_worth.latest_month_end)
     seen = read(ws, net_worth.net_worth, ON)
-    assert stored.total == seen.total == Decimal("1200.00")
+    assert _moving(seen) == []
+    assert stored.total == seen.total
     checks = health._input_checks("2026-10", stored, seen)
-    assert sorted(c.agrees for c in checks if c.account_id == exchange) == [False, False]
+    assert checks and all(c.agrees for c in checks)
     again = run(ws, net_worth.capture_month_end, ON, now=NOW.replace(hour=9))
-    assert again.outcome is SnapshotOutcome.RECAPTURED  # a second run for the same day
+    assert again.outcome is SnapshotOutcome.UNCHANGED
+    assert again.run == first.run
+    assert sorted(map(tuple, _snapshot_rows(read, ws)), key=str) == before
+    return stored
+
+
+def test_a_month_end_stored_in_transit_stays_once_the_export_is_in(run, read, fresh_workspaces):
+    """D708 (Luis, 15 Dec 2026: fold it): a month-end captured while the money is in transit
+    stores it in the exchange's EUR position row; the export that brings the deposit leaves
+    that row as it was, so a new capture stores nothing new and health-check agrees."""
+    ws, _ = fresh_workspaces
+    _, exchange, _, euro = _world(run, ws)
+    stored = _stays_after_the_export(run, read, ws, exchange, euro)
+    assert stored.total == Decimal("1200.00")
+
+
+def test_a_month_end_creates_the_eur_position_an_exchange_lacks(run, read, fresh_workspaces):
+    """An exchange holding no euros on the month-end (its export has no EUR row yet, the EUR
+    asset exists): the money in transit becomes its EUR position row, 500 units at 500 €."""
+    ws, _ = fresh_workspaces
+    current = _account(
+        run, ws, "Girokonto", AccountKind.BANK_CURRENT, iban=CURRENT_IBAN, opening="1000.00"
+    )
+    exchange = _exchange(run, ws)
+
+    def stored(ctx):
+        statement = _import(ctx, current, date(2026, 7, 1), ON)
+        debit = _line(ctx, current, statement, PAID_ON, "-500.00", iban=EXCHANGE_IBAN)
+        euro = _euro(ctx)
+        _export(ctx, exchange, datetime(2026, 10, 20, 18, 0, tzinfo=UTC))
+        return debit, euro
+
+    debit, euro = run(ws, stored, now=NOW)
+    _book(run, ws, debit, "-500.00", C.INTERNAL_TRANSFER_OUT)
+    seen = read(ws, net_worth.net_worth, ON)
+    assert [line.value_eur for line in _moving(seen)] == [Decimal("500.00")]
+    assert [
+        (line.kind, line.asset_id, line.units, line.value_eur)
+        for line in net_worth.merge_transit(seen.lines)
+        if line.account_id == exchange
+    ] == [(NetWorthLineKind.POSITION, euro, Decimal("500.00"), Decimal("500.00"))]
+    stored_figure = _stays_after_the_export(run, read, ws, exchange, euro)
+    assert stored_figure.total == Decimal("1000.00")
+    [row] = [line for line in stored_figure.lines if line.account_id == exchange]
+    assert (row.kind, row.asset_id, row.value_eur) == (
+        NetWorthLineKind.POSITION,
+        euro,
+        Decimal("500.00"),
+    )

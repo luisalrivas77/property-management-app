@@ -473,13 +473,25 @@ def merge_transit(lines: Sequence[NetWorthLine]) -> list[NetWorthLine]:
     row per account, the key figures' reserve and health-check's comparison read it so). The
     net worth's total is the same either way; only the live figure shows the line apart.
     Phase 10 §7.47 11 (D644): a payout line („ausgezahlt, Auszug folgt“) is folded into its
-    depot's the same way."""
+    depot's the same way.
+
+    Phase 6 D708 (Luis's decision of 15 Dec 2026): money in transit to an exchange names the
+    EUR asset (`asset_id`) and is folded into the exchange's EUR position, units and value
+    (EUR is valued at 1 without a price), or becomes that position when the exchange holds
+    no euros on the day; so the export that later brings the deposit leaves the stored rows
+    as they were. Without an EUR asset it stays a row of the exchange with no asset."""
     moving: dict[UUID, Decimal] = {}
+    euros: dict[tuple[UUID, UUID], Decimal] = {}
     for line in lines:
         apart = line.in_transit or line.paid_out
-        if apart and line.value_eur is not None and line.account_id is not None:
+        if not apart or line.value_eur is None or line.account_id is None:
+            continue
+        if line.in_transit and line.asset_id is not None:
+            key = (line.account_id, line.asset_id)
+            euros[key] = euros.get(key, ZERO) + line.value_eur
+        else:
             moving[line.account_id] = moving.get(line.account_id, ZERO) + line.value_eur
-    if not moving:
+    if not moving and not euros:
         return list(lines)
     out: list[NetWorthLine] = []
     for line in lines:
@@ -493,9 +505,39 @@ def merge_transit(lines: Sequence[NetWorthLine]) -> list[NetWorthLine]:
         ):
             extra = moving.pop(line.account_id)
             line = line.model_copy(update={"value_eur": line.value_eur + extra})
+        elif (
+            line.kind is L.POSITION
+            and line.account_id is not None
+            and line.asset_id is not None
+            and (line.account_id, line.asset_id) in euros
+            and line.value_eur is not None
+            and line.units is not None
+        ):
+            extra = euros.pop((line.account_id, line.asset_id))
+            line = line.model_copy(
+                update={"units": line.units + extra, "value_eur": line.value_eur + extra}
+            )
         out.append(line)
     for line in lines:  # a receiver without a balance line (_balances never makes one)
-        if (line.in_transit or line.paid_out) and line.account_id in moving:
+        if not (line.in_transit or line.paid_out) or line.account_id is None:
+            continue
+        if line.in_transit and line.asset_id is not None:
+            key = (line.account_id, line.asset_id)
+            if key in euros:  # an exchange holding no euros on the day: its EUR position
+                value = euros.pop(key)
+                out.append(
+                    line.model_copy(
+                        update={
+                            "kind": L.POSITION,
+                            "in_transit": False,
+                            "label": "Euro",
+                            "note": None,
+                            "units": value,
+                            "value_eur": value,
+                        }
+                    )
+                )
+        elif line.account_id in moving:
             out.append(
                 line.model_copy(
                     update={
@@ -595,7 +637,7 @@ class _Reads:
         self._conn = conn
         self._idle: set[UUID] | None = None
         self._history: Any = None
-        self._exchanges: dict[UUID, tuple[str, date | None]] | None = None
+        self._exchanges: dict[UUID, tuple[str, date | None, UUID | None]] | None = None
         self._transit: list[_Transit] | None = None
         # phase 10 §7.23 (a) 3 (D350): the reads every page shares, kept per data version
         self.kept = plan_inputs.PlanInputs(conn, None)
@@ -615,8 +657,9 @@ class _Reads:
             self._history = self.kept.part(("history_ends",), history_ends)
         return self._history
 
-    def exchanges(self) -> dict[UUID, tuple[str, date | None]]:
-        """Phase 6 D708: per exchange account its label and history end (_exchange_ends)."""
+    def exchanges(self) -> dict[UUID, tuple[str, date | None, UUID | None]]:
+        """Phase 6 D708: per exchange account its label, history end and the EUR asset
+        (_exchange_ends)."""
         if self._exchanges is None:
             self._exchanges = self.kept.part(("exchange_history_ends",), _exchange_ends)
         return self._exchanges
@@ -806,13 +849,21 @@ def _in_transit(
     return out
 
 
-def _exchange_ends(conn: Connection) -> dict[UUID, tuple[str, date | None]]:
-    """Phase 6 D708: per exchange account its label and the day its history reaches
+def _exchange_ends(conn: Connection) -> dict[UUID, tuple[str, date | None, UUID | None]]:
+    """Phase 6 D708: per exchange account its label, the day its history reaches
     (rules.net_worth.exchange_history_end): the latest `last_at` of its reconciled movement
     imports and its latest confirmed, current movement, each as its Berlin day (a bank's
-    booking day is one). One read for every exchange; transfers._last_days stays the history
-    of statement lines and FinTS runs, which the transfer matcher and the reminders read."""
-    acc, i, m = account_table.c, movement_import_table.c, movement_table.c
+    booking day is one), and the workspace's EUR asset (the one the Anlagen overview values an
+    exchange's euros by; None before any exists), whose position the money will sit in. One
+    read for every exchange; transfers._last_days stays the history of statement lines and
+    FinTS runs, which the transfer matcher and the reminders read."""
+    acc, i, m, a = account_table.c, movement_import_table.c, movement_table.c, asset_table.c
+    euro = (
+        select(a.id)
+        .where(a.kind == AssetKind.CASH.value, a.symbol == "EUR", a.chain.is_(None))
+        .limit(1)
+        .scalar_subquery()
+    )
     exchanges = select(acc.id).where(acc.kind == AccountKind.EXCHANGE.value)
     reached = (
         select(i.account_id, func.max(i.last_at).label("reached"))
@@ -835,7 +886,7 @@ def _exchange_ends(conn: Connection) -> dict[UUID, tuple[str, date | None]]:
         .subquery()
     )
     rows = conn.execute(
-        select(acc.id, acc.label, reached.c.reached, moved.c.moved)
+        select(acc.id, acc.label, reached.c.reached, moved.c.moved, euro.label("euro"))
         .outerjoin(reached, reached.c.account_id == acc.id)
         .outerjoin(moved, moved.c.account_id == acc.id)
         .where(acc.kind == AccountKind.EXCHANGE.value)
@@ -844,7 +895,10 @@ def _exchange_ends(conn: Connection) -> dict[UUID, tuple[str, date | None]]:
     def day(at: datetime | None) -> date | None:
         return None if at is None else at.astimezone(_BERLIN).date()
 
-    return {r.id: (r.label, rules.exchange_history_end(day(r.reached), day(r.moved))) for r in rows}
+    return {
+        r.id: (r.label, rules.exchange_history_end(day(r.reached), day(r.moved)), r.euro)
+        for r in rows
+    }
 
 
 def _to_exchanges(counted: dict[UUID, tuple[Any, date, Decimal]], reads: _Reads) -> list[_Item]:
@@ -870,7 +924,7 @@ def _to_exchanges(counted: dict[UUID, tuple[Any, date, Decimal]], reads: _Reads)
     for move in sorted(moves, key=lambda m: (m.paid_on, str(m.transaction_id))):
         if move.receiver not in exchanges:
             continue
-        label, history = exchanges[move.receiver]
+        label, history, euro = exchanges[move.receiver]
         sent_from, through, _ = counted[move.account_id]
         if not rules.in_transit(
             move.paid_on, sent_from.opening_balance_on, through, history, linked=move.linked
@@ -886,6 +940,9 @@ def _to_exchanges(counted: dict[UUID, tuple[Any, date, Decimal]], reads: _Reads)
                     account_id=move.receiver,
                     account_kind=kind,
                     account_label=label,
+                    # the EUR asset the money will sit in, so a stored month-end folds it into
+                    # that position's row (merge_transit)
+                    asset_id=euro,
                     value_eur=move.amount,
                     note=transit_note(move.paid_on, sent_from.label, exchange=True),
                     in_transit=True,
