@@ -333,10 +333,9 @@ def _insurance(root: ET.Element, version: str) -> ParsedBeleg:
 def _pension(root: ET.Element, beleg_type: str, version: str) -> ParsedBeleg:
     case = _child(root, "BetroffenerFall")
     total = Decimal("0.00")
-    intended = True
-    for contract in _children(root, "Vertragsdaten"):
-        if _text(contract, "SteuerlBerueckAV") == "Nein":
-            intended = False
+    contracts = _children(root, "Vertragsdaten")
+    intended = any(_text(c, "SteuerlBerueckAV") != "Nein" for c in contracts) if contracts else True
+    for contract in contracts:
         rows = _children(contract, "BeitragsDaten") + [
             w for b in _children(contract, "Beitragsdaten") for w in _children(b, "Werte")
         ]
@@ -356,6 +355,15 @@ def _pension(root: ET.Element, beleg_type: str, version: str) -> ParsedBeleg:
     )
 
 
+def _fit(value: str | None, limit: int) -> str | None:
+    """Keep a master-data text only when it fits ELSTER's form cap (never silently truncate)."""
+    return value if value is not None and 1 <= len(value) <= limit else None
+
+
+def _postcode(value: str | None) -> str | None:
+    return value if value is not None and re.fullmatch(r"[0-9]{5}", value) else None
+
+
 def _master(root: ET.Element, beleg_type: str, version: str) -> ParsedBeleg:
     if beleg_type == "VaSt_Pers2":
         letter = _text(root, "Religion")
@@ -370,16 +378,16 @@ def _master(root: ET.Element, beleg_type: str, version: str) -> ParsedBeleg:
     person = _path(root, "Inhaber/NatPers")
     address = _path(person, "AdrKette/StrAdr")
     master = MasterFields(
-        last_name=_text(person, "Name"),
-        first_name=_text(person, "Vorname"),
-        title=_text(person, "Titel"),
+        last_name=_fit(_text(person, "Name"), 25),
+        first_name=_fit(_text(person, "Vorname"), 25),
+        title=_fit(_text(person, "Titel"), 25),
         birth_date=_date(_text(person, "GebDat"), "ymd"),
-        street=_text(address, "Str"),
-        house_number=_text(address, "HausNr"),
-        house_number_suffix=_text(address, "HausNrZu"),
-        address_extra=_text(address, "AdressErg"),
-        postcode=_text(address, "Plz"),
-        city=_text(address, "Ort"),
+        street=_fit(_text(address, "Str"), 25),
+        house_number=_fit(_text(address, "HausNr"), 4),
+        house_number_suffix=_fit(_text(address, "HausNrZu"), 6),
+        address_extra=_fit(_text(address, "AdressErg"), 25),
+        postcode=_postcode(_text(address, "Plz")),
+        city=_fit(_text(address, "Ort"), 25),
     )
     return ParsedBeleg(
         type=beleg_type,
@@ -597,7 +605,8 @@ def _benefit_items(inputs: BelegCompareInputs, kept: set[tuple[str, str]]) -> li
                     app_ids=rows[key],
                     label=label,
                     differences=diff,
-                    kept=differs and any((f, r) in kept for f in sources[key] for r in rows[key]),
+                    kept=differs
+                    and all(any((f, r) in kept for r in rows[key]) for f in sources[key]),
                     values=values,
                     negative=elster[key] < 0,
                 )

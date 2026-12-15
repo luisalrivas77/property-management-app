@@ -346,6 +346,7 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
   "document.delete_blocked.tax_export": "It is part of a tax export already made (filing aid or yearly archive), which stays unchanged.",
   "document.delete_blocked.inbound_mail": "It came as the attachment of a forwarded email; that email's list stays unchanged.",
   "document.delete_blocked.elster_transmission": "It belongs to an ELSTER transmission; the return sent, its protocol and ELSTER’s answer stay unchanged.",
+  "document.delete_blocked.elster_beleg": "It is a certificate fetched from ELSTER; it stays unchanged as evidence.",
   "document.delete_blocked.other_proposal":
     "An open suggestion of another document names this one. First apply or discard that suggestion.",
   "document.delete_blocked.ai_call": "An AI reading of this document is named as a source elsewhere.",

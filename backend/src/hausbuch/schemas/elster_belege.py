@@ -352,6 +352,7 @@ class ElsterBelegDecisionBody(Schema):
     beleg_id: UUID
     decision: BelegDecision
     return_input_id: UUID | None = None
+    benefit: Benefit | None = None  # a benefit certificate: which kind it is about
 
 
 class ElsterBelegDecided(Schema):

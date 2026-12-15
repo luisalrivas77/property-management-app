@@ -18,6 +18,15 @@
 - POST …/validate, …/confirm {xml_sha256, role}, …/waive {key}, …/send {xml_sha256, pin,
   test}, …/resolve-unknown {arrived}; GET …/transmissions.
 
+Step 4, the Belegabruf (§11, §12, D698; services/elster_belege): POST
+/tax/{year}/elster/belege/permission {owner_id, pin, test, test_email}, …/unlock {owner_id,
+code, pin, test}, …/fetch {owner_id, pin, test}, and, beside §12's list, …/permission-list
+{owner_id, pin, test} (reads ELSTER's state of the applications: how she approves, whether she
+did) and …/decide {beleg_id, decision, return_input_id, benefit} („übernehmen“, „Meinen Wert
+behalten“, the master data into the identity); GET …/belege (the permissions, the fetched
+certificates, the comparison). No route returns a PIN, the letter's code, a certificate's
+bytes or an identification number.
+
 Refusals are 409 with `code` (elster.preview_stale, elster.call_in_flight,
 elster.outcome_unknown, elster.already_sent, every blocker in `codes`, …). No route returns
 the certificate, a PIN, the Hersteller-ID or an unmasked identification number. The send
@@ -51,7 +60,15 @@ from hausbuch.schemas.elster import (
     FilerIdentityRow,
     IdentitySubject,
 )
-from hausbuch.services import elster
+from hausbuch.schemas.elster_belege import (
+    ElsterBelegDecisionBody,
+    ElsterBelegeResult,
+    ElsterBelegeView,
+    ElsterFetchBody,
+    ElsterPermissionBody,
+    ElsterUnlockBody,
+)
+from hausbuch.services import elster, elster_belege
 from hausbuch.services.documents import LOCAL_TIME_ZONE
 
 from ..commands import Commands
@@ -223,3 +240,83 @@ def elster_resolve_unknown(
 @router.get("/tax/{tax_year}/elster/transmissions")
 def elster_transmissions(tax_year: TaxYear, cmd: Cmd) -> list[ElsterTransmission]:
     return cmd.read(elster.transmissions, tax_year)
+
+
+# --- The Belegabruf (step 4, §11) ------------------------------------------------------------
+
+
+def _belege_call(cmd: Commands, settings, store, tax_year: int, purpose: str, body, **extra):
+    return elster_belege.call(
+        _session(cmd),
+        settings,
+        store,
+        tax_year,
+        purpose,
+        body.owner_id,
+        body.pin,
+        test=body.test,
+        today=_today(),
+        **extra,
+    )
+
+
+@router.get("/tax/{tax_year}/elster/belege")
+def elster_belege_view(
+    tax_year: TaxYear, cmd: Cmd, settings: SettingsDep, store: StoreDep
+) -> ElsterBelegeView:
+    return cmd.read(elster_belege.belege_view, settings, store, tax_year)
+
+
+@router.post("/tax/{tax_year}/elster/belege/permission")
+def elster_belege_permission(
+    tax_year: TaxYear,
+    body: ElsterPermissionBody,
+    cmd: Cmd,
+    settings: SettingsDep,
+    store: StoreDep,
+) -> ElsterBelegeResult:
+    return _belege_call(
+        cmd, settings, store, tax_year, "permission", body, test_email=body.test_email
+    )
+
+
+@router.post("/tax/{tax_year}/elster/belege/unlock")
+def elster_belege_unlock(
+    tax_year: TaxYear, body: ElsterUnlockBody, cmd: Cmd, settings: SettingsDep, store: StoreDep
+) -> ElsterBelegeResult:
+    return _belege_call(cmd, settings, store, tax_year, "unlock", body, code=body.code)
+
+
+@router.post("/tax/{tax_year}/elster/belege/permission-list")
+def elster_belege_permission_list(
+    tax_year: TaxYear, body: ElsterFetchBody, cmd: Cmd, settings: SettingsDep, store: StoreDep
+) -> ElsterBelegeResult:
+    return _belege_call(cmd, settings, store, tax_year, "permission_list", body)
+
+
+@router.post("/tax/{tax_year}/elster/belege/fetch")
+def elster_belege_fetch(
+    tax_year: TaxYear, body: ElsterFetchBody, cmd: Cmd, settings: SettingsDep, store: StoreDep
+) -> ElsterBelegeResult:
+    return _belege_call(cmd, settings, store, tax_year, "fetch", body)
+
+
+@router.post("/tax/{tax_year}/elster/belege/decide")
+def elster_belege_decide(
+    tax_year: TaxYear,
+    body: ElsterBelegDecisionBody,
+    cmd: Cmd,
+    settings: SettingsDep,
+    store: StoreDep,
+) -> ElsterBelegeView:
+    cmd.run(
+        elster_belege.decide,
+        settings,
+        store,
+        tax_year,
+        body.beleg_id,
+        body.decision,
+        return_input_id=body.return_input_id,
+        benefit=body.benefit,
+    )
+    return cmd.read(elster_belege.belege_view, settings, store, tax_year)

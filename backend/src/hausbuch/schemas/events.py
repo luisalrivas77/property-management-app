@@ -72,6 +72,7 @@ from .elster import (
     ElsterSenderChanged,
     ElsterTransmitted,
 )
+from .elster_belege import ElsterBelegDecided
 from .enums import (
     AccountKind,
     AccountPurpose,
@@ -1861,6 +1862,8 @@ class EventType(StrEnum):
     WORKSPACE_ELSTER_LIVE_CHANGED = "workspace.elster_live_changed"  # D689
     WORKSPACE_ELSTER_SENDER_CHANGED = "workspace.elster_sender_changed"  # Q-O433 (a), 0081
     ELSTER_IDENTITY_RECORDED = "elster.identity_recorded"  # D692, step 3
+    ELSTER_PERMISSIONS_LISTED = "elster.permissions_listed"  # §11, step 4 (0082)
+    ELSTER_BELEG_DECIDED = "elster.beleg_decided"  # §11, step 4 (0082)
 
 
 E = EventType
@@ -2268,6 +2271,14 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
     ),
     E.ELSTER_IDENTITY_RECORDED: EventSpec(
         ElsterIdentityRecorded, "forbidden", "Identity data for the return recorded, encrypted"
+    ),
+    E.ELSTER_PERMISSIONS_LISTED: EventSpec(
+        ElsterTransmitted, "forbidden", "The permissions to fetch certificates read from ELSTER"
+    ),
+    E.ELSTER_BELEG_DECIDED: EventSpec(
+        ElsterBelegDecided,
+        "forbidden",
+        "A fetched certificate taken over, kept against or taken into the identity",
     ),
 }
 del E

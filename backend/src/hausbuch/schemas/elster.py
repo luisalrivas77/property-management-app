@@ -731,6 +731,8 @@ class ElsterTransmission(Schema):
     owner_id: UUID | None = None
     recorded_at: datetime
     recorded_by: UUID | None = None
+    # 0082 (§11): whose certificates a permission, unlock, revoke or fetch call is about
+    data_owner_id: UUID | None = None
 
     @model_validator(mode="after")
     def _shape(self) -> Self:
@@ -774,6 +776,10 @@ class ElsterTransmission(Schema):
             problems.append("a real send carries no test mark")
         if self.purpose == "test_send" and not self.test_mark:
             problems.append("a test send carries the test mark")
+        if (self.purpose in ("permission", "unlock", "revoke", "fetch")) != (
+            self.data_owner_id is not None
+        ):
+            problems.append("a Belegabruf call about an owner's data names that owner")
         if problems:
             raise ValueError("; ".join(problems))
         return self
@@ -1138,6 +1144,16 @@ class HouseholdFiling(Schema):
     joint: bool = True  # Zusammenveranlagung (D687)
 
 
+class KeptEdaten(Schema):
+    """§11, D693: a person kept the app's value against a fetched certificate that says
+    otherwise („Meinen Wert behalten“), so the return sends the person's value in these
+    e-Daten fields (`key`, the mapping's) for that owner instead of leaving them to the tax
+    office."""
+
+    person: Literal["A", "B"]
+    key: str = Field(pattern=KEY.pattern)
+
+
 class ElsterBuildInputs(Schema):
     """Everything the builder places, read once by services.elster_build: the drafts phase 3
     and 4b compute, the facts (return_input rows of the year), the identities, the answers.
@@ -1156,6 +1172,8 @@ class ElsterBuildInputs(Schema):
     means_proposal: MeansProposal | None = None  # D707 (6'): None, no booked line
     facts: list[ReturnInputFact] = Field(default_factory=list)
     answers: list[FilingAnswer] = Field(default_factory=list)  # household and owner questions
+    # §11 (step 4): the e-Daten fields a kept difference to a fetched certificate sends
+    kept_edaten: list[KeptEdaten] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _places(self) -> Self:
@@ -1249,6 +1267,9 @@ class ElsterCheckInputs(Schema):
     deduction_proposals_open: int = Field(ge=0)
     beleg_differs_kept: bool
     refund_changed: bool
+    # §11 (step 4): the pension certificates fetched for the year (a Riester certificate that
+    # intends a deduction turns household.riester into its blocker even without a „yes“)
+    pension_certificates: list[Literal["riester", "ruerup"]] = Field(default_factory=list)
     build_issues: list[ElsterIssue]  # the builder's to-dos
     live: bool
     library_beta: bool

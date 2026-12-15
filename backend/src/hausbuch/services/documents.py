@@ -33,7 +33,9 @@ from hausbuch.db.tables import document as document_table
 from hausbuch.db.tables import document_extraction as extraction_table
 from hausbuch.db.tables import document_file as file_table
 from hausbuch.db.tables import document_link as link_table
+from hausbuch.db.tables import elster_beleg as elster_beleg_table
 from hausbuch.db.tables import elster_transmission as elster_table
+from hausbuch.db.tables import filer_identity as filer_identity_table
 from hausbuch.db.tables import holding_statement as holding_statement_table
 from hausbuch.db.tables import inbound_mail_attachment as inbound_mail_table
 from hausbuch.db.tables import income_input as income_input_table
@@ -705,6 +707,7 @@ BLOCK_RETURN_INPUT = f"{DELETE_BLOCKED}.return_input"
 BLOCK_TAX_EXPORT = f"{DELETE_BLOCKED}.tax_export"
 BLOCK_INBOUND_MAIL = f"{DELETE_BLOCKED}.inbound_mail"
 BLOCK_ELSTER = f"{DELETE_BLOCKED}.elster_transmission"
+BLOCK_ELSTER_BELEG = f"{DELETE_BLOCKED}.elster_beleg"
 BLOCK_OTHER_PROPOSAL = f"{DELETE_BLOCKED}.other_proposal"
 BLOCK_AI_CALL = f"{DELETE_BLOCKED}.ai_call"
 
@@ -794,6 +797,15 @@ def deletion_blockers(conn: Connection, document_id: UUID) -> list[str]:
                     elster_table.c.receipt_document_id == document_id,
                     elster_table.c.answer_document_id == document_id,
                 )
+            ),
+        ),
+        # Append-only too (migrations 0077, 0082): a certificate fetched from ELSTER (and
+        # master data taken from it into filer_identity).
+        (
+            BLOCK_ELSTER_BELEG,
+            or_(
+                _refers(elster_beleg_table, "document_id", document_id),
+                _refers(filer_identity_table, "document_id", document_id),
             ),
         ),
         (

@@ -175,7 +175,10 @@ class Box:
         )
 
     def rows(self):
-        return self.query(lambda c: c.execute(select(transmission_table)).all())
+        t = transmission_table.c
+        return self.query(
+            lambda c: c.execute(select(transmission_table).order_by(t.recorded_at, t.id)).all()
+        )
 
 
 @pytest.fixture

@@ -5430,6 +5430,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tax/{tax_year}/elster/belege": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Elster Belege View */
+        get: operations["elster_belege_view_api_tax__tax_year__elster_belege_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tax/{tax_year}/elster/belege/permission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Elster Belege Permission */
+        post: operations["elster_belege_permission_api_tax__tax_year__elster_belege_permission_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tax/{tax_year}/elster/belege/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Elster Belege Unlock */
+        post: operations["elster_belege_unlock_api_tax__tax_year__elster_belege_unlock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tax/{tax_year}/elster/belege/permission-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Elster Belege Permission List */
+        post: operations["elster_belege_permission_list_api_tax__tax_year__elster_belege_permission_list_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tax/{tax_year}/elster/belege/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Elster Belege Fetch */
+        post: operations["elster_belege_fetch_api_tax__tax_year__elster_belege_fetch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tax/{tax_year}/elster/belege/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Elster Belege Decide */
+        post: operations["elster_belege_decide_api_tax__tax_year__elster_belege_decide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/enroll/options": {
         parameters: {
             query?: never;
@@ -7464,6 +7566,64 @@ export interface components {
              * @enum {string}
              */
             reason: "herstellung" | "limit_exceeded";
+        };
+        /**
+         * BelegDifference
+         * @description One field that differs: the app's value and ELSTER's, as text (amounts in the plain
+         *     decimal form, the tax class as its digit).
+         */
+        BelegDifference: {
+            /** Field */
+            field: string;
+            /** App */
+            app?: string | null;
+            /** Elster */
+            elster?: string | null;
+        };
+        /**
+         * BelegItem
+         * @description One line of the comparison. `fetched_ids` and `app_ids` name the certificates and rows
+         *     it is about; `kept` says a person kept the app's value against this certificate (the
+         *     return then sends that value and the check warns); `values` ELSTER's values of a shown or
+         *     proposed certificate.
+         */
+        BelegItem: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "wage" | "benefit" | "insurance" | "riester" | "ruerup" | "master" | "unparsed";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "confirmed" | "differs" | "proposed" | "missing_at_elster" | "identity_proposed" | "shown" | "kept_unparsed";
+            /** Owner */
+            owner: string;
+            /** Fetched Ids */
+            fetched_ids?: string[];
+            /** App Ids */
+            app_ids?: string[];
+            /** Label */
+            label?: string | null;
+            /** Differences */
+            differences?: components["schemas"]["BelegDifference"][];
+            /**
+             * Kept
+             * @default false
+             */
+            kept: boolean;
+            /** Identity Fields */
+            identity_fields?: string[];
+            /** Values */
+            values?: {
+                [key: string]: string;
+            };
+            /**
+             * Negative
+             * @default false
+             */
+            negative: boolean;
         };
         /**
          * BescheidExtraction
@@ -10858,6 +11018,108 @@ export interface components {
             todos?: components["schemas"]["HealthTodo"][];
         };
         /**
+         * ElsterBelegDecisionBody
+         * @description POST …/belege/decide (an addition to §12): „Aus ELSTER übernehmen“ or „ELSTER-Wert
+         *     übernehmen“ (`take_over`: a new or superseding row from the certificate), „Meinen Wert
+         *     behalten“ (`keep`, naming the app's row), or the master data taken into the identity
+         *     (`identity`).
+         */
+        ElsterBelegDecisionBody: {
+            /**
+             * Beleg Id
+             * Format: uuid
+             */
+            beleg_id: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "take_over" | "keep" | "identity";
+            /** Return Input Id */
+            return_input_id?: string | null;
+            /** Benefit */
+            benefit?: ("elterngeld" | "mutterschaftsgeld" | "krankengeld" | "arbeitslosengeld" | "kurzarbeitergeld" | "other") | null;
+        };
+        /**
+         * ElsterBelegRow
+         * @description One stored certificate: its original (an `elster_beleg` document) and what it is.
+         */
+        ElsterBelegRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Owner Id
+             * Format: uuid
+             */
+            owner_id: string;
+            /** Tax Year */
+            tax_year: number;
+            /** Beleg Type */
+            beleg_type: string;
+            /** Schema Version */
+            schema_version?: string | null;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+        };
+        /**
+         * ElsterBelegeResult
+         * @description What a permission, unlock or fetch call did: its finished row's outcome, the
+         *     permission's state after it, and (fetch) how many certificates came.
+         */
+        ElsterBelegeResult: {
+            /**
+             * Transmission Id
+             * Format: uuid
+             */
+            transmission_id: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "ok" | "rejected" | "failed" | "unknown";
+            /** Eric Code */
+            eric_code?: number | null;
+            /** Server Code */
+            server_code?: string | null;
+            permission?: components["schemas"]["ElsterPermission"] | null;
+            /**
+             * Fetched
+             * @default 0
+             */
+            fetched: number;
+            view: components["schemas"]["ElsterBelegeView"];
+        };
+        /**
+         * ElsterBelegeView
+         * @description GET /tax/{year}/elster/belege: the permissions, the last fetch per owner, the stored
+         *     certificates of the year and the comparison (owners named by id).
+         */
+        ElsterBelegeView: {
+            /** Tax Year */
+            tax_year: number;
+            /** Permissions */
+            permissions?: components["schemas"]["ElsterPermission"][];
+            /** Fetched */
+            fetched?: {
+                [key: string]: string;
+            };
+            /** Belege */
+            belege?: components["schemas"]["ElsterBelegRow"][];
+            /** Items */
+            items?: components["schemas"]["BelegItem"][];
+        };
+        /**
          * ElsterCertificateInfo
          * @description What is shown of a stored certificate: whose, until when, of which kind. Never its
          *     bytes, its ciphertext, its PIN.
@@ -10963,6 +11225,27 @@ export interface components {
             recorded_by: string;
         };
         /**
+         * ElsterFetchBody
+         * @description POST …/belege/fetch: whose certificates, the PIN; a test fetch carries the test mark.
+         */
+        ElsterFetchBody: {
+            /**
+             * Owner Id
+             * Format: uuid
+             */
+            owner_id: string;
+            /**
+             * Pin
+             * Format: password
+             */
+            pin: string;
+            /**
+             * Test
+             * @default false
+             */
+            test: boolean;
+        };
+        /**
          * ElsterForm
          * @description The forms of the ESt return by ELSTER's own short names (the Jahresdokumentation's
          *     sheet names, §3a).
@@ -11042,6 +11325,64 @@ export interface components {
         ElsterNoticesBody: {
             /** Notices */
             notices: ("data_protection" | "os_data" | "log_files")[];
+        };
+        /**
+         * ElsterPermission
+         * @description The current state of one application to fetch an owner's certificates (the latest
+         *     reading of it). Never the code of the letter.
+         */
+        ElsterPermission: {
+            /**
+             * Data Owner Id
+             * Format: uuid
+             */
+            data_owner_id: string;
+            /**
+             * Fetcher Owner Id
+             * Format: uuid
+             */
+            fetcher_owner_id: string;
+            /** Antrag Id */
+            antrag_id?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "offen" | "genehmigt" | "abgelehnt" | "abgelaufen" | "widerrufen" | "ignoriert" | "veraltet";
+            /** Route */
+            route?: ("own" | "letter" | "mein_elster") | null;
+            /** Approve By */
+            approve_by?: string | null;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+        };
+        /**
+         * ElsterPermissionBody
+         * @description POST /tax/{year}/elster/belege/permission: whose certificates (`owner_id`), the
+         *     sender's certificate's PIN for this call, and, for a test only, the e-mail address
+         *     ELSTER sends the code to instead of a letter (handbook 9.9.8; never stored).
+         */
+        ElsterPermissionBody: {
+            /**
+             * Owner Id
+             * Format: uuid
+             */
+            owner_id: string;
+            /**
+             * Pin
+             * Format: password
+             */
+            pin: string;
+            /**
+             * Test
+             * @default false
+             */
+            test: boolean;
+            /** Test Email */
+            test_email?: string | null;
         };
         /**
          * ElsterPreviewField
@@ -11288,6 +11629,35 @@ export interface components {
             recorded_at: string;
             /** Recorded By */
             recorded_by?: string | null;
+            /** Data Owner Id */
+            data_owner_id?: string | null;
+        };
+        /**
+         * ElsterUnlockBody
+         * @description POST …/belege/unlock: the 14-character code of ELSTER's letter (four, a dash, four, a
+         *     dash, four; handbook 9.9.1.5), typed once.
+         */
+        ElsterUnlockBody: {
+            /**
+             * Owner Id
+             * Format: uuid
+             */
+            owner_id: string;
+            /**
+             * Code
+             * Format: password
+             */
+            code: string;
+            /**
+             * Pin
+             * Format: password
+             */
+            pin: string;
+            /**
+             * Test
+             * @default false
+             */
+            test: boolean;
         };
         /**
          * ElsterValidation
@@ -11918,7 +12288,7 @@ export interface components {
          * EventType
          * @enum {string}
          */
-        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "workspace.ai_provider_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.iban_learned" | "account.iban_forgotten" | "account.iban_added" | "account.iban_removed" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_chosen" | "asset.price_source_failed" | "asset.sell_ready" | "asset.sell_unready" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "movement.answer_undone" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "transaction.portfolio_chosen" | "rule.created" | "rule.disabled" | "rule.enabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged" | "household.budget_keep_recorded" | "household.payee_named" | "deduction.found" | "deduction.confirmed" | "deduction.linked" | "deduction.dismissed" | "deduction.reopened" | "elster.certificate_stored" | "elster.certificate_removed" | "elster.validated" | "elster.test_sent" | "elster.sent" | "elster.send_unknown" | "elster.send_resolved" | "elster.permission_requested" | "elster.permission_unlocked" | "elster.belege_fetched" | "elster.confirmed" | "elster.waived" | "workspace.elster_notices_seen" | "workspace.elster_live_changed" | "workspace.elster_sender_changed" | "elster.identity_recorded";
+        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "workspace.ai_provider_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.iban_learned" | "account.iban_forgotten" | "account.iban_added" | "account.iban_removed" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_chosen" | "asset.price_source_failed" | "asset.sell_ready" | "asset.sell_unready" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "movement.answer_undone" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "transaction.portfolio_chosen" | "rule.created" | "rule.disabled" | "rule.enabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged" | "household.budget_keep_recorded" | "household.payee_named" | "deduction.found" | "deduction.confirmed" | "deduction.linked" | "deduction.dismissed" | "deduction.reopened" | "elster.certificate_stored" | "elster.certificate_removed" | "elster.validated" | "elster.test_sent" | "elster.sent" | "elster.send_unknown" | "elster.send_resolved" | "elster.permission_requested" | "elster.permission_unlocked" | "elster.belege_fetched" | "elster.confirmed" | "elster.waived" | "workspace.elster_notices_seen" | "workspace.elster_live_changed" | "workspace.elster_sender_changed" | "elster.identity_recorded" | "elster.permissions_listed" | "elster.beleg_decided";
         /**
          * ExchangeAccountBody
          * @description POST /documents/{id}/exchange-account, „Konto anlegen und einlesen“ for an exchange's
@@ -35821,6 +36191,212 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ElsterTransmission"][];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    elster_belege_view_api_tax__tax_year__elster_belege_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tax_year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ElsterBelegeView"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    elster_belege_permission_api_tax__tax_year__elster_belege_permission_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tax_year: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ElsterPermissionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ElsterBelegeResult"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    elster_belege_unlock_api_tax__tax_year__elster_belege_unlock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tax_year: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ElsterUnlockBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ElsterBelegeResult"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    elster_belege_permission_list_api_tax__tax_year__elster_belege_permission_list_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tax_year: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ElsterFetchBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ElsterBelegeResult"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    elster_belege_fetch_api_tax__tax_year__elster_belege_fetch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tax_year: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ElsterFetchBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ElsterBelegeResult"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    elster_belege_decide_api_tax__tax_year__elster_belege_decide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tax_year: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ElsterBelegDecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ElsterBelegeView"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

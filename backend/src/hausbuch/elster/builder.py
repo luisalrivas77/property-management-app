@@ -1181,6 +1181,17 @@ class _Builder:
                 for v in self.values
             ]
 
+    def kept_differences(self) -> None:
+        """§11, D693: an e-Daten field a person kept against a fetched certificate („Meinen
+        Wert behalten“) is sent with the person's value (its rows follow their sum)."""
+        kept = {(k.key, k.person) for k in self.inputs.kept_edaten}
+        if not kept:
+            return
+        self.values = [
+            v.model_copy(update={"send_edaten": True}) if (v.key, v.person) in kept else v
+            for v in self.values
+        ]
+
     def church_assessment(self) -> None:
         """D705 (14): „Ja“ to church tax by assessment with no row typed is a gap."""
         said_yes = any(
@@ -1492,6 +1503,7 @@ class _Builder:
                 self.form(form)
         self.maintenance()
         self.benefits()
+        self.kept_differences()
         self.unplaced_lines()
         header = self.header()
         values = (

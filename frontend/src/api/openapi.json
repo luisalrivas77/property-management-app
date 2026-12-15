@@ -13902,6 +13902,302 @@
         }
       }
     },
+    "/api/tax/{tax_year}/elster/belege": {
+      "get": {
+        "summary": "Elster Belege View",
+        "operationId": "elster_belege_view_api_tax__tax_year__elster_belege_get",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterBelegeView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/belege/permission": {
+      "post": {
+        "summary": "Elster Belege Permission",
+        "operationId": "elster_belege_permission_api_tax__tax_year__elster_belege_permission_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterPermissionBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterBelegeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/belege/unlock": {
+      "post": {
+        "summary": "Elster Belege Unlock",
+        "operationId": "elster_belege_unlock_api_tax__tax_year__elster_belege_unlock_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterUnlockBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterBelegeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/belege/permission-list": {
+      "post": {
+        "summary": "Elster Belege Permission List",
+        "operationId": "elster_belege_permission_list_api_tax__tax_year__elster_belege_permission_list_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterFetchBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterBelegeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/belege/fetch": {
+      "post": {
+        "summary": "Elster Belege Fetch",
+        "operationId": "elster_belege_fetch_api_tax__tax_year__elster_belege_fetch_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterFetchBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterBelegeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/belege/decide": {
+      "post": {
+        "summary": "Elster Belege Decide",
+        "operationId": "elster_belege_decide_api_tax__tax_year__elster_belege_decide_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterBelegDecisionBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterBelegeView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/enroll/options": {
       "post": {
         "tags": [
@@ -18946,6 +19242,142 @@
         ],
         "title": "BasisAddition",
         "description": "Herstellungskosten added to the AfA basis in the year paid, accruing from 1 January of\nthat year (§5.2). The amount is gross: input VAT a VAT-exempt landlord cannot deduct is part\nof the Herstellungskosten (§9b Abs. 1 EStG); only the 15 % test itself is net (§5.3).\nSince D137 it may be a private_cost row (tax_input_id) moved by the 15 % crossing."
+      },
+      "BelegDifference": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "app": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App"
+          },
+          "elster": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elster"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field"
+        ],
+        "title": "BelegDifference",
+        "description": "One field that differs: the app's value and ELSTER's, as text (amounts in the plain\ndecimal form, the tax class as its digit)."
+      },
+      "BelegItem": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "wage",
+              "benefit",
+              "insurance",
+              "riester",
+              "ruerup",
+              "master",
+              "unparsed"
+            ],
+            "title": "Kind"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "differs",
+              "proposed",
+              "missing_at_elster",
+              "identity_proposed",
+              "shown",
+              "kept_unparsed"
+            ],
+            "title": "Outcome"
+          },
+          "owner": {
+            "type": "string",
+            "title": "Owner"
+          },
+          "fetched_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fetched Ids"
+          },
+          "app_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "App Ids"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "differences": {
+            "items": {
+              "$ref": "#/components/schemas/BelegDifference"
+            },
+            "type": "array",
+            "title": "Differences"
+          },
+          "kept": {
+            "type": "boolean",
+            "title": "Kept",
+            "default": false
+          },
+          "identity_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Identity Fields"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Values"
+          },
+          "negative": {
+            "type": "boolean",
+            "title": "Negative",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "outcome",
+          "owner"
+        ],
+        "title": "BelegItem",
+        "description": "One line of the comparison. `fetched_ids` and `app_ids` name the certificates and rows\nit is about; `kept` says a person kept the app's value against this certificate (the\nreturn then sends that value and the check warns); `values` ELSTER's values of a shown or\nproposed certificate."
       },
       "BescheidExtraction": {
         "properties": {
@@ -27566,6 +27998,235 @@
         "title": "EffectiveSplit",
         "description": "§7.11 (a) 2: the mix the goal's walk invests the money above the reserve in. A kind\nwithout a typed yearly rate is in `left_out` and the other kind takes its share; when\nevery kind with a share is left out, `shares` is None (nothing moves) and the to-do\n„Rendite eintragen“ names them. Computed by rules/investment_split.py from the levers and the\nstored rows, on every read."
       },
+      "ElsterBelegDecisionBody": {
+        "properties": {
+          "beleg_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Beleg Id"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "take_over",
+              "keep",
+              "identity"
+            ],
+            "title": "Decision"
+          },
+          "return_input_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Input Id"
+          },
+          "benefit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "elterngeld",
+                  "mutterschaftsgeld",
+                  "krankengeld",
+                  "arbeitslosengeld",
+                  "kurzarbeitergeld",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benefit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "beleg_id",
+          "decision"
+        ],
+        "title": "ElsterBelegDecisionBody",
+        "description": "POST …/belege/decide (an addition to §12): „Aus ELSTER übernehmen“ or „ELSTER-Wert\nübernehmen“ (`take_over`: a new or superseding row from the certificate), „Meinen Wert\nbehalten“ (`keep`, naming the app's row), or the master data taken into the identity\n(`identity`)."
+      },
+      "ElsterBelegRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "owner_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Owner Id"
+          },
+          "tax_year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Tax Year"
+          },
+          "beleg_type": {
+            "type": "string",
+            "pattern": "^VaSt_[A-Za-z0-9]{1,12}$",
+            "title": "Beleg Type"
+          },
+          "schema_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Version"
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "owner_id",
+          "tax_year",
+          "beleg_type",
+          "document_id",
+          "recorded_at"
+        ],
+        "title": "ElsterBelegRow",
+        "description": "One stored certificate: its original (an `elster_beleg` document) and what it is."
+      },
+      "ElsterBelegeResult": {
+        "properties": {
+          "transmission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transmission Id"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "rejected",
+              "failed",
+              "unknown"
+            ],
+            "title": "Outcome"
+          },
+          "eric_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eric Code"
+          },
+          "server_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Code"
+          },
+          "permission": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ElsterPermission"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fetched": {
+            "type": "integer",
+            "title": "Fetched",
+            "default": 0
+          },
+          "view": {
+            "$ref": "#/components/schemas/ElsterBelegeView"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "transmission_id",
+          "outcome",
+          "view"
+        ],
+        "title": "ElsterBelegeResult",
+        "description": "What a permission, unlock or fetch call did: its finished row's outcome, the\npermission's state after it, and (fetch) how many certificates came."
+      },
+      "ElsterBelegeView": {
+        "properties": {
+          "tax_year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Tax Year"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/ElsterPermission"
+            },
+            "type": "array",
+            "title": "Permissions"
+          },
+          "fetched": {
+            "additionalProperties": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "type": "object",
+            "title": "Fetched"
+          },
+          "belege": {
+            "items": {
+              "$ref": "#/components/schemas/ElsterBelegRow"
+            },
+            "type": "array",
+            "title": "Belege"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BelegItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tax_year"
+        ],
+        "title": "ElsterBelegeView",
+        "description": "GET /tax/{year}/elster/belege: the permissions, the last fetch per owner, the stored\ncertificates of the year and the comparison (owners named by id)."
+      },
       "ElsterCertificateInfo": {
         "properties": {
           "owner_id": {
@@ -27800,6 +28461,34 @@
           "recorded_by"
         ],
         "title": "ElsterConfirmation"
+      },
+      "ElsterFetchBody": {
+        "properties": {
+          "owner_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Owner Id"
+          },
+          "pin": {
+            "type": "string",
+            "format": "password",
+            "title": "Pin",
+            "writeOnly": true
+          },
+          "test": {
+            "type": "boolean",
+            "title": "Test",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "owner_id",
+          "pin"
+        ],
+        "title": "ElsterFetchBody",
+        "description": "POST …/belege/fetch: whose certificates, the PIN; a test fetch carries the test mark."
       },
       "ElsterForm": {
         "type": "string",
@@ -28065,6 +28754,128 @@
           "notices"
         ],
         "title": "ElsterNoticesBody"
+      },
+      "ElsterPermission": {
+        "properties": {
+          "data_owner_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Data Owner Id"
+          },
+          "fetcher_owner_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Fetcher Owner Id"
+          },
+          "antrag_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Antrag Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "offen",
+              "genehmigt",
+              "abgelehnt",
+              "abgelaufen",
+              "widerrufen",
+              "ignoriert",
+              "veraltet"
+            ],
+            "title": "Status"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "own",
+                  "letter",
+                  "mein_elster"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route"
+          },
+          "approve_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approve By"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data_owner_id",
+          "fetcher_owner_id",
+          "status",
+          "recorded_at"
+        ],
+        "title": "ElsterPermission",
+        "description": "The current state of one application to fetch an owner's certificates (the latest\nreading of it). Never the code of the letter."
+      },
+      "ElsterPermissionBody": {
+        "properties": {
+          "owner_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Owner Id"
+          },
+          "pin": {
+            "type": "string",
+            "format": "password",
+            "title": "Pin",
+            "writeOnly": true
+          },
+          "test": {
+            "type": "boolean",
+            "title": "Test",
+            "default": false
+          },
+          "test_email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 254,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Email"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "owner_id",
+          "pin"
+        ],
+        "title": "ElsterPermissionBody",
+        "description": "POST /tax/{year}/elster/belege/permission: whose certificates (`owner_id`), the\nsender's certificate's PIN for this call, and, for a test only, the e-mail address\nELSTER sends the code to instead of a letter (handbook 9.9.8; never stored)."
       },
       "ElsterPreviewField": {
         "properties": {
@@ -28877,6 +29688,18 @@
               }
             ],
             "title": "Recorded By"
+          },
+          "data_owner_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Owner Id"
           }
         },
         "additionalProperties": false,
@@ -28892,6 +29715,41 @@
         ],
         "title": "ElsterTransmission",
         "description": "One elster_transmission row (D695): a `started` row before the call and a `finished`\nrow after it, which names the started one. A started row nothing finishes, or a finished\nrow of outcome `unknown`, is an unknown outcome, never retried; a person answers it once\n(`answered`, outcome `ok` = arrived or `not_arrived`). Mirrors migration 0077's checks;\nthe follower's year, test mark, hash and owner are checked by the table's keys."
+      },
+      "ElsterUnlockBody": {
+        "properties": {
+          "owner_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Owner Id"
+          },
+          "code": {
+            "type": "string",
+            "format": "password",
+            "title": "Code",
+            "writeOnly": true
+          },
+          "pin": {
+            "type": "string",
+            "format": "password",
+            "title": "Pin",
+            "writeOnly": true
+          },
+          "test": {
+            "type": "boolean",
+            "title": "Test",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "owner_id",
+          "code",
+          "pin"
+        ],
+        "title": "ElsterUnlockBody",
+        "description": "POST …/belege/unlock: the 14-character code of ELSTER's letter (four, a dash, four, a\ndash, four; handbook 9.9.1.5), typed once."
       },
       "ElsterValidation": {
         "properties": {
@@ -30832,7 +31690,9 @@
           "workspace.elster_notices_seen",
           "workspace.elster_live_changed",
           "workspace.elster_sender_changed",
-          "elster.identity_recorded"
+          "elster.identity_recorded",
+          "elster.permissions_listed",
+          "elster.beleg_decided"
         ],
         "title": "EventType"
       },

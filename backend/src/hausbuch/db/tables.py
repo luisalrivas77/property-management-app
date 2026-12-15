@@ -1608,7 +1608,7 @@ elster_beleg = Table(
     _text("schema_version", nullable=True),
     _uuid("document_id"),
     _uuid("transmission_id"),
-    Column("fields", JSONB, nullable=True),
+    Column("fields", JSONB(none_as_null=True), nullable=True),
     _timestamp("recorded_at"),
 )
 # 0082 (§11): a person's act on a fetched certificate; append-only.
