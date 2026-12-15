@@ -133,7 +133,7 @@ def test_a_work_dir_that_does_not_exist_is_refused(tmp_path):
         runner.parse_request(_request(tmp_path, work_dir=str(tmp_path / "gone")))
 
 
-@pytest.mark.parametrize("kind", ["preview", "permission", "fetch"])
+@pytest.mark.parametrize("kind", ["preview", "revoke"])
 def test_the_kinds_of_later_steps_answer_not_built(kind):
     out = runner.handle({"v": 1, "kind": kind}, call=lambda r: pytest.fail("reached ERiC"))
     assert out["error"] == "elster.not_built" and out["kind"] == kind and out["ok"] is False
@@ -242,7 +242,7 @@ def test_the_runners_main_answers_one_json_object_without_the_library(tmp_path):
 
 @pytest.mark.parametrize(
     ("stdin", "error"),
-    [(b"not json", "elster.bad_request"), (b'{"v": 1, "kind": "fetch"}', "elster.not_built")],
+    [(b"not json", "elster.bad_request"), (b'{"v": 1, "kind": "revoke"}', "elster.not_built")],
 )
 def test_the_runners_main_answers_bad_input_too(stdin, error):
     assert _run_runner(stdin)["error"] == error
@@ -377,3 +377,136 @@ def test_without_dev_shm_the_certificate_is_never_written(tmp_path, monkeypatch)
     with pytest.raises(runner.MemoryDirMissing):
         runner._private_certificate(b"pfx", None)
     assert list(tmp_path.iterdir()) == []
+
+
+# --- The Belegabruf (step 4, §11) --------------------------------------------------------------
+
+from datetime import date  # noqa: E402
+
+from hausbuch.elster import brm  # noqa: E402
+
+IDNR = "99999999999"  # a placeholder, never a real or ELSTER test number
+
+
+def _brm(tmp_path, kind="permission", data_type="SpezRechtAntrag", test=True, **overrides):
+    payload = {
+        "SpezRechtAntrag": lambda: brm.antrag(
+            idnr=IDNR, birth_date=date(1990, 1, 2), email="a@example.org", reference="B"
+        ),
+        "SpezRechtTeilnahme": lambda: brm.teilnahme(email=None, reference=None),
+        "SpezRechtFreischaltung": lambda: brm.freischaltung(
+            antrag_id="abc123", code="ABCD-EFGH-IJKL"
+        ),
+        "SpezRechtListe": brm.liste,
+        "ElsterVaStDaten": lambda: brm.anfrage(idnr=IDNR, tax_year=2026),
+    }[data_type]()
+    xml = brm.document(data_type, payload, hersteller_id=HID, supplier="Test", test=test)
+    values = {
+        "kind": kind,
+        "data_type_version": brm.data_type_version(data_type),
+        "xml": xml,
+        "certificate": {"path": "/opt/eric/test/x.pfx"},
+        "pin": "123456",
+    }
+    values.update(overrides)
+    return _request(tmp_path, **values)
+
+
+@pytest.mark.parametrize(
+    ("kind", "data_type"),
+    [
+        ("permission", "SpezRechtAntrag"),
+        ("permission", "SpezRechtTeilnahme"),
+        ("unlock", "SpezRechtFreischaltung"),
+        ("permission_list", "SpezRechtListe"),
+        ("fetch", "ElsterVaStDaten"),
+    ],
+)
+def test_the_belegabrufs_calls_are_signed_sends(tmp_path, kind, data_type):
+    request = runner.parse_request(_brm(tmp_path, kind, data_type))
+    assert request.flags == runner.ERIC_VALIDIERE | runner.ERIC_SENDE
+    assert request.pin == "123456" and not request.live
+    assert runner.transfer_header(request.xml)["Testmerker"] == brm.TEST_MARK
+
+
+def test_a_belegabruf_call_without_the_test_mark_needs_the_live_flag(tmp_path):
+    with pytest.raises(runner.LiveRefused):
+        runner.parse_request(_brm(tmp_path, test=False))
+    assert runner.parse_request(_brm(tmp_path, test=False, live=True)).live
+    with pytest.raises(runner.BadRequest):
+        runner.parse_request(_brm(tmp_path, live=True))
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"data_type_version": "ESt_2026"},
+        {"data_type_version": "SpezRechtListe"},  # not the document's DatenArt
+        {"certificate": None},
+        {"pin": ""},
+        {"print": True},
+    ],
+)
+def test_a_belegabruf_call_outside_the_contract_is_refused(tmp_path, overrides):
+    with pytest.raises(runner.BadRequest):
+        runner.parse_request(_brm(tmp_path, **overrides))
+
+
+def test_a_fetch_carries_one_anfrage(tmp_path):
+    raw = _brm(tmp_path, "fetch", "ElsterVaStDaten")
+    raw["xml"] = raw["xml"].replace('veranlagungsjahr="2026"', "")
+    with pytest.raises(runner.BadRequest):
+        runner.parse_request(raw)
+
+
+def test_the_abholung_is_built_from_the_anfrage():
+    xml = brm.document(
+        "ElsterVaStDaten",
+        brm.anfrage(idnr=IDNR, tax_year=2026),
+        hersteller_id=HID,
+        supplier="Test",
+        test=True,
+    ).encode()
+    out = runner.abholung_document(xml, ["idA", "idB"])
+    header = runner.transfer_header(out)
+    assert header["Testmerker"] == brm.TEST_MARK and header["DatenArt"] == "ElsterVaStDaten"
+    assert out.count(b"<Nutzdatenblock>") == 2 and b"<Anfrage" not in out
+    assert b"<NutzdatenTicket>1</NutzdatenTicket>" in out
+    assert b"<NutzdatenTicket>2</NutzdatenTicket>" in out
+    assert b'<Abholung id="idB" idnr="' + IDNR.encode() + b'" veranlagungsjahr="2026"/>' in out
+    with pytest.raises(runner.BadRequest):
+        runner.abholung_document(xml, ['x" evil="1'])
+
+
+def test_the_permissions_never_carry_the_letters_code():
+    answer = (
+        b'<Elster xmlns="http://www.elster.de/elsterxml/schema/v11"><DatenTeil>'
+        b'<SpezRechtAntrag version="3"><DateninhaberIdNr>' + IDNR.encode() + b"</DateninhaberIdNr>"
+        b"<AntragAntwort><AntragsID>a1</AntragsID><GenehmigenBis>2027-03-31</GenehmigenBis>"
+        b"<AntragsStatus>offen</AntragsStatus><Freischaltcode>ABCD-EFGH-IJKL</Freischaltcode>"
+        b"</AntragAntwort></SpezRechtAntrag>"
+        b'<SpezRechtListe version="7"><Antrag xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
+        b' xsi:type="DatenabruferAntragCType"><AntragsID>a2</AntragsID><AntragsStatus>offen'
+        b"</AntragsStatus><Verfahren>ERSATZVERFAHREN</Verfahren></Antrag></SpezRechtListe>"
+        b"</DatenTeil></Elster>"
+    )
+    found = runner.parse_permissions(answer)
+    assert [(p["antrag_id"], p["status"], p["role"]) for p in found] == [
+        ("a1", "offen", None),
+        ("a2", "offen", "fetcher"),
+    ]
+    assert found[0]["idnr"] == IDNR and found[0]["approve_by"] == "2027-03-31"
+    assert found[1]["procedure"] == "ERSATZVERFAHREN"
+    assert "ABCD" not in json.dumps(found)
+
+
+def test_the_fetchs_answers_are_read():
+    ids = runner.parse_fetch_ids(
+        b'<X><Anfrage><Id id="i1" belegart="VaSt_LStB" hashwert="h" schemaversion="202601"/>'
+        b"</Anfrage></X>"
+    )
+    assert ids == [{"id": "i1", "type": "VaSt_LStB", "hash": "h", "schema_version": "202601"}]
+    packages = runner.parse_packages(
+        b'<X><Abholung id="i1"><Datenpaket>AAA\n  BBB</Datenpaket></Abholung></X>'
+    )
+    assert packages == {"i1": "AAABBB"}

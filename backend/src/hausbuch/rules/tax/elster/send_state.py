@@ -24,6 +24,12 @@ lock and writes what this module allows.
   (the certificate, the PIN, the signature, no connection: `failed`) and of REJECTED (ERiC's
   refusal before sending, the server's error answer: `rejected`) say more. An error before
   ERiC's process call (the runner's own stages) is `failed`.
+- **The Belegabruf's calls** (step 4, §11: permission, unlock, permission_list, fetch) follow
+  the send's table for an error (they go out signed too), with two differences: an answer
+  without a transfer ticket that ERiC calls OK is `ok` (the ticket matters only for a
+  return), and a fetch that stopped after the Anfrage went out (the runner's stages
+  `abholung`, `decode`) is `unknown` unless its code is listed. For these an unknown outcome is
+  harmless: a permission is settled by reading the list, a fetch can be repeated at will.
 """
 
 from __future__ import annotations
@@ -35,6 +41,7 @@ from typing import Any, Literal
 from hausbuch.schemas.elster import ElsterIssue
 
 SENDS = ("test_send", "send")
+BELEGE_CALLS = ("permission", "unlock", "permission_list", "revoke", "fetch")
 YearStatus = Literal["filed", "outcome_unknown", "not_filed"]
 
 # The outcome of a send that ERiC answered with an error code at its process stage (the call
@@ -241,12 +248,14 @@ def outcome_of(purpose: str, answer: dict | None) -> tuple[str, int | None]:
     if not isinstance(code, int) or isinstance(code, bool):
         return "unknown", None  # ERiC never answered: nothing to store but the open outcome
     sends = purpose in SENDS
+    signed = sends or purpose in BELEGE_CALLS
     if answer.get("ok") is True:
         if sends and not answer.get("transfer_ticket"):
             return "unknown", None
         return "ok", code
-    if sends:
-        if answer.get("stage") != "process":
+    if signed:
+        stage = answer.get("stage")
+        if stage not in ("process", "abholung", "decode"):
             return "failed", code  # the runner stopped before ERiC's process call
         if code in FAILED_BEFORE_SENDING:
             return "failed", code

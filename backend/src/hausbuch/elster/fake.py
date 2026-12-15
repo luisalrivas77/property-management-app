@@ -23,6 +23,12 @@ never the package's test certificate). A wrong PIN is ERIC_CRYPT_E_PIN_WRONG at 
 `certificate`, for a `cert_check` and a send alike. Any other bytes open with any PIN, as the
 step 1 tests expect. A send that goes through also writes the server's answer
 (`server_answer.xml`), as the runner does.
+
+The Belegabruf (step 4): a `permission` answers one application (an Antrag `offen` with an id
+from the document's hash, a Teilnahme `genehmigt`), an `unlock` the application `genehmigt`,
+a `permission_list` none, a `fetch` the certificates `FakeRunner(belege=[(type, xml), …])`
+holds (none by default), each written to work_dir as the runner writes it. Never a letter's
+code, never a server answer file.
 """
 
 from __future__ import annotations
@@ -137,8 +143,79 @@ def _certificate_refused(request: runner.Request, code: int) -> dict:
     )
 
 
-def call_fake(request: runner.Request) -> dict:
+def _permission(request: runner.Request) -> list[dict]:
+    root = ET.fromstring(request.xml)
+    data_type = runner.transfer_header(request.xml).get("DatenArt")
+    if data_type == "SpezRechtListe":
+        return []
+    found = _find(root, "AntragsID")
+    antrag_id = (
+        (found.text or "").strip()
+        if found is not None
+        else "fake" + hashlib.sha256(request.xml).hexdigest()[:28]
+    )
+    status = "offen" if data_type == "SpezRechtAntrag" else "genehmigt"
+    idnr = _find(root, "DateninhaberIdNr")
+    return [
+        {
+            "antrag_id": antrag_id,
+            "status": status,
+            "approve_by": None,
+            "valid_until": "9999-12-31" if data_type == "SpezRechtAntrag" else None,
+            "procedure": None,
+            "idnr": (idnr.text or "").strip() if idnr is not None else None,
+            "right": "AbrufEBelege",
+            "role": "fetcher",
+        }
+    ]
+
+
+def _fetch(request: runner.Request, belege: list[tuple[str, bytes]]) -> list[dict]:
+    out = []
+    for number, (beleg_type, xml) in enumerate(belege, start=1):
+        name = f"beleg-{number}.xml"
+        with open(os.path.join(request.work_dir, name), "wb") as handle:
+            handle.write(xml)
+        out.append(
+            {
+                "file": name,
+                "id": f"fakebeleg{hashlib.sha256(xml).hexdigest()[:20]}",
+                "type": beleg_type,
+                "hash": hashlib.md5(xml).hexdigest(),  # noqa: S324 - ELSTER's own hashwert form
+                "schema_version": None,
+            }
+        )
+    return out
+
+
+def call_fake(request: runner.Request, belege: list[tuple[str, bytes]] = ()) -> dict:
     """The fake's stand-in for runner.call_eric."""
+    if request.kind in runner.BRM_TYPES:
+        opened, _ = _opened(request)
+        if opened != runner.ERIC_OK:
+            return _certificate_refused(request, opened)
+        if runner.transfer_header(request.xml).get("HerstellerID") == SAMPLE_HERSTELLER_ID:
+            code = runner.ERIC_IO_TESTHERSTELLERID_GESPERRT
+            return runner.answer(
+                request.kind, ok=False, error="elster.eric_error", stage="process", code=code,
+                eric_version=FAKE_VERSION,
+            )  # fmt: skip
+        found = _fetch(request, list(belege)) if request.kind == "fetch" else []
+        return runner.answer(
+            request.kind,
+            ok=True,
+            stage="process",
+            code=runner.ERIC_OK,
+            code_text="Verarbeitung fehlerfrei.",
+            eric_version=FAKE_VERSION,
+            transfer_ticket="fake" + hashlib.sha256(request.xml).hexdigest()[:28],
+            server_codes=[{"code": "0", "text": "fake"}],
+            permissions=_permission(request) if request.kind != "fetch" else [],
+            belege=found,
+            files=[b["file"] for b in found],
+            seconds_init=0.0,
+            seconds_process=0.0,
+        )
     if request.kind in ("send", "cert_check"):
         opened, properties = _opened(request)
         if opened != runner.ERIC_OK:
@@ -202,17 +279,21 @@ def certificate_properties_default() -> dict:
     }
 
 
-def answer(raw: object) -> dict:
+def answer(raw: object, belege: Iterable[tuple[str, bytes]] = ()) -> dict:
     """One request to one answer, in process (the contract's checks are the runner's)."""
-    return runner.handle(raw, call=call_fake)
+    held = list(belege)
+    return runner.handle(raw, call=lambda request: call_fake(request, held))
 
 
 class FakeRunner:
     """Stands in for `process.run`: records each request and returns the next scripted
     RunResult, or, when the script is empty, the fake's computed answer."""
 
-    def __init__(self, script: Iterable[RunResult] = ()) -> None:
+    def __init__(
+        self, script: Iterable[RunResult] = (), belege: Iterable[tuple[str, bytes]] = ()
+    ) -> None:
         self.script = list(script)
+        self.belege = list(belege)
         self.requests: list[dict] = []
 
     def __call__(self, request: dict, **_: object) -> RunResult:
@@ -221,7 +302,7 @@ class FakeRunner:
             return self.script.pop(0)
         with tempfile.TemporaryDirectory(prefix="hausbuch-eric-fake-") as work_dir:
             payload = {"v": runner.CONTRACT_VERSION, **request, "work_dir": work_dir}
-            out = answer(payload)
+            out = answer(payload, self.belege)
             pdfs, files = {}, {}
             for target, key in ((pdfs, "pdfs"), (files, "files")):
                 for name in out.get(key) or []:
