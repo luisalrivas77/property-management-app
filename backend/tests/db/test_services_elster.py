@@ -615,3 +615,32 @@ def box_now(n: int):
     from datetime import UTC, datetime, timedelta
 
     return datetime(2027, 3, 1, 9, tzinfo=UTC) + timedelta(minutes=n)
+
+
+# --- The certificate's reminder and an unreadable one --------------------------------------
+
+
+def test_the_certificate_expiry_is_a_reminder_60_days_before(box):
+    from hausbuch.services.reminders import list_reminders
+
+    data = fake.certificate(PIN, valid_until="2027-04-20")
+    checked = elster.check_certificate(data, PIN, today=TODAY)
+    box.cmd(elster.store_certificate, box.a.id, data, checked, settings=SETTINGS)
+    found = [
+        r for r in box.query(list_reminders, TODAY) if r.kind.value == "elster.certificate_expiry"
+    ]
+    assert [(r.scope_id, r.due_on, r.visible_from, r.label_args) for r in found] == [
+        (box.a.id, date(2027, 4, 20), date(2027, 2, 19), {"valid_until": "2027-04-20"})
+    ]
+    box.cmd(elster.delete_certificate, box.a.id)
+    assert not [
+        r for r in box.query(list_reminders, TODAY) if r.kind.value == "elster.certificate_expiry"
+    ]
+
+
+def test_an_unreadable_certificate_is_a_zu_pruefen_card(box):
+    box.certificate()
+    assert box.query(elster.unreadable_inbox_items, SETTINGS) == []
+    rotated = SimpleNamespace(session_key=bytes(range(2, 34)))
+    (card,) = box.query(elster.unreadable_inbox_items, rotated)
+    assert card.kind.value == "app_secret_unreadable" and "ELSTER" in card.reasoning

@@ -1738,6 +1738,12 @@ export const REMINDER_GUIDE: Record<ReminderKind, ReminderGuide> = {
     text: (r) =>
       `Ein Kauf von ${String(r.label_args?.coin ?? "diesem Coin")} ist steuerfrei, und der Kurs steht mindestens bei dem Kurs, ab dem euer Ziel ihn nicht mehr braucht. Was ihr verkaufen könnt, steht unter Anlagen › Krypto im „Verkaufsplan“. „Erledigt“ blendet den Hinweis aus; fällt der Kurs darunter und steigt wieder, kommt er neu.`,
   },
+  // Phase 12 §4: the certificate file expires; Mein ELSTER renews it (free of charge).
+  "elster.certificate_expiry": {
+    todo: true,
+    text: (r) =>
+      `Das ELSTER-Zertifikat läuft am ${formatDate(String(r.label_args?.valid_until ?? ""))} ab. In Mein ELSTER unter „Mein Benutzerkonto“ ein neues Zertifikat erstellen und die Datei in Hausbuch unter Einstellungen › ELSTER mit „Zertifikatsdatei hochladen“ hochladen; danach verschwindet der Termin von selbst.`,
+  },
   // Phase 7 D190: never an address or an amount, only the year.
   "crypto.holdings_statement": {
     todo: true,

@@ -67,6 +67,17 @@ class ConflictError(ValueError):
         self.constraint = constraint
 
 
+class ElsterRefusedError(ConflictError):
+    """Phase 12 §9-§10: a call to ELSTER or an act the year's state does not allow (409):
+    `code` the first reason (elster.preview_stale, elster.call_in_flight, a blocker, …),
+    `codes` every blocker when the check refused. Nothing was written."""
+
+    def __init__(self, code: str, codes: list[str] | None = None) -> None:
+        super().__init__(code)
+        self.code = code
+        self.codes = codes or [code]
+
+
 class BudgetProposalChangedError(ConflictError):
     """household_scenario.budget_proposal_changed (phase 10 §7.18 (c), D349): a save of the
     proposal as a screen showed it, which is no longer the proposal today (its fingerprint

@@ -47,6 +47,7 @@ from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import Connection, Engine, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from hausbuch import i18n
 from hausbuch.db.session import workspace_transaction
 from hausbuch.db.tables import document_file as file_table
 from hausbuch.db.tables import elster_certificate as certificate_table
@@ -61,6 +62,7 @@ from hausbuch.rules.errors import RuleError
 from hausbuch.rules.tax import registry
 from hausbuch.rules.tax.elster import blockers, send_state
 from hausbuch.rules.tax.elster.send_state import Call, Confirmation
+from hausbuch.schemas.api import InboxItem, InboxItemKind
 from hausbuch.schemas.app_secrets import AppSecretName
 from hausbuch.schemas.document import DocumentTyping
 from hausbuch.schemas.elster import (
@@ -105,7 +107,7 @@ from .documents import type_document, upload_document
 from .elster_build import KEY_VERSION as IDENTITY_KEY_VERSION
 from .elster_build import build_inputs, current_identities, identity_aad, identity_key, person_a
 from .elster_check import year_facts
-from .errors import ConflictError, NotFoundError, RuleViolationError
+from .errors import ConflictError, ElsterRefusedError, NotFoundError, RuleViolationError
 from .events import append_event
 from .owners import get_owner
 
@@ -143,16 +145,6 @@ BAD_REQUEST = "elster.bad_request"
 NEEDS_MEMBER = "elster.needs_member"  # an act that names the member (a confirmation, …)
 IDENTITY_INVALID = "elster.identity_invalid"
 NO_OWNER = "elster.no_owner"
-
-
-class ElsterRefusedError(ConflictError):
-    """A call or an act the state does not allow (409): `code` the first reason, `codes`
-    every blocker when the check refused. Nothing was written."""
-
-    def __init__(self, code: str, codes: list[str] | None = None) -> None:
-        super().__init__(code)
-        self.code = code
-        self.codes = codes or [code]
 
 
 # --- Secrets -------------------------------------------------------------------------------
@@ -1488,3 +1480,43 @@ def unreadable_owner_ids(conn: Connection, settings: Settings) -> list[UUID]:
     """Owners whose stored certificate no longer opens (a rotated session key)."""
     rows = conn.execute(select(certificate_table)).all()
     return [r.owner_id for r in rows if _open_certificate_row(r, settings) is None]
+
+
+CARD = i18n.Texts(
+    "elster_certificate",
+    {
+        "unreadable": (
+            "Das gespeicherte ELSTER-Zertifikat lässt sich nicht mehr lesen, meist weil der"
+            " Sitzungsschlüssel des Servers gewechselt wurde. Bis dahin kann die App nicht"
+            " an ELSTER senden.",
+            "The stored ELSTER certificate can no longer be read, usually because the"
+            " server's session key was changed. Until then the app cannot send to ELSTER.",
+        ),
+        "question": (
+            "Unter Einstellungen › ELSTER die Zertifikatsdatei neu hochladen oder entfernen.",
+            "Upload the certificate file again or remove it under Settings › ELSTER.",
+        ),
+    },
+)
+
+
+def unreadable_inbox_items(conn: Connection, settings: Settings) -> list[InboxItem]:
+    """One Zu prüfen card while a stored certificate does not open (§4: after a rotation of
+    the session key it must be uploaded again, as the bank PINs must). Gone once it is
+    uploaded again or removed. The kind of the typed secrets' card (app_secret_unreadable),
+    so the screens need no new kind."""
+    rows = [
+        r
+        for r in conn.execute(select(certificate_table)).all()
+        if _open_certificate_row(r, settings) is None
+    ]
+    if not rows:
+        return []
+    return [
+        InboxItem(
+            kind=InboxItemKind.APP_SECRET_UNREADABLE,
+            created_at=max(r.uploaded_at for r in rows),
+            reasoning=CARD("unreadable"),
+            question=CARD("question"),
+        )
+    ]

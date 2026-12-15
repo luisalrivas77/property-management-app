@@ -90,6 +90,9 @@ export function reminderLabel(reminder: Reminder): string {
     case "crypto.sell_ready":
       // Phase 10 §7.26 (b), D373: the coin in the app; the email names the kind only (D123).
       return t.sellReady(arg(reminder, "coin"));
+    case "elster.certificate_expiry":
+      // Phase 12 §4: the owner's certificate file; renewed in Mein ELSTER, uploaded again.
+      return t.elsterCertificateExpiry(f.date(arg(reminder, "valid_until")));
     default:
       return t.fallback;
   }
@@ -132,6 +135,9 @@ export function reminderLink(reminder: Reminder): { href: string; label: string 
     case "crypto.sell_ready":
       // The Verkaufsplan's panel on Anlagen › Krypto (mockup 33i frame 9).
       return { href: "/assets?tab=krypto#d-verkauf-plan", label: t.openSellPlan };
+    case "elster.certificate_expiry":
+      // Einstellungen › ELSTER (its card „Zertifikat“ comes with phase 12 step 5).
+      return { href: "/settings", label: t.openSettings };
     default:
       return null;
   }

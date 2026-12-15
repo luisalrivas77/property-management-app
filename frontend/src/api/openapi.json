@@ -13786,6 +13786,698 @@
           }
         }
       }
+    },
+    "/api/elster/status": {
+      "get": {
+        "summary": "Elster Status",
+        "operationId": "elster_status_api_elster_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/elster/certificate": {
+      "put": {
+        "summary": "Elster Certificate Put",
+        "operationId": "elster_certificate_put_api_elster_certificate_put",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_elster_certificate_put_api_elster_certificate_put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterCertificateInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/elster/certificate/{owner_id}": {
+      "delete": {
+        "summary": "Elster Certificate Delete",
+        "operationId": "elster_certificate_delete_api_elster_certificate__owner_id__delete",
+        "parameters": [
+          {
+            "name": "owner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Owner Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/elster/identity/{subject}": {
+      "get": {
+        "summary": "Elster Identity Get",
+        "operationId": "elster_identity_get_api_elster_identity__subject__get",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "owner",
+                "household",
+                "child",
+                "supported_person"
+              ],
+              "type": "string",
+              "title": "Subject"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FilerIdentityRow"
+                  },
+                  "title": "Response Elster Identity Get Api Elster Identity  Subject  Get"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Elster Identity Put",
+        "operationId": "elster_identity_put_api_elster_identity__subject__put",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "owner",
+                "household",
+                "child",
+                "supported_person"
+              ],
+              "type": "string",
+              "title": "Subject"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterIdentityPut"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilerIdentityRow"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/elster/notices/seen": {
+      "post": {
+        "summary": "Elster Notices Seen",
+        "operationId": "elster_notices_seen_api_elster_notices_seen_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterNoticesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "data_protection",
+                      "os_data",
+                      "log_files"
+                    ]
+                  },
+                  "type": "array",
+                  "title": "Response Elster Notices Seen Api Elster Notices Seen Post"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/elster/live": {
+      "put": {
+        "summary": "Elster Live Put",
+        "operationId": "elster_live_put_api_elster_live_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterLivePut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/elster/sender": {
+      "put": {
+        "summary": "Elster Sender Put",
+        "operationId": "elster_sender_put_api_elster_sender_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterSenderPut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/return": {
+      "get": {
+        "summary": "Elster Return",
+        "operationId": "elster_return_api_tax__tax_year__elster_return_get",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterReturnView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/preview": {
+      "get": {
+        "summary": "Elster Preview",
+        "operationId": "elster_preview_api_tax__tax_year__elster_preview_get",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ERiC's preview",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/validate": {
+      "post": {
+        "summary": "Elster Validate",
+        "operationId": "elster_validate_api_tax__tax_year__elster_validate_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterReturnView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/confirm": {
+      "post": {
+        "summary": "Elster Confirm",
+        "operationId": "elster_confirm_api_tax__tax_year__elster_confirm_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterConfirmBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterReturnView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/waive": {
+      "post": {
+        "summary": "Elster Waive",
+        "operationId": "elster_waive_api_tax__tax_year__elster_waive_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterWaiveBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterReturnView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/send": {
+      "post": {
+        "summary": "Elster Send",
+        "operationId": "elster_send_api_tax__tax_year__elster_send_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterSendBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterSendResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/resolve-unknown": {
+      "post": {
+        "summary": "Elster Resolve Unknown",
+        "operationId": "elster_resolve_unknown_api_tax__tax_year__elster_resolve_unknown_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterResolveBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterReturnView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/transmissions": {
+      "get": {
+        "summary": "Elster Transmissions",
+        "operationId": "elster_transmissions_api_tax__tax_year__elster_transmissions_get",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ElsterTransmission"
+                  },
+                  "title": "Response Elster Transmissions Api Tax  Tax Year  Elster Transmissions Get"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -18372,6 +19064,35 @@
           "file"
         ],
         "title": "Body_document_upload_api_documents_post"
+      },
+      "Body_elster_certificate_put_api_elster_certificate_put": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "owner_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Owner Id"
+          },
+          "pin": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "format": "password",
+            "title": "Pin",
+            "writeOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "owner_id",
+          "pin"
+        ],
+        "title": "Body_elster_certificate_put_api_elster_certificate_put"
       },
       "Body_movement_import_create_api_accounts__account_id__movement_imports_post": {
         "properties": {
@@ -26835,6 +27556,1407 @@
         "title": "EffectiveSplit",
         "description": "§7.11 (a) 2: the mix the goal's walk invests the money above the reserve in. A kind\nwithout a typed yearly rate is in `left_out` and the other kind takes its share; when\nevery kind with a share is left out, `shares` is None (nothing moves) and the to-do\n„Rendite eintragen“ names them. Computed by rules/investment_split.py from the levers and the\nstored rows, on every read."
       },
+      "ElsterCertificateInfo": {
+        "properties": {
+          "owner_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Owner Id"
+          },
+          "valid_until": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid Until"
+          },
+          "holder_kind": {
+            "type": "string",
+            "enum": [
+              "personal_idnr",
+              "personal_tax_number",
+              "organisation"
+            ],
+            "title": "Holder Kind"
+          },
+          "uploaded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Uploaded At"
+          },
+          "uploaded_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded By"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "owner_id",
+          "valid_until",
+          "holder_kind",
+          "uploaded_at"
+        ],
+        "title": "ElsterCertificateInfo",
+        "description": "What is shown of a stored certificate: whose, until when, of which kind. Never its\nbytes, its ciphertext, its PIN."
+      },
+      "ElsterCertificateState": {
+        "properties": {
+          "owner_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Owner Id"
+          },
+          "valid_until": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid Until"
+          },
+          "holder_kind": {
+            "type": "string",
+            "enum": [
+              "personal_idnr",
+              "personal_tax_number",
+              "organisation"
+            ],
+            "title": "Holder Kind"
+          },
+          "uploaded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Uploaded At"
+          },
+          "uploaded_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded By"
+          },
+          "readable": {
+            "type": "boolean",
+            "title": "Readable"
+          },
+          "expired": {
+            "type": "boolean",
+            "title": "Expired"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "owner_id",
+          "valid_until",
+          "holder_kind",
+          "uploaded_at",
+          "readable",
+          "expired"
+        ],
+        "title": "ElsterCertificateState",
+        "description": "A stored certificate as Einstellungen › ELSTER shows it; `readable` false after a\nrotation of the session key (upload it again, §4)."
+      },
+      "ElsterConfirmBody": {
+        "properties": {
+          "xml_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Xml Sha256"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "sender",
+              "other_owner"
+            ],
+            "title": "Role"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xml_sha256",
+          "role"
+        ],
+        "title": "ElsterConfirmBody"
+      },
+      "ElsterConfirmation": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "tax_year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Tax Year"
+          },
+          "xml_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xml Sha256"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "sender",
+              "other_owner",
+              "waiver"
+            ],
+            "title": "Role"
+          },
+          "waiver_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "extraordinary",
+                  "riester",
+                  "maintenance",
+                  "job_move"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^draft:(N|V):[A-Za-z0-9-]{1,36}:[a-z0-9_.]{1,64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiver Key"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          },
+          "recorded_by": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Recorded By"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "tax_year",
+          "role",
+          "recorded_at",
+          "recorded_by"
+        ],
+        "title": "ElsterConfirmation"
+      },
+      "ElsterForm": {
+        "type": "string",
+        "enum": [
+          "Vorsatz",
+          "ESt1A",
+          "N",
+          "V",
+          "VOR",
+          "SA",
+          "HA_35a",
+          "Kind",
+          "AgB",
+          "AV",
+          "ESt1A_U"
+        ],
+        "title": "ElsterForm",
+        "description": "The forms of the ESt return by ELSTER's own short names (the Jahresdokumentation's\nsheet names, §3a)."
+      },
+      "ElsterFormYear": {
+        "properties": {
+          "tax_year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Tax Year"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "provisional",
+              "final"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tax_year",
+          "status"
+        ],
+        "title": "ElsterFormYear"
+      },
+      "ElsterIdentityPut": {
+        "properties": {
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Values"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "values"
+        ],
+        "title": "ElsterIdentityPut",
+        "description": "PUT /elster/identity/{subject}: the subject's values, written whole (a new row that\nsupersedes the current one). `subject_id`: the owner, or the child's or supported person's\nreturn_input row; none for the household."
+      },
+      "ElsterIssue": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "elster.crypto_disposal",
+                  "elster.crypto_rewards",
+                  "elster.capital_untaxed",
+                  "elster.property_sold",
+                  "elster.other_income",
+                  "elster.pay_projected",
+                  "elster.mapping_provisional",
+                  "elster.rule_provisional",
+                  "elster.questions_open",
+                  "elster.gap",
+                  "elster.validation_failed",
+                  "elster.private_insurance",
+                  "elster.line_not_placed",
+                  "elster.draft_warning",
+                  "elster.form_planned",
+                  "elster.already_sent",
+                  "elster.outcome_unknown",
+                  "elster.live_off",
+                  "elster.library_beta",
+                  "elster.certificate_missing_or_expired",
+                  "elster.notices_unseen",
+                  "elster.other_owner_unconfirmed",
+                  "elster.before_year_end"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "elster.deduction_proposals_open",
+                  "elster.beleg_differs_kept",
+                  "elster.refund_changed",
+                  "elster.hint"
+                ]
+              }
+            ],
+            "title": "Code"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "blocker",
+              "warning"
+            ],
+            "title": "Severity"
+          },
+          "waiver_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "extraordinary",
+                  "riester",
+                  "maintenance",
+                  "job_move"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^draft:(N|V):[A-Za-z0-9-]{1,36}:[a-z0-9_.]{1,64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiver Key"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Params"
+          },
+          "refs": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Refs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "severity"
+        ],
+        "title": "ElsterIssue",
+        "description": "A blocker or a warning with its to-do (§9). `waiver_key` names the claim a person may\ngive up instead (D700); `refs` the stored rows it is about."
+      },
+      "ElsterLivePut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "ElsterLivePut"
+      },
+      "ElsterMessage": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "error",
+              "hint"
+            ],
+            "title": "Kind"
+          },
+          "field_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(E[0-9]{7}|[A-Z][A-Za-z_]{1,40})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Id"
+          },
+          "rule_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6,12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Code"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "ElsterMessage",
+        "description": "One message of ERiC or the server: the field id and ELSTER's text, never a value\n(§8 `messages`). A hint does not stop a send (§3a)."
+      },
+      "ElsterNoticesBody": {
+        "properties": {
+          "notices": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "data_protection",
+                "os_data",
+                "log_files"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Notices"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "notices"
+        ],
+        "title": "ElsterNoticesBody"
+      },
+      "ElsterPreviewField": {
+        "properties": {
+          "form": {
+            "$ref": "#/components/schemas/ElsterForm"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "feldkennung": {
+            "type": "string",
+            "title": "Feldkennung"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "part": {
+            "type": "string",
+            "enum": [
+              "value",
+              "row",
+              "sum"
+            ],
+            "title": "Part",
+            "default": "value"
+          },
+          "row_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Field"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "A",
+                  "B"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance"
+          },
+          "row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          },
+          "edaten": {
+            "type": "boolean",
+            "title": "Edaten",
+            "default": false
+          },
+          "send_edaten": {
+            "type": "boolean",
+            "title": "Send Edaten",
+            "default": false
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ElsterSourceRef"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "form",
+          "feldkennung",
+          "key",
+          "value",
+          "sources"
+        ],
+        "title": "ElsterPreviewField",
+        "description": "One field that will be sent (§10 (2)): where it goes on the form, its value as sent\n(an identification number, a tax number or an IBAN masked to its last three characters)\nand what it came from („Woher?“)."
+      },
+      "ElsterResolveBody": {
+        "properties": {
+          "arrived": {
+            "type": "boolean",
+            "title": "Arrived"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "arrived"
+        ],
+        "title": "ElsterResolveBody"
+      },
+      "ElsterReturnView": {
+        "properties": {
+          "tax_year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Tax Year"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "filed",
+              "outcome_unknown",
+              "not_filed"
+            ],
+            "title": "Status"
+          },
+          "xml_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xml Sha256"
+          },
+          "person_a": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person A"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/ElsterPreviewField"
+            },
+            "type": "array",
+            "title": "Fields"
+          },
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/ElsterIssue"
+            },
+            "type": "array",
+            "title": "Blockers"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ElsterIssue"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "test_blockers": {
+            "items": {
+              "$ref": "#/components/schemas/ElsterIssue"
+            },
+            "type": "array",
+            "title": "Test Blockers"
+          },
+          "confirmations": {
+            "items": {
+              "$ref": "#/components/schemas/ElsterConfirmation"
+            },
+            "type": "array",
+            "title": "Confirmations"
+          },
+          "sender_confirmed": {
+            "type": "boolean",
+            "title": "Sender Confirmed"
+          },
+          "other_owner_confirmed": {
+            "type": "boolean",
+            "title": "Other Owner Confirmed"
+          },
+          "validation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ElsterValidation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "filed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ElsterTransmission"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unknown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ElsterTransmission"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "call_in_flight": {
+            "type": "boolean",
+            "title": "Call In Flight"
+          },
+          "test_send_offered": {
+            "type": "boolean",
+            "title": "Test Send Offered"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tax_year",
+          "status",
+          "fields",
+          "blockers",
+          "warnings",
+          "test_blockers",
+          "confirmations",
+          "sender_confirmed",
+          "other_owner_confirmed",
+          "call_in_flight",
+          "test_send_offered"
+        ],
+        "title": "ElsterReturnView",
+        "description": "GET /tax/{year}/elster/return (§12): the fields by form with their sources, the\nblockers and warnings of a real send, the hash, the confirmations since the last send\nbegan, and the year's state."
+      },
+      "ElsterSendBody": {
+        "properties": {
+          "xml_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Xml Sha256"
+          },
+          "pin": {
+            "type": "string",
+            "format": "password",
+            "title": "Pin",
+            "writeOnly": true
+          },
+          "test": {
+            "type": "boolean",
+            "title": "Test",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xml_sha256",
+          "pin"
+        ],
+        "title": "ElsterSendBody",
+        "description": "POST /tax/{year}/elster/send (§10 (4)): the hash of the previewed XML, the\ncertificate's PIN for this one call (never stored, logged or echoed, D691) and whether\nit is a test send."
+      },
+      "ElsterSendResult": {
+        "properties": {
+          "transmission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transmission Id"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "rejected",
+              "failed",
+              "unknown",
+              "not_arrived"
+            ],
+            "title": "Outcome"
+          },
+          "test_mark": {
+            "type": "boolean",
+            "title": "Test Mark"
+          },
+          "eric_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eric Code"
+          },
+          "transfer_ticket": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transfer Ticket"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ElsterMessage"
+            },
+            "type": "array",
+            "title": "Messages"
+          },
+          "xml_document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xml Document Id"
+          },
+          "receipt_document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Document Id"
+          },
+          "answer_document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer Document Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "transmission_id",
+          "outcome",
+          "test_mark"
+        ],
+        "title": "ElsterSendResult",
+        "description": "What one send did: its finished row's outcome (unknown: look in Mein ELSTER, §10 (5))."
+      },
+      "ElsterSenderPut": {
+        "properties": {
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ElsterSenderPut"
+      },
+      "ElsterSourceRef": {
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "allocation",
+                  "transaction",
+                  "document",
+                  "property",
+                  "price_split",
+                  "acquisition_cost",
+                  "loan",
+                  "tax_input",
+                  "rule",
+                  "scenario",
+                  "schedule_entry",
+                  "income_input",
+                  "tariff",
+                  "return_input",
+                  "questionnaire_answer",
+                  "anlage_n_rule_set"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "filer_identity",
+                  "elster_mapping",
+                  "owner"
+                ]
+              }
+            ],
+            "title": "Kind"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "ElsterSourceRef",
+        "description": "What a placed value came from (principle 2): a stored record, or the mapping file for a\nconstant (no id)."
+      },
+      "ElsterStatus": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "eric_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eric Version"
+          },
+          "library_beta": {
+            "type": "boolean",
+            "title": "Library Beta"
+          },
+          "form_years": {
+            "items": {
+              "$ref": "#/components/schemas/ElsterFormYear"
+            },
+            "type": "array",
+            "title": "Form Years"
+          },
+          "certificates": {
+            "items": {
+              "$ref": "#/components/schemas/ElsterCertificateState"
+            },
+            "type": "array",
+            "title": "Certificates"
+          },
+          "sender_owner_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sender Owner Id"
+          },
+          "person_a": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person A"
+          },
+          "notices_seen": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "data_protection",
+                "os_data",
+                "log_files"
+              ]
+            },
+            "type": "array",
+            "title": "Notices Seen"
+          },
+          "notices": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "data_protection",
+                "os_data",
+                "log_files"
+              ]
+            },
+            "type": "array",
+            "title": "Notices"
+          },
+          "live": {
+            "type": "boolean",
+            "title": "Live"
+          },
+          "test_send_offered": {
+            "type": "boolean",
+            "title": "Test Send Offered"
+          },
+          "call_in_flight": {
+            "type": "boolean",
+            "title": "Call In Flight"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "available",
+          "library_beta",
+          "form_years",
+          "certificates",
+          "notices_seen",
+          "notices",
+          "live",
+          "test_send_offered",
+          "call_in_flight"
+        ],
+        "title": "ElsterStatus",
+        "description": "GET /elster/status (§12)."
+      },
+      "ElsterTransmission": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "tax_year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Tax Year"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "validate",
+              "test_send",
+              "send",
+              "permission",
+              "unlock",
+              "permission_list",
+              "revoke",
+              "fetch"
+            ],
+            "title": "Purpose"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "started",
+              "finished",
+              "answered"
+            ],
+            "title": "Phase"
+          },
+          "follows_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follows Id"
+          },
+          "follows_link": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "started",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follows Link"
+          },
+          "xml_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xml Sha256"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "rejected",
+                  "failed",
+                  "unknown",
+                  "not_arrived"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "eric_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eric Code"
+          },
+          "server_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Code"
+          },
+          "transfer_ticket": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transfer Ticket"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ElsterMessage"
+            },
+            "type": "array",
+            "title": "Messages"
+          },
+          "xml_document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xml Document Id"
+          },
+          "receipt_document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Document Id"
+          },
+          "answer_document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer Document Id"
+          },
+          "eric_version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$",
+            "title": "Eric Version"
+          },
+          "test_mark": {
+            "type": "boolean",
+            "title": "Test Mark"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          },
+          "recorded_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded By"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "tax_year",
+          "purpose",
+          "phase",
+          "eric_version",
+          "test_mark",
+          "recorded_at"
+        ],
+        "title": "ElsterTransmission",
+        "description": "One elster_transmission row (D695): a `started` row before the call and a `finished`\nrow after it, which names the started one. A started row nothing finishes, or a finished\nrow of outcome `unknown`, is an unknown outcome, never retried; a person answers it once\n(`answered`, outcome `ok` = arrived or `not_arrived`). Mirrors migration 0077's checks;\nthe follower's year, test mark, hash and owner are checked by the table's keys."
+      },
+      "ElsterValidation": {
+        "properties": {
+          "transmission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transmission Id"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "rejected",
+              "failed",
+              "unknown",
+              "not_arrived"
+            ],
+            "title": "Outcome"
+          },
+          "eric_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eric Code"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ElsterMessage"
+            },
+            "type": "array",
+            "title": "Messages"
+          },
+          "preview_pdf": {
+            "type": "boolean",
+            "title": "Preview Pdf"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "transmission_id",
+          "outcome",
+          "preview_pdf",
+          "recorded_at"
+        ],
+        "title": "ElsterValidation",
+        "description": "The newest validation of the current XML: ERiC's outcome and messages, and whether its\npreview PDF is kept."
+      },
+      "ElsterWaiveBody": {
+        "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "extraordinary",
+                  "riester",
+                  "maintenance",
+                  "job_move"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^draft:(N|V):[A-Za-z0-9-]{1,36}:[a-z0-9_.]{1,64}$"
+              }
+            ],
+            "title": "Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "ElsterWaiveBody"
+      },
       "EmergencyMonth": {
         "properties": {
           "month": {
@@ -28687,7 +30809,9 @@
           "elster.confirmed",
           "elster.waived",
           "workspace.elster_notices_seen",
-          "workspace.elster_live_changed"
+          "workspace.elster_live_changed",
+          "workspace.elster_sender_changed",
+          "elster.identity_recorded"
         ],
         "title": "EventType"
       },
@@ -29868,6 +31992,103 @@
         ],
         "title": "FieldOption",
         "description": "A value the review offers for one field with one click (D139): the field's value as\nthe apply body sends it and its label, e.g. \"61.40\" and \"WE 3 · 2. OG links · 61,40 m²\"\nfor a Wohnflächenberechnung's dwelling the code could not pick by itself."
+      },
+      "FilerIdentityRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "subject": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "household",
+              "child",
+              "supported_person"
+            ],
+            "title": "Subject"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "child_input_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Child Input Id"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "typed",
+              "elster_stammdaten"
+            ],
+            "title": "Source"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "masked": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Masked"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          },
+          "recorded_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded By"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "subject",
+          "source",
+          "recorded_at"
+        ],
+        "title": "FilerIdentityRow",
+        "description": "A filer_identity row as the API may show it: masked values only (§12: the last three\ncharacters of an identification number, a tax number or an IBAN)."
       },
       "FilingCheck": {
         "properties": {
@@ -51845,7 +54066,8 @@
           "bank.sync_stale",
           "bank.statement_due",
           "crypto.holdings_statement",
-          "crypto.sell_ready"
+          "crypto.sell_ready",
+          "elster.certificate_expiry"
         ],
         "title": "ReminderKind",
         "description": "The catalogue's kinds (§6.2; the fourteenth, `crypto.sell_ready`: phase 10 D373); the\nvalue is the reminder key."
@@ -63800,6 +66022,18 @@
             "type": "boolean",
             "title": "Elster Live",
             "default": false
+          },
+          "elster_sender_owner_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elster Sender Owner Id"
           }
         },
         "additionalProperties": false,

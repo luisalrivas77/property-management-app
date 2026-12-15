@@ -33,6 +33,7 @@ from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import asset as asset_table
 from hausbuch.db.tables import bank_connection as connection_table
+from hausbuch.db.tables import elster_certificate as elster_certificate_table
 from hausbuch.db.tables import event as event_table
 from hausbuch.db.tables import loan as loan_table
 from hausbuch.db.tables import owner as owner_table
@@ -294,11 +295,18 @@ def _owners(conn: Connection) -> list[ReminderOwner]:
         ):
             pay[row.owner_id].add(row.tax_year)
     ids = conn.execute(select(owner_table.c.id).order_by(owner_table.c.id)).scalars()
+    # Phase 12 §4: each stored ELSTER certificate's expiry (one row per owner).
+    expiry = dict(
+        conn.execute(
+            select(elster_certificate_table.c.owner_id, elster_certificate_table.c.valid_until)
+        ).all()
+    )
     return [
         ReminderOwner(
             id=i,
             pay_years=sorted(pay[i]),
             wage_certificate_years=sorted(certificates[i]),
+            elster_certificate_valid_until=expiry.get(i),
         )
         for i in ids
     ]

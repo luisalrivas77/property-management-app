@@ -42,6 +42,7 @@ from hausbuch.services.errors import (
     BudgetCollisionError,
     BudgetProposalChangedError,
     ConflictError,
+    ElsterRefusedError,
     IbanProposalStaleError,
     NotFoundError,
     RetentionHoldError,
@@ -273,6 +274,11 @@ def _classify(exc: BaseException) -> Rendered:
             return Rendered(404, body)
         case LinkNotFoundError() | EventNotFoundError():
             return Rendered(404, ErrorResponse(error=kind.NOT_FOUND, message=str(exc)))
+        case ElsterRefusedError():
+            body = ErrorResponse(
+                error=kind.CONFLICT, codes=list(exc.codes), code=exc.code, message=exc.code
+            )
+            return Rendered(409, body)
         case BudgetProposalChangedError() | IbanProposalStaleError():
             body = ErrorResponse(
                 error=kind.CONFLICT, codes=[exc.code], code=exc.code, message=str(exc)

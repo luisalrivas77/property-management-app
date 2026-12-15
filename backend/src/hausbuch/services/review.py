@@ -1000,6 +1000,9 @@ def inbox_timed(
         from .app_secrets import unreadable_inbox_items  # phase 6 D260 amended (9)
 
         sections.append(("app_secrets", lambda: unreadable_inbox_items(conn, settings)))
+        from .elster import unreadable_inbox_items as elster_unreadable  # phase 12 §4
+
+        sections.append(("elster_certificate", lambda: elster_unreadable(conn, settings)))
     items: list[InboxItem] = []
     changes: list[datetime | None] = []
     section_ms: dict[str, float] = {}
