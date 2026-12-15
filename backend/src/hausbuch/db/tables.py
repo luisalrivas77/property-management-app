@@ -1576,6 +1576,53 @@ elster_transmission = Table(
     ),
     # 0081 (§10 (1)): the preview PDF of a finished validation (a document_file)
     Column("preview_file_sha256", LargeBinary, nullable=True),
+    # 0082 (§11): whose certificates a permission, unlock, revoke or fetch call is about
+    _uuid("data_owner_id", nullable=True),
+)
+# 0082 (§11, D698): each reading of an application to fetch an owner's certificates.
+elster_permission = Table(
+    "elster_permission",
+    metadata,
+    _id(),
+    _workspace_id(),
+    _uuid("data_owner_id"),
+    _uuid("fetcher_owner_id"),
+    _text("antrag_id", nullable=True),
+    _text("status"),
+    _text("route", nullable=True),
+    _date("approve_by", nullable=True),
+    _uuid("transmission_id"),
+    _timestamp("recorded_at"),
+    _uuid("recorded_by", nullable=True),
+)
+# 0082 (§11, D698): each certificate a fetch brought; append-only.
+elster_beleg = Table(
+    "elster_beleg",
+    metadata,
+    _id(),
+    _workspace_id(),
+    _uuid("owner_id"),
+    Column("tax_year", SmallInteger, nullable=False),
+    _text("beleg_type"),
+    _text("elster_id"),
+    _text("schema_version", nullable=True),
+    _uuid("document_id"),
+    _uuid("transmission_id"),
+    Column("fields", JSONB, nullable=True),
+    _timestamp("recorded_at"),
+)
+# 0082 (§11): a person's act on a fetched certificate; append-only.
+elster_beleg_decision = Table(
+    "elster_beleg_decision",
+    metadata,
+    _id(),
+    _workspace_id(),
+    _uuid("beleg_id"),
+    _text("decision"),
+    _uuid("return_input_id", nullable=True),
+    _uuid("filer_identity_id", nullable=True),
+    _timestamp("recorded_at"),
+    _uuid("recorded_by"),
 )
 # D694, D697, D700: confirmations of one XML and the claims given up; append-only.
 elster_confirmation = Table(
