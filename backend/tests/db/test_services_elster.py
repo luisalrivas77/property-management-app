@@ -14,7 +14,7 @@ import fixture_models_phase12 as phase12
 import pytest
 from rules.test_elster_blockers import CASES as BLOCKER_CASES
 from rules.test_elster_blockers import inputs_of
-from sqlalchemy import insert, select, text
+from sqlalchemy import case, insert, select, text
 
 from hausbuch.db.session import workspace_transaction
 from hausbuch.db.tables import app_user
@@ -176,8 +176,11 @@ class Box:
 
     def rows(self):
         t = transmission_table.c
+        phase = case((t.phase == "started", 0), (t.phase == "finished", 1), else_=2)
         return self.query(
-            lambda c: c.execute(select(transmission_table).order_by(t.recorded_at, t.id)).all()
+            lambda c: c.execute(
+                select(transmission_table).order_by(t.recorded_at, phase, t.id)
+            ).all()
         )
 
 
