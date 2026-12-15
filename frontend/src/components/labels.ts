@@ -530,6 +530,8 @@ const EVENT_TYPE_DE: Record<EventType, string> = {
   "workspace.elster_live_changed": "Echte Abgabe erlaubt oder gesperrt",
   "workspace.elster_sender_changed": "Absender der Steuererklärung gewählt",
   "elster.identity_recorded": "Angaben zur Person für ELSTER gespeichert",
+  "elster.permissions_listed": "ELSTER-Abrufberechtigungen geprüft",
+  "elster.beleg_decided": "ELSTER-Bescheinigung entschieden",
 };
 const EVENT_TYPE_EN: Record<EventType, string> = {
   "owner.created": "Owner created",
@@ -701,6 +703,8 @@ const EVENT_TYPE_EN: Record<EventType, string> = {
   "workspace.elster_live_changed": "Real filing allowed or blocked",
   "workspace.elster_sender_changed": "Sender of the tax return chosen",
   "elster.identity_recorded": "Personal details for ELSTER saved",
+  "elster.permissions_listed": "ELSTER retrieval permissions checked",
+  "elster.beleg_decided": "ELSTER certificate decided",
 };
 export const EVENT_TYPE: Record<EventType, string> = localized(EVENT_TYPE_DE, EVENT_TYPE_EN);
 

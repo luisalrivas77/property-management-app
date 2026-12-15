@@ -367,7 +367,14 @@ def test_a_fetch_needs_no_xml_hash(scope):
     _insert(
         conn,
         "elster_transmission",
-        _call(a, purpose="fetch", owner_id=owner, xml_sha256=None, test_mark=False),
+        _call(
+            a,
+            purpose="fetch",
+            owner_id=owner,
+            data_owner_id=owner,
+            xml_sha256=None,
+            test_mark=False,
+        ),
     )
 
 

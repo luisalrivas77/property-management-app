@@ -21,8 +21,12 @@ The year's facts as the blocking rules need them:
 - **The drafts' findings** (`blockers.draft_findings`), the builder's to-dos, the mapping's
   and the rule files' status, the open deduction proposals of phase 11.
 
-Not built yet, always False: a kept difference to a fetched certificate (step 4, §11) and the
-refund that changed by more than half against last year (a warning only).
+- **The Belegabruf** (step 4, §11): a difference to a fetched certificate a person kept
+  („Meinen Wert behalten“, the builder's `kept_edaten`) is the warning; a fetched Riester
+  certificate that intends a deduction counts as a „yes“ to `household.riester`.
+
+Not built yet, always False: the refund that changed by more than half against last year (a
+warning only).
 """
 
 from __future__ import annotations
@@ -147,6 +151,8 @@ def year_facts(
     for o in inputs.owners:
         insurance.setdefault(o.person, "statutory")
 
+    from .elster_belege import has_kept_difference, pension_certificates  # imports services.elster
+
     disposals, rewards = year_crypto_events(conn, tax_year)
     counts = open_counts(conn, tax_year) or {}
     return dict(
@@ -166,8 +172,9 @@ def year_facts(
         insurance=insurance,
         draft_findings=blockers.draft_findings(inputs),
         deduction_proposals_open=sum(counts.values()),
-        beleg_differs_kept=False,
+        beleg_differs_kept=bool(inputs.kept_edaten) or has_kept_difference(conn, tax_year),
         refund_changed=False,
+        pension_certificates=pension_certificates(conn, tax_year),
         build_issues=built.issues,
     )
 

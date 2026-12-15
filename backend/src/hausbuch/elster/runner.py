@@ -17,9 +17,13 @@ handbook (4.1.1) warns against mixing the two in one process.
 Request (contract version 1), every key but the marked ones optional:
 
     {"v": 1,
-     "kind": "validate" | "send" | "cert_check" | "preview" | "permission" | "fetch",  (required)
-     "data_type_version": "ESt_2026",                    (required for validate and send)
-     "xml": "<?xml ...><Elster ...>",                    (required for validate and send)
+     "kind": "validate" | "send" | "cert_check" | "permission" | "unlock"
+             | "permission_list" | "fetch",                (required; "preview" and
+                                                          "revoke" answer not built)
+     "data_type_version": "ESt_2026",                    (required but for cert_check; the
+                                                          Belegabruf's: SpezRechtAntrag,
+                                                          SpezRechtTeilnahme, …, see BRM_TYPES)
+     "xml": "<?xml ...><Elster ...>",                    (required but for cert_check)
      "work_dir": "/tmp/hausbuch-eric-…",                 (required; the caller creates and
                                                           deletes it; PDFs are written here)
      "eric_home": "/opt/eric/lib",                       (the directory of libericapi.so)
@@ -29,24 +33,39 @@ Request (contract version 1), every key but the marked ones optional:
      "hints": false,                                     (validate only: ERiC's hint check too)
      "release_date_check": true,                         (validate only: false skips ERiC's
                                                           rule "ERiC_DV_Freigabedatum_pruefen")
-     "certificate": {"path": "…"} | {"pfx_b64": "…"},   (send and cert_check)
-     "pin": "…",                                         (send and cert_check; never logged
-                                                          or answered)
+     "certificate": {"path": "…"} | {"pfx_b64": "…"},   (every kind but validate)
+     "pin": "…",                                         (every kind but validate; never
+                                                          logged or answered)
      "secret_dir": "/dev/shm/hausbuch-secret-…",         (where a pfx_b64 certificate is
                                                           written, mode 0600; the caller creates
                                                           and deletes it, §4 „Using it“)
-     "live": false}                                      (send only: a real return, see below)
+     "live": false}                                      (a signed kind: no test mark, see
+                                                          below)
 
 Built: `validate` and `send` (step 1), `cert_check` (step 3: the certificate opened with its
-PIN, its expiry and holder read, phase-12.md §4). `preview` is `validate` with `print`. The
-Belegabruf's kinds (step 4) answer `elster.not_built`; each kind has its parser and its call in
-`_KINDS`, so a later step adds a row there.
+PIN, its expiry and holder read, phase-12.md §4), and the Belegabruf's kinds (step 4, §11,
+handbook 9.9): `permission` (SpezRechtAntrag for another person's data, SpezRechtTeilnahme for
+the certificate holder's own), `unlock` (SpezRechtFreischaltung with the letter's code),
+`permission_list` (SpezRechtListe) and `fetch` (ElsterVaStDaten: the Anfrage, then the
+Abholung of every certificate it lists, at most 100 per call, then EricDekodiereDaten of each
+package, all under the one certificate handle; handbook 9.2.4.2). `preview` is `validate` with
+`print`; `revoke` (SpezRechtStorno) answers `elster.not_built`. Each kind has its parser in
+`_PARSERS` and its call in `_CALLS`.
 
-A send carries ELSTER's test mark (Testmerker) in its TransferHeader unless the request says
-`"live": true`: without the flag a send with no test mark is refused before ERiC is even loaded
-(D689, `elster.live_refused`), and a send flagged live that carries a test mark is refused too
-(`elster.bad_request`). Only the service sets the flag, for the purpose `send` after its checks
-under the workspace lock (§10); the runner's guard keeps any other caller to test sends.
+A signed call (a send, the Belegabruf's kinds) carries ELSTER's test mark (Testmerker) in its
+TransferHeader unless the request says `"live": true`: without the flag a call with no test
+mark is refused before ERiC is even loaded (D689, `elster.live_refused`), and a call flagged
+live that carries a test mark is refused too (`elster.bad_request`). Only the service sets the
+flag, for a real send after its checks under the workspace lock (§10), and for a Belegabruf
+call that is not a test; the runner's guard keeps any other caller to test cases.
+
+The Belegabruf's answers: `permissions` lists each application the server's answer names
+(its id, status, the date it must be approved by, the procedure ERSATZVERFAHREN or
+STANDARDVERFAHREN when it is open, the data owner's identification number when the answer
+states it, the role) and never the letter's code, which a test answer echoes; `belege` lists
+each certificate a fetch decrypted (`{"file": "beleg-1.xml", "id": …, "type": "VaSt_LStB",
+"hash": …, "schema_version": …}`), its XML written to work_dir as the file named. The server's
+answer to a Belegabruf call is never written to a file (it may carry the code or a number).
 
 Answer (one JSON object, always, also on failure):
 
@@ -60,7 +79,8 @@ Answer (one JSON object, always, also on failure):
      "eric_version": the ericapi library's product version or null,
      "messages": [{"kind": "error" | "hint", "field": "E0100401", "id": …, "rule": …,
                    "form_index": …, "line": …, "multi_index": …, "text": …}],
-     "transfer_ticket": the server's ticket (send) or null,
+     "transfer_ticket": the server's ticket (a signed call) or null,
+     "permissions": […], "belege": […],                 (the Belegabruf, above)
      "server_codes": [{"code": "0", "text": "…"}],     (send: the server's Rueckgabe codes)
      "pdfs": [file names in work_dir],
      "files": [file names in work_dir],                 (send: "server_answer.xml", the
@@ -80,6 +100,8 @@ from __future__ import annotations
 import base64
 import contextlib
 import ctypes
+import dataclasses
+import gzip
 import json
 import os
 import re
@@ -92,8 +114,30 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
 CONTRACT_VERSION = 1
-KINDS = ("validate", "preview", "send", "cert_check", "permission", "fetch")
-BUILT_KINDS = ("validate", "send", "cert_check")
+KINDS = (
+    "validate",
+    "preview",
+    "send",
+    "cert_check",
+    "permission",
+    "unlock",
+    "permission_list",
+    "revoke",
+    "fetch",
+)
+BUILT_KINDS = ("validate", "send", "cert_check", "permission", "unlock", "permission_list", "fetch")
+# The Belegabruf's kinds and the data type versions each may carry (Datenartversionmatrix of
+# 45.2.6.0: ElsterBRM's data types are their own version, ElsterVaStDaten is version 32).
+BRM_TYPES: dict[str, tuple[str, ...]] = {
+    "permission": ("SpezRechtAntrag", "SpezRechtTeilnahme"),
+    "unlock": ("SpezRechtFreischaltung",),
+    "permission_list": ("SpezRechtListe",),
+    "fetch": ("ElsterVaStDaten_32",),
+}
+# A call that goes out under a certificate and gets the server's answer.
+SIGNED_KINDS = ("send", *BRM_TYPES)
+MAX_FETCH_BLOCKS = 100  # ElsterVaStDaten: at most 100 Nutzdatenblöcke per call (table 9-6)
+VAST_NS = "http://finkonsens.de/elster/elsterdatenabholung/v3"
 SERVER_ANSWER_FILE = "server_answer.xml"
 DEFAULT_ERIC_HOME = "/opt/eric/lib"
 MAX_XML_BYTES = 20 * 1024 * 1024
@@ -156,7 +200,7 @@ class Request:
 
     @property
     def flags(self) -> int:
-        if self.kind == "send":
+        if self.kind in SIGNED_KINDS:
             flags = ERIC_VALIDIERE | ERIC_SENDE
         else:
             flags = ERIC_VALIDIERE if self.release_date_check else ERIC_VALIDIERE_OHNE_FREIGABEDATUM
@@ -289,6 +333,48 @@ def _parse_cert_check(raw: dict) -> Request:
     )
 
 
+def _parse_signed(raw: dict) -> Request:
+    """The Belegabruf's kinds: an ELSTER document of the kind's data type, signed with the
+    certificate; a test case unless flagged live, like a send."""
+    kind = raw["kind"]
+    dtv = raw.get("data_type_version")
+    if dtv not in BRM_TYPES[kind]:
+        raise BadRequest(f"data_type_version must be one of {', '.join(BRM_TYPES[kind])}")
+    xml = raw.get("xml")
+    if not isinstance(xml, str) or not xml.strip():
+        raise BadRequest("xml must be a non-empty string")
+    data = xml.encode("utf-8")
+    if len(data) > MAX_XML_BYTES:
+        raise BadRequest("xml is larger than 20 MB")
+    common = _common(raw)
+    for key in ("print", "hints"):
+        if _flag(raw, key, False):
+            raise BadRequest(f"{key} is not for {kind}")
+    if not _flag(raw, "release_date_check", True):
+        raise BadRequest(f"release_date_check is not for {kind}")
+    header = transfer_header(data)
+    if header.get("DatenArt") != dtv.split("_")[0]:
+        raise BadRequest("the TransferHeader's DatenArt is not the data_type_version's")
+    live = _flag(raw, "live", False)
+    if live:
+        if _TEST_MARK.fullmatch(header.get("Testmerker", "")):
+            raise BadRequest(f"a {kind} flagged live carries no test mark")
+    else:
+        require_test_mark(data)
+    if kind == "fetch":
+        fetch_query(data)  # BadRequest unless one Anfrage with its number and year
+    certificate_path, certificate_pfx, pin = _certificate(raw)
+    return Request(
+        **common,
+        data_type_version=dtv,
+        xml=data,
+        certificate_path=certificate_path,
+        certificate_pfx=certificate_pfx,
+        pin=pin,
+        live=live,
+    )
+
+
 def parse_request(raw: object) -> Request:
     """The request as the contract allows it, or BadRequest / LiveRefused. Checks only what
     needs no library: the shape, and that a send is a test case unless flagged live."""
@@ -302,7 +388,12 @@ def parse_request(raw: object) -> Request:
     return _PARSERS[kind](raw)
 
 
-_PARSERS = {"validate": _parse_return, "send": _parse_return, "cert_check": _parse_cert_check}
+_PARSERS = {
+    "validate": _parse_return,
+    "send": _parse_return,
+    "cert_check": _parse_cert_check,
+    **dict.fromkeys(BRM_TYPES, _parse_signed),
+}
 
 
 def _local(tag: str) -> str:
@@ -391,6 +482,139 @@ def parse_server_answer(xml: bytes) -> tuple[str | None, list[dict]]:
     return ticket, codes
 
 
+# --- The Belegabruf's documents and answers (handbook 9.9, 9.2.4.2) ---------------------------
+
+_PERMISSION_NODES = ("AntragAntwort", "FreischaltenAntwort", "Antrag")
+# What a permission entry carries; the letter's code (Freischaltcode), which a test answer
+# echoes, is never read.
+_PERMISSION_FIELDS = {
+    "AntragsID": "antrag_id",
+    "AntragsStatus": "status",
+    "GenehmigenBis": "approve_by",
+    "GueltigBis": "valid_until",
+    "Verfahren": "procedure",
+    "DateninhaberIdNr": "idnr",
+    "Recht": "right",
+}
+_XSI_TYPE = "{http://www.w3.org/2001/XMLSchema-instance}type"
+
+
+def parse_permissions(xml: bytes) -> list[dict]:
+    """Every application the server's answer to a SpezRecht call names: the AntragAntwort of an
+    Antrag or a Teilnahme, the FreischaltenAntwort, each Antrag of a SpezRechtListe; a value the
+    entry lacks is taken from the element around it (the Freischaltung's AntragsID, the
+    Antrag's DateninhaberIdNr). `role`: whose list entry it is (Datenabrufer: an application
+    this certificate made; Dateninhaber: one made for this certificate's data)."""
+    if not xml.strip():
+        return []
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        return []
+    out = []
+    for parent in root.iter():
+        for node in parent:
+            if _local(node.tag) not in _PERMISSION_NODES:
+                continue
+            entry: dict = dict.fromkeys(_PERMISSION_FIELDS.values())
+            for source in (parent, node):  # the entry's own values win
+                for name, key in _PERMISSION_FIELDS.items():
+                    value = _text(source, name)
+                    if value is not None:
+                        entry[key] = value
+            kind = node.get(_XSI_TYPE) or ""
+            entry["role"] = (
+                "fetcher"
+                if "Datenabrufer" in kind
+                else "data_owner"
+                if "Dateninhaber" in kind
+                else None
+            )
+            if entry["antrag_id"] is not None or entry["status"] is not None:
+                out.append(entry)
+    return out
+
+
+_ANFRAGE = re.compile(rb'<Anfrage\s+idnr="([0-9]{11})"\s+veranlagungsjahr="([0-9]{4})"\s*/>')
+_BLOCK = re.compile(rb"<Nutzdatenblock>.*</Nutzdatenblock>", re.S)
+_HEADER = re.compile(rb"<NutzdatenHeader\b.*?</NutzdatenHeader>", re.S)
+_TICKET = re.compile(rb"<NutzdatenTicket>[^<]*</NutzdatenTicket>")
+
+
+def fetch_query(xml: bytes) -> tuple[str, str]:
+    """The identification number and the year of a fetch's Anfrage (one Nutzdatenblock with
+    one `<Anfrage idnr=… veranlagungsjahr=…/>`, as brm.py writes it); BadRequest otherwise."""
+    found = _ANFRAGE.findall(xml)
+    if len(found) != 1 or len(_BLOCK.findall(xml)) != 1 or not _HEADER.search(xml):
+        raise BadRequest("a fetch carries one Nutzdatenblock with one Anfrage")
+    idnr, year = found[0]
+    return idnr.decode(), year.decode()
+
+
+def abholung_document(anfrage: bytes, ids: list[str]) -> bytes:
+    """The Abholung for the certificates `ids` (table 9-6: one Nutzdatenblock each, tickets
+    1…n), built from the Anfrage's own document: the same TransferHeader and
+    NutzdatenHeader, the Anfrage replaced by the Abholung."""
+    idnr, year = fetch_query(anfrage)
+    header = _HEADER.search(anfrage).group(0)  # type: ignore[union-attr]
+    blocks = []
+    for number, beleg_id in enumerate(ids, start=1):
+        if not re.fullmatch(r"[A-Za-z0-9]{1,64}", beleg_id):
+            raise BadRequest("a certificate id is not ELSTER's")
+        ticket = f"<NutzdatenTicket>{number}</NutzdatenTicket>".encode()
+        blocks.append(
+            b"<Nutzdatenblock>"
+            + _TICKET.sub(ticket, header)
+            + b'<Nutzdaten><Datenabholung xmlns="'
+            + VAST_NS.encode()
+            + b'" version="32"><Abholung id="'
+            + beleg_id.encode()
+            + b'" idnr="'
+            + idnr.encode()
+            + b'" veranlagungsjahr="'
+            + year.encode()
+            + b'"/></Datenabholung></Nutzdaten></Nutzdatenblock>'
+        )
+    return _BLOCK.sub(lambda _m: b"".join(blocks), anfrage)
+
+
+def parse_fetch_ids(xml: bytes) -> list[dict]:
+    """The certificates an Anfrage's answer lists (`<Id id groesse belegart hashwert
+    schemaversion/>`)."""
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        return []
+    out = []
+    for node in root.iter():
+        if _local(node.tag) == "Id" and node.get("id"):
+            out.append(
+                {
+                    "id": node.get("id"),
+                    "type": node.get("belegart"),
+                    "hash": node.get("hashwert"),
+                    "schema_version": node.get("schemaversion"),
+                }
+            )
+    return out
+
+
+def parse_packages(xml: bytes) -> dict[str, str]:
+    """Each Abholung's encrypted package by certificate id (`<Abholung id=…><Datenpaket>`)."""
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        return {}
+    out = {}
+    for node in root.iter():
+        if _local(node.tag) != "Abholung" or not node.get("id"):
+            continue
+        for child in node:
+            if _local(child.tag) == "Datenpaket" and (child.text or "").strip():
+                out[node.get("id")] = "".join((child.text or "").split())
+    return out
+
+
 def parse_version(xml: bytes) -> str | None:
     """libericapi's product version from EricVersion's XML (EricVersion.xsd)."""
     try:
@@ -469,6 +693,8 @@ def answer(kind: object, *, ok: bool, error: str | None = None, **values: object
         "pdfs": [],
         "files": [],
         "certificate": None,
+        "permissions": [],
+        "belege": [],
     }
     out.update(values)
     if isinstance(out.get("code"), int):
@@ -536,6 +762,7 @@ class Eric:
             "EricCloseHandleToCertificate": (i, [u32]),
             "EricPruefeZertifikatPin": (i, [p, p, u32]),
             "EricHoleZertifikatEigenschaften": (i, [u32, p, vp]),
+            "EricDekodiereDaten": (i, [u32, p, p, vp]),
             "EricBearbeiteVorgang": (
                 i,
                 [
@@ -613,6 +840,15 @@ class Eric:
         finally:
             self.lib.EricRueckgabepufferFreigeben(handle)
 
+    def decode(self, token: int, pin: str, package: str) -> tuple[int, bytes]:
+        """EricDekodiereDaten: one fetched package decrypted with the certificate."""
+        handle = self._new_buffer()
+        try:
+            code = self.lib.EricDekodiereDaten(token, pin.encode(), package.encode(), handle)
+            return code, self._content(handle) if code == ERIC_OK else b""
+        finally:
+            self.lib.EricRueckgabepufferFreigeben(handle)
+
     def process(self, request: Request, certificate: int | None) -> tuple[int, bytes, bytes]:
         """EricBearbeiteVorgang once: (return code, ERiC's answer, the server's answer)."""
         print_parameters = None
@@ -632,7 +868,7 @@ class Eric:
                 version=3, zertifikatHandle=certificate, pin=(request.pin or "").encode()
             )
         answer_buffer = self._new_buffer()
-        server_buffer = self._new_buffer() if request.kind == "send" else None
+        server_buffer = self._new_buffer() if request.kind in SIGNED_KINDS else None
         try:
             code = self.lib.EricBearbeiteVorgang(
                 request.xml,
@@ -755,9 +991,127 @@ def _call_cert_check(eric: Eric, request: Request, path: str | None, base: dict)
     return answer(kind, ok=True, stage="process", code=ERIC_OK, certificate=certificate, **base)
 
 
-# Each built kind's call; a later step's kind (permission, unlock, fetch) adds its row here
-# and its parser in _PARSERS.
-_CALLS = {"validate": _call_return, "send": _call_return, "cert_check": _call_cert_check}
+def _call_permission(eric: Eric, request: Request, path: str | None, base: dict) -> dict:
+    """permission, unlock, permission_list: one signed EricBearbeiteVorgang; the answer's
+    applications read (never the letter's code); the server's answer is not written to a
+    file."""
+    kind = request.kind
+    code, token = eric.open_certificate(path or "")
+    if code != ERIC_OK:
+        return _failed(kind, eric, "certificate", code, **base)
+    try:
+        code, eric_answer, server_answer = eric.process(request, token)
+    finally:
+        eric.close_certificate(token)
+    ticket, server_codes = parse_server_answer(server_answer)
+    ok = code == ERIC_OK
+    return answer(
+        kind,
+        ok=ok,
+        error=None if ok else "elster.eric_error",
+        stage="process",
+        code=code,
+        code_text=eric.error_text(code),
+        messages=parse_eric_answer(eric_answer),
+        transfer_ticket=ticket,
+        server_codes=server_codes,
+        permissions=parse_permissions(server_answer) if ok else [],
+        **base,
+    )
+
+
+def _decoded(data: bytes) -> bytes:
+    """A package's content: XML, gunzipped first if ERiC hands it over compressed."""
+    if data[:2] == b"\x1f\x8b":
+        with contextlib.suppress(OSError, EOFError):
+            return gzip.decompress(data)
+    return data
+
+
+def _call_fetch(eric: Eric, request: Request, path: str | None, base: dict) -> dict:
+    """fetch (handbook 9.2.4.2): the Anfrage, then the Abholung of every certificate it lists
+    (at most 100 per call), then each package decrypted, all under one certificate handle.
+    Each certificate is written to work_dir as beleg-<n>.xml. The stage names where it
+    stopped: a failure after the Anfrage went out is `abholung` or `decode`."""
+    kind = request.kind
+    code, token = eric.open_certificate(path or "")
+    if code != ERIC_OK:
+        return _failed(kind, eric, "certificate", code, **base)
+    try:
+        code, eric_answer, server_answer = eric.process(request, token)
+        ticket, server_codes = parse_server_answer(server_answer)
+        values = {"transfer_ticket": ticket, "server_codes": server_codes, **base}
+        if code != ERIC_OK:
+            return answer(
+                kind,
+                ok=False,
+                error="elster.eric_error",
+                stage="process",
+                code=code,
+                code_text=eric.error_text(code),
+                messages=parse_eric_answer(eric_answer),
+                **values,
+            )
+        listed = [i for i in parse_fetch_ids(server_answer) if i["type"]]
+        belege = []
+        for start in range(0, len(listed), MAX_FETCH_BLOCKS):
+            batch = listed[start : start + MAX_FETCH_BLOCKS]
+            fetch = dataclasses.replace(
+                request, xml=abholung_document(request.xml, [i["id"] for i in batch])
+            )
+            code, eric_answer, server_answer = eric.process(fetch, token)
+            _, codes = parse_server_answer(server_answer)
+            values["server_codes"] = values["server_codes"] + codes
+            if code != ERIC_OK:
+                return answer(
+                    kind,
+                    ok=False,
+                    error="elster.eric_error",
+                    stage="abholung",
+                    code=code,
+                    code_text=eric.error_text(code),
+                    messages=parse_eric_answer(eric_answer),
+                    **values,
+                )
+            packages = parse_packages(server_answer)
+            for item in batch:
+                package = packages.get(item["id"])
+                if package is None:
+                    continue  # listed but not handed over: fetched again next time
+                code, data = eric.decode(token, request.pin or "", package)
+                if code != ERIC_OK:
+                    return answer(
+                        kind,
+                        ok=False,
+                        error="elster.eric_error",
+                        stage="decode",
+                        code=code,
+                        code_text=eric.error_text(code),
+                        **values,
+                    )
+                name = f"beleg-{len(belege) + 1}.xml"
+                with open(os.path.join(request.work_dir, name), "wb") as handle:
+                    handle.write(_decoded(data))
+                belege.append({"file": name, **item})
+        return answer(
+            kind, ok=True, stage="process", code=ERIC_OK, belege=belege, files=[
+                b["file"] for b in belege
+            ], **values,
+        )  # fmt: skip
+    finally:
+        eric.close_certificate(token)
+
+
+# Each built kind's call; its parser is in _PARSERS.
+_CALLS = {
+    "validate": _call_return,
+    "send": _call_return,
+    "cert_check": _call_cert_check,
+    "permission": _call_permission,
+    "unlock": _call_permission,
+    "permission_list": _call_permission,
+    "fetch": _call_fetch,
+}
 
 
 def call_eric(request: Request) -> dict:

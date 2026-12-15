@@ -294,6 +294,9 @@ def build_inputs(
             )
         )
     facts = _year_facts(current_rows(conn), tax_year)
+    from .elster_belege import kept_edaten  # step 4 (§11); elster_belege imports this module
+
+    kept = kept_edaten(conn, tax_year, {o.owner_id: o.person for o in owners})
     property_ids = [p.id for p in list_properties(conn)]
     general, per_property = _answers(conn, tax_year, property_ids)
     properties = []
@@ -323,4 +326,5 @@ def build_inputs(
         means_proposal=means_proposal(booked_lines(conn, tax_year, MEANS_CODES)),
         facts=facts,
         answers=general,
+        kept_edaten=kept,
     )

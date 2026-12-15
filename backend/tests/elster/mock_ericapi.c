@@ -12,6 +12,13 @@
  * UTCTime, a personal certificate registered with the identification number).
  * EricInitialisiere writes a line to stdout on purpose: the runner must keep it out of its
  * JSON answer.
+ *
+ * The Belegabruf (data types SpezRecht… and ElsterVaStDaten_32, a signed send): an Antrag
+ * answers the application "mockantrag1" open, with a letter's code (the runner must drop
+ * it); a Freischaltung, a Teilnahme and a Liste answer it approved; an Anfrage lists two
+ * certificates ("mockbelegA" VaSt_LStB, "mockbelegB" VaSt_Pers2); an Abholung hands over the
+ * package of each id it names, and EricDekodiereDaten turns a package "PKG-A"/"PKG-B" into an
+ * invented certificate under the PIN 123456.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -168,6 +175,65 @@ static int tax_number_digits(const char *data) {
     return digits;
 }
 
+#define TH "<Elster xmlns=\"http://www.elster.de/elsterxml/schema/v11\"><TransferHeader>" \
+           "<TransferTicket>mockticket</TransferTicket><RC><Rueckgabe><Code>0</Code>" \
+           "<Text>ok</Text></Rueckgabe></RC></TransferHeader><DatenTeil><Nutzdatenblock>" \
+           "<Nutzdaten>"
+#define TAIL "</Nutzdaten></Nutzdatenblock></DatenTeil></Elster>"
+#define VAST "<Datenabholung xmlns=\"http://finkonsens.de/elster/elsterdatenabholung/v3\" " \
+             "version=\"32\">"
+
+static int belegabruf(const char *data, const char *type, int send, Buffer *rueckgabe,
+                      Buffer *server) {
+    char text[2048];
+    if (!send || server == NULL) return ERIC_GLOBAL_UNGUELTIGER_PARAMETER;
+    put(rueckgabe, "<EricBearbeiteVorgang xmlns=\"http://www.elster.de/EricXML/1.2/"
+                   "EricBearbeiteVorgang\"><Erfolg/></EricBearbeiteVorgang>");
+    if (strcmp(type, "SpezRechtAntrag") == 0) {
+        put(server, TH "<SpezRechtAntrag version=\"3\"><DateninhaberIdNr>99999999999"
+                       "</DateninhaberIdNr><AntragAntwort><AntragsID>mockantrag1</AntragsID>"
+                       "<GenehmigenBis>2027-03-31</GenehmigenBis><AntragsStatus>offen"
+                       "</AntragsStatus><Freischaltcode>MOCK-CODE-0001</Freischaltcode>"
+                       "</AntragAntwort></SpezRechtAntrag>" TAIL);
+    } else if (strncmp(type, "SpezRecht", 9) == 0) {
+        put(server, TH "<SpezRechtListe version=\"7\"><Antrag><AntragsID>mockantrag1"
+                       "</AntragsID><AntragsStatus>genehmigt</AntragsStatus></Antrag>"
+                       "</SpezRechtListe>" TAIL);
+    } else if (strstr(data, "<Anfrage ") != NULL) {
+        put(server, TH VAST "<Anfrage idnr=\"99999999999\" veranlagungsjahr=\"2026\">"
+                       "<Id id=\"mockbelegA\" groesse=\"1\" belegart=\"VaSt_LStB\" "
+                       "hashwert=\"aa\" schemaversion=\"202601\"/>"
+                       "<Id id=\"mockbelegB\" groesse=\"1\" belegart=\"VaSt_Pers2\" "
+                       "hashwert=\"bb\" schemaversion=\"1\"/></Anfrage></Datenabholung>" TAIL);
+    } else {
+        snprintf(text, sizeof text, TH "%s%s%s</Datenabholung>" TAIL, VAST,
+                 strstr(data, "id=\"mockbelegA\"") != NULL
+                     ? "<Abholung id=\"mockbelegA\"><Datenpaket>PKG-A</Datenpaket></Abholung>"
+                     : "",
+                 strstr(data, "id=\"mockbelegB\"") != NULL
+                     ? "<Abholung id=\"mockbelegB\"><Datenpaket>PKG-B</Datenpaket></Abholung>"
+                     : "");
+        put(server, text);
+    }
+    return ERIC_OK;
+}
+
+int EricDekodiereDaten(uint32_t hToken, const char *pin, const char *base64, Buffer *buffer) {
+    if (!initialised || hToken != 7 || base64 == NULL || buffer == NULL)
+        return ERIC_GLOBAL_UNGUELTIGER_PARAMETER;
+    if (pin == NULL || strcmp(pin, "123456") != 0) return ERIC_CRYPT_E_PIN_WRONG;
+    if (strcmp(base64, "PKG-A") == 0) {
+        put(buffer, "<VaSt_LStB version=\"202601\"><ArbGName>Mock GmbH</ArbGName>"
+                    "<Besteuerungsgrund><BruttoArbLohn>1000.00</BruttoArbLohn>"
+                    "</Besteuerungsgrund></VaSt_LStB>");
+    } else if (strcmp(base64, "PKG-B") == 0) {
+        put(buffer, "<VaSt_Pers2 version=\"1\"><Religion>rk</Religion></VaSt_Pers2>");
+    } else {
+        return 610001013; /* a package the mock does not know */
+    }
+    return ERIC_OK;
+}
+
 int EricBearbeiteVorgang(const char *datenpuffer, const char *datenartVersion,
                          uint32_t flags, const eric_druck_parameter_t *druck,
                          const eric_verschluesselungs_parameter_t *crypto, Buffer *rueckgabe,
@@ -191,6 +257,9 @@ int EricBearbeiteVorgang(const char *datenpuffer, const char *datenartVersion,
             return ERIC_GLOBAL_UNGUELTIGE_PARAMETER_VERSION;
         if (crypto->pin == NULL || strcmp(crypto->pin, "123456") != 0) return MOCK_PIN_ERROR;
     }
+    if (strncmp(datenartVersion, "SpezRecht", 9) == 0 ||
+        strcmp(datenartVersion, "ElsterVaStDaten_32") == 0)
+        return belegabruf(datenpuffer, datenartVersion, send, rueckgabe, serverantwort);
     if (strncmp(datenartVersion, "ESt_", 4) != 0) return ERIC_GLOBAL_UNGUELTIGER_PARAMETER;
     if (tax_number_digits(datenpuffer) != 13) {
         put(rueckgabe,

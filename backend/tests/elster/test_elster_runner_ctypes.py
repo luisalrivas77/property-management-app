@@ -5,6 +5,7 @@ structs and the buffers, on any machine with a C compiler. ERiC itself runs only
 
 import base64
 import glob
+import json
 import os
 import shutil
 import subprocess
@@ -201,3 +202,65 @@ def test_a_send_returns_the_servers_answer_as_a_file(run, tmp_path):
     result = run(_send({"path": str(certificate)}))
     assert result.ok and result.answer["files"] == [runner.SERVER_ANSWER_FILE]
     assert b"mockticket" in result.files[runner.SERVER_ANSWER_FILE]
+
+
+# --- The Belegabruf (step 4) -------------------------------------------------------------------
+
+
+def _belegabruf(certificate, kind, data_type, payload, pin="123456"):
+    from hausbuch.elster import brm
+
+    return {
+        "kind": kind,
+        "data_type_version": brm.data_type_version(data_type),
+        "xml": brm.document(data_type, payload, hersteller_id=HID, supplier="Test", test=True),
+        "certificate": certificate,
+        "pin": pin,
+    }
+
+
+def test_a_permission_returns_the_application_without_the_letters_code(run, tmp_path):
+    from datetime import date
+
+    from hausbuch.elster import brm
+
+    cert = tmp_path / "c.pfx"
+    cert.write_bytes(b"cert")
+    payload = brm.antrag(
+        idnr="99999999999", birth_date=date(1990, 1, 2), email=None, reference=None
+    )
+    result = run(_belegabruf({"path": str(cert)}, "permission", "SpezRechtAntrag", payload))
+    out = result.answer
+    assert out["ok"] and out["transfer_ticket"] == "mockticket"
+    assert [(p["antrag_id"], p["status"]) for p in out["permissions"]] == [("mockantrag1", "offen")]
+    assert "MOCK-CODE" not in json.dumps(out) and result.files == {}
+
+
+def test_a_fetch_asks_fetches_and_decodes_every_certificate(run, tmp_path):
+    from hausbuch.elster import brm
+
+    cert = tmp_path / "c.pfx"
+    cert.write_bytes(b"cert")
+    payload = brm.anfrage(idnr="99999999999", tax_year=2026)
+    result = run(_belegabruf({"path": str(cert)}, "fetch", "ElsterVaStDaten", payload))
+    out = result.answer
+    assert out["ok"], out
+    assert [(b["file"], b["id"], b["type"]) for b in out["belege"]] == [
+        ("beleg-1.xml", "mockbelegA", "VaSt_LStB"),
+        ("beleg-2.xml", "mockbelegB", "VaSt_Pers2"),
+    ]
+    assert b"Mock GmbH" in result.files["beleg-1.xml"]
+    assert b"<Religion>rk</Religion>" in result.files["beleg-2.xml"]
+
+
+def test_a_fetch_with_a_wrong_pin_stops_at_the_decode(run, tmp_path, monkeypatch):
+    # The mock's signed send accepts any PIN on the handle; the decode checks it.
+    from hausbuch.elster import brm
+
+    cert = tmp_path / "c.pfx"
+    cert.write_bytes(b"cert")
+    payload = brm.anfrage(idnr="99999999999", tax_year=2026)
+    out = run(
+        _belegabruf({"path": str(cert)}, "fetch", "ElsterVaStDaten", payload, "000000")
+    ).answer
+    assert not out["ok"] and out["stage"] in ("process", "decode") and out["belege"] == []

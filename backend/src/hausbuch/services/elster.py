@@ -588,9 +588,14 @@ def put_identity(
     values: dict[str, str | None],
     *,
     settings: Settings,
+    source: Literal["typed", "elster_stammdaten"] = "typed",
+    document_id: UUID | None = None,
 ) -> FilerIdentityRow:
     """The subject's values, written whole as a new row superseding the current one. A
-    refusal names the fields only, never a value."""
+    refusal names the fields only, never a value. `source` elster_stammdaten (step 4, §11):
+    master data fetched from ELSTER and confirmed, naming their original (`document_id`)."""
+    if (source == "elster_stammdaten") != (document_id is not None):
+        raise RuleViolationError([IDENTITY_INVALID], "fetched master data name their original")
     model = IDENTITY_MODELS[subject]
     try:
         identity = model.model_validate({k: v for k, v in values.items() if v not in (None, "")})
@@ -638,7 +643,8 @@ def put_identity(
             nonce=nonce,
             ciphertext=sealed,
             key_version=IDENTITY_KEY_VERSION,
-            source="typed",
+            source=source,
+            document_id=document_id,
             supersedes_id=supersedes,
             recorded_at=ctx.now,
             recorded_by=user_id(ctx),
@@ -649,7 +655,7 @@ def put_identity(
         EventType.ELSTER_IDENTITY_RECORDED,
         row_id,
         ElsterIdentityRecorded(
-            subject=subject, subject_id=subject_id, source="typed", supersedes_id=supersedes
+            subject=subject, subject_id=subject_id, source=source, supersedes_id=supersedes
         ),
     )
     return next(r for r in identities(ctx.conn, settings, subject) if r.id == row_id)

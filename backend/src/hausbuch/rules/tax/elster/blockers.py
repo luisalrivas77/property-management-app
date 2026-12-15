@@ -87,6 +87,9 @@ def draft_findings(inputs: ElsterBuildInputs) -> list[DraftFinding]:
 def check(inputs: ElsterCheckInputs, rule_set: RuleSet) -> list[ElsterIssue]:
     """Every blocker and warning for sending the year (a test send skips the real-only ones)."""
     year, yes = inputs.tax_year, {k for k, v in inputs.answers.items() if v == "yes"}
+    if "riester" in inputs.pension_certificates:
+        # §11: a Riester certificate fetched from ELSTER says the household pays into one
+        yes.add("household.riester")
     owner_yes = {
         person: {k for k, v in answers.items() if v == "yes"}
         for person, answers in inputs.owner_answers.items()
@@ -156,6 +159,9 @@ def check(inputs: ElsterCheckInputs, rule_set: RuleSet) -> list[ElsterIssue]:
             continue  # D707 (7'): Anlage Unterhalt is built; its gaps are the builder's
         if key in yes and waiver not in inputs.waivers:
             add(_blocker("elster.form_planned", waiver, key=key))
+    if "ruerup" in inputs.pension_certificates:
+        # §11: a Rürup (Basisrente) certificate fetched from ELSTER blocks filing until supported
+        add(_blocker("elster.form_planned", key="ruerup"))
     for person, answered in sorted(owner_yes.items()):
         if (
             JOB_MOVE_QUESTION in answered
