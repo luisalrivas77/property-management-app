@@ -793,6 +793,8 @@ button.k-showall:not(:disabled):hover {
    sub-category's head and the outlined buttons under a payment in its green, the text white. */
 button.k-subh:not(:disabled):hover { background: none; border-color: transparent; color: var(--kit-text); }
 button.k-btn.k-sec:not(:disabled):hover { background: transparent; border-color: var(--kit-accent); color: var(--kit-accent); }
+a.k-btn:hover { color: var(--kit-surf); }
+a.k-btn.k-sec:hover { color: var(--kit-accent); }
 
 /* Three columns: a name, this month, the mean (33a `.cmp3`). */
 .k-cmp3 { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 14px; font-size: 14px; font-variant-numeric: tabular-nums; }

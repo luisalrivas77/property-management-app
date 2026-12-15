@@ -31,6 +31,7 @@ import { deductions as deductionsText } from "@/i18n/deductions";
 import { Icon } from "@/lib/icons";
 
 import { DeductionsOpenLink } from "./deductions";
+import { ElsterCard } from "./elster";
 import { DetailLayout, DetailPanel, useDetail } from "./DetailPanel";
 import { detailHref, openDetail, replaceWithDetail } from "@/lib/detailHash";
 import { Calc, Card, CardHead, Chip, Count, PanelBody, PanelHead, TodoRow } from "./kit";
@@ -1704,6 +1705,8 @@ function ReviewStep({
         <section aria-label={t.resultTitle}>
           <ResultCard guide={guide} open={stillOpen} />
         </section>
+        {/* Phase 12 step 5 (mockup 35e frame 37): filing through ELSTER, beside the by-hand way. */}
+        <ElsterCard year={year} />
         {guide.ready ? (
           <>
             {/* Frame 17: how to file as three rows, then the exports (the handover cards). */}

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ERROR_TEXT_EN } from "../i18n/errors.ts";
-import { retriesServerError, SERVER_ERROR_RETRY_MS, withHttpStatus } from "./serverError.ts";
+import { neverRetried, retriesServerError, SERVER_ERROR_RETRY_MS, withHttpStatus } from "./serverError.ts";
 
 test("a GET without an error body is asked again once on a status of 500 or more", () => {
   assert.equal(SERVER_ERROR_RETRY_MS, 1_000);
@@ -25,4 +25,16 @@ test("the text names the status in both languages", () => {
   );
   assert.equal(withHttpStatus(ERROR_TEXT_EN.noBody500, 504), "The server cannot be reached or reported an error (HTTP 504).");
   assert.equal(withHttpStatus("No period", 500), "No period (HTTP 500).");
+});
+
+test("ELSTER send and PIN-bearing routes are never cloned or retried (D691, D695)", () => {
+  assert.equal(neverRetried("/api/tax/2026/elster/send"), true);
+  assert.equal(neverRetried("http://localhost:3100/api/tax/2026/elster/send"), true);
+  assert.equal(neverRetried("/api/elster/certificate"), true);
+  assert.equal(neverRetried("/api/tax/2026/elster/belege/fetch"), true);
+  assert.equal(neverRetried("/api/tax/2026/elster/belege/permission"), true);
+  assert.equal(neverRetried("/api/tax/2026/elster/belege/unlock"), true);
+  assert.equal(neverRetried("/api/tax/2026/elster/validate"), false);
+  assert.equal(neverRetried("/api/tax/2026/elster/confirm"), false);
+  assert.equal(neverRetried("/api/workspace/settings"), false);
 });
