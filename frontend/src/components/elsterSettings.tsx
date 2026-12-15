@@ -12,7 +12,7 @@
 // The certificate's PIN is typed in a password field for its one check and cleared when the
 // request leaves; identity values are written whole (PUT …/identity/{subject}), so a masked value
 // (Steuer-ID, Steuernummer, IBAN) is typed again in full when the form is saved.
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { api, ok } from "@/api/client";
 import { useFormat, useT } from "@/i18n";
@@ -388,13 +388,15 @@ export function UploadPanel() {
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const inFlight = useRef(false);
   const list = owners.data ?? [];
   const ids = personIds(status.data?.person_a, list);
   const chosen = owner || ids.A || "";
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!file || !chosen) return;
+    if (inFlight.current || !file || !chosen || pin === "") return;
+    inFlight.current = true;
     const typed = pin;
     setPin("");
     setBusy(true);
@@ -414,6 +416,7 @@ export function UploadPanel() {
     } catch (caught) {
       setError(caught);
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -480,7 +483,7 @@ export function UploadPanel() {
 // --- the identity forms -------------------------------------------------------------------------------
 
 const OWNER_FIELDS = ["first_name", "last_name", "title", "idnr", "birth_date", "religion", "occupation"] as const;
-const HOUSEHOLD_FIELDS = ["street", "house_number", "house_number_suffix", "postcode", "city", "married_since", "tax_number", "tax_office", "iban", "account_holder", "phone"] as const;
+const HOUSEHOLD_FIELDS = ["street", "house_number", "house_number_suffix", "address_extra", "postcode", "city", "married_since", "tax_number", "tax_office", "iban", "account_holder", "phone"] as const;
 const MASKED = new Set(["idnr", "tax_number", "iban"]);
 const DATES = new Set(["birth_date", "married_since"]);
 const RELIGIONS = ["11", "02", "03"];
@@ -705,6 +708,7 @@ export function TestPanel({ year }: { year: number }) {
 function TestBody({ year, view }: { year: number; view: NonNullable<ReturnType<typeof useReturnView>["data"]> }) {
   const e = useT(elsterMessages);
   const t = useT(messages);
+  const status = useElsterStatus();
   const owners = useOwners();
   const c = useTextContext(view, owners.data, year);
   const sender = useSender(year, view);
@@ -720,7 +724,7 @@ function TestBody({ year, view }: { year: number; view: NonNullable<ReturnType<t
           <SendOutcome sender={sender} c={c} />
         </>
       ) : (
-        <p className="k-oneline">{t.testOffLive}</p>
+        <p className="k-oneline">{status.data?.live ? t.testOffLive : t.testNoCase}</p>
       )}
     </div>
   );

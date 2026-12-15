@@ -19,7 +19,7 @@ import createClient, { type Middleware } from "openapi-fetch";
 import { getLocale } from "@/i18n/locale";
 
 import { ApiError, readErrorBody } from "./errors";
-import { retriesServerError, SERVER_ERROR_RETRY_MS } from "./serverError";
+import { neverRetried, retriesServerError, SERVER_ERROR_RETRY_MS } from "./serverError";
 import type { paths } from "./types"; // generated from openapi.json: `npm run gen:types`
 import { noteAnswer, UPDATING_HEADER } from "./updating";
 
@@ -106,7 +106,10 @@ const throwErrors: Middleware = {
 const inFlight = new Map<string, Promise<Response>>();
 
 function fetchShared(request: Request): Promise<Response> {
-  if (request.method !== "GET") return fetchWithDeployRetry(request);
+  if (request.method !== "GET") {
+    if (neverRetried(request.url)) return fetch(request);
+    return fetchWithDeployRetry(request);
+  }
   const key = `${request.headers.get("Accept-Language") ?? ""} ${request.url}`;
   let shared = inFlight.get(key);
   if (!shared) {

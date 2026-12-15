@@ -6,7 +6,7 @@
 // with their literal `test` flag, and what came back. A request whose answer is lost (no API body:
 // the proxy's 502/504, a broken connection) is never called failed and never repeated: the view is
 // read again and says what ELSTER got.
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { api, ok } from "@/api/client";
 import { ApiError } from "@/api/errors";
@@ -30,6 +30,8 @@ export function useSender(year: number, view: ReturnView) {
   const [result, setResult] = useState<SendResult | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [lost, setLost] = useState(false);
+  // Synchronous re-entrancy guard: blocks a second click before React commits `busy` and clears `pin`.
+  const inFlight = useRef(false);
   const sha = view.xml_sha256 ?? "";
 
   function failed(caught: unknown) {
@@ -39,7 +41,9 @@ export function useSender(year: number, view: ReturnView) {
     else setLost(true);
   }
 
-  function start(kind: "real" | "test"): string {
+  function start(kind: "real" | "test"): string | null {
+    if (inFlight.current) return null;
+    inFlight.current = true;
     const typed = pin;
     setPin("");
     setBusy(kind);
@@ -51,11 +55,13 @@ export function useSender(year: number, view: ReturnView) {
 
   async function sendTest() {
     const typed = start("test");
+    if (typed === null) return;
     try {
       setResult(await ok(api.POST("/api/tax/{tax_year}/elster/send", { params: { path: { tax_year: year } }, body: { xml_sha256: sha, pin: typed, test: true } })));
     } catch (caught) {
       failed(caught);
     } finally {
+      inFlight.current = false;
       setBusy(null);
       returnChanged(year);
     }
@@ -63,6 +69,7 @@ export function useSender(year: number, view: ReturnView) {
 
   async function sendReal() {
     const typed = start("real");
+    if (typed === null) return;
     try {
       if (!view.sender_confirmed) {
         await ok(api.POST("/api/tax/{tax_year}/elster/confirm", { params: { path: { tax_year: year } }, body: { xml_sha256: sha, role: "sender" } }));
@@ -71,12 +78,15 @@ export function useSender(year: number, view: ReturnView) {
     } catch (caught) {
       failed(caught);
     } finally {
+      inFlight.current = false;
       setBusy(null);
       returnChanged(year);
     }
   }
 
   async function confirmOther() {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy("confirm");
     setError(null);
     try {
@@ -85,6 +95,7 @@ export function useSender(year: number, view: ReturnView) {
     } catch (caught) {
       setError(caught);
     } finally {
+      inFlight.current = false;
       setBusy(null);
     }
   }
@@ -124,8 +135,11 @@ export function SendOutcome({ sender, c }: { sender: Sender; c: TextContext }) {
       {sender.lost ? <p className="elster-box elster-warn">{t.lostConnection}</p> : null}
       <ErrorNotice error={sender.error} />
       {r && r.test_mark ? (
-        <p className={`elster-box ${r.outcome === "ok" ? "elster-good" : "elster-bad"}`} data-testid="elster-test-result">
-          {r.outcome === "ok" ? t.testPassed : t.testFailed}
+        <p
+          className={`elster-box ${r.outcome === "ok" ? "elster-good" : r.outcome === "unknown" ? "elster-warn" : "elster-bad"}`}
+          data-testid="elster-test-result"
+        >
+          {r.outcome === "ok" ? t.testPassed : r.outcome === "unknown" ? t.testUnknown : t.testFailed}
         </p>
       ) : null}
       {r && !r.test_mark && (r.outcome === "rejected" || r.outcome === "failed") ? (

@@ -6,7 +6,7 @@
 
 .elster { display: flex; flex-direction: column; gap: 12px; }
 .elster-card { display: flex; flex-direction: column; gap: 6px; }
-.elster-card .k-oneline { margin: 0; }
+.elster-card .k-oneline { margin: 0; overflow-wrap: anywhere; }
 
 .elster-note { margin: 0; font-size: 13px; font-weight: 600; color: var(--kit-muted); }
 .elster-text { margin: 6px 0 0; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--kit-text); }
@@ -57,6 +57,7 @@
 .elster-kv { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--kit-border); }
 .elster-kv:first-of-type { border-top: 0; }
 .elster-kv > span { color: var(--kit-muted); font-weight: 700; }
+.elster-kv > b { overflow-wrap: anywhere; }
 .elster-kv-stack { flex-direction: column; gap: 2px; }
 
 /* The PIN: a password field with the grey note inside its box (35e frame 42, 35f frame 17c). */

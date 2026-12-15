@@ -15,6 +15,20 @@ export function retriesServerError(method: string, status: number, hasErrorBody:
   return method.toUpperCase() === "GET" && status >= 500 && !hasErrorBody;
 }
 
+const NO_RETRY_PATH = /^\/api\/(elster\/certificate|tax\/\d{4}\/elster\/(send|belege\/(permission|unlock|fetch)))$/;
+
+/** Requests that carry an ELSTER PIN or submit a filing to ELSTER: never cloned for replay and
+ * never retried, not even on 503 shutting_down (phase 12 D691, D695). */
+export function neverRetried(url: string): boolean {
+  let pathname = url;
+  try {
+    pathname = new URL(url, "http://localhost").pathname;
+  } catch {
+    return false;
+  }
+  return NO_RETRY_PATH.test(pathname);
+}
+
 /** A sentence with the HTTP status before its final period: „… gemeldet (HTTP 502).“ */
 export function withHttpStatus(sentence: string, status: number): string {
   const base = sentence.endsWith(".") ? sentence.slice(0, -1) : sentence;

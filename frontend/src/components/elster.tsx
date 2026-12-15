@@ -23,9 +23,10 @@
 // Einstellungen › ELSTER open on top of „Was noch fehlt“ and nothing leaves the page.
 import "./elster.css";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { api, ok } from "@/api/client";
+import { ApiError } from "@/api/errors";
 import { useFormat, useLocale, useT } from "@/i18n";
 import { elster as messages } from "@/i18n/elster";
 import { closeDetail, detailIdOf, useDetailHash } from "@/lib/detailHash";
@@ -91,12 +92,13 @@ export function ElsterCard({ year }: { year: number }) {
   const f = useFormat();
   const detail = useDetail(ELSTER_PANEL);
   const view = useReturnView(year);
+  if (view.error instanceof ApiError && view.error.body?.code === "tax.no_rule_set") return null;
   const state = view.data ? cardState(view.data) : null;
-  let chip = <Chip neutral>…</Chip>;
+  let chip: ReactNode = view.error ? null : <Chip neutral>…</Chip>;
   let line = "";
   if (state?.kind === "filed") {
     chip = <Chip tone="up">{t.filedOn(f.date(state.date.slice(0, 10)))}</Chip>;
-    line = t.ticketLine(state.ticket);
+    line = state.ticket ? t.ticketLine(state.ticket) : "";
   } else if (state?.kind === "unknown") {
     chip = <Chip tone="warn">{t.unknownChip}</Chip>;
     line = t.unknownLine;
@@ -115,9 +117,11 @@ export function ElsterCard({ year }: { year: number }) {
       <CardHead icon="E" more>
         {t.cardTitle}
       </CardHead>
-      <span className="k-chips" data-testid="elster-card-state">
-        {chip}
-      </span>
+      {chip ? (
+        <span className="k-chips" data-testid="elster-card-state">
+          {chip}
+        </span>
+      ) : null}
       {line ? <p className="k-oneline">{line}</p> : null}
       {view.error && !view.data ? <ErrorNotice error={view.error} /> : null}
     </Card>
@@ -321,6 +325,10 @@ function MissingBody({ view, year, owners }: { view: ReturnView; year: number; o
                 ) : SETTINGS_CODES.has(issue.code) ? (
                   <Button link={settings("1")} className="elster-small">
                     {t.openSettings}
+                  </Button>
+                ) : issue.code === "elster.questions_open" ? (
+                  <Button link={{ href: `/tax/${year}?tab=angaben` }} className="elster-small">
+                    {t.openQuestions}
                   </Button>
                 ) : null}
               </div>
@@ -603,7 +611,9 @@ function SendBody({ view, year, owners }: { view: ReturnView; year: number; owne
   const validated = view.validation != null && view.validation.outcome === "ok";
   const other = c.name("B");
   const me = c.name("A");
-  const otherConfirmation = [...view.confirmations].reverse().find((x) => x.role === "other_owner");
+  const otherConfirmation = view.other_owner_confirmed
+    ? [...view.confirmations].reverse().find((x) => x.role === "other_owner" && x.xml_sha256 === view.xml_sha256)
+    : undefined;
   const certificate = status.data?.certificates.find((x) => x.owner_id === view.person_a);
   const why = missing > 0 ? t.whyMissing : !validated ? t.whyCheck : !view.other_owner_confirmed ? t.whyOther(other) : null;
   const canSend = why === null && ticked && sender.pin !== "" && sender.busy === null && Boolean(view.xml_sha256);
@@ -661,6 +671,7 @@ function SentBody({ view }: { view: ReturnView }) {
     { id: filed.receipt_document_id, letter: "P", title: t.originalPrint, sub: t.originalPrintSub },
   ];
   const present = originals.filter((o) => o.id);
+  const changedAfter = Boolean(filed.xml_sha256 && view.xml_sha256 !== filed.xml_sha256);
   return (
     <>
       <Card variant="top" tone="up" label={t.sentTitle}>
@@ -668,14 +679,21 @@ function SentBody({ view }: { view: ReturnView }) {
         <p className="elster-box elster-good elster-strong" data-testid="elster-sent">
           {t.sentOk}
         </p>
+        {changedAfter ? (
+          <p className="elster-box elster-warn" data-testid="elster-changed-after-filing">
+            {t.changedAfterFiling}
+          </p>
+        ) : null}
         <div className="elster-kv">
           <span>{t.sentOn}</span>
           <b>{when}</b>
         </div>
-        <div className="elster-kv">
-          <span>{t.ticket}</span>
-          <b data-testid="elster-ticket">{filed.transfer_ticket}</b>
-        </div>
+        {filed.transfer_ticket ? (
+          <div className="elster-kv elster-kv-stack">
+            <span>{t.ticket}</span>
+            <b data-testid="elster-ticket">{filed.transfer_ticket}</b>
+          </div>
+        ) : null}
       </Card>
       {present.length > 0 ? (
         <Card variant="top" tone="kb" label={t.originals}>

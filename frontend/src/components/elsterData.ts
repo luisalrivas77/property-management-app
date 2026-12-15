@@ -221,24 +221,36 @@ export function issueText(issue: Issue, c: TextContext): string {
       return t.payProjected(c.name(p.person));
     case "gap": {
       if (p.key === "pay.gross" && p.field === "wage_certificate") return t.payUnknown(c.name(p.person));
+      const keyMsg = t.gapKey(p.key ?? "");
+      if (keyMsg) return keyMsg;
+      const reasonMsg = t.gapReason(p.reason ?? "");
       const [subject, attr] = (p.field ?? "").split(".");
-      if (subject && attr) {
+      if (subject === "owner" && attr) {
         const what = t.identity(attr) || label(p.key, c);
-        if (subject === "owner") return t.identityGap(what, c.name(p.person));
-        return t.householdGap(what);
+        return reasonMsg ? `${what} (${c.name(p.person)}): ${reasonMsg}` : t.identityGap(what, c.name(p.person));
       }
-      return t.fieldGap(label(p.key, c), formTitle(p.form ?? "", c.t));
+      if (subject === "household" && attr) {
+        const what = t.identity(attr) || label(p.key, c);
+        return reasonMsg ? `${what}: ${reasonMsg}` : t.householdGap(what);
+      }
+      const extra = p.person ? c.name(p.person) : p.instance ? Number(p.instance) : undefined;
+      const where = formTitle(p.form ?? "", c.t, extra);
+      return reasonMsg ? `${label(p.key, c)} (${where}): ${reasonMsg}` : t.fieldGap(label(p.key, c), where);
     }
-    case "line_not_placed":
-      return t.lineNotPlaced(label(p.key, c), formTitle(p.form ?? "", c.t));
+    case "line_not_placed": {
+      const extra = p.person ? c.name(p.person) : p.instance ? Number(p.instance) : undefined;
+      return t.lineNotPlaced(label(p.key, c), formTitle(p.form ?? "", c.t, extra));
+    }
     case "private_insurance":
       return t.privateInsurance(c.name(p.person));
     case "other_owner_unconfirmed":
       return t.otherUnconfirmed(c.name("B"));
     case "before_year_end":
       return t.beforeYearEnd(c.year);
-    case "form_planned":
-      return t.planned(t.plannedKey(issue.waiver_key ?? "") || label(p.key, c));
+    case "form_planned": {
+      const what = t.plannedKey(issue.waiver_key ?? "") || t.plannedKey(p.key ?? "") || label(p.key, c);
+      return issue.waiver_key ? t.planned(what) : t.plannedBlocked(what);
+    }
     case "draft_warning": {
       if (p.kind === "estimate") return t.estimateN(c.name(p.subject));
       if (p.kind === "provisional_line") return t.provisionalLine(label(p.code, c));
@@ -274,7 +286,7 @@ export function formTitle(form: string, t: T, extra?: string | number | null): s
     case "Kind":
       return t.formKind(Number(extra ?? 1));
     case "ESt1A_U":
-      return t.formUnterhalt(Number(extra ?? 1));
+      return extra != null ? t.formUnterhalt(Number(extra)) : t.formUnterhaltOnce;
     default:
       return t.formOther(form);
   }
@@ -312,10 +324,29 @@ function wholeEuros(text: string): string {
   return text.replace(/[.,]00(?=\D|$)/, "");
 }
 
+const MONEY_ROW_FIELDS = new Set([
+  "amount",
+  "total",
+  "value",
+  "health_insurance",
+  "sick_pay_share",
+  "costs",
+  "taxable_part",
+  "basis",
+  "public_transport_costs",
+]);
+
 /** A value as the form shows it, in the page's language. */
 export function formatValue(key: string, part: string, rowField: string | null | undefined, value: string | boolean, f: Formatter, t: T): string {
   if (typeof value === "boolean") return value ? t.yes : t.no;
-  const kind = rowField === "amount" || rowField === "total" || part === "sum" ? "m" : rowField ? "t" : fieldKind(key);
+  const kind =
+    part === "sum" || (rowField != null && MONEY_ROW_FIELDS.has(rowField))
+      ? "m"
+      : rowField === "area"
+        ? "a"
+        : rowField
+          ? "t"
+          : fieldKind(key);
   if (ISO_DATE.test(value)) return f.date(value);
   if (kind === "m" && /^-?\d+(\.\d+)?$/.test(value)) return value.includes(".") ? f.money(value) : wholeEuros(f.money(value));
   if (kind === "p" && /^-?\d+(\.\d+)?$/.test(value)) return `${f.decimal(value)} %`;
@@ -329,25 +360,33 @@ function mergeSources(into: SourceRef[], more: readonly SourceRef[]): void {
   }
 }
 
-/** The fields grouped by form (and owner or property), blocks' rows merged, in form order. */
+const PER_INSTANCE_FORMS = new Set(["V", "Kind", "ESt1A_U"]);
+
+/** The fields grouped by form (and owner for Anlage N, or instance for V / Kind / Unterhalt),
+ * blocks' rows merged, in form order. Single-form cards (ESt 1 A, Vorsorge, …) keep both
+ * owners' fields together and name the person on each row's sub line. */
 export function groupFields(fields: readonly PreviewField[], c: { t: T; f: Formatter; locale: "de" | "en"; name: (person: string | undefined) => string }): Group[] {
   const groups = new Map<string, Group>();
-  const rows = new Map<string, { entry: Entry; parts: Map<string, PreviewField> }>();
+  const rows = new Map<string, { entry: Entry; parts: Map<string, PreviewField>; who: string | null }>();
   for (const field of fields) {
-    const gid = `${field.form}|${field.person ?? ""}|${field.instance ?? ""}`;
+    const groupPerson = field.form === "N" ? (field.person ?? null) : null;
+    const groupInstance = PER_INSTANCE_FORMS.has(field.form) ? (field.instance ?? null) : null;
+    const gid = `${field.form}|${groupPerson ?? ""}|${groupInstance ?? ""}`;
     let group = groups.get(gid);
     if (!group) {
-      group = { id: gid, form: field.form, person: field.person ?? null, instance: field.instance ?? null, title: "", entries: [] };
+      group = { id: gid, form: field.form, person: groupPerson, instance: groupInstance, title: "", entries: [] };
       groups.set(gid, group);
     }
+    const who = groupPerson === null && field.person ? c.name(field.person) : null;
     const part = field.part ?? "value";
     if (part === "row") {
-      const rid = `${gid}|${field.key}|${field.row ?? ""}`;
+      const rid = `${gid}|${field.person ?? ""}|${field.key}|${field.row ?? ""}`;
       let row = rows.get(rid);
       if (!row) {
         row = {
           entry: { index: 0, group: gid, key: field.key, title: "", value: "", line: field.line ?? null, sub: null, edaten: false, sendEdaten: false, sum: false, sources: [] },
           parts: new Map(),
+          who,
         };
         rows.set(rid, row);
         group.entries.push(row.entry);
@@ -366,7 +405,7 @@ export function groupFields(fields: readonly PreviewField[], c: { t: T; f: Forma
       title: part === "sum" ? `${keyLabel} · ${c.t.sum}` : keyLabel,
       value: formatValue(field.key, part, field.row_field, field.value, c.f, c.t),
       line: field.line ?? null,
-      sub: null,
+      sub: who,
       edaten: Boolean(field.edaten),
       sendEdaten: Boolean(field.send_edaten),
       sum: part === "sum",
@@ -374,16 +413,28 @@ export function groupFields(fields: readonly PreviewField[], c: { t: T; f: Forma
     });
   }
   // A block's row: its label part names it, its amount (or total) is its value, the rest its line.
-  for (const { entry, parts } of rows.values()) {
-    const labelPart = parts.get("label");
-    const amount = parts.get("amount") ?? parts.get("total") ?? [...parts.values()].find((p) => p.row_field !== "label");
+  // Commute routes carry address/km/days/public_transport_costs instead of label/amount.
+  for (const { entry, parts, who } of rows.values()) {
+    const labelPart = parts.get("label") ?? (entry.key === "commute.route" ? parts.get("address") : undefined);
+    const amount =
+      entry.key === "commute.route"
+        ? (parts.get("public_transport_costs") ?? parts.get("km") ?? parts.get("days"))
+        : (parts.get("amount") ?? parts.get("total") ?? parts.get("value") ?? [...parts.values()].find((p) => p.row_field !== "label"));
     entry.title = labelPart && typeof labelPart.value === "string" ? labelPart.value : (fieldLabel(entry.key, c.locale) ?? entry.key);
-    entry.value = amount ? formatValue(amount.key, "row", amount.row_field, amount.value, c.f, c.t) : "";
+    if (amount) {
+      const raw = formatValue(amount.key, "row", amount.row_field, amount.value, c.f, c.t);
+      entry.value = amount.row_field === "km" ? `${raw} km` : raw;
+    }
     const rest = [...parts.entries()]
-      .filter(([name, p]) => name !== "label" && p !== amount)
-      .map(([, p]) => formatValue(p.key, "row", p.row_field, p.value, c.f, c.t));
+      .filter(([, p]) => p !== labelPart && p !== amount && !(entry.key === "commute.route" && p.row_field === "kind"))
+      .map(([name, p]) => {
+        const formatted = formatValue(p.key, "row", p.row_field, p.value, c.f, c.t);
+        if (name === "km") return `${formatted} km`;
+        if (name === "days") return `${formatted} ${c.t.days}`;
+        return formatted;
+      });
     const what = fieldLabel(entry.key, c.locale);
-    entry.sub = [what, ...rest].filter(Boolean).join(" · ") || null;
+    entry.sub = [who, what, ...rest].filter(Boolean).join(" · ") || null;
   }
   const out = [...groups.values()].sort((a, b) => {
     const order = FORM_ORDER.indexOf(a.form) - FORM_ORDER.indexOf(b.form);
