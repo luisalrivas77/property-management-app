@@ -123,7 +123,7 @@ test("the card, the panel and a proposal: the form asks only what is missing, th
   const arbeit = panel.locator('[data-group="arbeit"]');
   await expect(arbeit).toContainText("Gewerkschaft Muster");
   await expect(arbeit).toContainText("zählt als Gewerkschaft und Berufsverband");
-  await expect(arbeit).toContainText("Hast du das beruflich genutzt? Zu welchem Anteil?");
+  await expect(arbeit).toContainText("Hast du das beruflich oder für eine vermietete Immobilie genutzt? Zu welchem Anteil?");
 
   // A proposal on top: the share and the kind are asked; the figures come from the server once
   // both are there.
