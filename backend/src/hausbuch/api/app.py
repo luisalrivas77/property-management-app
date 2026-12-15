@@ -45,6 +45,7 @@ from .routes import (
     crypto_refresh,
     deductions,
     documents,
+    elster,
     exchange,
     health_figures,
     history,
@@ -119,6 +120,7 @@ ROUTE_MODULES = (
     reminders,
     workspace,
     ai_health,  # phase 10 §7.59 4, D668: /ai/health
+    elster,  # phase 12 step 3: /elster/…, /tax/{tax_year}/elster/…
     auth,
 )
 REQUEST_POOL_SIZE = 5  # §3.2, §3.7

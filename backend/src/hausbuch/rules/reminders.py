@@ -102,6 +102,9 @@ CATALOGUE: dict[ReminderKind, _Row] = {
     K.HOLDINGS_STATEMENT: _Row(30, (14, 0), "action", "auto"),
     # Phase 10 §7.26 (b), D373: due the day the coin entered „bereit“; gone when it leaves.
     K.SELL_READY: _Row(0, (0,), "action", "ack"),
+    # Phase 12 §4: visible and mailed 60 days before the certificate expires, again 14 days
+    # before; gone when a renewed file (a later day) or none is stored.
+    K.ELSTER_CERTIFICATE_EXPIRY: _Row(60, (60, 14), "action", "auto"),
 }
 _S = ReminderScope
 # The scopes each kind's instances carry (§6.2); an acknowledgement names one of them.
@@ -120,6 +123,7 @@ KIND_SCOPES: dict[ReminderKind, tuple[ReminderScope, ...]] = {
     K.STATEMENT_DUE: (_S.ACCOUNT,),
     K.HOLDINGS_STATEMENT: (_S.WORKSPACE,),
     K.SELL_READY: (_S.ASSET,),
+    K.ELSTER_CERTIFICATE_EXPIRY: (_S.OWNER,),
 }
 del _S
 
@@ -346,6 +350,15 @@ def _tax_years(facts: ReminderFacts) -> Iterator[Reminder]:
                 owner.id,
                 date(year + 1, 3, 1),
                 {"year": year},
+            )
+        # Phase 12 §4: „ELSTER-Zertifikat erneuern“, due the day it expires.
+        if owner.elster_certificate_valid_until is not None:
+            yield _reminder(
+                K.ELSTER_CERTIFICATE_EXPIRY,
+                ReminderScope.OWNER,
+                owner.id,
+                owner.elster_certificate_valid_until,
+                {"valid_until": owner.elster_certificate_valid_until.isoformat()},
             )
 
 

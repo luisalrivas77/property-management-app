@@ -116,6 +116,7 @@ TABLES: dict[str, frozenset[str]] = {
             "bank_connection",
             "bank_sync",
             "carried_counterparty",
+            "elster_certificate",
             "event:asset.sell_ready",
             "event:asset.sell_unready",
             "event:statement.imported",

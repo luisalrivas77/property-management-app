@@ -2,6 +2,7 @@
 that kills it, the peak memory, `elster.unavailable` without the library. The child is the
 fake runner (`python -I -m hausbuch.elster.fake`), so every path is a real process."""
 
+import base64
 import os
 import tempfile
 
@@ -146,3 +147,70 @@ def test_the_in_process_fake_records_requests_and_follows_a_script():
     computed = runner_(_validate("broken"), timeout_s=5)
     assert computed.code == runner.ERIC_GLOBAL_PRUEF_FEHLER
     assert [r["kind"] for r in runner_.requests] == ["validate", "validate"]
+
+
+def test_a_certificate_check_through_the_fake_reads_a_synthetic_certificate(private_tmp):
+    pfx = fake.certificate("pin-fixture-1", valid_until="2028-03-31", id_kind="Steuernummer")
+    request = {
+        "kind": "cert_check",
+        "certificate": {"pfx_b64": base64.b64encode(pfx).decode()},
+        "pin": "pin-fixture-1",
+    }
+    result = _run(request)
+    assert result.ok, result.answer
+    assert result.answer["certificate"]["valid_until"] == "2028-03-31"
+    assert result.answer["certificate"]["id_kind"] == "Steuernummer"
+    wrong = _run({**request, "pin": "pin-fixture-2"})
+    assert wrong.error == "elster.certificate" and wrong.code == runner.ERIC_CRYPT_E_PIN_WRONG
+    assert "pin-fixture" not in str(wrong.answer)
+    assert list(private_tmp.iterdir()) == []
+
+
+def test_the_secret_dir_is_removed_after_a_child_killed_at_the_timeout(monkeypatch):
+    made = []
+    real = tempfile.mkdtemp
+
+    def mkdtemp(*args, **kwargs):
+        path = real(*args, **kwargs)
+        made.append(path)
+        return path
+
+    monkeypatch.setattr(process.tempfile, "mkdtemp", mkdtemp)
+    pfx = base64.b64encode(fake.certificate("pin-fixture-1")).decode()
+    request = {"kind": "cert_check", "certificate": {"pfx_b64": pfx}, "pin": "pin-fixture-1"}
+    result = _run(request, timeout_s=2, child_env={fake.FAKE_ENV: "hang"})
+    assert result.error == process.TIMEOUT
+    assert len(made) == 2 and not any(os.path.exists(p) for p in made)
+
+
+def test_the_installed_release_is_read_from_the_images_manifest(tmp_path):
+    (tmp_path / "lib").mkdir()
+    environ = {process.ERIC_HOME_ENV: str(tmp_path / "lib")}
+    assert process.installed_version(environ) is None
+    (tmp_path / "MANIFEST").write_text("ERiC 45.2.6.0, packed 2026-12-14T10:00:00Z from x\n")
+    assert process.installed_version(environ) == "45.2.6.0"
+    (tmp_path / "MANIFEST").write_text("something else\n")
+    assert process.installed_version(environ) is None
+
+
+def test_a_fake_send_returns_the_servers_answer_file():
+    request = {
+        "kind": "send",
+        "data_type_version": "ESt_2026",
+        "xml": spike.build("joint-base", hersteller_id=HID),
+        "certificate": {"path": "/x.pfx"},
+        "pin": "123456",
+    }
+    result = fake.FakeRunner()(request)
+    assert result.ok and b"TransferTicket" in result.files[runner.SERVER_ANSWER_FILE]
+
+
+def test_without_dev_shm_a_call_with_a_certificate_is_refused(private_tmp, monkeypatch):
+    """Review of 15 Dec 2026: no disk folder for the certificate; no child process starts."""
+    monkeypatch.setattr(process, "_memory_dir", lambda: None)
+    monkeypatch.setattr(process.subprocess, "Popen", None)  # a child would fail loudly
+    pfx = base64.b64encode(fake.certificate("pin-fixture-1")).decode()
+    request = {"kind": "cert_check", "certificate": {"pfx_b64": pfx}, "pin": "pin-fixture-1"}
+    result = _run(request)
+    assert result.error == process.MEMORY_DIR_MISSING and result.answer is None
+    assert list(private_tmp.iterdir()) == []

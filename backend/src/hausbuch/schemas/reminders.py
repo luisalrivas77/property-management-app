@@ -62,6 +62,8 @@ class ReminderKind(StrEnum):
     HOLDINGS_STATEMENT = "crypto.holdings_statement"
     # Phase 10 §7.26 (b), D373: a coin entered „bereit“ in the Verkaufsplan.
     SELL_READY = "crypto.sell_ready"
+    # Phase 12 §4 (step 3): an owner's stored ELSTER certificate expires in 60 days.
+    ELSTER_CERTIFICATE_EXPIRY = "elster.certificate_expiry"
 
 
 class ReminderScope(StrEnum):
@@ -243,6 +245,8 @@ class ReminderOwner(Schema):
     id: UUID
     pay_years: list[TaxYear] = Field(default_factory=list)  # a payslip or expected_gross_pay
     wage_certificate_years: list[TaxYear] = Field(default_factory=list)
+    # phase 12 §4: the day the owner's stored ELSTER certificate expires (none stored: None)
+    elster_certificate_valid_until: date | None = None
 
 
 class ReminderAccount(Schema):

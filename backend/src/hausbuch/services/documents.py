@@ -33,6 +33,7 @@ from hausbuch.db.tables import document as document_table
 from hausbuch.db.tables import document_extraction as extraction_table
 from hausbuch.db.tables import document_file as file_table
 from hausbuch.db.tables import document_link as link_table
+from hausbuch.db.tables import elster_transmission as elster_table
 from hausbuch.db.tables import holding_statement as holding_statement_table
 from hausbuch.db.tables import inbound_mail_attachment as inbound_mail_table
 from hausbuch.db.tables import income_input as income_input_table
@@ -703,6 +704,7 @@ BLOCK_INCOME_INPUT = f"{DELETE_BLOCKED}.income_input"
 BLOCK_RETURN_INPUT = f"{DELETE_BLOCKED}.return_input"
 BLOCK_TAX_EXPORT = f"{DELETE_BLOCKED}.tax_export"
 BLOCK_INBOUND_MAIL = f"{DELETE_BLOCKED}.inbound_mail"
+BLOCK_ELSTER = f"{DELETE_BLOCKED}.elster_transmission"
 BLOCK_OTHER_PROPOSAL = f"{DELETE_BLOCKED}.other_proposal"
 BLOCK_AI_CALL = f"{DELETE_BLOCKED}.ai_call"
 
@@ -783,6 +785,17 @@ def deletion_blockers(conn: Connection, document_id: UUID) -> list[str]:
         (BLOCK_TAX_EXPORT, exists().where(_mentions(tax_export_table.c.draft, document_id))),
         # Append-only (migration 0019's trigger): the record of a forwarded mail's attachment.
         (BLOCK_INBOUND_MAIL, _refers(inbound_mail_table, "document_id", document_id)),
+        # Append-only too (migration 0077): the XML sent, ERiC's protocol, ELSTER's answer.
+        (
+            BLOCK_ELSTER,
+            exists().where(
+                or_(
+                    elster_table.c.xml_document_id == document_id,
+                    elster_table.c.receipt_document_id == document_id,
+                    elster_table.c.answer_document_id == document_id,
+                )
+            ),
+        ),
         (
             BLOCK_OTHER_PROPOSAL,
             exists().where(
@@ -845,8 +858,16 @@ def delete_document(ctx: CommandContext, document_id: UUID) -> RemovedOriginal |
     sha = bytes.fromhex(document.file_sha256)
     ctx.conn.execute(delete(document_table).where(document_table.c.id == document_id))
     # document is UNIQUE (workspace_id, file_sha256), so no other document holds these bytes;
-    # a tax export may (its file is a document_file row too), and then the file stays.
-    if ctx.conn.scalar(select(exists().where(tax_export_table.c.file_sha256 == sha))):
+    # a tax export may (its file is a document_file row too), and so may ELSTER's preview of
+    # a validated return (a document_file row only): then the file stays.
+    if ctx.conn.scalar(
+        select(
+            or_(
+                exists().where(tax_export_table.c.file_sha256 == sha),
+                exists().where(elster_table.c.preview_file_sha256 == sha),
+            )
+        )
+    ):
         return None
     key = ctx.conn.execute(
         delete(file_table).where(file_table.c.sha256 == sha).returning(file_table.c.storage_key)

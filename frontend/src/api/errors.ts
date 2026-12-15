@@ -421,6 +421,7 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
     "Eine Angabe zur Einkommensteuer (z. B. aus einer Lohnsteuerbescheinigung oder Gehaltsabrechnung) beruht auf diesem Dokument.",
   "document.delete_blocked.tax_export": "Es steckt in einem schon erstellten Steuer-Export (Ausfüllhilfe oder Jahresarchiv), der unverändert bleibt.",
   "document.delete_blocked.inbound_mail": "Es kam als Anhang einer weitergeleiteten E-Mail; deren Eingangsliste bleibt unverändert.",
+  "document.delete_blocked.elster_transmission": "Gehört zu einer ELSTER-Übertragung; die gesendete Erklärung, ihr Protokoll und die Antwort von ELSTER bleiben unverändert.",
   "document.delete_blocked.other_proposal":
     "Ein offener Vorschlag eines anderen Dokuments nennt dieses. Zuerst diesen Vorschlag übernehmen oder verwerfen.",
   "document.delete_blocked.ai_call": "Eine KI-Auswertung dieses Dokuments ist an anderer Stelle als Quelle genannt.",

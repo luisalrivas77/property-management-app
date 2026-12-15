@@ -15,7 +15,14 @@ Its checks are a few of ERiC's, enough to drive the error paths: a well-formed E
 the blocked sample Hersteller-ID 74931 (ERIC_IO_TESTHERSTELLERID_GESPERRT, as the real library
 answers), the data type version matching the return's year, and a 13-digit tax number in the
 Vorsatz. Requests are parsed by the runner's own `parse_request`, so a send without the test
-mark is refused here exactly as there.
+mark (and not flagged live) is refused here exactly as there.
+
+Certificates: `certificate(pin, …)` makes a synthetic certificate file the fake can open (a
+marker, the SHA-256 of its PIN and the properties `cert_check` answers; never a real .pfx and
+never the package's test certificate). A wrong PIN is ERIC_CRYPT_E_PIN_WRONG at the stage
+`certificate`, for a `cert_check` and a send alike. Any other bytes open with any PIN, as the
+step 1 tests expect. A send that goes through also writes the server's answer
+(`server_answer.xml`), as the runner does.
 """
 
 from __future__ import annotations
@@ -36,6 +43,46 @@ from .process import RunResult
 FAKE_ENV = "HAUSBUCH_ELSTER_FAKE"
 FAKE_VERSION = "fake-45.2.6.0"
 SAMPLE_HERSTELLER_ID = "74931"
+CERT_MARK = b"HAUSBUCH-FAKE-PFX\n"
+
+
+def certificate(
+    pin: str,
+    *,
+    valid_until: str = "2029-06-30",
+    id_kind: str = "Identifikationsnummer",
+    registrant: str = "Person",
+    token: str = "Software",
+    test: bool = False,
+) -> bytes:
+    """A synthetic certificate file for the fake (see the module docstring)."""
+    body = {
+        "pin_sha256": hashlib.sha256(pin.encode()).hexdigest(),
+        "valid_until": valid_until,
+        "issued_on": "2026-06-30",
+        "id_kind": id_kind,
+        "registrant": registrant,
+        "token": token,
+        "test": test,
+    }
+    return CERT_MARK + json.dumps(body, sort_keys=True).encode()
+
+
+def _opened(request: runner.Request) -> tuple[int, dict | None]:
+    """(ERiC's code, the properties) of the request's certificate under its PIN."""
+    pfx = request.certificate_pfx
+    if pfx is None and request.certificate_path is not None:
+        try:
+            with open(request.certificate_path, "rb") as handle:
+                pfx = handle.read()
+        except OSError:
+            return runner.ERIC_OK, None  # a path the fake cannot read opens, as in step 1
+    if pfx is None or not pfx.startswith(CERT_MARK):
+        return runner.ERIC_OK, None
+    body = json.loads(pfx[len(CERT_MARK) :])
+    if hashlib.sha256((request.pin or "").encode()).hexdigest() != body.pop("pin_sha256"):
+        return runner.ERIC_CRYPT_E_PIN_WRONG, None
+    return runner.ERIC_OK, body
 
 
 def _find(root: ET.Element, name: str) -> ET.Element | None:
@@ -78,14 +125,49 @@ def check(request: runner.Request) -> tuple[int, list[dict]]:
     return (runner.ERIC_GLOBAL_PRUEF_FEHLER if messages else runner.ERIC_OK), messages
 
 
+def _certificate_refused(request: runner.Request, code: int) -> dict:
+    return runner.answer(
+        request.kind,
+        ok=False,
+        error="elster.certificate",
+        stage="certificate",
+        code=code,
+        code_text="Falsche PIN (Fake)",
+        eric_version=FAKE_VERSION,
+    )
+
+
 def call_fake(request: runner.Request) -> dict:
     """The fake's stand-in for runner.call_eric."""
+    if request.kind in ("send", "cert_check"):
+        opened, properties = _opened(request)
+        if opened != runner.ERIC_OK:
+            return _certificate_refused(request, opened)
+        if request.kind == "cert_check":
+            properties = properties or certificate_properties_default()
+            return runner.answer(
+                "cert_check",
+                ok=True,
+                stage="process",
+                code=runner.ERIC_OK,
+                code_text="Verarbeitung fehlerfrei.",
+                eric_version=FAKE_VERSION,
+                certificate=properties,
+            )
     code, messages = check(request)
     ok = code == runner.ERIC_OK
     ticket = None
     pdfs = []
+    files = []
     if ok and request.kind == "send":
         ticket = "fake" + hashlib.sha256(request.xml).hexdigest()[:28]
+        with open(os.path.join(request.work_dir, runner.SERVER_ANSWER_FILE), "wb") as handle:
+            handle.write(
+                b'<Elster xmlns="http://www.elster.de/elsterxml/schema/v11"><TransferHeader>'
+                b"<TransferTicket>" + ticket.encode() + b"</TransferTicket><RC><Rueckgabe>"
+                b"<Code>0</Code><Text>fake</Text></Rueckgabe></RC></TransferHeader></Elster>"
+            )
+        files = [runner.SERVER_ANSWER_FILE]
     if ok and request.print_pdf:
         with open(request.pdf_path, "wb") as handle:
             handle.write(b"%PDF-1.4\n% fake ERiC print, synthetic\n%%EOF\n")
@@ -102,9 +184,22 @@ def call_fake(request: runner.Request) -> dict:
         transfer_ticket=ticket,
         server_codes=[{"code": "0", "text": "fake"}] if ticket else [],
         pdfs=pdfs,
+        files=files,
         seconds_init=0.0,
         seconds_process=0.0,
     )
+
+
+def certificate_properties_default() -> dict:
+    """What cert_check answers for bytes that are not a synthetic certificate."""
+    return {
+        "valid_until": "2029-06-30",
+        "issued_on": "2026-06-30",
+        "id_kind": "Identifikationsnummer",
+        "registrant": "Person",
+        "token": "Software",
+        "test": True,
+    }
 
 
 def answer(raw: object) -> dict:
@@ -127,11 +222,14 @@ class FakeRunner:
         with tempfile.TemporaryDirectory(prefix="hausbuch-eric-fake-") as work_dir:
             payload = {"v": runner.CONTRACT_VERSION, **request, "work_dir": work_dir}
             out = answer(payload)
-            pdfs = {}
-            for name in out.get("pdfs") or []:
-                with open(os.path.join(work_dir, name), "rb") as handle:
-                    pdfs[name] = handle.read()
-        return RunResult(answer=out, error=out.get("error"), seconds=0.0, peak_mb=None, pdfs=pdfs)
+            pdfs, files = {}, {}
+            for target, key in ((pdfs, "pdfs"), (files, "files")):
+                for name in out.get(key) or []:
+                    with open(os.path.join(work_dir, name), "rb") as handle:
+                        target[name] = handle.read()
+        return RunResult(
+            answer=out, error=out.get("error"), seconds=0.0, peak_mb=None, pdfs=pdfs, files=files
+        )
 
 
 def main() -> int:

@@ -458,3 +458,36 @@ def test_contributors_stored_without_a_year_name_no_year(world):
         found = current_identities(conn, SETTINGS)
     _, identity = found[("supported_person", person.id)]
     assert identity.name == "Beispiel, Erika" and identity.contributors == {}
+
+
+def test_person_a_is_the_chosen_sender_else_the_certificate_holder(world):
+    """Q-O433 (a): Person A is the owner who sends: the choice in Einstellungen › ELSTER, else
+    the owner whose certificate is stored, else the first by name."""
+    from sqlalchemy import update
+
+    from hausbuch.db.tables import elster_certificate as certificate_table
+    from hausbuch.db.tables import workspace as workspace_table
+
+    first = _owner(world, "Person A")
+    second = _owner(world, "Person B")
+    assert [o.owner_id for o in _build(world).owners] == [first.id, second.id]
+    with workspace_transaction(world.engine, world.ws) as conn:
+        conn.execute(
+            insert(certificate_table).values(
+                workspace_id=world.ws,
+                owner_id=second.id,
+                nonce=bytes(12),
+                ciphertext=bytes(32),
+                key_version=1,
+                valid_until=date(2029, 6, 30),
+                holder_kind="personal_idnr",
+                uploaded_at=world.now,
+            )
+        )
+    assert [(o.person, o.owner_id) for o in _build(world).owners] == [
+        ("A", second.id),
+        ("B", first.id),
+    ]
+    with workspace_transaction(world.engine, world.ws) as conn:
+        conn.execute(update(workspace_table).values(elster_sender_owner_id=first.id))
+    assert [o.owner_id for o in _build(world).owners] == [first.id, second.id]

@@ -482,6 +482,10 @@ export const REMINDER_EN: Record<string, ReminderEn> = {
     text: (r) =>
       `A purchase of ${String(r.label_args?.coin ?? "this coin")} is tax-free, and the price is at least the price from which your goal no longer needs it. What you could sell is in the “Sell plan” („Verkaufsplan“) under Assets › Crypto. “Done” („Erledigt“) hides the note; if the price falls below and rises again, it comes back.`,
   },
+  "elster.certificate_expiry": {
+    text: (r) =>
+      `The ELSTER certificate expires on ${date(String(r.label_args?.valid_until ?? ""))}. In Mein ELSTER, under “Mein Benutzerkonto” (my user account), create a new certificate and upload the file in Hausbuch under Settings › ELSTER with “Upload certificate file” („Zertifikatsdatei hochladen“); then the date disappears by itself.`,
+  },
   "crypto.holdings_statement": {
     text: (r) =>
       `Under Assets › Crypto, click “Create holdings statement 31.12.${String(r.label_args?.year ?? "")}” („Bestandsnachweis … erstellen“): Hausbuch records each wallet's and each exchange's holdings at the year's end with the open lots as a PDF and CSV. Then the date disappears by itself.`,
