@@ -857,3 +857,58 @@ def test_the_finished_row_survives_a_storage_failure(box, caplog):
     )
     assert "elster.originals_not_stored" in caplog.text and PIN not in caplog.text
     assert box.view().status == "filed"
+
+
+def test_documents_named_by_a_transmission_cannot_be_deleted(box):
+    """Review finding 6: the XML sent, ERiC's protocol and ELSTER's answer stay."""
+    from hausbuch.services import documents
+
+    sha = box.ready()
+    box.runner.script.append(
+        RunResult(
+            answer={
+                "ok": True,
+                "code": 0,
+                "stage": "process",
+                "transfer_ticket": "tt-1",
+                "server_codes": [],
+            },
+            error=None,
+            seconds=1,
+            peak_mb=None,
+            pdfs={"eric.pdf": b"%PDF-1.4 protocol"},
+            files={"server_answer.xml": b"<Antwort>ok</Antwort>"},
+        )
+    )
+    sent = box.send(sha)
+    named = (sent.xml_document_id, sent.receipt_document_id, sent.answer_document_id)
+    assert all(named)
+    for document_id in named:
+        assert documents.BLOCK_ELSTER in box.query(documents.deletion_blockers, document_id)
+        with pytest.raises(documents.DocumentInUseError) as err:
+            box.cmd(documents.delete_document, document_id)
+        assert documents.BLOCK_ELSTER in err.value.codes
+
+
+def test_deleting_a_document_keeps_the_file_of_an_elster_preview(box):
+    """A document of the same bytes as a validation's preview PDF goes; the file row stays,
+    so the preview can still be shown."""
+    from hausbuch.db.tables import document_file
+    from hausbuch.schemas.enums import DocumentSource
+    from hausbuch.services import documents
+
+    view = elster.validate(box.session, SETTINGS, box.store, 2026, today=TODAY)
+    pdf = box.query(elster.preview_pdf, box.store, 2026, view.xml_sha256)
+    doc = box.cmd(
+        documents.upload_document,
+        box.store,
+        pdf,
+        media_type="application/pdf",
+        source=DocumentSource.UPLOAD,
+    )
+    assert box.cmd(documents.delete_document, doc.id) is None  # nothing to discard
+    sha = hashlib.sha256(pdf).digest()
+    assert box.query(
+        lambda c: c.scalar(select(document_file.c.sha256).where(document_file.c.sha256 == sha))
+    )
+    assert box.query(elster.preview_pdf, box.store, 2026, view.xml_sha256) == pdf
