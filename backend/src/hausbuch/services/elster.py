@@ -38,7 +38,7 @@ import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
@@ -119,6 +119,7 @@ RUN: Callable[..., process.RunResult] = process.run
 AVAILABLE: Callable[[], bool] = process.available
 INSTALLED: Callable[[], str | None] = process.installed_version
 TIMEOUT_S = 180.0  # a send with print: seconds on the VM (§3a); a hung ERiC is killed
+CALL_GRACE_S = 30.0  # after TIMEOUT_S: the kill and the child's exit
 CHECK_TIMEOUT_S = 60.0
 
 CERTIFICATE_INFO = b"hausbuch/elster-certificate/v1"
@@ -134,6 +135,9 @@ UNAVAILABLE = "elster.unavailable"  # ERiC is not installed on this machine
 CALL_IN_FLIGHT = "elster.call_in_flight"
 PREVIEW_STALE = "elster.preview_stale"
 NOTHING_TO_ANSWER = "elster.nothing_to_answer"
+# A started row with no finished row may belong to a child process still running (the API
+# process went away, its ERiC call did not): an answer waits until the call's time is over.
+CALL_MAY_STILL_RUN = "elster.call_may_still_run"
 CERTIFICATE_UNREADABLE = "elster.certificate_unreadable"
 PIN_WRONG = "elster.pin_wrong"
 PIN_LOCKED = "elster.pin_locked"
@@ -1468,7 +1472,9 @@ def resolve_unknown(
     ctx: CommandContext, tax_year: int, arrived: bool, *, settings: Settings, today: date
 ) -> ElsterReturnView:
     """A person's answer, read in Mein ELSTER, to the open unknown outcome: once, under the
-    workspace lock, refused while a call is in flight."""
+    workspace lock, refused while a call is in flight. A started row without its finished row
+    is answered only once the call's time (TIMEOUT_S and the kill's grace) is over since the
+    row was recorded; a finished unknown row at once."""
     member = _member(ctx)
     held_now = try_lock(ctx.conn, ctx.workspace_id)
     rows = _calls(ctx.conn, tax_year)
@@ -1476,6 +1482,10 @@ def resolve_unknown(
     if refused is not None:
         raise ElsterRefusedError(refused)
     row = next(r for r in rows if r.id == target.id)
+    if row.phase == "started":
+        ends = row.recorded_at + timedelta(seconds=TIMEOUT_S + CALL_GRACE_S)
+        if ctx.conn.scalar(select(func.clock_timestamp())) < ends:
+            raise ElsterRefusedError(CALL_MAY_STILL_RUN)
     answered = _insert_call(
         ctx,
         tax_year=tax_year,

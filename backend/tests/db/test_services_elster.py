@@ -437,7 +437,11 @@ def test_a_send_that_died_is_unknown_never_retried_and_answered_once(box, monkey
     assert "elster.outcome_unknown" in {i.code for i in view.blockers}
     _refused("elster.outcome_unknown", box.send, sha)  # never retried
     _refused("elster.outcome_unknown", box.send, sha, test=True)
-    box.cmd(elster.resolve_unknown, 2026, False, settings=SETTINGS, today=TODAY)
+    # the child process may still run: no answer until the call's time is over (finding 7)
+    resolve = (elster.resolve_unknown, 2026, False)
+    _refused(elster.CALL_MAY_STILL_RUN, box.cmd, *resolve, settings=SETTINGS, today=TODAY)
+    monkeypatch.setattr(elster, "TIMEOUT_S", -elster.CALL_GRACE_S - 1.0)  # the time is over
+    box.cmd(*resolve, settings=SETTINGS, today=TODAY)
     _refused(
         elster.NOTHING_TO_ANSWER,
         box.cmd,

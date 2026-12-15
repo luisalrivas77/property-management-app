@@ -847,6 +847,9 @@ SendRefusal = Literal[
     "elster.call_in_flight",  # another call to ELSTER runs for the workspace (the lock)
     "elster.nothing_to_answer",  # no unknown outcome is open, or it was answered already
     "elster.certificate_unreadable",  # the stored certificate does not open for this owner
+    "elster.pin_wrong",  # ERiC's PIN check before the started row (review, 15 Dec 2026)
+    "elster.pin_locked",
+    "elster.call_may_still_run",  # a bare started row younger than the call's time limit
 ]
 WarningCode = Literal[
     "elster.deduction_proposals_open",
