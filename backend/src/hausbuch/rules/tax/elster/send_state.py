@@ -19,10 +19,11 @@ lock and writes what this module allows.
   confirmation and is never refused as already sent (REAL_ONLY_BLOCKERS).
 - **The runner's outcome** (`outcome_of`): the table that turns one answer into the finished
   row's outcome and ERiC code. The table's CHECK stores an `unknown` outcome without a code and
-  every other with one, so a send whose arrival cannot be known (no answer, a transfer error
-  after the data may have left, ERiC OK without a ticket) is `unknown`; ERiC's refusal before
-  sending is `rejected`, the server's refusal too; a failure before anything left (the
-  certificate, the PIN, the connection to the server) is `failed`.
+  every other with one. A send's error is `unknown` by default (no answer, a transfer error,
+  a print or memory error, ERiC OK without a ticket): only the codes of FAILED_BEFORE_SENDING
+  (the certificate, the PIN, the signature, no connection: `failed`) and of REJECTED (ERiC's
+  refusal before sending, the server's error answer: `rejected`) say more. An error before
+  ERiC's process call (the runner's own stages) is `failed`.
 """
 
 from __future__ import annotations
@@ -36,16 +37,64 @@ from hausbuch.schemas.elster import ElsterIssue
 SENDS = ("test_send", "send")
 YearStatus = Literal["filed", "outcome_unknown", "not_filed"]
 
-# ERiC's transfer codes after which the data may have reached the server (eric_fehlercodes.h,
-# 45.2.6.0): a general communication error, an error in the exchange, an answer that was not
-# encrypted, no answer from the clearing office, a timeout, „sonstiger Fehler“.
-UNKNOWN_TRANSFER = frozenset({610101200, 610101271, 610101274, 610101279, 610101283, 610101291})
-# The server answered with an error in the transfer or the data header: it refused the data.
-SERVER_REFUSED = frozenset({610101210, 610101292})
-# The other transfer codes (no connection, the proxy, the setup) and the certificate's
-# (ERIC_CRYPT_*) stop before anything leaves.
-_TRANSFER = range(610101000, 610102000)
-_CRYPT = range(610201000, 610202000)
+# The outcome of a send that ERiC answered with an error code at its process stage (the call
+# of EricBearbeiteVorgang) is `unknown` unless the code is on one of these two lists: a code
+# that certainly stops before any data leaves the machine (eric_fehlercodes.h, 45.2.6.0; a
+# code that can also come while reading the server's reply, such as the decryption key's, is
+# not listed). Review of 15 Dec 2026: the default is „nothing known“, never „nothing sent“.
+#
+# `failed`: the certificate, the PIN, the signature or the connection, before the transfer.
+FAILED_BEFORE_SENDING = frozenset(
+    {
+        610201106,  # ERIC_CRYPT_E_PIN_WRONG
+        610201107,  # ERIC_CRYPT_E_PIN_LOCKED
+        610201111,  # ERIC_CRYPT_E_P12_READ
+        610201112,  # ERIC_CRYPT_E_P12_DECODE
+        610201113,  # ERIC_CRYPT_E_P12_SIG_KEY
+        610201221,  # ERIC_CRYPT_E_P12_NO_SIG_CERT
+        610201117,  # ERIC_CRYPT_E_XML_PARSE
+        610201118,  # ERIC_CRYPT_E_XML_SIG_ADD
+        610201119,  # ERIC_CRYPT_E_XML_SIG_TAG
+        610201120,  # ERIC_CRYPT_E_XML_SIG_SIGN
+        610101276,  # ERIC_TRANSFER_ERR_PROXYCONNECT
+        610101278,  # ERIC_TRANSFER_ERR_CONNECTSERVER
+        610101280,  # ERIC_TRANSFER_ERR_PROXYAUTH
+        610101282,  # ERIC_TRANSFER_ERR_SEND_INIT
+        610101284,  # ERIC_TRANSFER_ERR_PROXYPORT_INVALID
+    }
+)
+# `rejected`: the server answered with an error, or ERiC refused the data before sending (the
+# plausibility check, a real case or test mark not allowed, the reader's formal checks).
+REJECTED = frozenset(
+    {
+        610101210,  # ERIC_TRANSFER_ERR_XML_THEADER (the server's answer)
+        610101292,  # ERIC_TRANSFER_ERR_XML_NHEADER (the server's answer)
+        610001002,  # ERIC_GLOBAL_PRUEF_FEHLER
+        610001019,  # ERIC_GLOBAL_ECHTFALL_NICHT_ERLAUBT
+        610001025,  # ERIC_GLOBAL_TESTMERKER_UNGUELTIG
+        610301005,  # ERIC_IO_DATEI_INKORREKT
+        610301006,  # ERIC_IO_PARSE_FEHLER
+        610301007,  # ERIC_IO_NDS_GENERIERUNG_FEHLGESCHLAGEN
+        610301014,  # ERIC_IO_STEUERZEICHEN_IM_NDS
+        610301104,  # ERIC_IO_FALSCHES_VERFAHREN
+        610301105,  # ERIC_IO_READER_MEHRFACHE_STEUERFAELLE
+        610301106,  # ERIC_IO_READER_UNERWARTETE_ELEMENTE
+        610301107,  # ERIC_IO_READER_FORMALE_FEHLER
+        610301108,  # ERIC_IO_READER_FALSCHES_ENCODING
+        610301109,  # ERIC_IO_READER_MEHRFACHE_NUTZDATEN_ELEMENTE
+        610301110,  # ERIC_IO_READER_MEHRFACHE_NUTZDATENBLOCK_ELEMENTE
+        610301111,  # ERIC_IO_UNBEKANNTE_DATENART
+        610301114,  # ERIC_IO_READER_UNTERSACHBEREICH_UNGUELTIG
+        610301115,  # ERIC_IO_READER_ZU_VIELE_NUTZDATENBLOCK_ELEMENTE
+        610301150,  # ERIC_IO_READER_STEUERZEICHEN_IM_TRANSFERHEADER
+        610301151,  # ERIC_IO_READER_STEUERZEICHEN_IM_NUTZDATENHEADER
+        610301152,  # ERIC_IO_READER_STEUERZEICHEN_IN_DEN_NUTZDATEN
+        610301200,  # ERIC_IO_READER_SCHEMA_VALIDIERUNGSFEHLER
+        610301201,  # ERIC_IO_READER_UNBEKANNTE_XML_ENTITY
+        610301202,  # ERIC_IO_TESTHERSTELLERID_GESPERRT
+        610301400,  # ERIC_IO_UNGUELTIGE_UTF8_SEQUENZ
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -200,11 +249,11 @@ def outcome_of(purpose: str, answer: dict | None) -> tuple[str, int | None]:
             return "unknown", None
         return "ok", code
     if sends:
-        if code in UNKNOWN_TRANSFER:
-            return "unknown", None
-        if code in SERVER_REFUSED:
-            return "rejected", code
-        if answer.get("stage") != "process" or code in _TRANSFER or code in _CRYPT:
+        if answer.get("stage") != "process":
+            return "failed", code  # the runner stopped before ERiC's process call
+        if code in FAILED_BEFORE_SENDING:
             return "failed", code
-        return "rejected", code
+        if code in REJECTED:
+            return "rejected", code
+        return "unknown", None  # the default: whether it arrived is not known
     return ("rejected" if answer.get("stage") == "process" else "failed"), code
