@@ -988,7 +988,7 @@ class ElsterConfirmed(Schema):
     tax_year: int
     role: ConfirmationRole
     xml_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
-    waiver_key: WaiverKey | None = None
+    waiver_key: AnyWaiverKey | None = None
 
 
 ElsterNotice = Literal["data_protection", "os_data", "log_files"]
@@ -1005,6 +1005,23 @@ class ElsterLiveChanged(Schema):
     """workspace.elster_live_changed (D689): the switch „Echte Abgabe erlauben“."""
 
     enabled: bool
+
+
+class ElsterSenderChanged(Schema):
+    """workspace.elster_sender_changed (Q-O433 (a), migration 0081): Person A, the owner who
+    sends; None: back to the default (the owner whose certificate is stored)."""
+
+    owner_id: UUID | None = None
+
+
+class ElsterIdentityRecorded(Schema):
+    """elster.identity_recorded (D692; entity = the new filer_identity row): which subject,
+    whose, typed or fetched, and the row it supersedes. Never a value."""
+
+    subject: IdentitySubject
+    subject_id: UUID | None = None
+    source: Literal["typed", "elster_stammdaten"]
+    supersedes_id: UUID | None = None
 
 
 # --- What the builder reads (step 2, §15; rules/tax/elster/builder.py) -------------------

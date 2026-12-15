@@ -528,6 +528,8 @@ const EVENT_TYPE_DE: Record<EventType, string> = {
   "elster.waived": "Auf eine Angabe verzichtet",
   "workspace.elster_notices_seen": "ELSTER-Hinweise gelesen",
   "workspace.elster_live_changed": "Echte Abgabe erlaubt oder gesperrt",
+  "workspace.elster_sender_changed": "Absender der Steuererklärung gewählt",
+  "elster.identity_recorded": "Angaben zur Person für ELSTER gespeichert",
 };
 const EVENT_TYPE_EN: Record<EventType, string> = {
   "owner.created": "Owner created",
@@ -697,6 +699,8 @@ const EVENT_TYPE_EN: Record<EventType, string> = {
   "elster.waived": "A claim given up",
   "workspace.elster_notices_seen": "ELSTER notices read",
   "workspace.elster_live_changed": "Real filing allowed or blocked",
+  "workspace.elster_sender_changed": "Sender of the tax return chosen",
+  "elster.identity_recorded": "Personal details for ELSTER saved",
 };
 export const EVENT_TYPE: Record<EventType, string> = localized(EVENT_TYPE_DE, EVENT_TYPE_EN);
 

@@ -99,6 +99,8 @@ workspace = Table(
     _text("ai_provider", server_default=text("'anthropic'::text")),
     # 0077 (phase 12 D689): „Echte Abgabe erlauben“
     Column("elster_live", Boolean, nullable=False, server_default=text("false")),
+    # 0081 (phase 12 Q-O433 (a)): Person A, the owner who sends; NULL: not chosen yet
+    _uuid("elster_sender_owner_id", nullable=True),
 )
 
 app_user = Table(
@@ -1572,6 +1574,8 @@ elster_transmission = Table(
         ),
         nullable=False,
     ),
+    # 0081 (§10 (1)): the preview PDF of a finished validation (a document_file)
+    Column("preview_file_sha256", LargeBinary, nullable=True),
 )
 # D694, D697, D700: confirmations of one XML and the claims given up; append-only.
 elster_confirmation = Table(

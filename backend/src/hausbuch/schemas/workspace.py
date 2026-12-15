@@ -30,6 +30,9 @@ class Workspace(Schema):
     # Phase 12 D689 (migration 0077): „Echte Abgabe erlauben“, changed only with its own
     # workspace.elster_live_changed event; off by default.
     elster_live: bool = False
+    # Phase 12 Q-O433 (a) (migration 0081): Person A of the joint return, the owner who sends;
+    # None: not chosen (the owner whose certificate is stored, else the first by name).
+    elster_sender_owner_id: UUID | None = None
 
 
 class AppUser(Record):

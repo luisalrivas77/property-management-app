@@ -66,8 +66,10 @@ from .common import (
 from .elster import (
     ElsterCertificateChanged,
     ElsterConfirmed,
+    ElsterIdentityRecorded,
     ElsterLiveChanged,
     ElsterNoticesSeen,
+    ElsterSenderChanged,
     ElsterTransmitted,
 )
 from .enums import (
@@ -1857,6 +1859,8 @@ class EventType(StrEnum):
     ELSTER_WAIVED = "elster.waived"
     WORKSPACE_ELSTER_NOTICES_SEEN = "workspace.elster_notices_seen"  # D699
     WORKSPACE_ELSTER_LIVE_CHANGED = "workspace.elster_live_changed"  # D689
+    WORKSPACE_ELSTER_SENDER_CHANGED = "workspace.elster_sender_changed"  # Q-O433 (a), 0081
+    ELSTER_IDENTITY_RECORDED = "elster.identity_recorded"  # D692, step 3
 
 
 E = EventType
@@ -2258,6 +2262,12 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
     ),
     E.WORKSPACE_ELSTER_LIVE_CHANGED: EventSpec(
         ElsterLiveChanged, "forbidden", "Real filing through ELSTER allowed or not"
+    ),
+    E.WORKSPACE_ELSTER_SENDER_CHANGED: EventSpec(
+        ElsterSenderChanged, "forbidden", "The owner who sends the joint return chosen"
+    ),
+    E.ELSTER_IDENTITY_RECORDED: EventSpec(
+        ElsterIdentityRecorded, "forbidden", "Identity data for the return recorded, encrypted"
     ),
 }
 del E
