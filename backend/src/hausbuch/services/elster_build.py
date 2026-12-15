@@ -3,6 +3,9 @@ owner's Anlage N draft, every property's Anlage V draft, the year's return_input
 yearly answers and the decrypted identities (`filer_identity`, D692), read once into
 `ElsterBuildInputs` for the pure builder. Nothing is written.
 
+Person A is the owner who sends (Q-O433 (a), `person_a`): the owner chosen in Einstellungen ›
+ELSTER, else the one whose certificate is stored, else the first by name; B is the other.
+
 The drafts are the ones the tax pages compute (services.return_inputs.anlage_n_draft,
 services.tax.anlage_v_draft), from one read of the owners' facts. An owner without pay
 has no Anlage N: „Kein Arbeitslohn“ (D195) says so, while no pay source at all
@@ -25,7 +28,9 @@ from uuid import UUID
 
 from sqlalchemy import Connection, select
 
+from hausbuch.db.tables import elster_certificate as certificate_table
 from hausbuch.db.tables import filer_identity as identity_table
+from hausbuch.db.tables import workspace as workspace_table
 from hausbuch.rules.errors import (
     ANLAGE_N_NO_PAY,
     ANLAGE_N_NO_PAY_DECLARED,
@@ -123,6 +128,26 @@ def current_identities(
             continue  # a row that no longer fits the schema is missing: a gap, never a guess
         out[(r.subject, subject_id)] = (r.id, identity)
     return out
+
+
+def person_a(conn: Connection, owners: list | None = None) -> UUID | None:
+    """Person A of the joint return (Q-O433 (a)): the owner chosen in Einstellungen › ELSTER
+    (`workspace.elster_sender_owner_id`), else the first owner by name whose certificate is
+    stored, else the first owner by name (step 2's order). None: no owner."""
+    owners = list_owners(conn) if owners is None else owners
+    ids = [o.id for o in owners]
+    chosen = conn.execute(select(workspace_table.c.elster_sender_owner_id)).scalar_one_or_none()
+    if chosen in ids:
+        return chosen
+    stored = set(conn.execute(select(certificate_table.c.owner_id)).scalars())
+    return next((i for i in ids if i in stored), ids[0] if ids else None)
+
+
+def ordered_owners(conn: Connection) -> list:
+    """The owners as the return places them: Person A first, then the others by name."""
+    owners = list_owners(conn)
+    first = person_a(conn, owners)
+    return sorted(owners, key=lambda o: o.id != first)  # stable: the rest stay by name
 
 
 def _year_facts(rows: list[ReturnInputFact], tax_year: int) -> list[ReturnInputFact]:
@@ -245,7 +270,7 @@ def build_inputs(
     state = state_of(household_identity.tax_office)
     all_facts = owner_facts(conn, tax_year)
     owners = []
-    for place, owner in zip(("A", "B"), list_owners(conn)[:2], strict=False):
+    for place, owner in zip(("A", "B"), ordered_owners(conn)[:2], strict=False):
         try:
             draft = anlage_n_draft(conn, owner.id, tax_year=tax_year, facts=all_facts)
             pay = draft.gross_source or "none"

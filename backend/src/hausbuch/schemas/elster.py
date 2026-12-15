@@ -22,7 +22,7 @@ from enum import StrEnum
 from typing import Annotated, Literal, Self, get_args
 from uuid import UUID
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 
 from .common import Money, NonNegativeMoney, Schema, TaxYear
 from .employment import AnlageNDraft, ReturnInputFact
@@ -1251,3 +1251,162 @@ class ElsterCheckInputs(Schema):
     other_owner_confirmed: bool
     already_sent: bool
     outcome_unknown: bool
+
+
+# --- The API of step 3 (§12): what the routes take and give --------------------------------
+# No model here carries the certificate, a PIN (only the send's body, as a SecretStr), the
+# Hersteller-ID or an unmasked identification number, tax number or IBAN.
+
+SHA256_HEX = r"^[0-9a-f]{64}$"
+YearSendStatus = Literal["filed", "outcome_unknown", "not_filed"]
+
+
+class ElsterFormYear(Schema):
+    tax_year: TaxYear
+    status: Literal["provisional", "final"]
+
+
+class ElsterCertificateState(ElsterCertificateInfo):
+    """A stored certificate as Einstellungen › ELSTER shows it; `readable` false after a
+    rotation of the session key (upload it again, §4)."""
+
+    readable: bool
+    expired: bool
+
+
+class ElsterStatus(Schema):
+    """GET /elster/status (§12)."""
+
+    available: bool  # ERiC is installed on this machine
+    eric_version: str | None = None
+    library_beta: bool
+    form_years: list[ElsterFormYear]
+    certificates: list[ElsterCertificateState]
+    sender_owner_id: UUID | None = None  # the stored choice (Q-O433 (a)); None: the default
+    person_a: UUID | None = None  # who sends now: the choice, or the default
+    notices_seen: list[ElsterNotice]  # by the member asking
+    notices: list[ElsterNotice]  # every notice to see before first use (D699)
+    live: bool
+    test_send_offered: bool  # §10: while `elster_live` is off (and in Einstellungen)
+    call_in_flight: bool
+
+
+class ElsterLivePut(Schema):
+    enabled: bool
+
+
+class ElsterSenderPut(Schema):
+    owner_id: UUID | None = None
+
+
+class ElsterNoticesBody(Schema):
+    notices: list[ElsterNotice] = Field(min_length=1)
+
+
+class ElsterIdentityPut(Schema):
+    """PUT /elster/identity/{subject}: the subject's values, written whole (a new row that
+    supersedes the current one). `subject_id`: the owner, or the child's or supported person's
+    return_input row; none for the household."""
+
+    subject_id: UUID | None = None
+    values: dict[str, str | None]
+
+
+class ElsterPreviewField(Schema):
+    """One field that will be sent (§10 (2)): where it goes on the form, its value as sent
+    (an identification number, a tax number or an IBAN masked to its last three characters)
+    and what it came from („Woher?“)."""
+
+    form: ElsterForm
+    line: int | None = None
+    feldkennung: str
+    key: str
+    part: FieldPart = "value"
+    row_field: str | None = None
+    person: Literal["A", "B"] | None = None
+    instance: int | None = None
+    row: int | None = None
+    value: ElsterScalar
+    edaten: bool = False  # the tax office takes it from the reported data (D693)
+    send_edaten: bool = False
+    sources: list[ElsterSourceRef]
+
+
+class ElsterValidation(Schema):
+    """The newest validation of the current XML: ERiC's outcome and messages, and whether its
+    preview PDF is kept."""
+
+    transmission_id: UUID
+    outcome: TransmissionOutcome
+    eric_code: int | None = None
+    messages: list[ElsterMessage] = Field(default_factory=list)
+    preview_pdf: bool
+    recorded_at: datetime
+
+
+class ElsterReturnView(Schema):
+    """GET /tax/{year}/elster/return (§12): the fields by form with their sources, the
+    blockers and warnings of a real send, the hash, the confirmations since the last send
+    began, and the year's state."""
+
+    tax_year: TaxYear
+    status: YearSendStatus
+    xml_sha256: str | None = Field(default=None, pattern=SHA256_HEX)
+    person_a: UUID | None = None
+    fields: list[ElsterPreviewField]
+    blockers: list[ElsterIssue]
+    warnings: list[ElsterIssue]
+    test_blockers: list[ElsterIssue]  # what stops a test send
+    confirmations: list[ElsterConfirmation]
+    sender_confirmed: bool
+    other_owner_confirmed: bool
+    validation: ElsterValidation | None = None
+    filed: ElsterTransmission | None = None  # the send that went through (or was answered so)
+    unknown: ElsterTransmission | None = None  # the row an answer would follow
+    call_in_flight: bool
+    test_send_offered: bool
+
+
+class ElsterConfirmBody(Schema):
+    xml_sha256: str = Field(pattern=SHA256_HEX)
+    role: Literal["sender", "other_owner"]
+    note: str | None = Field(default=None, max_length=500)
+
+
+class ElsterWaiveBody(Schema):
+    key: AnyWaiverKey
+
+
+class ElsterResolveBody(Schema):
+    arrived: bool
+
+
+class ElsterSendResult(Schema):
+    """What one send did: its finished row's outcome (unknown: look in Mein ELSTER, §10 (5))."""
+
+    transmission_id: UUID  # the finished row
+    outcome: TransmissionOutcome
+    test_mark: bool
+    eric_code: int | None = None
+    transfer_ticket: str | None = None
+    messages: list[ElsterMessage] = Field(default_factory=list)
+    xml_document_id: UUID | None = None
+    receipt_document_id: UUID | None = None
+    answer_document_id: UUID | None = None
+
+
+class ElsterSendBody(Schema):
+    """POST /tax/{year}/elster/send (§10 (4)): the hash of the previewed XML, the
+    certificate's PIN for this one call (never stored, logged or echoed, D691) and whether
+    it is a test send."""
+
+    xml_sha256: str = Field(pattern=SHA256_HEX)
+    pin: SecretStr
+    test: bool = False
+
+    @field_validator("pin")
+    @classmethod
+    def _pin(cls, value: SecretStr) -> SecretStr:
+        if not 1 <= len(value.get_secret_value()) <= 128:
+            raise ValueError("the PIN has 1 to 128 characters")
+        return value

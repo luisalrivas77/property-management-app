@@ -65,6 +65,7 @@ from hausbuch.schemas.holdings import CryptoAccount, CryptoCoin, CryptoHoldings,
 from hausbuch.schemas.household import (
     AssetKind,
     AssetMovement,
+    MovementKind,
     MovementStatus,
     PricePoint,
     TransferLink,
@@ -205,6 +206,36 @@ def _book(ledger: _Ledger, on: date) -> lot_rules.LotBook:
     lotted = [mv for mv in ledger.movements if not ledger.assets[mv.asset_id].spam]
     twins = {a.id: a.priced_as for a in ledger.assets.values() if a.priced_as is not None}
     return lot_rules.book(lotted, ledger.links, ledger.prices, on, priced_as=twins)
+
+
+def year_crypto_events(
+    conn: Connection, tax_year: int
+) -> tuple[list[tuple[date, date]], list[date]]:
+    """Phase 12 §9 (the check before sending): the year's coin disposals as (the day the lot
+    taken was bought, the Berlin day of the disposal), one pair per lot a `disposal` took (units
+    no lot covered count as bought that day: an unknown history never passes as tax-free), and
+    the Berlin days of the year's staking rewards and airdrops. Read from the lot book at the
+    year's end, once; spam is no coin."""
+    ledger = _ledger(conn)
+    if not ledger.movements:
+        return [], []
+    book = _book(ledger, date(tax_year, 12, 31))
+    acquired = {lot.id: lot.acquired_on for lot in book.lots}
+    disposals: list[tuple[date, date]] = []
+    rewards: list[date] = []
+    for mv in ledger.movements:
+        if ledger.assets[mv.asset_id].spam:
+            continue
+        day = berlin_day(mv.occurred_at)
+        if day.year != tax_year:
+            continue
+        if mv.kind is MovementKind.DISPOSAL:
+            disposals += [(acquired[u.lot_id], day) for u in book.uses.get(mv.id, [])]
+            if book.unfilled.get(mv.id):
+                disposals.append((day, day))
+        elif mv.kind in (MovementKind.STAKING_REWARD, MovementKind.AIRDROP):
+            rewards.append(day)
+    return disposals, rewards
 
 
 def _through(ledger: _Ledger, on: date) -> list[AssetMovement]:
