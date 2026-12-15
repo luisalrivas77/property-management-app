@@ -369,11 +369,12 @@ def _blocks(
             amount=c.telecom,
             input_id=row.id,
             bills_year=row.value.bills_year,
-            share=rs.telecom_share,
+            share=part.share,
             share_amount=part.share_amount,
             months=row.value.months,
-            cap_monthly=rs.telecom_cap_monthly,
+            cap_monthly=None if part.custom_share else rs.telecom_cap_monthly,
             cap=part.cap,
+            custom_share=part.custom_share,
             employer_reimbursed=row.value.employer_reimbursed,
         )
     if dues.rows:

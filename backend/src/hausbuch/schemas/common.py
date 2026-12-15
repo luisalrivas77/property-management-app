@@ -90,6 +90,10 @@ PositiveMoney = Annotated[
 Rate = Annotated[
     Decimal, Field(ge=0, lt=1, max_digits=7, decimal_places=6), _STRING_ONLY, _string_schema(6)
 ]
+# numeric(7,6): a share from 0 to 1 inclusive, 0.500000 = 50 %, 1.000000 = 100 %.
+Share = Annotated[
+    Decimal, Field(ge=0, le=1, max_digits=7, decimal_places=6), _STRING_ONLY, _string_schema(6)
+]
 # numeric(5,4): marginal income tax rate incl. Soli/church tax, 0.4431 = 44.31 %.
 TaxRate = Annotated[
     Decimal, Field(ge=0, lt=1, max_digits=5, decimal_places=4), _STRING_ONLY, _string_schema(4)

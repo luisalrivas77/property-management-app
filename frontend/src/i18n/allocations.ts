@@ -112,6 +112,11 @@ export const allocationsText = defineMessages({
     blocker: (date: string, amount: string, why: string) => `Zahlung vom ${date} über ${amount}: ${why}`,
     openPayment: "Zahlung öffnen",
     more: (count: number) => (count === 1 ? "Und 1 weitere." : `Und ${count} weitere.`),
+    markDeductible: "Für die Steuer vormerken",
+    markingDeductible: "Wird vorgemerkt …",
+    markDeductibleHint: "Legt die Zahlung als Vorschlag unter Steuern › Absetzbares an (für Beruf oder Immobilie).",
+    markDeductibleDone: "Unter Steuern › Absetzbares vorgemerkt.",
+    openDeductible: "Vorschlag öffnen",
   },
   en: {
     categoryMissing: "Please choose a category.",
@@ -219,5 +224,10 @@ export const allocationsText = defineMessages({
     blocker: (date: string, amount: string, why: string) => `Payment of ${date} for ${amount}: ${why}`,
     openPayment: "Open payment",
     more: (count: number) => (count === 1 ? "And 1 more." : `And ${count} more.`),
+    markDeductible: "Mark as tax-deductible",
+    markingDeductible: "Marking …",
+    markDeductibleHint: "Adds this payment as a proposal under Tax › Deductible costs (for work or a property).",
+    markDeductibleDone: "Added under Tax › Deductible costs.",
+    openDeductible: "Open proposal",
   },
 });

@@ -63,7 +63,7 @@ from hausbuch.schemas.deductions import (
 )
 from hausbuch.schemas.enums import AccountPurpose
 
-from .matchers import _only_owner, _skipped, candidate_key, model_lines, prefill
+from .matchers import OWNED_ELSEWHERE, _only_owner, _skipped, candidate_key, model_lines, prefill
 
 FLAG_BATCH = 50  # lines per request (§6.2)
 REASON_MAX = 200  # characters of the model's reason kept
@@ -315,6 +315,80 @@ def model_found(
                 deduction_key=kind.key,
                 tax_year=tax_year,
                 found_by="model",
+                transaction_id=tx,
+                allocation_id=first.allocation_id,
+                allocation_ids=[x.allocation_id for x in parts],
+                transaction_ids=[x.transaction_id for x in parts],
+                owner_id=_only_owner(parts) if kind.scope == "owner" else None,
+                property_id=props[0] if len(props) == 1 else None,
+                payee=first.payee,
+                paid=cents(paid),
+                first_date=first.booking_date,
+                reason=dict(row.reason),
+                value=None
+                if kind.target.action is not None
+                else prefill(kind, parts, row.candidate_key, paid),
+                document_ids=sorted({x.document_id for x in parts if x.document_id}, key=str),
+            )
+        )
+    return sorted(out, key=lambda f: (f.first_date, str(f.key)))
+
+
+def manual_found(
+    tax_year: int,
+    catalogue: DeductionCatalogue,
+    lines: Sequence[FinderLine],
+    found: Sequence[Found],
+    stored: dict[UUID, DeductionCandidate],
+) -> list[Found]:
+    """Private debits a person manually marked as deductible (`found_by == 'rule'` with
+    `reason['code'] == 'deduction.manual'`), rebuilt from their current allocations even when
+    they would be skipped by the automatic floor or category rules."""
+    taken = {t for f in found for t in f.transaction_ids}
+    taken |= {f.transaction_id for f in found if f.transaction_id is not None}
+    members: dict[UUID, list[FinderLine]] = {}
+    for x in lines:
+        if (
+            x.booking_date.year == tax_year
+            and x.account_purpose is AccountPurpose.PRIVATE
+            and x.amount < 0
+            and x.category not in catalogue.never_codes
+            and x.category not in OWNED_ELSEWHERE
+        ):
+            members.setdefault(x.transaction_id, []).append(x)
+    kinds = {k.key: k for k in catalogue.kinds}
+    rows = sorted(
+        (
+            r
+            for r in stored.values()
+            if r.found_by == "rule"
+            and r.reason.get("code") == "deduction.manual"
+            and r.transaction_id is not None
+            and r.tax_year == tax_year
+        ),
+        key=lambda r: (r.recorded_at, str(r.id)),
+        reverse=True,
+    )
+    out: list[Found] = []
+    for row in rows:
+        tx = row.transaction_id
+        kind = kinds.get(row.deduction_key)
+        parts = members.get(tx) if tx is not None else None
+        if tx is None or tx in taken or kind is None or not parts:
+            continue
+        taken.add(tx)
+        parts = sorted(parts, key=lambda x: str(x.allocation_id))
+        paid = -sum((x.amount for x in parts), ZERO)
+        if paid <= 0:
+            continue
+        first = parts[0]
+        props = sorted({x.property_id for x in parts if x.property_id}, key=str)
+        out.append(
+            Found(
+                key=row.candidate_key,
+                deduction_key=kind.key,
+                tax_year=tax_year,
+                found_by="rule",
                 transaction_id=tx,
                 allocation_id=first.allocation_id,
                 allocation_ids=[x.allocation_id for x in parts],

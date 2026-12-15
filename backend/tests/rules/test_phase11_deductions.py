@@ -240,3 +240,161 @@ def test_every_fixture_names_its_cases_once():
     for name in ("deduction_catalogue", "deduction_matchers", "deduction_decide"):
         names = [c["name"] for c in raw(name)["cases"]]
         assert len(names) == len(set(names)), name
+
+
+def test_cloud_and_small_software_match_work_equipment_with_property_target():
+    """Cloud hosting (hh_cloud) and low-cost software/domains (hh_software >= 1 €) match
+    work_equipment and allow switching to a rental property (Anlage V), while other categories
+    still respect the 10 € floor."""
+    from datetime import date
+
+    from hausbuch.rules.tax.deductions.matchers import FinderLine
+    from hausbuch.schemas.allocation import AllocationCategory
+    from hausbuch.schemas.enums import AccountPurpose
+
+    catalogue = registry.deductions(TAX_YEAR)
+    lines = [
+        FinderLine(
+            allocation_id=ident("alloc-cloud"),
+            transaction_id=ident("tx-cloud"),
+            account_purpose=AccountPurpose.PRIVATE,
+            owner_ids=[ident("A")],
+            booking_date=date(TAX_YEAR, 4, 1),
+            amount=Decimal("-6.50"),
+            category=AllocationCategory.HH_CLOUD,
+            payee="Scaleway SAS",
+        ),
+        FinderLine(
+            allocation_id=ident("alloc-soft"),
+            transaction_id=ident("tx-soft"),
+            account_purpose=AccountPurpose.PRIVATE,
+            owner_ids=[ident("A")],
+            booking_date=date(TAX_YEAR, 4, 2),
+            amount=Decimal("-4.99"),
+            category=AllocationCategory.HH_SOFTWARE,
+            payee="Anthropic Claude",
+        ),
+        FinderLine(
+            allocation_id=ident("alloc-tiny-edu"),
+            transaction_id=ident("tx-tiny-edu"),
+            account_purpose=AccountPurpose.PRIVATE,
+            owner_ids=[ident("A")],
+            booking_date=date(TAX_YEAR, 4, 3),
+            amount=Decimal("-5.00"),
+            category=AllocationCategory.HH_WORK_EDUCATION,
+            payee="Tiny Book",
+        ),
+    ]
+    found = find(TAX_YEAR, catalogue, lines)
+    assert [(f.deduction_key, f.payee, f.paid) for f in found] == [
+        ("work_equipment", "Scaleway SAS", Decimal("6.50")),
+        ("work_equipment", "Anthropic Claude", Decimal("4.99")),
+    ]
+    facts = facts_of(World(owners=["A"], pay={"A": Decimal("60000.00")}))
+    cards = [decide(f, catalogue, facts) for f in found]
+    assert all(c.allow_property_target is True for c in cards)
+
+
+def test_telecom_custom_share_omits_monthly_cap_room_left():
+    """Telecom candidate with custom professional_share computes uncapped amount and omits
+    the 20 €/month cap room_left card."""
+    from datetime import date
+
+    from hausbuch.rules.tax.deductions.matchers import FinderLine
+    from hausbuch.schemas.allocation import AllocationCategory
+    from hausbuch.schemas.enums import AccountPurpose
+
+    catalogue = registry.deductions(TAX_YEAR)
+    line = FinderLine(
+        allocation_id=ident("alloc-tel"),
+        transaction_id=ident("tx-tel"),
+        account_purpose=AccountPurpose.PRIVATE,
+        owner_ids=[ident("A")],
+        booking_date=date(TAX_YEAR, 1, 15),
+        amount=Decimal("-600.00"),
+        category=AllocationCategory.HH_TELECOM,
+        payee="Telekom",
+    )
+    (found,) = find(TAX_YEAR, catalogue, [line])
+    facts = facts_of(World(owners=["A"], pay={"A": Decimal("60000.00")}))
+
+    flat_card = decide(found, catalogue, facts)
+    assert flat_card.amount == Decimal("20.00")
+    assert flat_card.room_left is not None
+
+    custom_found = found.model_copy(
+        update={
+            "value": {
+                **(found.value or {}),
+                "professional_share": {"numerator": 50, "denominator": 100},
+            }
+        }
+    )
+    custom_card = decide(custom_found, catalogue, facts)
+    assert custom_card.amount == Decimal("300.00")
+    assert custom_card.room_left is None
+
+
+def test_manual_found_excludes_never_codes_and_owned_elsewhere():
+    """Manual candidates must never count never_codes (e.g. groceries) or OWNED_ELSEWHERE
+    (e.g. donations, property costs) on split or re-categorised transactions."""
+    from datetime import UTC, date, datetime
+
+    from hausbuch.rules.tax.deductions.flag import manual_found
+    from hausbuch.rules.tax.deductions.matchers import FinderLine, candidate_key
+    from hausbuch.schemas.allocation import AllocationCategory
+    from hausbuch.schemas.deductions import DeductionCandidate
+    from hausbuch.schemas.enums import AccountPurpose
+
+    catalogue = registry.deductions(TAX_YEAR)
+    tx = ident("tx-split")
+    key = candidate_key(TAX_YEAR, "work_equipment", f"tx:{tx}")
+    stored = {
+        key: DeductionCandidate(
+            id=ident("cand-split"),
+            workspace_id=ident("ws-1"),
+            candidate_key=key,
+            tax_year=TAX_YEAR,
+            deduction_key="work_equipment",
+            transaction_id=tx,
+            allocation_id=ident("alloc-other"),
+            found_by="rule",
+            catalogue_version=catalogue.version,
+            reason={"code": "deduction.manual"},
+            status="open",
+            recorded_at=datetime(TAX_YEAR, 4, 1, tzinfo=UTC),
+        )
+    }
+    split_lines = [
+        FinderLine(
+            allocation_id=ident("alloc-other"),
+            transaction_id=tx,
+            account_purpose=AccountPurpose.PRIVATE,
+            owner_ids=[ident("A")],
+            booking_date=date(TAX_YEAR, 4, 1),
+            amount=Decimal("-40.00"),
+            category=AllocationCategory.HH_OTHER,
+            payee="Mixed Shop",
+        ),
+        FinderLine(
+            allocation_id=ident("alloc-groceries"),
+            transaction_id=tx,
+            account_purpose=AccountPurpose.PRIVATE,
+            owner_ids=[ident("A")],
+            booking_date=date(TAX_YEAR, 4, 1),
+            amount=Decimal("-60.00"),
+            category=AllocationCategory.HH_GROCERIES,
+            payee="Mixed Shop",
+        ),
+    ]
+    (found,) = manual_found(TAX_YEAR, catalogue, split_lines, [], stored)
+    assert found.paid == Decimal("40.00")
+    assert found.allocation_ids == [ident("alloc-other")]
+
+    # Re-categorised entirely to groceries or donation -> dropped cleanly
+    rebooked_groceries = [split_lines[1]]
+    assert manual_found(TAX_YEAR, catalogue, rebooked_groceries, [], stored) == []
+    rebooked_donation = [
+        split_lines[0].model_copy(update={"category": AllocationCategory.HH_DONATION})
+    ]
+    assert manual_found(TAX_YEAR, catalogue, rebooked_donation, [], stored) == []

@@ -87,9 +87,10 @@ from hausbuch.rules.tax.deductions.flag import (
     KeptFlag,
     due,
     flag_key,
+    manual_found,
     model_found,
 )
-from hausbuch.rules.tax.deductions.matchers import candidate_key, find
+from hausbuch.rules.tax.deductions.matchers import OWNED_ELSEWHERE, candidate_key, find
 from hausbuch.rules.tax.questionnaire import reminders
 from hausbuch.rules.tax.return_estimate import return_estimate
 from hausbuch.schemas.booked_inputs import BookedLine, BookedProposal
@@ -108,6 +109,7 @@ from hausbuch.schemas.deductions import (
     Found,
     HeldBackReason,
     LinkBody,
+    ManualCandidateBody,
     PreviewBody,
     ScanAnswer,
 )
@@ -391,6 +393,8 @@ def read_year(conn: Connection, tax_year: int, *, gde: Decimal | None = None) ->
     found = find(tax_year, catalogue, lines, facts.decided_lines())
     # Phase 11 step 3 (§6.2): the model's candidates, from their stored rows and lines.
     found += model_found(tax_year, catalogue, lines, found, facts.stored)
+    # Manually flagged private debits (`reason.code == "deduction.manual"`).
+    found += manual_found(tax_year, catalogue, lines, found, facts.stored)
     # Phase 11 step 2 (§6.3): the documents, joined to the lines that paid them (D679).
     documents = finder_documents(conn)
     if documents:
@@ -493,7 +497,9 @@ def _effect(year: Year, est: _Estimate, base: ReturnEstimate, card: CandidateCar
     row = proposal_row(found, kind, year.facts, value, found.owner_id)
     try:
         if isinstance(row, TaxInputFact):
-            if card.amount is None:
+            if card.amount is None or not any(
+                p.property_id == row.property_id for p in est.properties
+            ):
                 return None
             props = [
                 p.model_copy(update={"result": p.result - card.amount})
@@ -592,19 +598,43 @@ def preview_candidate(
     year = read_year(conn, tax_year)
     _open_card(year, key)
     found = year.by_key[key]
+    kind = year.catalogue.kind(found.deduction_key)
+    as_property = body.target == "tax_input" and kind.allow_property_target
     answered = set(body.value)
     if body.tax_year is not None and body.tax_year == found.tax_year:
         answered.add("tax_year")
-    update: dict = {"value": {**(found.value or {}), **body.value}}
-    if not found.ask_only:
-        asked = [n for n in found.ask_fields if n not in answered]
-        update["ask_fields"] = asked
-        if not asked:
-            update |= {"ask_code": None, "ask_params": {}}
-    if body.owner_id is not None:
-        update["owner_id"] = body.owner_id
-    if body.property_id is not None:
-        update["property_id"] = body.property_id
+    if as_property:
+        if (
+            found.property_id is not None
+            and body.property_id is not None
+            and body.property_id != found.property_id
+        ):
+            raise _stale("candidate belongs to another property")
+        rental_value: dict = {
+            "label": (found.payee or kind.label_de)[:120],
+            "amount": str(found.paid),
+            "cost_class": "software",
+            **body.value,
+        }
+        update: dict = {
+            "deduction_key": "rental_private_cost",
+            "value": rental_value,
+            "property_id": body.property_id if body.property_id is not None else found.property_id,
+            "ask_fields": [],
+            "ask_code": None,
+            "ask_params": {},
+        }
+    else:
+        update = {"value": {**(found.value or {}), **body.value}}
+        if not found.ask_only:
+            asked = [n for n in found.ask_fields if n not in answered]
+            update["ask_fields"] = asked
+            if not asked:
+                update |= {"ask_code": None, "ask_params": {}}
+        if body.owner_id is not None:
+            update["owner_id"] = body.owner_id
+        if body.property_id is not None:
+            update["property_id"] = body.property_id
     typed = found.model_copy(update=update)
     year.by_key[key] = typed
     est = _estimate_inputs(conn, year, today)
@@ -618,6 +648,8 @@ def preview_candidate(
     out: dict = {"sources": _sources(typed, {x.allocation_id: x for x in year.lines})}
     if card.state == "ready" and card.effect_code is None and base is not None:
         out["effect"] = _effect(year, est, base, card)
+    if as_property:
+        out |= {"deduction_key": found.deduction_key, "allow_property_target": True}
     return card.model_copy(update=out)
 
 
@@ -1082,7 +1114,9 @@ def check_from_candidate(
     kind = year.catalogue.kind(found.deduction_key)
     target = kind.target
     if isinstance(data, TaxInputCreate):
-        ok = target.table == "tax_input" and data.kind is TaxInputKind.PRIVATE_COST
+        ok = (target.table == "tax_input" or kind.allow_property_target) and (
+            data.kind is TaxInputKind.PRIVATE_COST
+        )
         ok = ok and (found.property_id is None or found.property_id == data.property_id)
     else:
         ok = target.table == "return_input" and data.kind == ReturnInputKind(target.kind)
@@ -1216,6 +1250,279 @@ def reopen_candidate(ctx: CommandContext, key: UUID) -> DeductionCandidate:
         catalogue_version=stored.catalogue_version,
         reason=dict(stored.reason),
         status="open",
+    )
+
+
+def undo_candidate(ctx: CommandContext, key: UUID) -> DeductionCandidate:
+    """POST /deduction-candidates/{key}/undo: withdraw the tax_input or return_input row
+    created when this candidate was confirmed (append-only, preserving history; for merged
+    other_insurance rows, remove only this candidate's item), and reopen the candidate in one
+    transaction. 409 deduction.candidate_stale when not currently confirmed."""
+    from .return_inputs import create_input
+    from .tax_inputs import create_tax_input
+
+    lock_workspace(ctx)
+    stored = _stored_one(ctx.conn, key)
+    if stored is None or stored.status != "confirmed":
+        raise _stale("only a confirmed deduction candidate can be undone")
+    history, _ = fact_history(ctx.conn)
+    successor = {sup: row for row, (sup, _) in history.items() if sup is not None}
+    if stored.tax_input_id is not None:
+        head_id = chain_head(successor, stored.tax_input_id)
+        t = tax_input_table.c
+        head = ctx.conn.execute(select(tax_input_table).where(t.id == head_id)).one_or_none()
+        if head is None or head.withdrawn:
+            raise _stale("the tax entry for this deduction was already withdrawn")
+        create_tax_input(
+            ctx,
+            head.property_id,
+            TaxInputCreate.model_validate(
+                {
+                    "property_id": head.property_id,
+                    "kind": head.kind,
+                    "tax_year": head.tax_year,
+                    "unit_id": head.unit_id,
+                    "loan_id": head.loan_id,
+                    "allocation_id": head.allocation_id,
+                    "document_id": head.document_id,
+                    "value": head.value,
+                    "supersedes_id": head.id,
+                    "withdrawn": True,
+                }
+            ),
+        )
+    elif stored.return_input_id is not None:
+        head_id = chain_head(successor, stored.return_input_id)
+        r = return_input_table.c
+        head = ctx.conn.execute(select(return_input_table).where(r.id == head_id)).one_or_none()
+        if head is None or head.withdrawn:
+            raise _stale("the tax entry for this deduction was already withdrawn")
+        if head.kind == ReturnInputKind.OTHER_INSURANCE.value and isinstance(head.value, dict):
+            raw_items = head.value.get("items") or []
+            if raw_items:
+                items = [i for i in raw_items if str(i.get("candidate_id") or "") != str(key)]
+                if len(items) == len(raw_items):
+                    raise _stale("this insurance item was already removed")
+                if items:
+                    new_total = sum((Decimal(str(i["amount"])) for i in items), start=ZERO)
+                    new_value = {**head.value, "amount": str(new_total), "items": items}
+                    new_doc_id = head.document_id
+                    if new_doc_id is not None:
+                        year = read_year(ctx.conn, head.tax_year)
+                        undone_found = year.by_key.get(key)
+                        undone_docs = set(undone_found.document_ids) if undone_found else set()
+                        if stored.document_id is not None:
+                            undone_docs.add(stored.document_id)
+                        if new_doc_id in undone_docs:
+                            new_doc_id = None
+                            for item in items:
+                                cid = item.get("candidate_id")
+                                if cid is None:
+                                    continue
+                                rem_found = year.by_key.get(UUID(str(cid)))
+                                rem_docs = (
+                                    [d for d in rem_found.document_ids if d not in undone_docs]
+                                    if rem_found
+                                    else []
+                                )
+                                if rem_docs:
+                                    new_doc_id = rem_docs[0]
+                                    break
+                    create_input(
+                        ctx,
+                        ReturnInputCreate.model_validate(
+                            {
+                                "owner_id": head.owner_id,
+                                "kind": head.kind,
+                                "tax_year": head.tax_year,
+                                "document_id": new_doc_id,
+                                "value": new_value,
+                                "supersedes_id": head.id,
+                                "withdrawn": False,
+                            }
+                        ),
+                    )
+                else:
+                    create_input(
+                        ctx,
+                        ReturnInputCreate.model_validate(
+                            {
+                                "owner_id": head.owner_id,
+                                "kind": head.kind,
+                                "tax_year": head.tax_year,
+                                "document_id": head.document_id,
+                                "value": head.value,
+                                "supersedes_id": head.id,
+                                "withdrawn": True,
+                            }
+                        ),
+                    )
+            elif head.id == stored.return_input_id:
+                create_input(
+                    ctx,
+                    ReturnInputCreate.model_validate(
+                        {
+                            "owner_id": head.owner_id,
+                            "kind": head.kind,
+                            "tax_year": head.tax_year,
+                            "document_id": head.document_id,
+                            "value": head.value,
+                            "supersedes_id": head.id,
+                            "withdrawn": True,
+                        }
+                    ),
+                )
+            else:
+                raise _stale("the insurance entry was edited by hand; edit or remove it directly")
+        else:
+            create_input(
+                ctx,
+                ReturnInputCreate.model_validate(
+                    {
+                        "owner_id": head.owner_id,
+                        "kind": head.kind,
+                        "tax_year": head.tax_year,
+                        "document_id": head.document_id,
+                        "value": head.value,
+                        "supersedes_id": head.id,
+                        "withdrawn": True,
+                    }
+                ),
+            )
+    return _record(
+        ctx,
+        key=key,
+        tax_year=stored.tax_year,
+        deduction_key=stored.deduction_key,
+        subject=_subject(stored),
+        found_by=stored.found_by,
+        catalogue_version=stored.catalogue_version,
+        reason=dict(stored.reason),
+        status="open",
+    )
+
+
+def create_manual_candidate(ctx: CommandContext, body: ManualCandidateBody) -> CandidateCard:
+    """POST /deduction-candidates/manual: manually mark a private bank/card debit as a
+    deduction candidate so it appears in Absetzbares finden even when automatic matchers and
+    AI flagging skipped it."""
+    lock_workspace(ctx)
+    tx_row = ctx.conn.execute(
+        select(
+            transaction_table.c.id,
+            transaction_table.c.booking_date,
+            transaction_table.c.amount,
+            account_table.c.purpose,
+        )
+        .join(account_table, account_table.c.id == transaction_table.c.account_id)
+        .where(transaction_table.c.id == body.transaction_id)
+    ).one_or_none()
+    if tx_row is None:
+        raise NotFoundError("transaction", body.transaction_id)
+    if tx_row.purpose != AccountPurpose.PRIVATE.value or tx_row.amount >= 0:
+        raise _stale("only private account debits can be marked as deductible here")
+    tax_year = tx_row.booking_date.year
+    try:
+        year = read_year(ctx.conn, tax_year)
+    except RuleError:
+        raise _stale(f"no deduction catalogue for {tax_year}") from None
+    if body.deduction_key not in ("work_equipment", "rental_private_cost") or not any(
+        k.key == body.deduction_key for k in year.catalogue.kinds
+    ):
+        raise _stale(f"unsupported deduction kind: {body.deduction_key}")
+    # Guard against live stored decisions (even if re-booked out of year.found) and grouped
+    # dismissals so manual marking can never overwrite/shadow a live decision or reopen a group.
+    lines = {x.allocation_id: x for x in year.lines}
+    existing_found = next(
+        (
+            f
+            for f in year.found
+            if f.transaction_id == body.transaction_id or body.transaction_id in f.transaction_ids
+        ),
+        None,
+    )
+    if body.transaction_id in year.facts.decided_lines():
+        stored_tx = year.facts.line_row(body.transaction_id)
+        if (
+            stored_tx is not None
+            and stored_tx.status == "dismissed"
+            and existing_found is not None
+            and existing_found.group_key is None
+            and existing_found.key == stored_tx.candidate_key
+        ):
+            reopen_candidate(ctx, existing_found.key)
+            year = read_year(ctx.conn, tax_year)
+            reopened = year.card(existing_found.key)
+            assert reopened is not None
+            return reopened.model_copy(
+                update={
+                    "sources": _sources(
+                        year.by_key[existing_found.key],
+                        {x.allocation_id: x for x in year.lines},
+                    )
+                }
+            )
+        state_label = stored_tx.status if stored_tx is not None else "decided"
+        raise _stale(f"this payment already has a {state_label} deduction candidate")
+    if existing_found is not None:
+        card = year.card(existing_found.key)
+        assert card is not None
+        if card.state in OPEN_STATES:
+            return card.model_copy(update={"sources": _sources(existing_found, lines)})
+        if card.state == "dismissed":
+            if existing_found.group_key is not None:
+                raise _stale(
+                    "this payment belongs to a dismissed group; reopen it under Deductible costs"
+                )
+            reopen_candidate(ctx, card.key)
+            year = read_year(ctx.conn, tax_year)
+            reopened = year.card(existing_found.key)
+            assert reopened is not None
+            return reopened.model_copy(
+                update={
+                    "sources": _sources(
+                        year.by_key[existing_found.key], {x.allocation_id: x for x in year.lines}
+                    )
+                }
+            )
+        raise _stale(f"this payment already has a {card.state} deduction candidate")
+    allocs = [
+        x
+        for x in year.lines
+        if x.transaction_id == body.transaction_id
+        and x.amount < 0
+        and x.category not in year.catalogue.never_codes
+        and x.category not in OWNED_ELSEWHERE
+    ]
+    if not allocs:
+        raise _stale(
+            "this payment has no eligible confirmed debit allocation; change its category first"
+        )
+    first_alloc = sorted(allocs, key=lambda x: str(x.allocation_id))[0]
+    key = candidate_key(tax_year, body.deduction_key, f"tx:{body.transaction_id}")
+    _record(
+        ctx,
+        key=key,
+        tax_year=tax_year,
+        deduction_key=body.deduction_key,
+        subject={
+            "transaction_id": body.transaction_id,
+            "allocation_id": first_alloc.allocation_id,
+            "document_id": None,
+            "item_key": None,
+            "group_key": None,
+        },
+        found_by="rule",
+        catalogue_version=year.catalogue.version,
+        reason={"code": "deduction.manual"},
+        status="open",
+        event=EventType.DEDUCTION_FOUND,
+    )
+    year = read_year(ctx.conn, tax_year)
+    card = year.card(key)
+    assert card is not None
+    return card.model_copy(
+        update={"sources": _sources(year.by_key[key], {x.allocation_id: x for x in year.lines})}
     )
 
 
@@ -1437,6 +1744,7 @@ __all__ = [
     "apply_dismissals",
     "booked_dismissals",
     "check_from_candidate",
+    "create_manual_candidate",
     "deduction_overview",
     "dismiss_booked",
     "dismiss_candidate",
@@ -1445,4 +1753,5 @@ __all__ = [
     "record_confirmed",
     "reopen_candidate",
     "scan",
+    "undo_candidate",
 ]

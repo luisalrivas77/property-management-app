@@ -203,6 +203,7 @@ class DeductionKind(Schema):
     question_de: str | None = None
     question_en: str | None = None
     needs: list[str] = Field(default_factory=list)
+    allow_property_target: bool = False
     limits: DeductionLimits | None = None
     form: DeductionForm
     statement_words: list[StatementWord] = Field(default_factory=list)
@@ -452,6 +453,7 @@ class CandidateCard(Schema):
     needs: list[str] = Field(default_factory=list)  # the fields the form shows
     missing: list[str] = Field(default_factory=list)  # those of them still empty
     target: Literal["return_input", "tax_input", "rebook"]
+    allow_property_target: bool = False
     # The create body „Übernehmen“ posts (with from_candidate set); None for a rebook.
     proposal: dict[str, JsonValue] | None = None
     payee: str | None = None
@@ -577,6 +579,15 @@ class PreviewBody(Schema):
     owner_id: UUID | None = None
     property_id: UUID | None = None
     tax_year: TaxYear | None = None
+    target: Literal["return_input", "tax_input"] | None = None
+
+
+class ManualCandidateBody(Schema):
+    """POST /deduction-candidates/manual: a person manually marks a private bank/card debit as
+    a deduction candidate (when automatic matchers and AI flagging missed it)."""
+
+    transaction_id: UUID
+    deduction_key: Literal["work_equipment", "rental_private_cost"] = "work_equipment"
 
 
 class ScanAnswer(Schema):

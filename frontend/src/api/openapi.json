@@ -11660,6 +11660,86 @@
         }
       }
     },
+    "/api/deduction-candidates/{key}/undo": {
+      "post": {
+        "summary": "Deduction Undo",
+        "description": "Withdraw the tax_input or return_input row created from a confirmed candidate and\nreopen the candidate in one transaction. 409 deduction.candidate_stale otherwise.",
+        "operationId": "deduction_undo_api_deduction_candidates__key__undo_post",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionCandidate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/deduction-candidates/manual": {
+      "post": {
+        "summary": "Deduction Manual",
+        "description": "Manually mark a private bank or card debit as a deduction candidate so it appears in\nAbsetzbares finden even if automatic matchers and AI flagging missed it.",
+        "operationId": "deduction_manual_api_deduction_candidates_manual_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualCandidateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateCard"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tax/year-end": {
       "get": {
         "summary": "Tax Year End",
@@ -22424,6 +22504,11 @@
               "rebook"
             ],
             "title": "Target"
+          },
+          "allow_property_target": {
+            "type": "boolean",
+            "title": "Allow Property Target",
+            "default": false
           },
           "proposal": {
             "anyOf": [
@@ -44183,6 +44268,31 @@
         "title": "ManagementContractExtraction",
         "description": "Verwaltervertrag (contract / management_contract, D130): a Mietverwaltungsvertrag with\nthe household's letting manager, or the WEG's Verwaltervertrag. Proposes typing and\nlink:property; the fee is booked from the bank lines that pay it, never from here."
       },
+      "ManualCandidateBody": {
+        "properties": {
+          "transaction_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transaction Id"
+          },
+          "deduction_key": {
+            "type": "string",
+            "enum": [
+              "work_equipment",
+              "rental_private_cost"
+            ],
+            "title": "Deduction Key",
+            "default": "work_equipment"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "transaction_id"
+        ],
+        "title": "ManualCandidateBody",
+        "description": "POST /deduction-candidates/manual: a person manually marks a private bank/card debit as\na deduction candidate (when automatic matchers and AI flagging missed it)."
+      },
       "ManualDocumentFields": {
         "properties": {
           "amount_total": {
@@ -50985,6 +51095,21 @@
               }
             ],
             "title": "Tax Year"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "return_input",
+                  "tax_input"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
           }
         },
         "additionalProperties": false,
@@ -61702,14 +61827,33 @@
             "title": "Months"
           },
           "cap_monthly": {
-            "type": "string",
-            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Cap Monthly"
           },
           "cap": {
-            "type": "string",
-            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Cap"
+          },
+          "custom_share": {
+            "type": "boolean",
+            "title": "Custom Share",
+            "default": false
           },
           "employer_reimbursed": {
             "type": "string",
@@ -61726,12 +61870,10 @@
           "share",
           "share_amount",
           "months",
-          "cap_monthly",
-          "cap",
           "employer_reimbursed"
         ],
         "title": "TelecomComponent",
-        "description": "§5.5: min(bills × share, cap_monthly × months) − employer reimbursement, floored at 0."
+        "description": "§5.5: flat rule min(bills × 20 %, 20 € × months) − reimbursement, or custom share\nbills × share − reimbursement (no 20 € cap), floored at 0."
       },
       "TelecomFact": {
         "properties": {
@@ -61752,6 +61894,16 @@
             "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Employer Reimbursed",
             "default": "0"
+          },
+          "professional_share": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fraction"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,

@@ -53,7 +53,7 @@ export const FORM_FIELDS = {
   home_office: ["days_other_workplace", "days_no_other_workplace"],
   work_room: ["months", "room_m2", "home_m2", "rent_year", "running_costs_year", "room_only_costs_year", "prefer"],
   work_equipment: ["label", "item_class", "gross", "net", "bought_on", "professional_share", "useful_life_months", "disposed_on"],
-  telecom: ["bills_year", "months", "employer_reimbursed"],
+  telecom: ["bills_year", "months", "employer_reimbursed", "professional_share"],
   professional_association: ["name", "amount", "is_union"],
   training: ["label", "amount"],
   other_expense: ["expense_class", "label", "amount"],

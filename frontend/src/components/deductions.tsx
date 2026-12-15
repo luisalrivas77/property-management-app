@@ -384,8 +384,8 @@ function GroupCard({
 }
 
 /** „Übernommen“ and „Nicht absetzbar“ (folded): a dismissed or linked card comes back with
- * „Zurückholen“ (POST …/reopen). A confirmed card ends with its fact (withdrawing it in Eure
- * Angaben opens it again), so it has no button here. */
+ * „Zurückholen“ (POST …/reopen), and a confirmed card can be reversed in one click with
+ * „Rückgängig machen“ (POST …/undo), withdrawing its created tax entry and reopening it. */
 function DecidedCard({ title, icon, tone, cards, year }: { title: string; icon: string; tone: Tone; cards: CandidateCard[]; year: number }) {
   const t = useT(messages);
   const f = useFormat();
@@ -397,6 +397,17 @@ function DecidedCard({ title, icon, tone, cards, year }: { title: string; icon: 
     setError(null);
     try {
       await ok(api.POST("/api/deduction-candidates/{key}/reopen", { params: { path: { key: card.key } } }));
+      deductionsChanged(year);
+    } catch (caught) {
+      setError(caught);
+      setBusy(null);
+    }
+  }
+  async function undo(card: CandidateCard) {
+    setBusy(card.key);
+    setError(null);
+    try {
+      await ok(api.POST("/api/deduction-candidates/{key}/undo", { params: { path: { key: card.key } } }));
       deductionsChanged(year);
     } catch (caught) {
       setError(caught);
@@ -437,7 +448,12 @@ function DecidedCard({ title, icon, tone, cards, year }: { title: string; icon: 
                   {t.reopen}
                 </Button>
               ) : (
-                <b className="deductions-decided-fig">{f.money(card.paid)}</b>
+                <span className="deductions-decided-actions">
+                  <b className="deductions-decided-fig">{f.money(card.paid)}</b>
+                  <Button secondary disabled={busy === card.key} onClick={() => void undo(card)}>
+                    {t.undo}
+                  </Button>
+                </span>
               )}
             </li>
           );
@@ -486,6 +502,7 @@ type Lists = { owners: [string, string][]; properties: [string, string][]; child
 function fieldSpec(name: string, card: CandidateCard, t: T, lists: Lists): FieldSpec {
   switch (name) {
     case "professional_share":
+    case "share":
       return { name, kind: "percent", unit: "%" };
     case "labour_cost":
       return { name, kind: "money", unit: "€" };
@@ -494,7 +511,7 @@ function fieldSpec(name: string, card: CandidateCard, t: T, lists: Lists): Field
     case "insurance_type":
       return { name, kind: "select", options: INSURANCE_TYPES.map((c) => [c, t.insurance(c)]) };
     case "cost_class":
-      return { name, kind: "select", options: Object.entries(PRIVATE_COST_CLASS) };
+      return { name, kind: "select", options: Object.entries(PRIVATE_COST_CLASS).filter(([c]) => c !== "travel") };
     case "service_class":
       return { name, kind: "select", options: Object.entries(HOUSEHOLD_SERVICE_CLASS).filter(([c]) => c !== "minijob" || card.deduction_key === "services_minijob") };
     case "paid_to_account":
@@ -537,6 +554,11 @@ function initialText(name: string, card: CandidateCard, en: boolean): string {
     case "professional_share": {
       const share = value.professional_share as { numerator?: number; denominator?: number } | undefined;
       if (!share?.numerator || !share.denominator) return "";
+      return String(Math.round((share.numerator * 100) / share.denominator));
+    }
+    case "share": {
+      const share = value.share as { numerator?: number; denominator?: number } | undefined;
+      if (!share?.numerator || !share.denominator) return "100";
       return String(Math.round((share.numerator * 100) / share.denominator));
     }
     case "labour_cost": {
@@ -587,13 +609,14 @@ function typedOf(fields: FieldSpec[], texts: Record<string, string>, card: Candi
       case "tax_year":
         out.tax_year = Number(text);
         break;
-      case "professional_share": {
+      case "professional_share":
+      case "share": {
         const n = /^\d{1,3}$/.test(text) ? Number(text) : NaN;
         if (!(n >= 1 && n <= 100)) {
           out.ok = false;
           out.errors[field.name] = t.notPercent;
         } else {
-          out.value.professional_share = { numerator: n, denominator: 100 };
+          out.value[field.name] = { numerator: n, denominator: 100 };
         }
         break;
       }
@@ -622,17 +645,41 @@ function typedOf(fields: FieldSpec[], texts: Record<string, string>, card: Candi
   return out;
 }
 
-function previewBody(typed: Typed): PreviewBody {
+function previewBody(typed: Typed, targetOverride?: "return_input" | "tax_input"): PreviewBody {
   return {
     value: typed.value as PreviewBody["value"],
     ...(typed.owner_id ? { owner_id: typed.owner_id } : {}),
     ...(typed.property_id ? { property_id: typed.property_id } : {}),
     ...(typed.tax_year ? { tax_year: typed.tax_year } : {}),
+    ...(targetOverride ? { target: targetOverride } : {}),
   };
 }
 
-/** The create body „Übernehmen“ posts: the card's proposal with what was typed. */
-function createBody(card: CandidateCard, typed: Typed): Record<string, unknown> {
+/** The create body „Übernehmen“ posts: the card's proposal with what was typed, or a rental
+ * private_cost payload when the user switched an allow_property_target card to Anlage V. */
+function createBody(
+  card: CandidateCard,
+  typed: Typed,
+  effectiveTarget: CandidateCard["target"],
+  en: boolean,
+): Record<string, unknown> {
+  if (effectiveTarget === "tax_input" && card.target !== "tax_input") {
+    const label = (card.payee ?? (en ? card.label_en : card.label_de) ?? card.deduction_key).slice(0, 120);
+    const documentId = card.document_ids?.[0];
+    return {
+      property_id: typed.property_id,
+      kind: "private_cost",
+      tax_year: card.tax_year,
+      ...(documentId ? { document_id: documentId } : {}),
+      value: {
+        label,
+        amount: card.paid,
+        cost_class: typed.value.cost_class ?? "software",
+        share: typed.value.share ?? { numerator: 1, denominator: 1 },
+      },
+      from_candidate: card.key,
+    };
+  }
   const proposal = (card.proposal ?? {}) as Record<string, unknown>;
   return {
     ...proposal,
@@ -643,10 +690,13 @@ function createBody(card: CandidateCard, typed: Typed): Record<string, unknown> 
   };
 }
 
-function useLists(fields: readonly string[], year: number): Lists {
+function useLists(fields: readonly string[], year: number, allowProperty: boolean): Lists {
   const owners = useLoad(useCallback(() => (fields.includes("owner_id") ? ok(api.GET("/api/owners")) : Promise.resolve([])), [fields]));
   const properties = useLoad(
-    useCallback(() => (fields.includes("property_id") ? ok(api.GET("/api/properties")) : Promise.resolve([])), [fields]),
+    useCallback(
+      () => (fields.includes("property_id") || allowProperty ? ok(api.GET("/api/properties")) : Promise.resolve([])),
+      [fields, allowProperty],
+    ),
   );
   const children = useLoad(
     useCallback(
@@ -680,19 +730,64 @@ function CandidateBody({ card, year }: { card: CandidateCard; year: number }) {
   const [stale, setStale] = useState(false);
 
   const askOnly = card.state_code === "deduction.no_rules_for_year";
-  const names = useMemo(() => (askOnly ? [] : (card.needs ?? []).filter((n) => !NOT_A_FIELD.has(n))), [card.needs, askOnly]);
-  const lists = useLists(names, year);
+  const baseNames = useMemo(() => (askOnly ? [] : (card.needs ?? []).filter((n) => !NOT_A_FIELD.has(n))), [card.needs, askOnly]);
+  const lists = useLists(baseNames, year, Boolean(card.allow_property_target));
+  const canSwitchTarget =
+    Boolean(card.allow_property_target) && lists.properties.length > 0 && card.state !== "not_deductible" && !askOnly;
+  const [chosenTarget, setChosenTarget] = useState<"return_input" | "tax_input">("return_input");
+  const effectiveTarget: CandidateCard["target"] = canSwitchTarget ? chosenTarget : card.target;
+  const switchedToProperty = effectiveTarget === "tax_input" && card.target !== "tax_input";
+
+  const isTelecom =
+    card.deduction_key === "telecom" && card.state !== "not_deductible" && card.state !== "needs_update" && !askOnly;
+  const [telecomMode, setTelecomMode] = useState<"flat" | "custom">(() =>
+    valueOf(card).professional_share ? "custom" : "flat",
+  );
+
+  const names = useMemo(() => {
+    if (askOnly) return [];
+    if (switchedToProperty) return ["property_id", "cost_class", "share"];
+    const out = [...baseNames];
+    if (card.target === "tax_input" && !out.includes("share")) out.push("share");
+    if (isTelecom && telecomMode === "custom" && !out.includes("professional_share")) out.push("professional_share");
+    return out;
+  }, [askOnly, switchedToProperty, baseNames, card.target, isTelecom, telecomMode]);
+
   const fields = names.map((n) => fieldSpec(n, card, t, lists));
-  const [texts, setTexts] = useState<Record<string, string>>(() => Object.fromEntries(names.map((n) => [n, initialText(n, card, en)])));
+  const [texts, setTexts] = useState<Record<string, string>>(() => {
+    const init: Record<string, string> = {};
+    for (const n of baseNames) init[n] = initialText(n, card, en);
+    if (card.target === "tax_input" && !("share" in init)) init.share = initialText("share", card, en);
+    if (isTelecom && !("professional_share" in init)) init.professional_share = initialText("professional_share", card, en);
+    return init;
+  });
   const prefilled = useMemo(() => new Set(names.filter((n) => initialText(n, card, en) !== "")), [names, card, en]);
   const typed = typedOf(fields, texts, card, t);
+  if (isTelecom && telecomMode === "flat") {
+    typed.value.professional_share = null;
+  }
+
+  function switchTarget(next: "return_input" | "tax_input") {
+    setChosenTarget(next);
+    if (next === "tax_input") {
+      setTexts((old) => ({
+        ...old,
+        property_id: old.property_id || (lists.properties.length === 1 ? (lists.properties[0]?.[0] ?? "") : ""),
+        cost_class: old.cost_class || "software",
+        share: old.share || "100",
+      }));
+    }
+  }
 
   // The rule's figures for what is typed (principle 1), read after a pause in typing; a ready
   // card that nobody changed shows its own.
   const [preview, setPreview] = useState<{ body: string; card: CandidateCard } | null>(null);
-  const bodyKey = JSON.stringify(previewBody(typed));
-  const untouched = names.every((n) => texts[n] === initialText(n, card, en));
-  const wantsPreview = typed.ok && !(card.state === "ready" && untouched) && card.state !== "not_deductible" && card.target !== "rebook";
+  const bodyKey = JSON.stringify(previewBody(typed, switchedToProperty ? "tax_input" : undefined));
+  const untouched =
+    !switchedToProperty &&
+    !(isTelecom && telecomMode === "custom") &&
+    names.every((n) => (texts[n] ?? "") === initialText(n, card, en));
+  const wantsPreview = typed.ok && !(card.state === "ready" && untouched) && card.state !== "not_deductible" && effectiveTarget !== "rebook";
   useEffect(() => {
     if (!wantsPreview) return;
     let cancelled = false;
@@ -735,8 +830,8 @@ function CandidateBody({ card, year }: { card: CandidateCard; year: number }) {
     setBusy(true);
     setError(null);
     try {
-      const body = createBody(card, typed);
-      if (card.target === "tax_input") {
+      const body = createBody(card, typed, effectiveTarget, en);
+      if (effectiveTarget === "tax_input") {
         const property = String(body.property_id ?? "");
         await ok(
           api.POST("/api/properties/{property_id}/tax-inputs", {
@@ -837,8 +932,18 @@ function CandidateBody({ card, year }: { card: CandidateCard; year: number }) {
   const membership = card.state_code === "deduction.membership_fee";
   const receiptMissing = (card.missing ?? []).includes("document_id");
   const canTake =
-    !askOnly && card.target !== "rebook" && card.state !== "not_deductible" && !receiptMissing && typed.ok && card.proposal != null;
+    !askOnly &&
+    effectiveTarget !== "rebook" &&
+    card.state !== "not_deductible" &&
+    !receiptMissing &&
+    typed.ok &&
+    (switchedToProperty || card.proposal != null);
   const statementNumber = statement && shown.state === "ready" && shown.amount != null;
+  const customTelecomPct =
+    isTelecom && telecomMode === "custom" && /^\d{1,3}$/.test((texts.professional_share ?? "").trim())
+      ? Number((texts.professional_share ?? "").trim())
+      : 0;
+  const showFormCard = fields.length > 0 || receiptMissing || canSwitchTarget || isTelecom;
 
   return (
     <div className="k-panel-body deductions">
@@ -864,13 +969,63 @@ function CandidateBody({ card, year }: { card: CandidateCard; year: number }) {
       />
       {statement ? <StatementPositions card={card} counted /> : null}
       {card.state === "maybe_covered" ? <SameEntry card={card} /> : null}
-      {fields.length > 0 || receiptMissing ? (
+      {showFormCard ? (
         <section className="k-card deductions-form" aria-label={cardTitle(card, en)}>
           {statement ? (
             <CardHead>{t.state("deduction.labour_to_confirm", {})}</CardHead>
           ) : (
             <CardHead>{[card.payee, (en ? card.label_en : card.label_de) ?? ""].filter(Boolean).join(" · ")}</CardHead>
           )}
+          {canSwitchTarget ? (
+            <div className="deductions-choice" role="radiogroup" aria-label={t.targetLabel}>
+              <span className="deductions-field-label">{t.targetLabel}</span>
+              <div className="deductions-seg">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={effectiveTarget === "return_input"}
+                  className={effectiveTarget === "return_input" ? "deductions-seg-btn is-active" : "deductions-seg-btn"}
+                  onClick={() => switchTarget("return_input")}
+                >
+                  {t.targetWork}
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={effectiveTarget === "tax_input"}
+                  className={effectiveTarget === "tax_input" ? "deductions-seg-btn is-active" : "deductions-seg-btn"}
+                  onClick={() => switchTarget("tax_input")}
+                >
+                  {t.targetProperty}
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {isTelecom ? (
+            <div className="deductions-choice" role="radiogroup" aria-label={t.telecomModeLabel}>
+              <span className="deductions-field-label">{t.telecomModeLabel}</span>
+              <div className="deductions-seg deductions-seg-col">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={telecomMode === "flat"}
+                  className={telecomMode === "flat" ? "deductions-seg-btn is-active" : "deductions-seg-btn"}
+                  onClick={() => setTelecomMode("flat")}
+                >
+                  {t.telecomFlat}
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={telecomMode === "custom"}
+                  className={telecomMode === "custom" ? "deductions-seg-btn is-active" : "deductions-seg-btn"}
+                  onClick={() => setTelecomMode("custom")}
+                >
+                  {t.telecomCustom}
+                </button>
+              </div>
+            </div>
+          ) : null}
           {fields.map((field) => (
             <FieldRow
               key={field.name}
@@ -882,16 +1037,17 @@ function CandidateBody({ card, year }: { card: CandidateCard; year: number }) {
               onChange={(text) => setTexts((old) => ({ ...old, [field.name]: text }))}
             />
           ))}
+          {customTelecomPct > 20 ? <p className="deductions-note">{t.telecomProofNote}</p> : null}
           {card.state_code === "deduction.year_unknown" ? <p className="deductions-note">{t.otherYear}</p> : null}
           {statement && fields.some((x) => x.name === "labour_cost") ? <p className="deductions-note">{t.labourNote}</p> : null}
           {receiptMissing ? <ReadUpload label={t.receiptUpload} onUploaded={() => deductionsChanged(year)} /> : null}
           {!statement && shown.state === "ready" && shown.amount != null ? (
-            <AmountCalc card={card} shown={shown} />
+            <AmountCalc card={card} shown={shown} target={effectiveTarget} />
           ) : null}
         </section>
       ) : !statement && shown.state === "ready" && shown.amount != null ? (
         <section className="k-card deductions-form">
-          <AmountCalc card={card} shown={shown} />
+          <AmountCalc card={card} shown={shown} target={effectiveTarget} />
         </section>
       ) : null}
       {statement ? <StatementPositions card={card} counted={false} /> : null}
@@ -1011,18 +1167,21 @@ function SameEntry({ card }: { card: CandidateCard }) {
 /** What the rule took (frame 32): what was paid, the work share when the value has one, then
  * the server's amount (the rule's, which may differ from paid × share: the line's own figure
  * is never computed here). */
-function AmountCalc({ card, shown }: { card: CandidateCard; shown: CandidateCard }) {
+function AmountCalc({ card, shown, target }: { card: CandidateCard; shown: CandidateCard; target: CandidateCard["target"] }) {
   const t = useT(messages);
   const f = useFormat();
   const en = useLocale() === "en";
-  const share = valueOf(shown).professional_share as { numerator?: number; denominator?: number } | undefined;
+  const val = valueOf(shown);
+  const shareField = target === "tax_input" ? "share" : "professional_share";
+  const share = val[shareField] as { numerator?: number; denominator?: number } | undefined;
   const pct = share?.numerator != null && share.denominator ? f.decimal(String(Math.round((share.numerator * 10000) / share.denominator) / 100), 0) : null;
+  const label = (en ? shown.label_en : shown.label_de) ?? shown.deduction_key;
   return (
     <Calc
       lines={[
         { op: "" as const, label: t.paidOn, value: f.money(card.paid) },
-        ...(pct != null ? [{ op: "" as const, label: t.field("professional_share"), value: `${pct} %` }] : []),
-        { op: "=", label: (en ? card.label_en : card.label_de) ?? card.deduction_key, value: f.money(shown.amount) },
+        ...(pct != null ? [{ op: "" as const, label: t.field(shareField), value: `${pct} %` }] : []),
+        { op: "=", label, value: f.money(shown.amount) },
       ]}
     />
   );

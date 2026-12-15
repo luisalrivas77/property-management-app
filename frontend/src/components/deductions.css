@@ -30,6 +30,7 @@
 }
 .deductions-decided-row:first-child { border-top: 0; }
 .deductions-decided-n { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.deductions-decided-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .deductions-decided-row .k-btn { padding: 4px 10px; font-size: 13px; }
 .deductions-decided-fig, .deductions-fig { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
@@ -71,6 +72,28 @@
 .deductions-input span { font-weight: 800; color: var(--kit-text); }
 .deductions-field select { width: 100%; min-height: 40px; border-radius: 10px; font-weight: 700; }
 .deductions-form .k-calc { margin-top: 12px; }
+
+/* Target switcher (Anlage N vs Anlage V) and telecom mode switcher. */
+.deductions-choice { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.deductions-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.deductions-seg-col { grid-template-columns: 1fr; }
+.deductions-seg-btn {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--kit-border);
+  background: var(--kit-surf);
+  color: var(--kit-text2);
+  cursor: pointer;
+  text-align: left;
+}
+.deductions-seg-btn.is-active {
+  border-color: var(--kit-accent);
+  color: var(--kit-accent);
+  background: color-mix(in srgb, var(--kit-accent) 8%, var(--kit-surf));
+}
 
 /* „Nicht absetzbar“: five reasons, one tap each (35e `.nzc`). */
 .deductions-q { margin: 6px 0 8px; font-weight: 700; }

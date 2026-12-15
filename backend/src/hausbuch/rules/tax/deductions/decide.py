@@ -591,7 +591,7 @@ def _anlage_n(found, row, facts: DecideFacts, owner_id) -> Figures:
     except RuleError:
         return out  # no pay source yet: the effect waits for one
     out.amount = after.itemised - before.itemised
-    if row.kind is K.TELECOM:
+    if row.kind is K.TELECOM and row.value.professional_share is None:
         cap = facts.rs.telecom_cap_monthly * row.value.months
         out.room_left = RoomLeft(
             cap=cap, rate=facts.rs.telecom_share, left=max(ZERO, cap - out.amount), unit="monthly"
@@ -749,6 +749,7 @@ def decide(found: Found, catalogue: DeductionCatalogue, facts: DecideFacts) -> C
         question_de=kind.question_de,
         question_en=kind.question_en,
         target="rebook" if target.action is not None else target.table,  # type: ignore[arg-type]
+        allow_property_target=kind.allow_property_target,
         payee=found.payee,
         paid=found.paid,
         line_key=kind.form.line_key,

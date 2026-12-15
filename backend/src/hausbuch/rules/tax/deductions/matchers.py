@@ -197,11 +197,18 @@ def _rental_hit(line: FinderLine, catalogue: DeductionCatalogue) -> _Hit | None:
     return None
 
 
+# Categories where small monthly/usage bills (e.g. cloud hosting, domains, software) count
+# down to 1.00 € even below the global 10.00 € floor.
+_LOW_FLOOR_CODES = frozenset({AllocationCategory.HH_CLOUD, AllocationCategory.HH_SOFTWARE})
+_LOW_FLOOR_MIN = Decimal("1.00")
+
+
 def _skipped(line: FinderLine, catalogue: DeductionCatalogue) -> bool:
     """Step 1 of the module docstring, for a private line."""
+    floor = _LOW_FLOOR_MIN if line.category in _LOW_FLOOR_CODES else catalogue.min_amount
     return (
         line.amount >= 0
-        or -line.amount < catalogue.min_amount
+        or -line.amount < floor
         or line.category in catalogue.never_codes
         or line.category in OWNED_ELSEWHERE
     )
