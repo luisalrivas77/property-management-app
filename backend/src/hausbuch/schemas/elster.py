@@ -683,7 +683,8 @@ TransmissionPurpose = Literal[
     "fetch",  # ElsterVaStDaten
 ]
 # started: before the call; finished: the runner's result after it; answered: a person's
-# answer to an unknown outcome, read in Mein ELSTER (D695 as amended in step 0).
+# answer to an unknown outcome, asked of the tax office (D695 as amended in step 0; Mein
+# ELSTER does not list returns sent by other software, review of 15 Dec 2026).
 TransmissionPhase = Literal["started", "finished", "answered"]
 TransmissionOutcome = Literal["ok", "rejected", "failed", "unknown", "not_arrived"]
 FollowsLink = Literal["started", "unknown"]
@@ -1368,6 +1369,9 @@ class ElsterReturnView(Schema):
     validation: ElsterValidation | None = None
     filed: ElsterTransmission | None = None  # the send that went through (or was answered so)
     unknown: ElsterTransmission | None = None  # the row an answer would follow
+    # its to-do: ask the tax office (by name) whether the return arrived that day; Mein
+    # ELSTER does not list returns sent by other software (review of 15 Dec 2026)
+    unknown_todo: str | None = None
     call_in_flight: bool
     test_send_offered: bool
 
@@ -1387,7 +1391,8 @@ class ElsterResolveBody(Schema):
 
 
 class ElsterSendResult(Schema):
-    """What one send did: its finished row's outcome (unknown: look in Mein ELSTER, §10 (5))."""
+    """What one send did: its finished row's outcome (unknown: the return view's
+    `unknown_todo`, asking the tax office, §10 (5))."""
 
     transmission_id: UUID  # the finished row
     outcome: TransmissionOutcome

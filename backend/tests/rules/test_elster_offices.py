@@ -46,3 +46,29 @@ def test_the_test_tax_numbers_are_the_handbooks_in_elster_form():
         *offices.TEST_TAX_NUMBERS_SINGLE.values(),
     ]
     assert all(n.startswith("91980113") and len(n) == 13 for n in numbers)
+
+
+def test_the_unknown_outcomes_todo_names_the_office_and_never_mein_elster():
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from hausbuch import i18n
+    from hausbuch.services import elster
+
+    year = SimpleNamespace(
+        inputs=SimpleNamespace(
+            tax_year=2026,
+            household=SimpleNamespace(identity=SimpleNamespace(tax_office="9101")),
+        )
+    )
+    row = SimpleNamespace(recorded_at=datetime(2027, 3, 1, 23, 30, tzinfo=UTC))  # 2 Mar in Berlin
+    german = elster.unknown_todo(year, row)
+    assert german == (
+        "Es ist unklar, ob die Erklärung angekommen ist. Bitte beim Finanzamt"
+        f" {offices.office_name('9101')} nachfragen, ob am 02.03.2027 eine"
+        " Einkommensteuererklärung 2026 elektronisch eingegangen ist."
+    )
+    with i18n.use(i18n.EN):
+        english = elster.unknown_todo(year, row)
+    assert "2 Mar 2027" in english and "for 2026" in english
+    assert "Mein ELSTER" not in german + english

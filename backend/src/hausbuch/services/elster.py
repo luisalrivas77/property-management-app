@@ -41,6 +41,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -885,6 +886,35 @@ def _validation(conn: Connection, tax_year: int, xml_sha256: str | None) -> Elst
     )
 
 
+LOCAL_TIME_ZONE = ZoneInfo("Europe/Berlin")
+
+# The to-do of an unknown outcome (review of 15 Dec 2026): Mein ELSTER lists only what was
+# filed through Mein ELSTER itself, never a return sent by other software, so the person asks
+# the tax office. Finanzamtsdaten.ods has no phone numbers, so the text names none.
+UNKNOWN_TODO = i18n.Texts(
+    "elster_unknown",
+    {
+        "ask_office": (
+            "Es ist unklar, ob die Erklärung angekommen ist. Bitte beim Finanzamt {office}"
+            " nachfragen, ob am {date} eine Einkommensteuererklärung {year} elektronisch"
+            " eingegangen ist.",
+            "It is unclear whether the return arrived. Please ask the tax office {office}"
+            " whether an income tax return for {year} arrived electronically on {date}.",
+        ),
+    },
+)
+
+
+def unknown_todo(year: Year, row: Any) -> str:
+    """The unknown outcome's to-do for the call `row` (its started or finished row), in the
+    request's language: the household's tax office by name (its number when the list lacks
+    it), the day the call began, the tax year."""
+    office = year.inputs.household.identity.tax_office
+    name = offices.office_name(office) or office or "?"
+    began = row.recorded_at.astimezone(LOCAL_TIME_ZONE).date()
+    return UNKNOWN_TODO("ask_office", office=name, date=i18n.day(began), year=year.inputs.tax_year)
+
+
 def return_view(
     conn: Connection,
     settings: Settings,
@@ -935,6 +965,7 @@ def return_view(
         validation=_validation(conn, tax_year, sha),
         filed=_transmission(filed) if filed is not None else None,
         unknown=_transmission(by_id[unknown.id]) if unknown is not None else None,
+        unknown_todo=unknown_todo(year, by_id[unknown.id]) if unknown is not None else None,
         call_in_flight=in_flight(conn, _workspace_id(conn)),
         test_send_offered=not state.live,
     )
@@ -1490,7 +1521,8 @@ def send(
 def resolve_unknown(
     ctx: CommandContext, tax_year: int, arrived: bool, *, settings: Settings, today: date
 ) -> ElsterReturnView:
-    """A person's answer, read in Mein ELSTER, to the open unknown outcome: once, under the
+    """A person's answer (asked of the tax office, `unknown_todo`) to the open unknown outcome:
+    once, under the
     workspace lock, refused while a call is in flight. A started row without its finished row
     is answered only once the call's time (TIMEOUT_S and the kill's grace) is over since the
     row was recorded; a finished unknown row at once."""

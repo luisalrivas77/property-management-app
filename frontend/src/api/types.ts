@@ -11126,6 +11126,8 @@ export interface components {
             validation?: components["schemas"]["ElsterValidation"] | null;
             filed?: components["schemas"]["ElsterTransmission"] | null;
             unknown?: components["schemas"]["ElsterTransmission"] | null;
+            /** Unknown Todo */
+            unknown_todo?: string | null;
             /** Call In Flight */
             call_in_flight: boolean;
             /** Test Send Offered */
@@ -11150,7 +11152,8 @@ export interface components {
         };
         /**
          * ElsterSendResult
-         * @description What one send did: its finished row's outcome (unknown: look in Mein ELSTER, §10 (5)).
+         * @description What one send did: its finished row's outcome (unknown: the return view's
+         *     `unknown_todo`, asking the tax office, §10 (5)).
          */
         ElsterSendResult: {
             /**

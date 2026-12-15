@@ -86,7 +86,9 @@ TEST_TAX_NUMBERS_SINGLE = {
 }
 
 
-def elster_test_case(state: str | None, religions: tuple[str | None, ...]) -> tuple[str, str] | None:
+def elster_test_case(
+    state: str | None, religions: tuple[str | None, ...]
+) -> tuple[str, str] | None:
     """(test office, test tax number) for a test send of a household of `state` whose owners
     (A, then B) have these religion codes; None when the handbook names none (a state other
     than Bavaria, or a religion pair table 6-5 does not list)."""

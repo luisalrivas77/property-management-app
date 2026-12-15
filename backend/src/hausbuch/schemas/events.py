@@ -2240,7 +2240,7 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
         ElsterTransmitted, "forbidden", "A send whose outcome is unknown; never retried"
     ),
     E.ELSTER_SEND_RESOLVED: EventSpec(
-        ElsterTransmitted, "forbidden", "An unknown send answered from Mein ELSTER"
+        ElsterTransmitted, "forbidden", "An unknown send answered by a person"
     ),
     E.ELSTER_PERMISSION_REQUESTED: EventSpec(
         ElsterTransmitted, "forbidden", "Permission to fetch certificates requested"

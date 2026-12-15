@@ -443,6 +443,14 @@ def test_a_send_that_died_is_unknown_never_retried_and_answered_once(box, monkey
     assert [(r.phase, r.outcome) for r in box.rows() if r.purpose == "send"] == [("started", None)]
     view = box.view()
     assert view.status == "outcome_unknown" and view.unknown is not None
+    # Mein ELSTER does not list returns sent by other software: ask the tax office
+    assert view.unknown_todo == (
+        "Es ist unklar, ob die Erklärung angekommen ist. Bitte beim Finanzamt Testfinanzamt"
+        " OF-Bereich München nachfragen, ob am "
+        + view.unknown.recorded_at.astimezone(elster.LOCAL_TIME_ZONE).strftime("%d.%m.%Y")
+        + " eine Einkommensteuererklärung 2026 elektronisch eingegangen ist."
+    )
+    assert "Mein ELSTER" not in view.unknown_todo
     assert "elster.outcome_unknown" in {i.code for i in view.blockers}
     _refused("elster.outcome_unknown", box.send, sha)  # never retried
     _refused("elster.outcome_unknown", box.send, sha, test=True)

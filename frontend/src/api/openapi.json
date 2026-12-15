@@ -28317,6 +28317,17 @@
               }
             ]
           },
+          "unknown_todo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unknown Todo"
+          },
           "call_in_flight": {
             "type": "boolean",
             "title": "Call In Flight"
@@ -28468,7 +28479,7 @@
           "test_mark"
         ],
         "title": "ElsterSendResult",
-        "description": "What one send did: its finished row's outcome (unknown: look in Mein ELSTER, §10 (5))."
+        "description": "What one send did: its finished row's outcome (unknown: the return view's\n`unknown_todo`, asking the tax office, §10 (5))."
       },
       "ElsterSenderPut": {
         "properties": {
