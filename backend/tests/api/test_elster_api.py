@@ -221,3 +221,10 @@ def test_a_refused_certificate_upload_does_not_echo_the_pin(client_a, setup, log
     )
     assert unknown.status_code == 404
     _clean(unknown, logs)
+
+
+def test_a_send_names_test_or_real_explicitly(client_a, setup, logs):
+    response = client_a.post("/api/tax/2026/elster/send", json={"xml_sha256": "0" * 64, "pin": PIN})
+    assert response.status_code == 422
+    assert "test" in json.dumps(response.json())
+    _clean(response, logs)

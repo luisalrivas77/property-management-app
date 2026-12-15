@@ -11145,10 +11145,7 @@ export interface components {
              * Format: password
              */
             pin: string;
-            /**
-             * Test
-             * @default false
-             */
+            /** Test */
             test: boolean;
         };
         /**

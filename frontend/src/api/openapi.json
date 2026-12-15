@@ -28359,15 +28359,15 @@
           },
           "test": {
             "type": "boolean",
-            "title": "Test",
-            "default": false
+            "title": "Test"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "xml_sha256",
-          "pin"
+          "pin",
+          "test"
         ],
         "title": "ElsterSendBody",
         "description": "POST /tax/{year}/elster/send (§10 (4)): the hash of the previewed XML, the\ncertificate's PIN for this one call (never stored, logged or echoed, D691) and whether\nit is a test send."

@@ -1402,7 +1402,7 @@ class ElsterSendBody(Schema):
 
     xml_sha256: str = Field(pattern=SHA256_HEX)
     pin: SecretStr
-    test: bool = False
+    test: bool  # required: a real send is never the default (review, 15 Dec 2026)
 
     @field_validator("pin")
     @classmethod
