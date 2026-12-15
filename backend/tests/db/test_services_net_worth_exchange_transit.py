@@ -30,7 +30,14 @@ from hausbuch.schemas.enums import AccountKind
 from hausbuch.schemas.household import NetWorthClass, TransferLinkKind, TransferMatchedBy
 from hausbuch.schemas.net_worth import AccountTab, NetWorthLineKind, SnapshotOutcome
 from hausbuch.schemas.portfolio import PortfolioFlowKind
-from hausbuch.services import allocations, health, holdings, net_worth, portfolio_performance
+from hausbuch.services import (
+    allocations,
+    health,
+    holdings,
+    net_worth,
+    portfolio_performance,
+    transfers,
+)
 from hausbuch.services.iban import protect_iban
 from hausbuch.services.prices import overview
 
@@ -267,21 +274,43 @@ def test_a_deposit_of_an_unchecked_export_is_not_counted_twice(run, read, fresh_
     assert seen.total == Decimal("1200.00")
 
 
-def test_a_proposed_deposit_keeps_the_line(run, read, fresh_workspaces):
-    """A deposit read but still waiting for a person counts nowhere, so the money stays in
-    transit until it is confirmed."""
+def test_a_proposed_deposit_linked_by_relink_counts_once_confirmed(run, read, fresh_workspaces):
+    """The real flow after an export (transfers.relink): the matcher links the debit to the
+    deposit while the deposit still waits for a person (proposed). The linked debit is no
+    longer in transit and a proposed movement counts nowhere, so until the deposit is
+    confirmed the money is in neither place (as on main, where it was never counted); once
+    confirmed it counts once, on the exchange. Pinned as built, D708 review 15 Dec 2026."""
     ws, _ = fresh_workspaces
-    _, exchange, _, euro = _world(run, ws)
+    _, exchange, debit, euro = _world(run, ws)
 
     def export(ctx):
-        _deposit(
+        deposit = _deposit(
             ctx, exchange, euro, datetime(2026, 10, 30, 9, 0, tzinfo=UTC), "500.00", "proposed"
         )
         _export(ctx, exchange, datetime(2026, 10, 30, 9, 0, tzinfo=UTC), status="imported")
+        return deposit
 
-    run(ws, export, now=NOW)
+    deposit = run(ws, export, now=NOW)
+    assert [line.value_eur for line in _moving(read(ws, net_worth.net_worth, ON))] == [
+        Decimal("500.00")
+    ]  # before the relink the debit is in transit
+    assert run(ws, transfers.relink, exchange, now=NOW) == 1
+    assert [
+        (link.out_transaction_id, link.in_movement_id)
+        for link in read(ws, transfers._current_links)
+    ] == [(debit, deposit)]
     seen = read(ws, net_worth.net_worth, ON)
-    assert [line.value_eur for line in _moving(seen)] == [Decimal("500.00")]
+    assert _moving(seen) == []
+    assert seen.total == Decimal("700.00")  # the 500 € wait for the deposit's confirmation
+
+    def confirm(ctx):
+        ctx.conn.execute(
+            update(movement_table).where(movement_table.c.id == deposit).values(status="confirmed")
+        )
+
+    run(ws, confirm, now=NOW)
+    seen = read(ws, net_worth.net_worth, ON)
+    assert _moving(seen) == []
     assert seen.total == Decimal("1200.00")
 
 
@@ -430,6 +459,43 @@ def test_a_month_end_stored_in_transit_stays_once_the_export_is_in(run, read, fr
     _, exchange, _, euro = _world(run, ws)
     stored = _stays_after_the_export(run, read, ws, exchange, euro)
     assert stored.total == Decimal("1200.00")
+
+
+def test_a_month_end_stored_in_transit_drops_it_when_credited_after_the_day(
+    run, read, fresh_workspaces
+):
+    """D708 as D292 (3) for a depot (the inherited limit, accepted 15 Dec 2026): sent on
+    29 Oct, captured on 31 Oct in transit, credited by the exchange on 2 Nov. The export and
+    the relink that follows it (the matcher links the debit to the deposit) end the transit,
+    and the deposit is after the month-end day, so a recomputed 31 Oct no longer holds the
+    money: health-check names the difference and the next capture stores a second run."""
+    ws, _ = fresh_workspaces
+    _, exchange, debit, euro = _world(run, ws)
+    first = run(ws, net_worth.capture_month_end, ON, now=NOW)
+    assert first.outcome is SnapshotOutcome.WRITTEN
+    stored = read(ws, net_worth.latest_month_end)
+    assert stored.total == Decimal("1200.00")
+    later = datetime(2026, 11, 5, 9, 0, tzinfo=UTC)
+
+    def export(ctx):
+        deposit = _deposit(ctx, exchange, euro, datetime(2026, 11, 2, 10, 0, tzinfo=UTC), "500")
+        _export(ctx, exchange, datetime(2026, 11, 2, 10, 0, tzinfo=UTC))
+        return deposit
+
+    deposit = run(ws, export, now=later)
+    assert run(ws, transfers.relink, exchange, now=later) == 1
+    assert [
+        (link.out_transaction_id, link.in_movement_id)
+        for link in read(ws, transfers._current_links)
+    ] == [(debit, deposit)]
+    seen = read(ws, net_worth.net_worth, ON)
+    assert _moving(seen) == []
+    assert seen.total == Decimal("700.00")  # the money is on the exchange only from 2 Nov
+    checks = health._input_checks("2026-10", stored, seen)
+    assert [c.agrees for c in checks if c.account_id == exchange] == [False]
+    again = run(ws, net_worth.capture_month_end, ON, now=later)
+    assert again.outcome is SnapshotOutcome.RECAPTURED
+    assert read(ws, net_worth.latest_month_end).total == Decimal("700.00")
 
 
 def test_a_month_end_creates_the_eur_position_an_exchange_lacks(run, read, fresh_workspaces):
