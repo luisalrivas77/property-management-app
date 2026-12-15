@@ -17,7 +17,7 @@ handbook (4.1.1) warns against mixing the two in one process.
 Request (contract version 1), every key but the marked ones optional:
 
     {"v": 1,
-     "kind": "validate" | "send" | "preview" | "cert_check" | "permission" | "fetch",  (required)
+     "kind": "validate" | "send" | "cert_check" | "preview" | "permission" | "fetch",  (required)
      "data_type_version": "ESt_2026",                    (required for validate and send)
      "xml": "<?xml ...><Elster ...>",                    (required for validate and send)
      "work_dir": "/tmp/hausbuch-eric-…",                 (required; the caller creates and
@@ -29,12 +29,24 @@ Request (contract version 1), every key but the marked ones optional:
      "hints": false,                                     (validate only: ERiC's hint check too)
      "release_date_check": true,                         (validate only: false skips ERiC's
                                                           rule "ERiC_DV_Freigabedatum_pruefen")
-     "certificate": {"path": "…"} | {"pfx_b64": "…"},   (send only)
-     "pin": "…"}                                         (send only; never logged or answered)
+     "certificate": {"path": "…"} | {"pfx_b64": "…"},   (send and cert_check)
+     "pin": "…",                                         (send and cert_check; never logged
+                                                          or answered)
+     "secret_dir": "/dev/shm/hausbuch-secret-…",         (where a pfx_b64 certificate is
+                                                          written, mode 0600; the caller creates
+                                                          and deletes it, §4 „Using it“)
+     "live": false}                                      (send only: a real return, see below)
 
-Only `validate` and `send` are built (step 1). Every `send` must carry ELSTER's test mark
-(Testmerker) in its TransferHeader: the runner refuses a send without one before ERiC is even
-loaded (D689, `elster.live_refused`). The other kinds answer `elster.not_built`.
+Built: `validate` and `send` (step 1), `cert_check` (step 3: the certificate opened with its
+PIN, its expiry and holder read, phase-12.md §4). `preview` is `validate` with `print`. The
+Belegabruf's kinds (step 4) answer `elster.not_built`; each kind has its parser and its call in
+`_KINDS`, so a later step adds a row there.
+
+A send carries ELSTER's test mark (Testmerker) in its TransferHeader unless the request says
+`"live": true`: without the flag a send with no test mark is refused before ERiC is even loaded
+(D689, `elster.live_refused`), and a send flagged live that carries a test mark is refused too
+(`elster.bad_request`). Only the service sets the flag, for the purpose `send` after its checks
+under the workspace lock (§10); the runner's guard keeps any other caller to test sends.
 
 Answer (one JSON object, always, also on failure):
 
@@ -51,6 +63,12 @@ Answer (one JSON object, always, also on failure):
      "transfer_ticket": the server's ticket (send) or null,
      "server_codes": [{"code": "0", "text": "…"}],     (send: the server's Rueckgabe codes)
      "pdfs": [file names in work_dir],
+     "files": [file names in work_dir],                 (send: "server_answer.xml", the
+                                                          server's answer as it came, D696)
+     "certificate": {"valid_until": "2029-08-17", "issued_on": …, "id_kind": "Identifikations
+                     nummer", "registrant": "Person", "token": "Software",
+                     "test": false} | null,            (cert_check; never the subject's CN,
+                                                          the ELSTER account's id)
      "seconds_init": float, "seconds_process": float, "seconds": float,
      "peak_rss_mb": this process's peak resident memory}
 
@@ -75,7 +93,8 @@ from dataclasses import dataclass, field
 
 CONTRACT_VERSION = 1
 KINDS = ("validate", "preview", "send", "cert_check", "permission", "fetch")
-BUILT_KINDS = ("validate", "send")
+BUILT_KINDS = ("validate", "send", "cert_check")
+SERVER_ANSWER_FILE = "server_answer.xml"
 DEFAULT_ERIC_HOME = "/opt/eric/lib"
 MAX_XML_BYTES = 20 * 1024 * 1024
 
@@ -84,12 +103,18 @@ ERIC_OK = 0
 ERIC_GLOBAL_PRUEF_FEHLER = 610001002
 ERIC_GLOBAL_HINWEISE = 610001003
 ERIC_IO_TESTHERSTELLERID_GESPERRT = 610301202
+ERIC_CRYPT_E_PIN_WRONG = 610201106
+ERIC_CRYPT_E_PIN_LOCKED = 610201107
 CODE_NAMES = {
     ERIC_OK: "ERIC_OK",
     ERIC_GLOBAL_PRUEF_FEHLER: "ERIC_GLOBAL_PRUEF_FEHLER",
     ERIC_GLOBAL_HINWEISE: "ERIC_GLOBAL_HINWEISE",
     ERIC_IO_TESTHERSTELLERID_GESPERRT: "ERIC_IO_TESTHERSTELLERID_GESPERRT",
+    ERIC_CRYPT_E_PIN_WRONG: "ERIC_CRYPT_E_PIN_WRONG",
+    ERIC_CRYPT_E_PIN_LOCKED: "ERIC_CRYPT_E_PIN_LOCKED",
 }
+# EricPruefeZertifikatPin's keyType: the signature key (ericapi.h).
+SIGNATURE_KEY = 0
 
 # Processing flags (eric_types.h, eric_bearbeitung_flag_t) and the allowed combinations of the
 # handbook's table 6-2: validate (EBV-1/2/8/9) or validate and send with send-Auth (EBV-5/6).
@@ -109,23 +134,25 @@ class BadRequest(Exception):
 
 
 class LiveRefused(Exception):
-    """A send without ELSTER's test mark: step 1 sends test cases only (D689)."""
+    """A send without ELSTER's test mark that the request does not flag live (D689)."""
 
 
 @dataclass(frozen=True)
 class Request:
     kind: str
-    data_type_version: str
-    xml: bytes = field(repr=False)
     work_dir: str
     eric_home: str
     log_dir: str
+    data_type_version: str = ""
+    xml: bytes = field(default=b"", repr=False)
     print_pdf: bool = False
     hints: bool = False
     release_date_check: bool = True
     certificate_path: str | None = None
     certificate_pfx: bytes | None = field(default=None, repr=False)
     pin: str | None = field(default=None, repr=False)
+    secret_dir: str | None = None
+    live: bool = False
 
     @property
     def flags(self) -> int:
@@ -161,16 +188,52 @@ def _directory(raw: dict, key: str, default: str | None = None) -> str:
     return value
 
 
-def parse_request(raw: object) -> Request:
-    """The request as the contract allows it, or BadRequest / LiveRefused. Checks only what
-    needs no library: the shape, and that a send is a test case."""
-    if not isinstance(raw, dict):
-        raise BadRequest("the request must be a JSON object")
-    if raw.get("v") != CONTRACT_VERSION:
-        raise BadRequest(f"v must be {CONTRACT_VERSION}")
-    kind = raw.get("kind")
-    if kind not in BUILT_KINDS:
-        raise BadRequest("kind must be one of " + ", ".join(BUILT_KINDS))
+def _certificate(raw: dict) -> tuple[str | None, bytes | None, str]:
+    """The certificate (a path or the file's bytes) and its PIN, for a kind that signs or
+    opens one."""
+    certificate = raw.get("certificate")
+    if not isinstance(certificate, dict):
+        raise BadRequest(f"{raw.get('kind')} needs a certificate")
+    path = pfx = None
+    if isinstance(certificate.get("path"), str) and os.path.isabs(certificate["path"]):
+        path = certificate["path"]
+    elif isinstance(certificate.get("pfx_b64"), str):
+        try:
+            pfx = base64.b64decode(certificate["pfx_b64"], validate=True)
+        except ValueError:
+            raise BadRequest("certificate.pfx_b64 is not base64") from None
+        if not pfx:
+            raise BadRequest("certificate.pfx_b64 is empty")
+    else:
+        raise BadRequest("certificate needs an absolute path or pfx_b64")
+    pin = raw.get("pin")
+    if not isinstance(pin, str) or not pin:
+        raise BadRequest(f"{raw.get('kind')} needs the certificate's pin")
+    return path, pfx, pin
+
+
+def _common(raw: dict) -> dict:
+    """What every kind has: its directories."""
+    work_dir = _directory(raw, "work_dir")
+    if not os.path.isdir(work_dir):
+        raise BadRequest("work_dir must exist")
+    secret_dir = raw.get("secret_dir")
+    if secret_dir is not None:
+        secret_dir = _directory(raw, "secret_dir")
+        if not os.path.isdir(secret_dir):
+            raise BadRequest("secret_dir must exist")
+    return {
+        "kind": raw["kind"],
+        "work_dir": work_dir,
+        "eric_home": _directory(raw, "eric_home", DEFAULT_ERIC_HOME),
+        "log_dir": _directory(raw, "log_dir", work_dir),
+        "secret_dir": secret_dir,
+    }
+
+
+def _parse_return(raw: dict) -> Request:
+    """validate and send: a return's XML and its data type version."""
+    kind = raw["kind"]
     dtv = raw.get("data_type_version")
     if not isinstance(dtv, str) or not _DATA_TYPE_VERSION.fullmatch(dtv):
         raise BadRequest("data_type_version must look like ESt_2026")
@@ -180,14 +243,11 @@ def parse_request(raw: object) -> Request:
     data = xml.encode("utf-8")
     if len(data) > MAX_XML_BYTES:
         raise BadRequest("xml is larger than 20 MB")
-    work_dir = _directory(raw, "work_dir")
-    if not os.path.isdir(work_dir):
-        raise BadRequest("work_dir must exist")
-    eric_home = _directory(raw, "eric_home", DEFAULT_ERIC_HOME)
-    log_dir = _directory(raw, "log_dir", work_dir)
+    common = _common(raw)
     print_pdf = _flag(raw, "print", False)
     hints = _flag(raw, "hints", False)
     release_date_check = _flag(raw, "release_date_check", True)
+    live = _flag(raw, "live", False)
 
     certificate_path = certificate_pfx = pin = None
     if kind == "send":
@@ -195,36 +255,54 @@ def parse_request(raw: object) -> Request:
             # Table 6-2: ERIC_PRUEFE_HINWEISE and ERIC_VALIDIERE_OHNE_FREIGABEDATUM never go
             # together with ERIC_SENDE.
             raise BadRequest("hints and release_date_check=false are for validate only")
-        require_test_mark(data)
-        certificate = raw.get("certificate")
-        if not isinstance(certificate, dict):
-            raise BadRequest("a send needs a certificate")
-        if isinstance(certificate.get("path"), str) and os.path.isabs(certificate["path"]):
-            certificate_path = certificate["path"]
-        elif isinstance(certificate.get("pfx_b64"), str):
-            try:
-                certificate_pfx = base64.b64decode(certificate["pfx_b64"], validate=True)
-            except ValueError:
-                raise BadRequest("certificate.pfx_b64 is not base64") from None
+        if live:
+            if _TEST_MARK.fullmatch(transfer_header(data).get("Testmerker", "")):
+                raise BadRequest("a send flagged live carries no test mark")
         else:
-            raise BadRequest("certificate needs an absolute path or pfx_b64")
-        pin = raw.get("pin")
-        if not isinstance(pin, str) or not pin:
-            raise BadRequest("a send needs the certificate's pin")
+            require_test_mark(data)
+        certificate_path, certificate_pfx, pin = _certificate(raw)
+    elif live:
+        raise BadRequest("live is for a send only")
     return Request(
-        kind=kind,
+        **common,
         data_type_version=dtv,
         xml=data,
-        work_dir=work_dir,
-        eric_home=eric_home,
-        log_dir=log_dir,
         print_pdf=print_pdf,
         hints=hints,
         release_date_check=release_date_check,
         certificate_path=certificate_path,
         certificate_pfx=certificate_pfx,
         pin=pin,
+        live=live,
     )
+
+
+def _parse_cert_check(raw: dict) -> Request:
+    """cert_check: a certificate and its PIN, nothing else (§4: checked once at upload)."""
+    common = _common(raw)
+    certificate_path, certificate_pfx, pin = _certificate(raw)
+    return Request(
+        **common,
+        certificate_path=certificate_path,
+        certificate_pfx=certificate_pfx,
+        pin=pin,
+    )
+
+
+def parse_request(raw: object) -> Request:
+    """The request as the contract allows it, or BadRequest / LiveRefused. Checks only what
+    needs no library: the shape, and that a send is a test case unless flagged live."""
+    if not isinstance(raw, dict):
+        raise BadRequest("the request must be a JSON object")
+    if raw.get("v") != CONTRACT_VERSION:
+        raise BadRequest(f"v must be {CONTRACT_VERSION}")
+    kind = raw.get("kind")
+    if kind not in BUILT_KINDS:
+        raise BadRequest("kind must be one of " + ", ".join(BUILT_KINDS))
+    return _PARSERS[kind](raw)
+
+
+_PARSERS = {"validate": _parse_return, "send": _parse_return, "cert_check": _parse_cert_check}
 
 
 def _local(tag: str) -> str:
@@ -325,6 +403,55 @@ def parse_version(xml: bytes) -> str | None:
     return None
 
 
+def _generalized_time(value: str | None) -> str | None:
+    """An ISO date from the certificate's time (EricHoleZertifikatEigenschaften.xsd: ASN.1
+    GeneralizedTime YYYYMMDDHH[MM[SS]] with an optional zone; the handbook's own example
+    `230817152116Z` is a 12-digit UTCTime YYMMDDHHMMSS, so 12 digits are read that way)."""
+    digits = re.match(r"[0-9]+", value or "")
+    if digits is None:
+        return None
+    text = digits.group(0)
+    try:
+        if len(text) == 12:  # UTCTime: YYMMDDHHMMSS (RFC 5280: 50-99 are 19xx)
+            year = int(text[:2])
+            year += 1900 if year >= 50 else 2000
+            month, day = int(text[2:4]), int(text[4:6])
+        elif len(text) >= 10:
+            year, month, day = int(text[:4]), int(text[4:6]), int(text[6:8])
+        else:
+            return None
+        return f"{year:04d}-{month:02d}-{day:02d}" if 1 <= month <= 12 and 1 <= day <= 31 else None
+    except ValueError:
+        return None
+
+
+def parse_certificate(xml: bytes) -> dict | None:
+    """What the app keeps of EricHoleZertifikatEigenschaften's answer: the signature
+    certificate's validity and holder kind (the encryption certificate's when there is no
+    signature one). Never the subject (its CN is the ELSTER account's id) or the issuer."""
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        return None
+    found = {_local(n.tag): n for n in root}
+    node = found.get("Signaturzertifikateigenschaften")
+    if node is None:  # an Element with no children is falsy: never `or` two of them
+        node = found.get("Verschluesselungszertifikateigenschaften")
+    if node is None:
+        return None
+    valid_until = _generalized_time(_text(node, "GueltigBis"))
+    if valid_until is None:
+        return None
+    return {
+        "valid_until": valid_until,
+        "issued_on": _generalized_time(_text(node, "AusgestelltAm")),
+        "id_kind": _text(node, "Identifikationsmerkmaltyp"),
+        "registrant": _text(node, "Registrierertyp"),
+        "token": _text(node, "TokenTyp"),
+        "test": (_text(node, "Testzertifikat") or "").lower() == "true",
+    }
+
+
 def answer(kind: object, *, ok: bool, error: str | None = None, **values: object) -> dict:
     out = {
         "v": CONTRACT_VERSION,
@@ -340,6 +467,8 @@ def answer(kind: object, *, ok: bool, error: str | None = None, **values: object
         "transfer_ticket": None,
         "server_codes": [],
         "pdfs": [],
+        "files": [],
+        "certificate": None,
     }
     out.update(values)
     if isinstance(out.get("code"), int):
@@ -405,6 +534,8 @@ class Eric:
             "EricRueckgabepufferLaenge": (u32, [vp]),
             "EricGetHandleToCertificate": (i, [ctypes.POINTER(u32), ctypes.POINTER(u32), p]),
             "EricCloseHandleToCertificate": (i, [u32]),
+            "EricPruefeZertifikatPin": (i, [p, p, u32]),
+            "EricHoleZertifikatEigenschaften": (i, [u32, p, vp]),
             "EricBearbeiteVorgang": (
                 i,
                 [
@@ -470,6 +601,18 @@ class Eric:
     def close_certificate(self, token: int) -> None:
         self.lib.EricCloseHandleToCertificate(token)
 
+    def check_pin(self, path: str, pin: str) -> int:
+        """EricPruefeZertifikatPin on the signature key: ERIC_OK when the PIN opens it."""
+        return self.lib.EricPruefeZertifikatPin(os.fsencode(path), pin.encode(), SIGNATURE_KEY)
+
+    def certificate_properties(self, token: int, pin: str) -> tuple[int, bytes]:
+        handle = self._new_buffer()
+        try:
+            code = self.lib.EricHoleZertifikatEigenschaften(token, pin.encode(), handle)
+            return code, self._content(handle) if code == ERIC_OK else b""
+        finally:
+            self.lib.EricRueckgabepufferFreigeben(handle)
+
     def process(self, request: Request, certificate: int | None) -> tuple[int, bytes, bytes]:
         """EricBearbeiteVorgang once: (return code, ERiC's answer, the server's answer)."""
         print_parameters = None
@@ -508,18 +651,108 @@ class Eric:
                 self.lib.EricRueckgabepufferFreigeben(server_buffer)
 
 
-def _private_certificate(pfx: bytes) -> str:
-    """The certificate file in memory (/dev/shm when there is one), mode 0600 (§4 „Using
-    it“); the caller deletes it."""
-    directory = "/dev/shm" if os.access("/dev/shm", os.W_OK) else None
+def _private_certificate(pfx: bytes, directory: str | None) -> str:
+    """The certificate file in a private directory in memory (§4 „Using it“): the caller's
+    `secret_dir` (created and deleted by process.run, so a killed child leaves nothing), else
+    /dev/shm when there is one; mode 0600. The caller deletes the file too."""
+    if directory is None:
+        directory = "/dev/shm" if os.access("/dev/shm", os.W_OK) else None
     fd, path = tempfile.mkstemp(prefix="hausbuch-cert-", suffix=".pfx", dir=directory)
     with os.fdopen(fd, "wb") as handle:
         handle.write(pfx)
     return path
 
 
+def _failed(kind: str, eric: Eric, stage: str, code: int, **values: object) -> dict:
+    return answer(
+        kind,
+        ok=False,
+        error="elster.certificate" if stage == "certificate" else "elster.eric_error",
+        stage=stage,
+        code=code,
+        code_text=eric.error_text(code),
+        **values,
+    )
+
+
+def _call_return(eric: Eric, request: Request, path: str | None, base: dict) -> dict:
+    """validate and send: one EricBearbeiteVorgang, under the certificate for a send."""
+    kind = request.kind
+    token = None
+    try:
+        if kind == "send":
+            code, token = eric.open_certificate(path or "")
+            if code != ERIC_OK:
+                token = None
+                return _failed(kind, eric, "certificate", code, **base)
+        started = time.monotonic()
+        code, eric_answer, server_answer = eric.process(request, token)
+        seconds_process = round(time.monotonic() - started, 3)
+        ticket, server_codes = parse_server_answer(server_answer)
+        files = []
+        if server_answer.strip():
+            with open(os.path.join(request.work_dir, SERVER_ANSWER_FILE), "wb") as handle:
+                handle.write(server_answer)
+            files.append(SERVER_ANSWER_FILE)
+        ok = code == ERIC_OK or (request.hints and code == ERIC_GLOBAL_HINWEISE)
+        pdfs = sorted(n for n in os.listdir(request.work_dir) if n.endswith(".pdf"))
+        return answer(
+            kind,
+            ok=ok,
+            error=None if ok else "elster.eric_error",
+            stage="process",
+            code=code,
+            code_text=eric.error_text(code),
+            messages=parse_eric_answer(eric_answer),
+            transfer_ticket=ticket,
+            server_codes=server_codes,
+            pdfs=pdfs,
+            files=files,
+            seconds_process=seconds_process,
+            **base,
+        )
+    finally:
+        if token is not None:
+            eric.close_certificate(token)
+
+
+def _call_cert_check(eric: Eric, request: Request, path: str | None, base: dict) -> dict:
+    """cert_check: the PIN against the signature key, then the certificate's properties."""
+    kind = request.kind
+    pin = request.pin or ""
+    code = eric.check_pin(path or "", pin)
+    if code != ERIC_OK:
+        return _failed(kind, eric, "certificate", code, **base)
+    code, token = eric.open_certificate(path or "")
+    if code != ERIC_OK:
+        return _failed(kind, eric, "certificate", code, **base)
+    try:
+        code, properties = eric.certificate_properties(token, pin)
+    finally:
+        eric.close_certificate(token)
+    if code != ERIC_OK:
+        return _failed(kind, eric, "certificate", code, **base)
+    certificate = parse_certificate(properties)
+    if certificate is None:
+        return answer(
+            kind,
+            ok=False,
+            error="elster.certificate",
+            stage="certificate",
+            code=code,
+            detail="the certificate's properties could not be read",
+            **base,
+        )
+    return answer(kind, ok=True, stage="process", code=ERIC_OK, certificate=certificate, **base)
+
+
+# Each built kind's call; a later step's kind (permission, unlock, fetch) adds its row here
+# and its parser in _PARSERS.
+_CALLS = {"validate": _call_return, "send": _call_return, "cert_check": _call_cert_check}
+
+
 def call_eric(request: Request) -> dict:
-    """One EricBearbeiteVorgang through the single-thread API, with every stage named."""
+    """One call through the single-thread API, with every stage named."""
     kind = request.kind
     private_file = None
     try:
@@ -543,50 +776,15 @@ def call_eric(request: Request) -> dict:
                 code=code,
                 seconds_init=seconds_init,
             )
-        token = None
         try:
-            version = eric.version()
-            if kind == "send":
-                path = request.certificate_path
-                if request.certificate_pfx is not None:
-                    private_file = path = _private_certificate(request.certificate_pfx)
-                code, token = eric.open_certificate(path)
-                if code != ERIC_OK:
-                    token = None
-                    return answer(
-                        kind,
-                        ok=False,
-                        error="elster.certificate",
-                        stage="certificate",
-                        code=code,
-                        code_text=eric.error_text(code),
-                        eric_version=version,
-                        seconds_init=seconds_init,
-                    )
-            started = time.monotonic()
-            code, eric_answer, server_answer = eric.process(request, token)
-            seconds_process = round(time.monotonic() - started, 3)
-            ticket, server_codes = parse_server_answer(server_answer)
-            ok = code == ERIC_OK or (request.hints and code == ERIC_GLOBAL_HINWEISE)
-            pdfs = sorted(n for n in os.listdir(request.work_dir) if n.endswith(".pdf"))
-            return answer(
-                kind,
-                ok=ok,
-                error=None if ok else "elster.eric_error",
-                stage="process",
-                code=code,
-                code_text=eric.error_text(code),
-                eric_version=version,
-                messages=parse_eric_answer(eric_answer),
-                transfer_ticket=ticket,
-                server_codes=server_codes,
-                pdfs=pdfs,
-                seconds_init=seconds_init,
-                seconds_process=seconds_process,
-            )
+            base = {"eric_version": eric.version(), "seconds_init": seconds_init}
+            path = request.certificate_path
+            if request.certificate_pfx is not None:
+                private_file = path = _private_certificate(
+                    request.certificate_pfx, request.secret_dir
+                )
+            return _CALLS[kind](eric, request, path, base)
         finally:
-            if token is not None:
-                eric.close_certificate(token)
             eric.finish()
     finally:
         if private_file is not None:

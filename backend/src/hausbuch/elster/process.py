@@ -9,6 +9,15 @@ directory (and with it ERiC's log, unless HAUSBUCH_ERIC_LOG_DIR names a kept one
 On a machine without the library (the aarch64 dev box, CI's pull requests, a build without the
 private ERiC image) it starts nothing and answers `elster.unavailable`.
 
+A request carrying a certificate's bytes gets a second private directory, in memory
+(/dev/shm when writable, mode 0700), as its `secret_dir`: the runner writes the certificate
+file there (mode 0600) and deletes it, and this caller deletes the directory in every case,
+so a child killed at the timeout leaves no certificate behind (phase-12.md §4 „Using it“).
+
+`installed_version()` reads the release from the private image's MANIFEST (deploy/
+eric-image.sh writes „ERiC <version>, packed …“ as its first line) without loading the
+library: the transmission log names the release before a call starts (migration 0077).
+
 Memory: the peak is the larger of the runner's own report (RUSAGE_SELF at its end) and
 RUSAGE_CHILDREN's ru_maxrss. The latter is a high-water mark over every child this process ever
 reaped, so it is exact for the spike CLI (one child) but not per call inside the long-running
@@ -20,6 +29,7 @@ from __future__ import annotations
 import json
 import os
 import platform
+import re
 import resource
 import shutil
 import subprocess
@@ -58,6 +68,7 @@ class RunResult:
     exit_code: int | None = None
     pdfs: dict[str, bytes] = field(default_factory=dict, repr=False)
     stderr_tail: str = field(default="", repr=False)
+    files: dict[str, bytes] = field(default_factory=dict, repr=False)
 
     @property
     def ok(self) -> bool:
@@ -70,6 +81,22 @@ class RunResult:
 
 def eric_home(environ: Mapping[str, str] = os.environ) -> str:
     return environ.get(ERIC_HOME_ENV) or DEFAULT_ERIC_HOME
+
+
+_MANIFEST_RELEASE = re.compile(r"^ERiC ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+),")
+
+
+def installed_version(environ: Mapping[str, str] = os.environ) -> str | None:
+    """The release of the library in the ERiC home (its MANIFEST, one level up from lib/),
+    or None when there is none or it does not name one."""
+    path = os.path.join(os.path.dirname(eric_home(environ).rstrip("/")), "MANIFEST")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            first = handle.readline()
+    except OSError:
+        return None
+    found = _MANIFEST_RELEASE.match(first)
+    return found.group(1) if found else None
 
 
 def available(environ: Mapping[str, str] = os.environ) -> bool:
@@ -99,8 +126,13 @@ def run(
     if module == RUNNER_MODULE and not available(environ):
         return RunResult(answer=None, error=UNAVAILABLE, seconds=0.0, peak_mb=None)
     work_dir = tempfile.mkdtemp(prefix="hausbuch-eric-")
+    secret_dir = None
     try:
         payload = {"v": 1, **request, "work_dir": work_dir}
+        certificate = request.get("certificate")
+        if isinstance(certificate, dict) and "pfx_b64" in certificate:
+            secret_dir = tempfile.mkdtemp(prefix="hausbuch-secret-", dir=_memory_dir())
+            payload["secret_dir"] = secret_dir
         payload.setdefault("eric_home", eric_home(environ))
         payload.setdefault("log_dir", environ.get(ERIC_LOG_DIR_ENV) or work_dir)
         before = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
@@ -153,9 +185,16 @@ def run(
             exit_code=child.returncode,
             pdfs=_read_pdfs(work_dir, answer.get("pdfs")),
             stderr_tail=tail,
+            files=_read_pdfs(work_dir, answer.get("files")),
         )
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
+        if secret_dir is not None:
+            shutil.rmtree(secret_dir, ignore_errors=True)
+
+
+def _memory_dir() -> str | None:
+    return "/dev/shm" if os.access("/dev/shm", os.W_OK) else None
 
 
 def _children_peak(before: int) -> float | None:
@@ -165,6 +204,7 @@ def _children_peak(before: int) -> float | None:
 
 
 def _read_pdfs(work_dir: str, names: object) -> dict[str, bytes]:
+    """The files the answer names (bare names inside the working directory only)."""
     pdfs = {}
     for name in names if isinstance(names, list) else []:
         if not isinstance(name, str) or os.path.basename(name) != name:

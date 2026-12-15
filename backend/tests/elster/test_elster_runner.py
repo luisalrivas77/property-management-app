@@ -4,6 +4,7 @@ own main as a child process on a machine without ERiC."""
 
 import base64
 import json
+import os
 import subprocess
 import sys
 
@@ -132,7 +133,7 @@ def test_a_work_dir_that_does_not_exist_is_refused(tmp_path):
         runner.parse_request(_request(tmp_path, work_dir=str(tmp_path / "gone")))
 
 
-@pytest.mark.parametrize("kind", ["preview", "cert_check", "permission", "fetch"])
+@pytest.mark.parametrize("kind", ["preview", "permission", "fetch"])
 def test_the_kinds_of_later_steps_answer_not_built(kind):
     out = runner.handle({"v": 1, "kind": kind}, call=lambda r: pytest.fail("reached ERiC"))
     assert out["error"] == "elster.not_built" and out["kind"] == kind and out["ok"] is False
@@ -256,3 +257,115 @@ def test_the_runner_imports_nothing_of_the_app():
         [sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True, timeout=60
     )
     assert done.stdout.strip() == str(["hausbuch", "hausbuch.elster", "hausbuch.elster.runner"])
+
+
+def _live(xml):
+    return xml.replace("<Testmerker>700000004</Testmerker>", "")
+
+
+def test_a_send_flagged_live_needs_no_test_mark(tmp_path):
+    xml = _live(spike.build("joint-base", hersteller_id=HID))
+    request = runner.parse_request(_send(tmp_path, xml=xml, live=True))
+    assert request.live and request.flags == runner.ERIC_VALIDIERE | runner.ERIC_SENDE
+
+
+def test_a_send_flagged_live_with_a_test_mark_is_refused(tmp_path):
+    with pytest.raises(runner.BadRequest):
+        runner.parse_request(_send(tmp_path, live=True))
+
+
+@pytest.mark.parametrize("live", ["yes", 1])
+def test_only_true_flags_a_send_live(tmp_path, live):
+    xml = _live(spike.build("joint-base", hersteller_id=HID))
+    with pytest.raises(runner.BadRequest):
+        runner.parse_request(_send(tmp_path, xml=xml, live=live))
+
+
+def test_a_validate_cannot_be_flagged_live(tmp_path):
+    with pytest.raises(runner.BadRequest):
+        runner.parse_request(_request(tmp_path, live=True))
+
+
+def _cert_check(tmp_path, **overrides):
+    raw = {
+        "v": 1,
+        "kind": "cert_check",
+        "certificate": {"pfx_b64": base64.b64encode(b"pfx").decode()},
+        "pin": "123456",
+        "work_dir": str(tmp_path),
+    }
+    raw.update(overrides)
+    return raw
+
+
+def test_a_certificate_check_needs_only_the_certificate_and_its_pin(tmp_path):
+    request = runner.parse_request(_cert_check(tmp_path))
+    assert request.kind == "cert_check" and request.certificate_pfx == b"pfx"
+    assert request.xml == b"" and "123456" not in repr(request)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"certificate": None},
+        {"certificate": {"pfx_b64": ""}},
+        {"pin": None},
+        {"secret_dir": "relative"},
+    ],
+)
+def test_a_certificate_check_outside_the_contract_is_refused(tmp_path, overrides):
+    with pytest.raises(runner.BadRequest):
+        runner.parse_request(_cert_check(tmp_path, **overrides))
+
+
+def test_the_certificate_is_written_into_the_callers_secret_dir(tmp_path):
+    secret = tmp_path / "secret"
+    secret.mkdir()
+    path = runner._private_certificate(b"pfx", str(secret))
+    try:
+        assert os.path.dirname(path) == str(secret)
+        assert os.stat(path).st_mode & 0o777 == 0o600
+    finally:
+        os.unlink(path)
+
+
+CERTIFICATE_ANSWER = b"""<EricHoleZertifikatEigenschaften
+  xmlns="http://www.elster.de/EricXML/2.0/EricHoleZertifikatEigenschaften">
+  <Signaturzertifikateigenschaften>
+    <AusgestelltAm>20260817152116Z</AusgestelltAm><GueltigBis>20290817152116Z</GueltigBis>
+    <Subjekt><Info><Name>CN</Name><Wert>1000872896</Wert></Info></Subjekt>
+    <Identifikationsmerkmaltyp>Steuernummer</Identifikationsmerkmaltyp>
+    <Registrierertyp>Organisation</Registrierertyp><TokenTyp>Software</TokenTyp>
+  </Signaturzertifikateigenschaften>
+</EricHoleZertifikatEigenschaften>"""
+
+
+def test_the_certificates_properties_are_read_without_its_subject():
+    assert runner.parse_certificate(CERTIFICATE_ANSWER) == {
+        "valid_until": "2029-08-17",
+        "issued_on": "2026-08-17",
+        "id_kind": "Steuernummer",
+        "registrant": "Organisation",
+        "token": "Software",
+        "test": False,
+    }
+
+
+@pytest.mark.parametrize(
+    ("value", "day"),
+    [
+        ("290817152116Z", "2029-08-17"),  # UTCTime, as the handbook's example
+        ("20290817152116Z", "2029-08-17"),
+        ("2029081715", "2029-08-17"),
+        ("991231235959Z", "1999-12-31"),
+        ("garbage", None),
+        ("20291317", None),
+    ],
+)
+def test_the_certificates_time_is_read_in_both_asn1_forms(value, day):
+    assert runner._generalized_time(value) == day
+
+
+def test_a_certificate_answer_without_its_expiry_is_none():
+    assert runner.parse_certificate(b"<EricHoleZertifikatEigenschaften/>") is None
+    assert runner.parse_certificate(b"not xml") is None

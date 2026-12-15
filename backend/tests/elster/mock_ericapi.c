@@ -7,6 +7,9 @@
  * Behaviour: a return whose <StNr> does not have 13 digits fails the "plausibility check"
  * (610001002) with one FehlerRegelpruefung for the field StNr; the PIN of the certificate must
  * be 123456; a send answers the transfer ticket "mockticket"; a print writes a small PDF.
+ * EricPruefeZertifikatPin accepts the PIN 123456 on the signature key (0) of a readable file
+ * and EricHoleZertifikatEigenschaften answers the handbook's example properties (a 12-digit
+ * UTCTime, a personal certificate registered with the identification number).
  * EricInitialisiere writes a line to stdout on purpose: the runner must keep it out of its
  * JSON answer.
  */
@@ -22,6 +25,7 @@
 #define ERIC_GLOBAL_UNGUELTIGE_PARAMETER_VERSION 610001080
 #define MOCK_CERT_ERROR 610201016
 #define MOCK_PIN_ERROR 610201014
+#define ERIC_CRYPT_E_PIN_WRONG 610201106
 
 #define ERIC_VALIDIERE (1u << 1)
 #define ERIC_SENDE (1u << 2)
@@ -131,6 +135,29 @@ int EricGetHandleToCertificate(uint32_t *hToken, uint32_t *iInfoPinSupport, cons
 
 int EricCloseHandleToCertificate(uint32_t hToken) {
     return hToken == 7 ? ERIC_OK : ERIC_GLOBAL_UNGUELTIGER_PARAMETER;
+}
+
+int EricPruefeZertifikatPin(const char *path, const char *pin, uint32_t keyType) {
+    if (!initialised || path == NULL || pin == NULL || keyType != 0)
+        return ERIC_GLOBAL_UNGUELTIGER_PARAMETER;
+    if (access(path, R_OK) != 0) return MOCK_CERT_ERROR;
+    return strcmp(pin, "123456") == 0 ? ERIC_OK : ERIC_CRYPT_E_PIN_WRONG;
+}
+
+int EricHoleZertifikatEigenschaften(uint32_t hToken, const char *pin, Buffer *buffer) {
+    if (!initialised || hToken != 7 || buffer == NULL) return ERIC_GLOBAL_UNGUELTIGER_PARAMETER;
+    if (pin == NULL || strcmp(pin, "123456") != 0) return ERIC_CRYPT_E_PIN_WRONG;
+    put(buffer,
+        "<EricHoleZertifikatEigenschaften xmlns=\"http://www.elster.de/EricXML/2.0/"
+        "EricHoleZertifikatEigenschaften\"><Signaturzertifikateigenschaften>"
+        "<AusgestelltAm>260817152116Z</AusgestelltAm><GueltigBis>290817152116Z</GueltigBis>"
+        "<Subjekt><Info><Name>CN</Name><Wert>1000872896</Wert></Info></Subjekt>"
+        "<Identifikationsmerkmaltyp>Identifikationsnummer</Identifikationsmerkmaltyp>"
+        "<Registrierertyp>Person</Registrierertyp><TokenTyp>Software</TokenTyp>"
+        "<Testzertifikat>true</Testzertifikat></Signaturzertifikateigenschaften>"
+        "<Verschluesselungszertifikateigenschaften><GueltigBis>290817152116Z</GueltigBis>"
+        "</Verschluesselungszertifikateigenschaften></EricHoleZertifikatEigenschaften>");
+    return ERIC_OK;
 }
 
 static int tax_number_digits(const char *data) {

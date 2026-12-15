@@ -153,3 +153,41 @@ def test_a_missing_symbol_answers_runner_failed_with_a_traceback(monkeypatch, tm
     result = process.run(_validate(), timeout_s=60, environ=environ)
     assert result.error == "elster.runner_failed" and result.answer["detail"] == "AttributeError"
     assert "EricVersion" in result.stderr_tail
+
+
+def _cert_check(certificate, pin="123456"):
+    return {"kind": "cert_check", "certificate": certificate, "pin": pin}
+
+
+def test_a_certificate_check_reads_the_expiry_and_the_holder(run):
+    pfx = base64.b64encode(b"pfx").decode()
+    before = set(glob.glob("/dev/shm/hausbuch-*")) | set(glob.glob("/tmp/hausbuch-cert-*"))
+    result = run(_cert_check({"pfx_b64": pfx}))
+    assert result.ok, result.answer
+    assert result.answer["certificate"] == {
+        "valid_until": "2029-08-17",
+        "issued_on": "2026-08-17",
+        "id_kind": "Identifikationsnummer",
+        "registrant": "Person",
+        "token": "Software",
+        "test": True,
+    }
+    assert "1000872896" not in str(result.answer)  # the subject's CN, the account's id
+    after = set(glob.glob("/dev/shm/hausbuch-*")) | set(glob.glob("/tmp/hausbuch-cert-*"))
+    assert after == before  # neither the certificate nor its private directory is left
+
+
+def test_a_certificate_check_with_a_wrong_pin_stops_at_the_certificate(run):
+    pfx = base64.b64encode(b"pfx").decode()
+    result = run(_cert_check({"pfx_b64": pfx}, pin="000000"))
+    assert result.error == "elster.certificate" and result.answer["stage"] == "certificate"
+    assert result.code == runner.ERIC_CRYPT_E_PIN_WRONG and result.answer["certificate"] is None
+    assert "000000" not in str(result.answer)
+
+
+def test_a_send_returns_the_servers_answer_as_a_file(run, tmp_path):
+    certificate = tmp_path / "test.pfx"
+    certificate.write_bytes(b"pfx")
+    result = run(_send({"path": str(certificate)}))
+    assert result.ok and result.answer["files"] == [runner.SERVER_ANSWER_FILE]
+    assert b"mockticket" in result.files[runner.SERVER_ANSWER_FILE]
