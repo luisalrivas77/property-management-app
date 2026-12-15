@@ -13,8 +13,8 @@
   /elster/sender (Person A, Q-O433 (a)). The last two are not in §12's list; the screen of
   step 5 needs them.
 - GET /tax/{year}/elster/return: the fields by form with their sources, the blockers and
-  warnings, the hash, the confirmations, the state. GET …/preview: ERiC's preview PDF of the
-  newest validation of the current XML (beside §12's list, §10 (2) opens it).
+  warnings, the hash, the confirmations, the state. GET …/preview?xml_sha256=: ERiC's preview
+  PDF of the newest validation of that XML (beside §12's list, §10 (2) opens it).
 - POST …/validate, …/confirm {xml_sha256, role}, …/waive {key}, …/send {xml_sha256, pin,
   test}, …/resolve-unknown {arrived}; GET …/transmissions.
 
@@ -29,7 +29,7 @@ from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import File, Form, Response, UploadFile
+from fastapi import File, Form, Query, Response, UploadFile
 from pydantic import SecretStr
 
 from hausbuch.schemas.common import TaxYear
@@ -149,8 +149,13 @@ def elster_return(tax_year: TaxYear, cmd: Cmd, settings: SettingsDep) -> ElsterR
     response_class=Response,
     responses={200: {"content": {"application/pdf": {}}, "description": "ERiC's preview"}},
 )
-def elster_preview(tax_year: TaxYear, cmd: Cmd, settings: SettingsDep, store: StoreDep) -> Response:
-    data = cmd.read(elster.preview_pdf, store, tax_year, settings=settings, today=_today())
+def elster_preview(
+    tax_year: TaxYear,
+    xml_sha256: Annotated[str, Query(pattern=r"^[0-9a-f]{64}$")],
+    cmd: Cmd,
+    store: StoreDep,
+) -> Response:
+    data = cmd.read(elster.preview_pdf, store, tax_year, xml_sha256)
     return Response(
         content=data,
         headers={

@@ -143,7 +143,7 @@ def test_the_whole_path_through_the_routes_leaks_no_secret(client_a, setup, logs
     assert view.status_code == 200, view.text
     sha = view.json()["xml_sha256"]
     _clean(view, logs)
-    preview = client_a.get("/api/tax/2026/elster/preview")
+    preview = client_a.get(f"/api/tax/2026/elster/preview?xml_sha256={sha}")
     assert preview.status_code == 200 and preview.content.startswith(b"%PDF")
 
     stale = client_a.post(
@@ -204,3 +204,20 @@ def test_the_switch_and_person_a(client_a, setup):
     assert status["person_a"] == b and status["sender_owner_id"] == b
     assert client_a.put("/api/elster/live", json={"enabled": False}).json()["test_send_offered"]
     assert client_a.delete(f"/api/elster/certificate/{a}").status_code == 404
+
+
+def test_a_refused_certificate_upload_does_not_echo_the_pin(client_a, setup, logs):
+    response = client_a.put(
+        "/api/elster/certificate",
+        files={"file": ("cert.pfx", fake.certificate(PIN), "application/x-pkcs12")},
+        data={"owner_id": "not-an-id", "pin": PIN},
+    )
+    assert response.status_code == 422
+    _clean(response, logs)
+    unknown = client_a.put(
+        "/api/elster/certificate",
+        files={"file": ("cert.pfx", fake.certificate(PIN), "application/x-pkcs12")},
+        data={"owner_id": "00000000-0000-4000-8000-000000000000", "pin": PIN},
+    )
+    assert unknown.status_code == 404
+    _clean(unknown, logs)

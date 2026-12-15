@@ -13200,6 +13200,708 @@
         }
       }
     },
+    "/api/elster/status": {
+      "get": {
+        "summary": "Elster Status",
+        "operationId": "elster_status_api_elster_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/elster/certificate": {
+      "put": {
+        "summary": "Elster Certificate Put",
+        "operationId": "elster_certificate_put_api_elster_certificate_put",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_elster_certificate_put_api_elster_certificate_put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterCertificateInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/elster/certificate/{owner_id}": {
+      "delete": {
+        "summary": "Elster Certificate Delete",
+        "operationId": "elster_certificate_delete_api_elster_certificate__owner_id__delete",
+        "parameters": [
+          {
+            "name": "owner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Owner Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/elster/identity/{subject}": {
+      "get": {
+        "summary": "Elster Identity Get",
+        "operationId": "elster_identity_get_api_elster_identity__subject__get",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "owner",
+                "household",
+                "child",
+                "supported_person"
+              ],
+              "type": "string",
+              "title": "Subject"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FilerIdentityRow"
+                  },
+                  "title": "Response Elster Identity Get Api Elster Identity  Subject  Get"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Elster Identity Put",
+        "operationId": "elster_identity_put_api_elster_identity__subject__put",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "owner",
+                "household",
+                "child",
+                "supported_person"
+              ],
+              "type": "string",
+              "title": "Subject"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterIdentityPut"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilerIdentityRow"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/elster/notices/seen": {
+      "post": {
+        "summary": "Elster Notices Seen",
+        "operationId": "elster_notices_seen_api_elster_notices_seen_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterNoticesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "data_protection",
+                      "os_data",
+                      "log_files"
+                    ]
+                  },
+                  "type": "array",
+                  "title": "Response Elster Notices Seen Api Elster Notices Seen Post"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/elster/live": {
+      "put": {
+        "summary": "Elster Live Put",
+        "operationId": "elster_live_put_api_elster_live_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterLivePut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/elster/sender": {
+      "put": {
+        "summary": "Elster Sender Put",
+        "operationId": "elster_sender_put_api_elster_sender_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterSenderPut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/return": {
+      "get": {
+        "summary": "Elster Return",
+        "operationId": "elster_return_api_tax__tax_year__elster_return_get",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterReturnView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/preview": {
+      "get": {
+        "summary": "Elster Preview",
+        "operationId": "elster_preview_api_tax__tax_year__elster_preview_get",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          },
+          {
+            "name": "xml_sha256",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Xml Sha256"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ERiC's preview",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/validate": {
+      "post": {
+        "summary": "Elster Validate",
+        "operationId": "elster_validate_api_tax__tax_year__elster_validate_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterReturnView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/confirm": {
+      "post": {
+        "summary": "Elster Confirm",
+        "operationId": "elster_confirm_api_tax__tax_year__elster_confirm_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterConfirmBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterReturnView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/waive": {
+      "post": {
+        "summary": "Elster Waive",
+        "operationId": "elster_waive_api_tax__tax_year__elster_waive_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterWaiveBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterReturnView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/send": {
+      "post": {
+        "summary": "Elster Send",
+        "operationId": "elster_send_api_tax__tax_year__elster_send_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterSendBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterSendResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/resolve-unknown": {
+      "post": {
+        "summary": "Elster Resolve Unknown",
+        "operationId": "elster_resolve_unknown_api_tax__tax_year__elster_resolve_unknown_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElsterResolveBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterReturnView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax/{tax_year}/elster/transmissions": {
+      "get": {
+        "summary": "Elster Transmissions",
+        "operationId": "elster_transmissions_api_tax__tax_year__elster_transmissions_get",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ElsterTransmission"
+                  },
+                  "title": "Response Elster Transmissions Api Tax  Tax Year  Elster Transmissions Get"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/enroll/options": {
       "post": {
         "tags": [
@@ -13773,698 +14475,6 @@
         "responses": {
           "204": {
             "description": "Successful Response"
-          },
-          "default": {
-            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/elster/status": {
-      "get": {
-        "summary": "Elster Status",
-        "operationId": "elster_status_api_elster_status_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ElsterStatus"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/elster/certificate": {
-      "put": {
-        "summary": "Elster Certificate Put",
-        "operationId": "elster_certificate_put_api_elster_certificate_put",
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_elster_certificate_put_api_elster_certificate_put"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ElsterCertificateInfo"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/elster/certificate/{owner_id}": {
-      "delete": {
-        "summary": "Elster Certificate Delete",
-        "operationId": "elster_certificate_delete_api_elster_certificate__owner_id__delete",
-        "parameters": [
-          {
-            "name": "owner_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Owner Id"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "default": {
-            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/elster/identity/{subject}": {
-      "get": {
-        "summary": "Elster Identity Get",
-        "operationId": "elster_identity_get_api_elster_identity__subject__get",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "enum": [
-                "owner",
-                "household",
-                "child",
-                "supported_person"
-              ],
-              "type": "string",
-              "title": "Subject"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/FilerIdentityRow"
-                  },
-                  "title": "Response Elster Identity Get Api Elster Identity  Subject  Get"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "summary": "Elster Identity Put",
-        "operationId": "elster_identity_put_api_elster_identity__subject__put",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "enum": [
-                "owner",
-                "household",
-                "child",
-                "supported_person"
-              ],
-              "type": "string",
-              "title": "Subject"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ElsterIdentityPut"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FilerIdentityRow"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/elster/notices/seen": {
-      "post": {
-        "summary": "Elster Notices Seen",
-        "operationId": "elster_notices_seen_api_elster_notices_seen_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ElsterNoticesBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "type": "string",
-                    "enum": [
-                      "data_protection",
-                      "os_data",
-                      "log_files"
-                    ]
-                  },
-                  "type": "array",
-                  "title": "Response Elster Notices Seen Api Elster Notices Seen Post"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/elster/live": {
-      "put": {
-        "summary": "Elster Live Put",
-        "operationId": "elster_live_put_api_elster_live_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ElsterLivePut"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ElsterStatus"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/elster/sender": {
-      "put": {
-        "summary": "Elster Sender Put",
-        "operationId": "elster_sender_put_api_elster_sender_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ElsterSenderPut"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ElsterStatus"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/tax/{tax_year}/elster/return": {
-      "get": {
-        "summary": "Elster Return",
-        "operationId": "elster_return_api_tax__tax_year__elster_return_get",
-        "parameters": [
-          {
-            "name": "tax_year",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 2100,
-              "minimum": 2000,
-              "title": "Tax Year"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ElsterReturnView"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/tax/{tax_year}/elster/preview": {
-      "get": {
-        "summary": "Elster Preview",
-        "operationId": "elster_preview_api_tax__tax_year__elster_preview_get",
-        "parameters": [
-          {
-            "name": "tax_year",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 2100,
-              "minimum": 2000,
-              "title": "Tax Year"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "ERiC's preview",
-            "content": {
-              "application/pdf": {}
-            }
-          },
-          "default": {
-            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/tax/{tax_year}/elster/validate": {
-      "post": {
-        "summary": "Elster Validate",
-        "operationId": "elster_validate_api_tax__tax_year__elster_validate_post",
-        "parameters": [
-          {
-            "name": "tax_year",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 2100,
-              "minimum": 2000,
-              "title": "Tax Year"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ElsterReturnView"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/tax/{tax_year}/elster/confirm": {
-      "post": {
-        "summary": "Elster Confirm",
-        "operationId": "elster_confirm_api_tax__tax_year__elster_confirm_post",
-        "parameters": [
-          {
-            "name": "tax_year",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 2100,
-              "minimum": 2000,
-              "title": "Tax Year"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ElsterConfirmBody"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ElsterReturnView"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/tax/{tax_year}/elster/waive": {
-      "post": {
-        "summary": "Elster Waive",
-        "operationId": "elster_waive_api_tax__tax_year__elster_waive_post",
-        "parameters": [
-          {
-            "name": "tax_year",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 2100,
-              "minimum": 2000,
-              "title": "Tax Year"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ElsterWaiveBody"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ElsterReturnView"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/tax/{tax_year}/elster/send": {
-      "post": {
-        "summary": "Elster Send",
-        "operationId": "elster_send_api_tax__tax_year__elster_send_post",
-        "parameters": [
-          {
-            "name": "tax_year",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 2100,
-              "minimum": 2000,
-              "title": "Tax Year"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ElsterSendBody"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ElsterSendResult"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/tax/{tax_year}/elster/resolve-unknown": {
-      "post": {
-        "summary": "Elster Resolve Unknown",
-        "operationId": "elster_resolve_unknown_api_tax__tax_year__elster_resolve_unknown_post",
-        "parameters": [
-          {
-            "name": "tax_year",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 2100,
-              "minimum": 2000,
-              "title": "Tax Year"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ElsterResolveBody"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ElsterReturnView"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/tax/{tax_year}/elster/transmissions": {
-      "get": {
-        "summary": "Elster Transmissions",
-        "operationId": "elster_transmissions_api_tax__tax_year__elster_transmissions_get",
-        "parameters": [
-          {
-            "name": "tax_year",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 2100,
-              "minimum": 2000,
-              "title": "Tax Year"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ElsterTransmission"
-                  },
-                  "title": "Response Elster Transmissions Api Tax  Tax Year  Elster Transmissions Get"
-                }
-              }
-            }
           },
           "default": {
             "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",

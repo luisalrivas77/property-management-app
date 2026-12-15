@@ -115,6 +115,8 @@ def reminder_label(reminder: Reminder) -> str:
             return f"Bestandsnachweis 31.12.{arg('year')} erstellen"
         case "crypto.sell_ready":  # phase 10 D373: the kind only, never the coin (D123)
             return "Ein Coin ist bereit zum Verkauf"
+        case "elster.certificate_expiry":  # phase 12 §4: the day only, never whose (D123)
+            return f"ELSTER-Zertifikat läuft am {german_date(arg('valid_until'))} ab: erneuern"
     return FALLBACK_LABEL
 
 

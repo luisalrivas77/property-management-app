@@ -136,7 +136,8 @@ def test_the_send_state_meets_elster_send_state(name):
     case = CASES[name]
     result, writes, status = run_case(case)
     assert result == case.result
-    if case.writes or result != "ok":  # a case that only checks the PIN lists no rows
+    # the PIN case lists no rows (it checks where the PIN is not); every other case lists all
+    if not case.pin_absent_from:
         assert writes == expected_writes(case)
     if case.status is not None:
         assert status == case.status

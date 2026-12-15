@@ -230,7 +230,8 @@ def year_crypto_events(
         if day.year != tax_year:
             continue
         if mv.kind is MovementKind.DISPOSAL:
-            disposals += [(acquired[u.lot_id], day) for u in book.uses.get(mv.id, [])]
+            # a lot the book does not list counts as bought that day (never as tax-free)
+            disposals += [(acquired.get(u.lot_id, day), day) for u in book.uses.get(mv.id, [])]
             if book.unfilled.get(mv.id):
                 disposals.append((day, day))
         elif mv.kind in (MovementKind.STAKING_REWARD, MovementKind.AIRDROP):

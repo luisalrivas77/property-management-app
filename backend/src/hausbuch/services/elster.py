@@ -863,10 +863,18 @@ def _validation(conn: Connection, tax_year: int, xml_sha256: str | None) -> Elst
 
 
 def return_view(
-    conn: Connection, settings: Settings, tax_year: int, *, today: date, member: UUID | None
+    conn: Connection,
+    settings: Settings,
+    tax_year: int,
+    *,
+    today: date,
+    member: UUID | None,
+    year: Year | None = None,
 ) -> ElsterReturnView:
-    """GET /tax/{year}/elster/return: one read of the year (one build, one log read)."""
-    year = READ_YEAR(conn, settings, tax_year, today=today)
+    """GET /tax/{year}/elster/return: one read of the year (one build, one log read; a
+    caller that built the year already passes it)."""
+    if year is None:
+        year = READ_YEAR(conn, settings, tax_year, today=today)
     sha = year.xml_sha256
     state = read_state(conn, tax_year, sha)
     real = state.issues(conn, year, test=False, today=today, member=member)
@@ -1079,7 +1087,7 @@ def validate(
 
         session.run(write)
     return session.read(
-        return_view, settings, tax_year, today=today, member=_session_member(session)
+        return_view, settings, tax_year, today=today, member=_session_member(session), year=year
     )
 
 
@@ -1091,11 +1099,9 @@ def _session_member(session: Session) -> UUID | None:
         return None
 
 
-def preview_pdf(
-    conn: Connection, store: BlobStore, tax_year: int, *, settings: Settings, today: date
-) -> bytes:
-    """ERiC's preview PDF of the newest validation of the current XML (§10 (2))."""
-    year = READ_YEAR(conn, settings, tax_year, today=today)
+def preview_pdf(conn: Connection, store: BlobStore, tax_year: int, xml_sha256: str) -> bytes:
+    """ERiC's preview PDF of the newest validation of the XML `xml_sha256` names (§10 (2):
+    the return view's hash; no build here)."""
     t = transmission_table.c
     sha = conn.execute(
         select(t.preview_file_sha256)
@@ -1103,7 +1109,7 @@ def preview_pdf(
             t.tax_year == tax_year,
             t.purpose == "validate",
             t.phase == "finished",
-            t.xml_sha256 == year.xml_sha256,
+            t.xml_sha256 == xml_sha256,
             t.preview_file_sha256.is_not(None),
         )
         .order_by(t.recorded_at.desc())
@@ -1163,7 +1169,7 @@ def confirm(
         row,
         ElsterConfirmed(tax_year=tax_year, role=role, xml_sha256=xml_sha256),
     )
-    return return_view(ctx.conn, settings, tax_year, today=today, member=member)
+    return return_view(ctx.conn, settings, tax_year, today=today, member=member, year=year)
 
 
 _WAIVER = TypeAdapter(AnyWaiverKey)

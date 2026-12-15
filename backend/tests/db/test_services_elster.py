@@ -290,7 +290,7 @@ def test_validate_keeps_the_preview_and_lists_the_fields(box):
     assert view.validation is not None and view.validation.outcome == "ok"
     assert view.validation.preview_pdf
     assert view.xml_sha256 and view.status == "not_filed"
-    pdf = box.query(elster.preview_pdf, box.store, 2026, settings=SETTINGS, today=TODAY)
+    pdf = box.query(elster.preview_pdf, box.store, 2026, view.xml_sha256)
     assert pdf.startswith(b"%PDF")
     idnr = households.TEST_NUMBERS["{IDNR_A}"]
     assert idnr not in view.model_dump_json() and "40404" not in view.model_dump_json()
@@ -644,3 +644,113 @@ def test_an_unreadable_certificate_is_a_zu_pruefen_card(box):
     rotated = SimpleNamespace(session_key=bytes(range(2, 34)))
     (card,) = box.query(elster.unreadable_inbox_items, rotated)
     assert card.kind.value == "app_secret_unreadable" and "ELSTER" in card.reasoning
+
+
+# --- The real read of the year: the check's facts from the workspace ------------------------
+
+
+def _seed_year(box: Box) -> None:
+    """A coin sold within a year and one sold after a year, a staking reward, a depot
+    distribution without tax, a flat sold within ten years."""
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from db.test_services_holdings import _account, _asset, _movement
+
+    from hausbuch.db.tables import asset as asset_table
+    from hausbuch.db.tables import property_ as property_table
+    from hausbuch.schemas.enums import AccountKind
+    from hausbuch.schemas.property import Address, PropertyCreate
+    from hausbuch.services.properties import create_property
+
+    def at(day: str):
+        return datetime.fromisoformat(day).replace(hour=12, tzinfo=UTC)
+
+    def seed(ctx):
+        exchange = _account(ctx, AccountKind.EXCHANGE, "Börse")
+        btc = _asset(ctx, "BTC", "Bitcoin")
+        eth = _asset(ctx, "ETH", "Ether")
+        _movement(ctx, exchange, btc, "1", at("2024-01-10"))
+        _movement(ctx, exchange, btc, "-0.5", at("2026-02-01"))  # held two years: free
+        _movement(ctx, exchange, eth, "2", at("2026-01-10"))
+        _movement(ctx, exchange, eth, "-1", at("2026-06-01"))  # within a year: blocks
+        _movement(ctx, exchange, eth, "0.1", at("2026-07-01"), kind="staking_reward")
+        depot = _account(ctx, AccountKind.DEPOT, "Depot")
+        etf = ctx.conn.execute(
+            insert(asset_table)
+            .values(workspace_id=ctx.workspace_id, kind="etf", name="Welt-ETF", isin="IE00B4L5Y983")
+            .returning(asset_table.c.id)
+        ).scalar_one()
+        _movement(ctx, depot, etf, "0", at("2026-03-15"), kind="distribution")
+        flat = create_property(
+            ctx,
+            PropertyCreate(
+                label="Wohnung Beispiel",
+                kind="etw",
+                address=Address(
+                    street="Beispielweg", house_number="1", postal_code="10115", city="Berlin"
+                ),
+                build_year=1990,
+                notarized_on=date(2020, 5, 1),
+                purchase_date=date(2020, 6, 1),
+                purchase_price=Decimal("200000.00"),
+            ),
+        )
+        ctx.conn.execute(
+            property_table.update()
+            .where(property_table.c.id == flat.id)
+            .values(ownership_ended_on=date(2026, 9, 30))
+        )
+
+    box.cmd(seed)
+
+
+def test_the_year_is_read_with_its_coins_capital_and_sale(box, monkeypatch):
+    monkeypatch.setattr(elster, "READ_YEAR", elster.read_year)
+    monkeypatch.setattr(elster, "_hersteller_id", lambda conn, settings: "40404")
+    _seed_year(box)
+    box.query(elster.read_year, SETTINGS, 2026, today=TODAY)  # the rule files load once
+    started = time.perf_counter()
+    year = box.query(elster.read_year, SETTINGS, 2026, today=TODAY)
+    print(
+        f"read_year with coins, a depot and a sale: {(time.perf_counter() - started) * 1000:.0f} ms"
+    )
+    facts = year.facts
+    assert sorted((d.bought_on, d.sold_on) for d in facts["crypto_disposals"]) == [
+        (date(2024, 1, 10), date(2026, 2, 1)),
+        (date(2026, 1, 10), date(2026, 6, 1)),
+    ]
+    assert facts["crypto_rewards"] == [date(2026, 7, 1)]
+    assert [(c.kind, c.tax_withheld) for c in facts["capital"]] == [("distribution", False)]
+    assert [(p.bought_on, p.sold_on) for p in facts["properties_sold"]] == [
+        (date(2020, 5, 1), date(2026, 9, 30))
+    ]
+    started = time.perf_counter()
+    view = box.view()
+    print(
+        "return view with coins, a depot and a sale:",
+        f"{(time.perf_counter() - started) * 1000:.0f} ms",
+    )
+    codes = {i.code for i in view.blockers}
+    assert {
+        "elster.crypto_disposal",
+        "elster.crypto_rewards",
+        "elster.capital_untaxed",
+        "elster.property_sold",
+    } <= codes
+
+
+def test_a_wrong_pin_fails_and_a_retry_needs_both_confirmations_again(box):
+    """A send refused for the PIN leaves nothing at ELSTER (outcome failed). Its started row
+    closes the confirmations before it, as every real send's does (send_state's boundary):
+    both are given again, then the same XML goes out (its stored copy is the same document)."""
+    sha = box.ready()
+    failed = box.send(sha, pin="not-the-pin")
+    assert (failed.outcome, failed.eric_code) == ("failed", 610201106)
+    assert box.view().status == "not_filed"
+    _refused(elster.PREVIEW_STALE, box.send, sha)
+    for role in ("sender", "other_owner"):
+        box.cmd(elster.confirm, 2026, sha, role, settings=SETTINGS, today=TODAY)
+    sent = box.send(sha)
+    assert sent.outcome == "ok" and sent.xml_document_id == failed.xml_document_id
+    assert box.view().status == "filed"
