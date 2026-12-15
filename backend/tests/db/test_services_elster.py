@@ -58,6 +58,21 @@ CLEAN_FACTS = {
 MAPPING = registry.elster_mapping(2026)
 
 
+class SendScript(fake.FakeRunner):
+    """The fake runner; a scripted result answers the next send only (the PIN check before a
+    send and every other call get the fake's own answer)."""
+
+    def __call__(self, request, **kwargs):
+        if request.get("kind") == "send" and self.script:
+            self.requests.append(request)
+            return self.script.pop(0)
+        script, self.script = self.script, []
+        try:
+            return super().__call__(request, **kwargs)
+        finally:
+            self.script = script
+
+
 class Box:
     """A workspace with two owners and a member, the fake runner and the synthetic year."""
 
@@ -80,7 +95,7 @@ class Box:
         self.b = self.cmd(
             create_owner, OwnerCreate(full_name="Person B", church_tax=False, tax_state=None)
         )
-        self.runner = fake.FakeRunner()
+        self.runner = SendScript()
         self.suffix = ""  # a changed fact: the XML (and its hash) differ
         monkeypatch.setattr(elster, "RUN", self.runner)
         monkeypatch.setattr(elster, "AVAILABLE", lambda: True)
@@ -407,7 +422,9 @@ def test_a_rejected_send_leaves_the_year_unfiled(box):
 def test_a_send_that_died_is_unknown_never_retried_and_answered_once(box, monkeypatch):
     sha = box.ready()
 
-    def died(request, **_):
+    def died(request, **kwargs):
+        if request["kind"] != "send":
+            return box.runner(request, **kwargs)  # the PIN check before the started row
         raise RuntimeError("the API process went away")  # nothing after the started row
 
     with monkeypatch.context() as m:
@@ -740,14 +757,34 @@ def test_the_year_is_read_with_its_coins_capital_and_sale(box, monkeypatch):
     } <= codes
 
 
-def test_a_wrong_pin_fails_and_a_retry_needs_both_confirmations_again(box):
-    """A send refused for the PIN leaves nothing at ELSTER (outcome failed). Its started row
-    closes the confirmations before it, as every real send's does (send_state's boundary):
-    both are given again, then the same XML goes out (its stored copy is the same document)."""
+def test_a_wrong_pin_is_refused_before_the_started_row(box):
+    """Review of 15 Dec 2026: ERiC checks the PIN before anything is written, so a wrong PIN
+    leaves no transmission row and the confirmations stand; the retry goes out."""
     sha = box.ready()
-    failed = box.send(sha, pin="not-the-pin")
-    assert (failed.outcome, failed.eric_code) == ("failed", 610201106)
-    assert box.view().status == "not_filed"
+    _refused(elster.PIN_WRONG, box.send, sha, pin="not-the-pin")
+    assert [r for r in box.rows() if r.purpose == "send"] == []
+    view = box.view()
+    assert view.sender_confirmed and view.other_owner_confirmed
+    sent = box.send(sha)
+    assert sent.outcome == "ok" and box.view().status == "filed"
+    assert [r["kind"] for r in box.runner.requests[-2:]] == ["cert_check", "send"]
+
+
+def test_a_failed_real_send_closes_the_confirmations(box):
+    """Every real started row closes the confirmations before it (send_state's boundary),
+    also when ERiC then fails before anything left: both are given again, then the same XML
+    goes out (its stored copy is the same document)."""
+    sha = box.ready()
+    box.runner.script += [
+        RunResult(
+            answer={"ok": False, "code": 610101278, "stage": "process"},
+            error="elster.eric_error",
+            seconds=0,
+            peak_mb=None,
+        ),
+    ]
+    failed = box.send(sha)
+    assert (failed.outcome, failed.eric_code) == ("failed", 610101278)
     _refused(elster.PREVIEW_STALE, box.send, sha)
     for role in ("sender", "other_owner"):
         box.cmd(elster.confirm, 2026, sha, role, settings=SETTINGS, today=TODAY)

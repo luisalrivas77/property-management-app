@@ -1255,6 +1255,12 @@ def _prepare(
     pfx = open_certificate(ctx.conn, settings, sender) if sender else None
     if pfx is None:
         raise ElsterRefusedError(CERTIFICATE_UNREADABLE)
+    # The PIN is checked by ERiC before the started row (review, 15 Dec 2026): a wrong or
+    # locked PIN writes no transmission row and so closes no confirmation.
+    try:
+        check_certificate(pfx, pin, today=today)
+    except RuleError as err:
+        raise ElsterRefusedError(err.code) from None
     xml = year.xml_for(test)
     purpose = "test_send" if test else "send"
     request = {
