@@ -15,7 +15,8 @@ and §6.5.5 „Getestet werden darf nur mit Testfällen“): it goes to a test o
 tax number. Test tax numbers exist for Bavaria only (§6.5.1 „Teststeuernummern sind nur für
 Bayern erhältlich“, table 6-5, office 198), by marital status and religion; the format and
 check-digit document (Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf) is not in the
-release, so no test tax number is made up for another state."""
+release, so no test tax number is made up for another state: every household's test send
+goes to Bavaria's test office 9198 (decision of 15 Dec 2026)."""
 
 STATE_BY_PREFIX = {
     "10": "SL",
@@ -86,20 +87,21 @@ TEST_TAX_NUMBERS_SINGLE = {
 }
 
 
-def elster_test_case(
-    state: str | None, religions: tuple[str | None, ...]
-) -> tuple[str, str] | None:
-    """(test office, test tax number) for a test send of a household of `state` whose owners
-    (A, then B) have these religion codes; None when the handbook names none (a state other
-    than Bavaria, or a religion pair table 6-5 does not list)."""
-    office = TEST_OFFICE_BY_STATE.get(state or "")
-    if state != "BY" or office is None:
-        return None
+# Every test send goes to Bavaria's test office (decision of 15 Dec 2026): table 6-5's numbers
+# are the only documented test tax numbers, and a test case's data are deleted on arrival,
+# so the household's own state does not matter for a transmission test.
+TEST_CASE_OFFICE = TEST_OFFICE_BY_STATE["BY"]
+
+
+def elster_test_case(religions: tuple[str | None, ...]) -> tuple[str, str] | None:
+    """(test office, test tax number) for a test send of a household whose owners (A, then B)
+    have these religion codes, whatever its state: Bavaria's 9198 with table 6-5's number;
+    None for a marital status and religion pair the table does not list."""
     if len(religions) == 2:
         number = TEST_TAX_NUMBERS_MARRIED.get((religions[0] or "", religions[1] or ""))
     else:
         number = TEST_TAX_NUMBERS_SINGLE.get(religions[0] or "")
-    return None if number is None else (office, number)
+    return None if number is None else (TEST_CASE_OFFICE, number)
 
 
 def office_name(tax_office: str | None) -> str | None:

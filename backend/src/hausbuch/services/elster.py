@@ -149,8 +149,8 @@ CERTIFICATE_EXPIRED = "elster.certificate_expired"
 CERTIFICATE_TOO_LARGE = "elster.certificate_too_large"
 HERSTELLER_ID_MISSING = "elster.hersteller_id_missing"
 NOT_BUILT = "elster.not_built"  # the year forms no XML yet (the gaps say why)
-# A test send is a test case (rules/tax/elster/offices.py): none is documented for the
-# household's state or its owners' religions, so the app sends no test.
+# A test send is a test case (rules/tax/elster/offices.py): table 6-5 lists none for the
+# owners' marital status and religions, so the app sends no test.
 TEST_CASE_UNAVAILABLE = "elster.test_case_unavailable"
 RENDER_FAILED = "elster.render_failed"
 BAD_REQUEST = "elster.bad_request"
@@ -672,17 +672,23 @@ class Year:
     def xml_sha256(self) -> str | None:
         return None if self.xml is None else hashlib.sha256(self.xml.encode()).hexdigest()
 
+    @property
+    def test_case(self) -> tuple[str, str] | None:
+        """(test office, test tax number) a test send uses; None: no test send (offices.py)."""
+        owners = sorted(self.inputs.owners, key=lambda o: o.person)
+        return offices.elster_test_case(tuple(o.identity.religion for o in owners))
+
     def xml_for(self, test: bool) -> str:
         """The XML a call transmits: the canonical one; for a test a test case (review of
-        15 Dec 2026, handbook §6.5.4/§6.5.5): the same return with the test mark, sent to the
-        state's test office under a test tax number. The identification numbers stay."""
+        15 Dec 2026, handbook §6.5.4/§6.5.5): the same return with the test mark, sent to
+        Bavaria's test office 9198 under table 6-5's test tax number (state BY, whatever the
+        household's own). The identification numbers stay."""
         if self.built.values is None or self.xml is None:
             raise ElsterRefusedError(NOT_BUILT)
         if not test:
             return self.xml
         hh = self.inputs.household
-        owners = sorted(self.inputs.owners, key=lambda o: o.person)
-        case = offices.elster_test_case(hh.state, tuple(o.identity.religion for o in owners))
+        case = self.test_case
         if case is None:
             raise ElsterRefusedError(TEST_CASE_UNAVAILABLE)
         office, number = case
@@ -967,7 +973,8 @@ def return_view(
         unknown=_transmission(by_id[unknown.id]) if unknown is not None else None,
         unknown_todo=unknown_todo(year, by_id[unknown.id]) if unknown is not None else None,
         call_in_flight=in_flight(conn, _workspace_id(conn)),
-        test_send_offered=not state.live,
+        # never offered when it would be refused: no test case for the household (offices.py)
+        test_send_offered=not state.live and year.test_case is not None,
     )
 
 

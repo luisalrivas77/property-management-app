@@ -99,6 +99,7 @@ class Box:
         self.runner = SendScript()
         self.suffix = ""  # a changed fact: the XML (and its hash) differ
         self.household = {}  # the household's identity changed (its office, tax number)
+        self.religions = {}  # an owner's religion code changed, by place (A, B)
         monkeypatch.setattr(elster, "RUN", self.runner)
         monkeypatch.setattr(elster, "AVAILABLE", lambda: True)
         monkeypatch.setattr(elster, "INSTALLED", lambda: "45.2.6.0")
@@ -110,6 +111,16 @@ class Box:
         ids = {"A": first, "B": self.b.id if first == self.a.id else self.a.id}
         inputs = households.household("joint_two_employees_one_flat", hersteller_id="40404")
         owners = [o.model_copy(update={"owner_id": ids[o.person]}) for o in inputs.owners]
+        owners = [
+            o.model_copy(
+                update={
+                    "identity": o.identity.model_copy(update={"religion": self.religions[o.person]})
+                }
+            )
+            if o.person in self.religions
+            else o
+            for o in owners
+        ]
         inputs = inputs.model_copy(update={"owners": owners, "test": False})  # canonical
         if self.household:
             hh = inputs.household
@@ -978,14 +989,30 @@ def test_a_test_send_is_a_test_case(box):
     assert view.xml_sha256 == sha and view.status == "not_filed"
 
 
-def test_a_test_send_without_a_test_case_is_refused_before_anything(box):
-    """Test tax numbers exist for Bavaria only (§6.5.1): elsewhere no test send, no row."""
+def test_a_test_send_of_any_state_goes_to_bavarias_test_office(box):
+    """Decision of 15 Dec 2026: table 6-5's numbers are the only documented test case, so a
+    household of another state tests against 9198 too, with Ziel BY."""
     box.household = {"tax_office": "5101", "tax_number": "5101012345678"}
     sha = box.ready(live=False)
+    assert box.view().test_send_offered
+    assert box.send(sha, test=True).outcome == "ok"
+    xml = box.runner.requests[-1]["xml"]
+    assert "5101012345678" not in xml and ">5101<" not in xml
+    assert ">9198<" in xml and "9198011310045" in xml and "<Ziel>BY</Ziel>" in xml
+
+
+def test_a_test_send_without_a_test_case_is_neither_offered_nor_sent(box):
+    """Table 6-5 lists no married couple of religions ev and none (02, 11): the view does not
+    offer a test send, and one sent anyway is refused before the PIN check and any row."""
+    box.religions = {"A": "02", "B": "11"}
+    sha = box.ready(live=False)
+    assert not box.view().test_send_offered
     before = len(box.runner.requests)
     _refused(elster.TEST_CASE_UNAVAILABLE, box.send, sha, test=True)
     assert len(box.runner.requests) == before  # not even the PIN check
     assert [r for r in box.rows() if r.purpose == "test_send"] == []
+    box.religions = {}
+    assert box.view().test_send_offered  # a household the table lists
 
 
 def test_an_unknown_test_send_of_another_hash_stays_open_and_is_answered(box):

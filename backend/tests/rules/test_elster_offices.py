@@ -21,22 +21,21 @@ def test_the_names():
 
 
 @pytest.mark.parametrize(
-    ("state", "religions", "expected"),
+    ("religions", "expected"),
     [
-        ("BY", ("03", "03"), ("9198", "9198011310029")),
-        ("BY", ("02", "02"), ("9198", "9198011310037")),
-        ("BY", ("11", "11"), ("9198", "9198011310045")),
-        ("BY", ("11", "02"), ("9198", "9198011310193")),
-        ("BY", ("03", "02"), ("9198", "9198011310207")),
-        ("BY", ("03",), ("9198", "9198011310010")),
-        ("BY", ("02", "11"), None),  # not in table 6-5
-        ("BY", (None, None), None),
-        ("NW", ("03", "03"), None),  # test tax numbers exist for Bavaria only
-        (None, ("03", "03"), None),
+        (("03", "03"), ("9198", "9198011310029")),
+        (("02", "02"), ("9198", "9198011310037")),
+        (("11", "11"), ("9198", "9198011310045")),
+        (("11", "02"), ("9198", "9198011310193")),
+        (("03", "02"), ("9198", "9198011310207")),
+        (("03",), ("9198", "9198011310010")),
+        (("02", "11"), None),  # not in table 6-5
+        ((None, None), None),
     ],
 )
-def test_the_test_case(state, religions, expected):
-    assert offices.elster_test_case(state, religions) == expected
+def test_the_test_case_is_bavarias_for_every_state(religions, expected):
+    assert offices.elster_test_case(religions) == expected
+    assert offices.state_of(offices.TEST_CASE_OFFICE) == "BY"
 
 
 def test_the_test_tax_numbers_are_the_handbooks_in_elster_form():
