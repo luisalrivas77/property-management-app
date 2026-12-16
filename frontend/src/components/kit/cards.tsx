@@ -48,13 +48,13 @@ export function Card({
     const { href, ...rest } = link;
     if (href.startsWith("#")) {
       return (
-        <a href={href} {...rest} className={classes} data-testid={testId}>
+        <a href={href} data-testid={testId} {...rest} className={classes}>
           {children}
         </a>
       );
     }
     return (
-      <Link href={href} {...rest} className={classes} data-testid={testId}>
+      <Link href={href} data-testid={testId} {...rest} className={classes}>
         {children}
       </Link>
     );
