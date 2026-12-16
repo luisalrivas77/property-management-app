@@ -235,6 +235,13 @@ test("validate, preview, a test send, both ticks and the real send (replayed)", 
     replay.view = body.role === "other_owner" ? "return_confirmed_other" : "return_confirmed";
     return replay.view;
   });
+  let signedUploaded = false;
+  const signedDocId = "00000000-0000-0000-0000-000000000777";
+  replay.onJson("POST", `/api/tax/${YEAR}/elster/signed-copy`, () => {
+    signedUploaded = true;
+    const filed = JSON.parse(answer("return_filed", ids).body) as Record<string, unknown>;
+    return { status: 200, body: { ...filed, signed_copy_document_id: signedDocId } };
+  });
   await replay.install(page);
 
   await page.goto(`/tax/${YEAR}?schritt=pruefen`);
@@ -306,7 +313,23 @@ test("validate, preview, a test send, both ticks and the real send (replayed)", 
   await expect(page.getByText(/^Transferticket fake/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole("link", { name: /Über ELSTER abgeben/ }).click();
-  await expect(panel(page, /^Abgegeben am /).getByTestId("elster-ticket")).toBeVisible();
+  const filedPanel = panel(page, /^Abgegeben am /);
+  await expect(filedPanel.getByTestId("elster-ticket")).toBeVisible();
+  // Frame 43: post-send signed Freizeichnungsdokument scan to-do with download + upload
+  await expect(filedPanel.getByTestId("elster-signed-todo")).toBeVisible();
+  await expect(filedPanel.getByTestId("elster-signed-download")).toHaveAttribute(
+    "href",
+    /\/api\/documents\/[^/]+\/original\?disposition=attachment$/,
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await filedPanel.getByTestId("elster-signed-file").setInputFiles({
+    name: "Freizeichnung_unterschrieben.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4 signed scan"),
+  });
+  await expect(filedPanel.getByRole("link", { name: /Unterschriebenes Freizeichnungsdokument/ })).toBeVisible();
+  await expect(filedPanel.getByTestId("elster-signed-todo")).toHaveCount(0);
+  expect(signedUploaded).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 

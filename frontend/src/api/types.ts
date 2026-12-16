@@ -5455,6 +5455,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tax/{tax_year}/elster/signed-copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Elster Signed Copy */
+        post: operations["elster_signed_copy_api_tax__tax_year__elster_signed_copy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tax/{tax_year}/elster/transmissions": {
         parameters: {
             query?: never;
@@ -7731,6 +7748,11 @@ export interface components {
              * Format: password
              */
             pin: string;
+        };
+        /** Body_elster_signed_copy_api_tax__tax_year__elster_signed_copy_post */
+        Body_elster_signed_copy_api_tax__tax_year__elster_signed_copy_post: {
+            /** File */
+            file: string;
         };
         /** Body_movement_import_create_api_accounts__account_id__movement_imports_post */
         Body_movement_import_create_api_accounts__account_id__movement_imports_post: {
@@ -11255,9 +11277,11 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "sender" | "other_owner" | "waiver";
+            role: "sender" | "other_owner" | "waiver" | "signed_copy";
             /** Waiver Key */
             waiver_key?: ("extraordinary" | "riester" | "maintenance" | "job_move") | string | null;
+            /** Document Id */
+            document_id?: string | null;
             /** Note */
             note?: string | null;
             /**
@@ -11552,6 +11576,8 @@ export interface components {
             child_ids?: string[];
             /** Supported Person Ids */
             supported_person_ids?: string[];
+            /** Signed Copy Document Id */
+            signed_copy_document_id?: string | null;
         };
         /**
          * ElsterSendBody
@@ -36329,6 +36355,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ElsterResolveBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ElsterReturnView"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    elster_signed_copy_api_tax__tax_year__elster_signed_copy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tax_year: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_elster_signed_copy_api_tax__tax_year__elster_signed_copy_post"];
             };
         };
         responses: {

@@ -25,13 +25,16 @@ from .errors import ApiError, render
 
 UPLOAD_PATH = "/api/documents"
 IMPORT_PATH = re.compile(r"/api/accounts/[0-9a-fA-F-]{36}/imports")
+SIGNED_COPY_PATH = re.compile(r"/api/tax/\d{4}/elster/signed-copy")
 MULTIPART_OVERHEAD = 64 * 1024  # boundaries, part headers, the `source` field
 JSON_BODY_LIMIT = 1024 * 1024
 
 
 def body_limit(scope: Scope) -> int:
     path = scope["path"]
-    if scope["method"] == "POST" and (path == UPLOAD_PATH or IMPORT_PATH.fullmatch(path)):
+    if scope["method"] == "POST" and (
+        path == UPLOAD_PATH or IMPORT_PATH.fullmatch(path) or SIGNED_COPY_PATH.fullmatch(path)
+    ):
         return scope["app"].state.settings.max_upload_bytes + MULTIPART_OVERHEAD
     return JSON_BODY_LIMIT
 

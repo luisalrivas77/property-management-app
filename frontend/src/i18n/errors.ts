@@ -408,6 +408,9 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
   "elster.beleg_negative": "ELSTER reports a negative correction amount here; please review the entry by hand.",
   "elster.beleg_incomplete": "The certificate is missing fields (such as tax class or period) needed to create an entry.",
   "elster.beleg_ambiguous": "There are multiple entries for this benefit kind; please adjust them by hand under Your details.",
+  "elster.not_filed": "This tax year has not been filed through ELSTER yet.",
+  "elster.signed_copy_unsigned": "This is still the unchanged ELSTER document without signatures. Please upload the signed scan.",
+  "elster.signed_copy_other_document": "This file is already stored as another document. Please choose the signed scan of the confirmation printout.",
 };
 
 export const AI_ERROR_TEXT_EN: Record<string, string> = {

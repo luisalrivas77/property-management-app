@@ -9,7 +9,7 @@
 // - Its panel (`#d-elster-<year>`): the four steps as rows, each opening on top
 //   (`#d-elsterteil-<year>.<part>`): „Was noch fehlt“ (the blockers as gaps with the form that
 //   fills them, blocks with „Dieses Jahr von Hand abgeben“, waivable claims with „Dieses Jahr
-//   ohne diese Kosten abgeben“), „Daten von ELSTER“ (ElsterBelegeCard, not wired until step 4),
+//   ohne diese Kosten abgeben“), „Daten von ELSTER“ (ElsterBelegeCard, step 4/5 Belegabruf),
 //   „Vorschau“ („Prüfen“, ERiC's PDF, every field by form with „Woher?“ on top,
 //   `#d-elsterfeld-<year>.<n>`), „Senden“ (the other owner's tick, the PIN, „Verbindlich
 //   senden“, „Testübertragung senden“). A filed year shows the sent state with its originals, an
@@ -23,7 +23,7 @@
 // Einstellungen › ELSTER open on top of „Was noch fehlt“ and nothing leaves the page.
 import "./elster.css";
 
-import { type ReactNode, useState } from "react";
+import { type ChangeEvent, type ReactNode, useRef, useState } from "react";
 
 import { api, ok } from "@/api/client";
 import { ApiError } from "@/api/errors";
@@ -173,7 +173,7 @@ function YearPanel({ year }: { year: number }) {
       {v ? (
         <div className="k-panel-body elster">
           {v.status === "filed" ? (
-            <SentBody view={v} />
+            <SentBody view={v} year={year} />
           ) : v.status === "outcome_unknown" ? (
             <UnknownBody view={v} year={year} />
           ) : (
@@ -259,7 +259,7 @@ function PartPanel({ year, part }: { year: number; part: Part }) {
           ) : part === "vorschau" ? (
             <PreviewBody view={v} year={year} owners={owners.data} />
           ) : v.status === "filed" ? (
-            <SentBody view={v} />
+            <SentBody view={v} year={year} />
           ) : v.status === "outcome_unknown" ? (
             <UnknownBody view={v} year={year} />
           ) : (
@@ -682,10 +682,14 @@ function SendBody({ view, year, owners }: { view: ReturnView; year: number; owne
 
 // --- sent (frame 43) and unknown (frame 44) -------------------------------------------------------------
 
-function SentBody({ view }: { view: ReturnView }) {
+function SentBody({ view, year }: { view: ReturnView; year: number }) {
   const t = useT(messages);
   const f = useFormat();
   const record = useRecordLink();
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const inFlight = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
   const filed = view.filed;
   if (!filed) return null;
   const when = f.dateTime(filed.recorded_at);
@@ -693,9 +697,36 @@ function SentBody({ view }: { view: ReturnView }) {
     { id: filed.xml_document_id, letter: "X", title: t.originalXml, sub: t.originalXmlSub(when) },
     { id: filed.answer_document_id, letter: "A", title: t.originalAnswer, sub: t.originalAnswerSub },
     { id: filed.receipt_document_id, letter: "P", title: t.originalPrint, sub: t.originalPrintSub },
+    { id: view.signed_copy_document_id, letter: "U", title: t.originalSigned, sub: t.originalSignedSub },
   ];
   const present = originals.filter((o) => o.id);
   const changedAfter = Boolean(filed.xml_sha256 && view.xml_sha256 !== filed.xml_sha256);
+
+  async function onPick(event: ChangeEvent<HTMLInputElement>) {
+    const picked = event.target.files?.[0];
+    event.target.value = "";
+    if (!picked || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError(null);
+    const form = new FormData();
+    form.append("file", picked, picked.name);
+    try {
+      const next = await ok(
+        api.POST("/api/tax/{tax_year}/elster/signed-copy", {
+          params: { path: { tax_year: year } },
+          body: form as unknown as { file: string },
+        }),
+      );
+      returnChanged(year, next);
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <Card variant="top" tone="up" label={t.sentTitle}>
@@ -729,6 +760,38 @@ function SentBody({ view }: { view: ReturnView }) {
               <TaxRow key={o.letter} link={record(DOCUMENT, o.id ?? "", o.title)} letter={o.letter} tone="kb" title={o.title} sub={o.sub} state={t.openWord} />
             ))}
           </TaxRows>
+        </Card>
+      ) : null}
+      {!view.signed_copy_document_id ? (
+        <Card variant="top" tone="warn" label={t.signedTodoTitle} data-testid="elster-signed-todo">
+          <CardHead icon="!" aside="1">
+            {t.signedTodoTitle}
+          </CardHead>
+          <p className="elster-text">{filed.receipt_document_id ? t.signedTodoText : t.signedTodoTextNoReceipt}</p>
+          <Buttons>
+            {filed.receipt_document_id ? (
+              <a
+                className="k-btn"
+                href={`/api/documents/${filed.receipt_document_id}/original?disposition=attachment`}
+                download
+                data-testid="elster-signed-download"
+              >
+                {t.signedDownload}
+              </a>
+            ) : null}
+            <Button secondary onClick={() => fileRef.current?.click()} disabled={busy} data-testid="elster-signed-upload">
+              {busy ? t.signedUploading : t.signedUpload}
+            </Button>
+          </Buttons>
+          <input
+            ref={fileRef}
+            type="file"
+            hidden
+            accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+            onChange={(event) => void onPick(event)}
+            data-testid="elster-signed-file"
+          />
+          <ErrorNotice error={error} />
         </Card>
       ) : null}
     </>
