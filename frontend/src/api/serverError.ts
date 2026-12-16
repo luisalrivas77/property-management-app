@@ -15,7 +15,7 @@ export function retriesServerError(method: string, status: number, hasErrorBody:
   return method.toUpperCase() === "GET" && status >= 500 && !hasErrorBody;
 }
 
-const NO_RETRY_PATH = /^\/api\/(elster\/certificate|tax\/\d{4}\/elster\/(send|belege\/(permission|unlock|fetch)))$/;
+const NO_RETRY_PATH = /^\/api\/(elster\/certificate|tax\/\d{4}\/elster\/(send|belege\/(permission|permission-list|unlock|fetch)))$/;
 
 /** Requests that carry an ELSTER PIN or submit a filing to ELSTER: never cloned for replay and
  * never retried, not even on 503 shutting_down (phase 12 D691, D695). */

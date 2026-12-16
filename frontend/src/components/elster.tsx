@@ -58,6 +58,7 @@ import {
   sortIssues,
   type T,
   type TextContext,
+  useBelegeView,
   useElsterStatus,
   useOwners,
   useReturnView,
@@ -195,17 +196,39 @@ function StepsBody({ view, year, owners }: { view: ReturnView; year: number; own
   const part = useDetail(ELSTER_PART);
   const child = useChildLink(part);
   const c = useTextContext(view, owners, year);
+  const belege = useBelegeView(year);
   const missing = missingIssues(view).length;
   const fields = groupFields(view.fields, { t, f, locale, name: c.name }).reduce((n, g) => n + g.entries.length, 0);
   const testOpen = view.test_send_offered && view.test_blockers.length === 0;
   const sendState = missing === 0 ? t.sendReady : testOpen ? t.testOnly : t.locked;
+
+  const b = belege.data;
+  const items = b?.items ?? [];
+  const belegeRows = b?.belege ?? [];
+  const fetchedMap = b?.fetched ?? {};
+  const differsCount = items.filter((i) => i.outcome === "differs" && !i.kept).length;
+  const proposedCount = items.filter((i) => i.outcome === "proposed" || i.outcome === "identity_proposed").length;
+  const fetchedAny = Object.keys(fetchedMap).length > 0 || belegeRows.length > 0;
+  const dataState = !b
+    ? "…"
+    : differsCount > 0
+      ? t.belegeDiffers(differsCount)
+      : proposedCount > 0
+        ? t.belegeProposed(proposedCount)
+        : fetchedAny
+          ? belegeRows.length > 0
+            ? t.belegeReady(belegeRows.length)
+            : t.belegeFetchedEmpty
+          : t.belegeNone;
+  const dataWarn = differsCount > 0 || proposedCount > 0;
+
   return (
     <>
       <Card variant="top" tone="kb" label={t.fourSteps}>
         <CardHead icon="E">{t.fourSteps}</CardHead>
         <TaxRows label={t.fourSteps}>
           <TaxRow link={child(`${year}.fehlt`)} letter="1" tone="warn" title={t.partMissing} sub={t.partMissingSub} state={missing > 0 ? t.open(missing) : t.noneOpen} warn={missing > 0} />
-          <TaxRow link={child(`${year}.daten`)} letter="2" tone="cmo" title={t.partData} sub={t.partDataSub} state={t.notYet} />
+          <TaxRow link={child(`${year}.daten`)} letter="2" tone="cmo" title={t.partData} sub={t.partDataSub} state={dataState} warn={dataWarn} />
           <TaxRow link={child(`${year}.vorschau`)} letter="3" tone="kb" title={t.partPreview} sub={t.partPreviewSub} state={t.fields(fields)} />
           <TaxRow link={child(`${year}.senden`)} letter="4" tone="accent" title={t.partSend} sub={t.partSendSub(c.name("B"))} state={sendState} />
         </TaxRows>
@@ -266,6 +289,7 @@ function toByHand(): void {
 function MissingBody({ view, year, owners }: { view: ReturnView; year: number; owners: readonly Owner[] | undefined }) {
   const t = useT(messages);
   const c = useTextContext(view, owners, year);
+  const status = useElsterStatus();
   const person = useChildLink(useDetail(ELSTER_PERSON));
   const settings = useChildLink(useDetail(ELSTER_SETTINGS));
   const part = useDetail(ELSTER_PART);
@@ -314,7 +338,7 @@ function MissingBody({ view, year, owners }: { view: ReturnView; year: number; o
             {t.gapTitle}
           </CardHead>
           {gaps.map((issue) => {
-            const form = gapForm(issue, view.person_a, owners);
+            const form = gapForm(issue, view.person_a, owners, status.data, view);
             return (
               <div key={key(issue)} className="elster-box elster-warn" data-testid="elster-gap">
                 <p>{issueText(issue, c)}</p>

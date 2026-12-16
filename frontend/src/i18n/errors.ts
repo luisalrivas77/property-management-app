@@ -395,6 +395,19 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
   "elster.notices_unseen": "The notices about ELSTER are not read yet.",
   "elster.other_owner_unconfirmed": "The other person has not confirmed the return yet.",
   "elster.before_year_end": "ELSTER accepts the return only after the tax year has ended.",
+  "elster.certificate_not_idnr": "Fetching certificates requires a personal ELSTER certificate registered with a tax ID (not an organisation or tax-number certificate).",
+  "elster.identity_missing": "The person's tax ID or date of birth is still missing (enter it under Settings › ELSTER).",
+  "elster.test_email_needed": "For a test application ELSTER needs an email address where the test code is sent.",
+  "elster.permission_missing": "Fetching certificates is not approved for this person yet.",
+  "elster.permission_exists": "There is already an open or approved fetch application for this person.",
+  "elster.permission_unsettled": "The outcome of the last application or unlock call is unclear. Please run „Check status“ first.",
+  "elster.no_open_application": "There is no open fetch application to unlock.",
+  "elster.year_out_of_range": "ELSTER provides certificates only for the last four years.",
+  "elster.beleg_not_current": "This certificate is no longer part of the latest fetch; the view has been reloaded.",
+  "elster.beleg_decision_not_applicable": "This action no longer applies to the certificate.",
+  "elster.beleg_negative": "ELSTER reports a negative correction amount here; please review the entry by hand.",
+  "elster.beleg_incomplete": "The certificate is missing fields (such as tax class or period) needed to create an entry.",
+  "elster.beleg_ambiguous": "There are multiple entries for this benefit kind; please adjust them by hand under Your details.",
 };
 
 export const AI_ERROR_TEXT_EN: Record<string, string> = {

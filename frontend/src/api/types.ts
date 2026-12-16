@@ -11313,7 +11313,8 @@ export interface components {
          * ElsterIdentityPut
          * @description PUT /elster/identity/{subject}: the subject's values, written whole (a new row that
          *     supersedes the current one). `subject_id`: the owner, or the child's or supported person's
-         *     return_input row; none for the household.
+         *     return_input row (resolved to its chain root); none for the household. `contributors`: for
+         *     `supported_person` only, merged per tax year so editing one year keeps the others (D707).
          */
         ElsterIdentityPut: {
             /** Subject Id */
@@ -11321,6 +11322,33 @@ export interface components {
             /** Values */
             values: {
                 [key: string]: string | null;
+            };
+            /** Contributors */
+            contributors?: {
+                [key: string]: string[];
+            } | null;
+        };
+        /**
+         * ElsterIdentitySubject
+         * @description One child or supported person that can hold a filer_identity row, keyed by its
+         *     return_input chain root (`subject_id`, matching `elster_build`).
+         */
+        ElsterIdentitySubject: {
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /** Tax Year */
+            tax_year?: number | null;
+            /** Contributions By Year */
+            contributions_by_year?: {
+                [key: string]: number;
             };
         };
         /**
@@ -11520,6 +11548,10 @@ export interface components {
             call_in_flight: boolean;
             /** Test Send Offered */
             test_send_offered: boolean;
+            /** Child Ids */
+            child_ids?: string[];
+            /** Supported Person Ids */
+            supported_person_ids?: string[];
         };
         /**
          * ElsterSendBody
@@ -11614,6 +11646,10 @@ export interface components {
             test_send_offered: boolean;
             /** Call In Flight */
             call_in_flight: boolean;
+            /** Children */
+            children?: components["schemas"]["ElsterIdentitySubject"][];
+            /** Supported Persons */
+            supported_persons?: components["schemas"]["ElsterIdentitySubject"][];
         };
         /**
          * ElsterTransmission
@@ -12807,7 +12843,8 @@ export interface components {
         /**
          * FilerIdentityRow
          * @description A filer_identity row as the API may show it: masked values only (§12: the last three
-         *     characters of an identification number, a tax number or an IBAN).
+         *     characters of an identification number, a tax number or an IBAN). For `supported_person`,
+         *     per-year contributor names/addresses (D707 fix 6) live in `contributors`.
          */
         FilerIdentityRow: {
             /**
@@ -12834,6 +12871,10 @@ export interface components {
             /** Masked */
             masked?: {
                 [key: string]: string;
+            };
+            /** Contributors */
+            contributors?: {
+                [key: string]: string[];
             };
             /**
              * Recorded At

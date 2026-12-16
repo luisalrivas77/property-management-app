@@ -128,3 +128,35 @@
 .elster-switch > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .elster-switch .elster-text { margin: 0; }
 .elster-switch .k-toggle { flex: none; }
+
+/* Daten von ELSTER (Belegabruf, frame 40) and supported-person contributors editor. */
+.elster-beleg-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.elster-beleg-list { list-style: none; padding: 0; margin: 10px 0 0; }
+.elster-beleg-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid var(--kit-border);
+}
+.elster-beleg-row:first-child { border-top: 0; }
+.elster-beleg-flag { padding-left: 10px; border-left: 3px solid var(--kit-warn); }
+.elster-beleg-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.elster-beleg-title { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.elster-diffs { margin: 2px 0 0; padding-left: 18px; font-size: 13.5px; font-weight: 700; }
+.elster-beleg-values { margin-top: 2px; }
+
+.elster-contribs { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--kit-border); }
+.elster-contrib-row { display: flex; align-items: center; gap: 8px; }
+.elster-contrib-row input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--kit-text);
+  background: var(--kit-surf);
+  border: 1.5px solid var(--kit-border);
+  border-radius: 10px;
+}

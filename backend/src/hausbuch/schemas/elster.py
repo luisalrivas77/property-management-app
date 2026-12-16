@@ -641,7 +641,8 @@ def identity_field_resolves(name: str) -> bool:
 
 class FilerIdentityRow(Schema):
     """A filer_identity row as the API may show it: masked values only (§12: the last three
-    characters of an identification number, a tax number or an IBAN)."""
+    characters of an identification number, a tax number or an IBAN). For `supported_person`,
+    per-year contributor names/addresses (D707 fix 6) live in `contributors`."""
 
     id: UUID
     subject: IdentitySubject
@@ -650,6 +651,7 @@ class FilerIdentityRow(Schema):
     source: Literal["typed", "elster_stammdaten"]
     document_id: UUID | None = None
     masked: dict[str, str] = Field(default_factory=dict)
+    contributors: dict[int, list[str]] = Field(default_factory=dict)
     recorded_at: datetime
     recorded_by: UUID | None = None
 
@@ -1301,6 +1303,16 @@ class ElsterCertificateState(ElsterCertificateInfo):
     expired: bool
 
 
+class ElsterIdentitySubject(Schema):
+    """One child or supported person that can hold a filer_identity row, keyed by its
+    return_input chain root (`subject_id`, matching `elster_build`)."""
+
+    subject_id: UUID
+    label: str = ""
+    tax_year: TaxYear | None = None
+    contributions_by_year: dict[int, int] = Field(default_factory=dict)
+
+
 class ElsterStatus(Schema):
     """GET /elster/status (§12)."""
 
@@ -1316,6 +1328,8 @@ class ElsterStatus(Schema):
     live: bool
     test_send_offered: bool  # §10: while `elster_live` is off (and in Einstellungen)
     call_in_flight: bool
+    children: list[ElsterIdentitySubject] = Field(default_factory=list)
+    supported_persons: list[ElsterIdentitySubject] = Field(default_factory=list)
 
 
 class ElsterLivePut(Schema):
@@ -1333,10 +1347,12 @@ class ElsterNoticesBody(Schema):
 class ElsterIdentityPut(Schema):
     """PUT /elster/identity/{subject}: the subject's values, written whole (a new row that
     supersedes the current one). `subject_id`: the owner, or the child's or supported person's
-    return_input row; none for the household."""
+    return_input row (resolved to its chain root); none for the household. `contributors`: for
+    `supported_person` only, merged per tax year so editing one year keeps the others (D707)."""
 
     subject_id: UUID | None = None
     values: dict[str, str | None]
+    contributors: dict[int, list[str]] | None = None
 
 
 class ElsterPreviewField(Schema):
@@ -1395,6 +1411,9 @@ class ElsterReturnView(Schema):
     unknown_todo: str | None = None
     call_in_flight: bool
     test_send_offered: bool
+    # Ordered 1..N to match builder.py `instance` indexes for this tax year, keyed by chain root.
+    child_ids: list[UUID] = Field(default_factory=list)
+    supported_person_ids: list[UUID] = Field(default_factory=list)
 
 
 class ElsterConfirmBody(Schema):

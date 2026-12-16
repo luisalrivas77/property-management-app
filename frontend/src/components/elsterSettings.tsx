@@ -22,17 +22,22 @@ import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { DetailPanel, useChildLink, useDetail } from "./DetailPanel";
 import {
+  childSubject,
   ELSTER_NOTICES,
   ELSTER_PERSON,
   ELSTER_TEST,
   ELSTER_UPLOAD,
   HOUSEHOLD,
+  IDENTITY_CHANGED,
+  identityChanged,
   type IdentityRow,
+  type IdentitySubjectInfo,
   lastTest,
   ownerName,
+  parsePersonSubject,
   personIds,
-  returnChanged,
   statusChanged,
+  supportedSubject,
   useElsterStatus,
   useOwners,
   useReturnView,
@@ -43,14 +48,7 @@ import { TaxRow, TaxRows } from "./taxRows";
 import { LoadingLine } from "./ui";
 import { useLoad } from "./useLoad";
 
-const IDENTITY_CHANGED = "hausbuch:elster-identity";
-
-function identityChanged(): void {
-  window.dispatchEvent(new Event(IDENTITY_CHANGED));
-  returnChanged(null);
-}
-
-function useIdentities(subject: "owner" | "household") {
+function useIdentities(subject: "owner" | "household" | "child" | "supported_person") {
   const load = useCallback(() => ok(api.GET("/api/elster/identity/{subject}", { params: { path: { subject } } })), [subject]);
   const state = useLoad(load);
   const { reload } = state;
@@ -81,6 +79,8 @@ export function ElsterSettingsBody() {
   const owners = useOwners();
   const people = useIdentities("owner");
   const household = useIdentities("household");
+  const childIdentities = useIdentities("child");
+  const supportedIdentities = useIdentities("supported_person");
   const upload = useChildLink(useDetail(ELSTER_UPLOAD));
   const person = useChildLink(useDetail(ELSTER_PERSON));
   const notices = useChildLink(useDetail(ELSTER_NOTICES));
@@ -248,7 +248,7 @@ export function ElsterSettingsBody() {
           )}
         </Card>
         <Card variant="top" tone="cfr" label={t.persons}>
-          <CardHead icon="P" aside={String(list.length)}>
+          <CardHead icon="P" aside={String(list.length + (s.children ?? []).length + (s.supported_persons ?? []).length)}>
             {t.persons}
           </CardHead>
           <TaxRows label={t.persons}>
@@ -274,6 +274,38 @@ export function ElsterSettingsBody() {
               sub={t.householdSub}
               state={householdRow && Object.keys(householdRow.masked ?? {}).length > 0 ? t.householdSet : t.enter}
             />
+            {(s.children ?? []).map((child, idx) => {
+              const row = childIdentities.data?.find((r) => r.child_input_id === child.subject_id);
+              const firstName = row?.masked?.first_name;
+              const idnr = row?.masked?.idnr;
+              return (
+                <TaxRow
+                  key={child.subject_id}
+                  link={person(childSubject(child.subject_id))}
+                  letter="K"
+                  tone="cfr"
+                  title={t.childRowTitle(idx + 1, firstName)}
+                  sub={t.childRowSub(child.label ? f.date(child.label) : "–", idnr ? lastThree(idnr) : null)}
+                  state={idnr && firstName ? undefined : t.enter}
+                />
+              );
+            })}
+            {(s.supported_persons ?? []).map((sp, idx) => {
+              const row = supportedIdentities.data?.find((r) => r.child_input_id === sp.subject_id);
+              const spName = row?.masked?.name;
+              const idnr = row?.masked?.idnr;
+              return (
+                <TaxRow
+                  key={sp.subject_id}
+                  link={person(supportedSubject(sp.subject_id))}
+                  letter="U"
+                  tone="cfr"
+                  title={t.supportedRowTitle(idx + 1, spName)}
+                  sub={t.supportedRowSub(sp.label, idnr ? lastThree(idnr) : null)}
+                  state={spName ? undefined : t.enter}
+                />
+              );
+            })}
           </TaxRows>
           <p className="elster-note">{t.maskedLine}</p>
         </Card>
@@ -484,23 +516,86 @@ export function UploadPanel() {
 
 const OWNER_FIELDS = ["first_name", "last_name", "title", "idnr", "birth_date", "religion", "occupation"] as const;
 const HOUSEHOLD_FIELDS = ["street", "house_number", "house_number_suffix", "address_extra", "postcode", "city", "married_since", "tax_number", "tax_office", "iban", "account_holder", "phone"] as const;
+const CHILD_FIELDS = ["first_name", "last_name", "idnr", "familienkasse", "relation_a", "relation_b"] as const;
+const SUPPORTED_FIELDS = ["name", "idnr", "birth_date", "death_date", "occupation", "address", "spouse_name"] as const;
 const MASKED = new Set(["idnr", "tax_number", "iban"]);
-const DATES = new Set(["birth_date", "married_since"]);
+const DATES = new Set(["birth_date", "married_since", "death_date"]);
+const CHILD_RELATIONS = new Set(["relation_a", "relation_b"]);
 const RELIGIONS = ["11", "02", "03"];
 
 export function PersonPanel({ subject }: { subject: string }) {
   const t = useT(messages);
+  const f = useFormat();
+  const parsed = parsePersonSubject(subject);
   const owners = useOwners();
-  const isHousehold = subject === HOUSEHOLD;
-  const rows = useIdentities(isHousehold ? "household" : "owner");
-  const name = ownerName(owners.data, subject) ?? "";
-  const title = isHousehold ? t.householdTitle : t.personTitle(name);
-  const row = isHousehold ? rows.data?.[0] : rows.data?.find((r) => r.owner_id === subject);
+  const status = useElsterStatus();
+  const rows = useIdentities(parsed.kind);
+
+  const childMeta: IdentitySubjectInfo | undefined =
+    parsed.kind === "child" ? (status.data?.children ?? []).find((c) => c.subject_id === parsed.id) : undefined;
+  const supportedMeta: IdentitySubjectInfo | undefined =
+    parsed.kind === "supported_person"
+      ? (status.data?.supported_persons ?? []).find((p) => p.subject_id === parsed.id)
+      : undefined;
+
+  const row =
+    parsed.kind === "household"
+      ? rows.data?.[0]
+      : parsed.kind === "owner"
+        ? rows.data?.find((r) => r.owner_id === parsed.id)
+        : rows.data?.find((r) => r.child_input_id === parsed.id);
+
+  let title = t.householdTitle;
+  if (parsed.kind === "owner") {
+    title = t.personTitle(ownerName(owners.data, parsed.id) ?? "");
+  } else if (parsed.kind === "child") {
+    const idx = ((status.data?.children ?? []).findIndex((c) => c.subject_id === parsed.id)) + 1;
+    const label = row?.masked?.first_name || (childMeta?.label ? `${t.childRowTitle(idx, undefined)} (${f.date(childMeta.label)})` : t.childRowTitle(idx, undefined));
+    title = t.childTitle(label);
+  } else if (parsed.kind === "supported_person") {
+    const idx = ((status.data?.supported_persons ?? []).findIndex((p) => p.subject_id === parsed.id)) + 1;
+    const label = row?.masked?.name || t.supportedRowTitle(idx, undefined);
+    title = t.supportedTitle(label);
+  }
+
+  const initialYear =
+    (parsed.kind === "supported_person" ? parsed.year : null) ??
+    supportedMeta?.tax_year ??
+    status.data?.form_years[status.data.form_years.length - 1]?.tax_year ??
+    new Date().getFullYear();
+
+  const availableYears =
+    parsed.kind === "supported_person"
+      ? Array.from(
+          new Set<number>(
+            [
+              initialYear,
+              supportedMeta?.tax_year,
+              ...Object.keys(supportedMeta?.contributions_by_year ?? {}).map(Number),
+              ...Object.keys(row?.contributors ?? {}).map(Number),
+            ].filter((y): y is number => typeof y === "number" && Number.isInteger(y)),
+          ),
+        ).sort((a, b) => b - a)
+      : [initialYear];
+
+  const ready =
+    rows.data != null &&
+    (parsed.kind !== "owner" || owners.data != null) &&
+    (parsed.kind === "owner" || parsed.kind === "household" || status.data != null);
+
   return (
     <DetailPanel title={title} onClose={closeDetail}>
       <PanelHead eyebrow={t.eyebrow} />
-      {rows.data && owners.data ? (
-        <IdentityForm key={row?.id ?? "new"} subject={subject} row={row} />
+      {ready ? (
+        <IdentityForm
+          key={`${parsed.kind}:${parsed.id ?? ""}:${row?.id ?? "new"}:${initialYear}`}
+          kind={parsed.kind}
+          subjectId={parsed.id}
+          row={row}
+          meta={supportedMeta ?? childMeta}
+          initialYear={initialYear}
+          availableYears={availableYears}
+        />
       ) : rows.error ? (
         <ErrorNotice error={rows.error} />
       ) : (
@@ -510,16 +605,71 @@ export function PersonPanel({ subject }: { subject: string }) {
   );
 }
 
-function IdentityForm({ subject, row }: { subject: string; row: IdentityRow | undefined }) {
+function initialContributorsForYear(
+  year: number,
+  row: IdentityRow | undefined,
+  meta: IdentitySubjectInfo | undefined,
+): string[] {
+  const existing = row?.contributors?.[String(year)] ?? [];
+  const expected = meta?.contributions_by_year?.[String(year)] ?? 0;
+  const list = [...existing];
+  while (list.length < expected) list.push("");
+  return list;
+}
+
+function IdentityForm({
+  kind,
+  subjectId,
+  row,
+  meta,
+  initialYear,
+  availableYears,
+}: {
+  kind: "owner" | "household" | "child" | "supported_person";
+  subjectId: string | null;
+  row: IdentityRow | undefined;
+  meta?: IdentitySubjectInfo;
+  initialYear: number;
+  availableYears: readonly number[];
+}) {
   const t = useT(messages);
   const back = useDetail(ELSTER_PERSON).back;
-  const isHousehold = subject === HOUSEHOLD;
-  const fields: readonly string[] = isHousehold ? HOUSEHOLD_FIELDS : OWNER_FIELDS;
+  const fields: readonly string[] =
+    kind === "household"
+      ? HOUSEHOLD_FIELDS
+      : kind === "child"
+        ? CHILD_FIELDS
+        : kind === "supported_person"
+          ? SUPPORTED_FIELDS
+          : OWNER_FIELDS;
   const masked = row?.masked ?? {};
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(fields.map((k) => [k, MASKED.has(k) ? "" : (masked[k] ?? "")])),
   );
   const [otherReligion, setOtherReligion] = useState(() => Boolean(masked.religion && !RELIGIONS.includes(masked.religion)));
+
+  // D707 fix 6: supported_person contributors are keyed by tax year; only years touched or active
+  // here are sent, and the server merges them into the existing per-year map so other years stay intact.
+  const [year, setYear] = useState<number>(initialYear);
+  const [contributorsByYear, setContributorsByYear] = useState<Record<number, string[]>>(() => ({
+    [initialYear]: initialContributorsForYear(initialYear, row, meta),
+  }));
+  const contributors = contributorsByYear[year] ?? initialContributorsForYear(year, row, meta);
+
+  function switchYear(nextYear: number) {
+    setYear(nextYear);
+    setContributorsByYear((prev) =>
+      prev[nextYear] !== undefined ? prev : { ...prev, [nextYear]: initialContributorsForYear(nextYear, row, meta) },
+    );
+  }
+
+  function updateContributors(updater: (list: string[]) => string[]) {
+    setContributorsByYear((prev) => {
+      const current = prev[year] ?? initialContributorsForYear(year, row, meta);
+      return { ...prev, [year]: updater(current) };
+    });
+  }
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [retype, setRetype] = useState(false);
@@ -535,17 +685,31 @@ function IdentityForm({ subject, row }: { subject: string; row: IdentityRow | un
     setRetype(false);
     setBusy(true);
     setError(null);
-    const body = Object.fromEntries(
+    const bodyValues = Object.fromEntries(
       Object.entries(values).flatMap(([k, v]) => {
         const clean = MASKED.has(k) ? v.replace(/\s+/g, "").toUpperCase() : v.trim();
         return clean === "" ? [] : [[k, clean]];
       }),
     );
+    const sendContributors: Record<string, string[]> = {};
+    if (kind === "supported_person") {
+      for (const [yStr, list] of Object.entries(contributorsByYear)) {
+        const cleaned = list.map((c) => c.trim()).filter(Boolean);
+        const hadExisting = (row?.contributors?.[yStr] ?? []).length > 0;
+        if (cleaned.length > 0 || hadExisting) {
+          sendContributors[yStr] = cleaned;
+        }
+      }
+    }
     try {
       await ok(
         api.PUT("/api/elster/identity/{subject}", {
-          params: { path: { subject: isHousehold ? "household" : "owner" } },
-          body: { subject_id: isHousehold ? null : subject, values: body },
+          params: { path: { subject: kind } },
+          body: {
+            subject_id: subjectId,
+            values: bodyValues,
+            ...(Object.keys(sendContributors).length > 0 ? { contributors: sendContributors } : {}),
+          },
         }),
       );
       identityChanged();
@@ -557,12 +721,15 @@ function IdentityForm({ subject, row }: { subject: string; row: IdentityRow | un
     }
   }
 
+  const cardLabel = kind === "household" ? t.householdTitle : t.persons;
+
   return (
     <form className="k-panel-body elster" onSubmit={(event) => void save(event)}>
-      <Card variant="top" tone="cfr" label={isHousehold ? t.householdTitle : t.persons}>
+      <Card variant="top" tone="cfr" label={cardLabel}>
         {fields.map((key) => {
           const id = `elster-id-${key}`;
-          const label = t.field(key) || key;
+          const label =
+            (kind === "supported_person" && key === "occupation" ? t.field("occupation_status") : t.field(key)) || key;
           if (key === "religion") {
             return (
               <div key={key} className="elster-field-input">
@@ -601,6 +768,19 @@ function IdentityForm({ subject, row }: { subject: string; row: IdentityRow | un
               </div>
             );
           }
+          if (CHILD_RELATIONS.has(key)) {
+            return (
+              <div key={key} className="elster-field-input">
+                <label htmlFor={id}>{label}</label>
+                <select id={id} value={values[key] ?? ""} onChange={(event) => set(key, event.target.value)} data-testid={id}>
+                  <option value="">{t.notSet}</option>
+                  <option value="1">{t.childRelation1}</option>
+                  <option value="2">{t.childRelation2}</option>
+                  <option value="3">{t.childRelation3}</option>
+                </select>
+              </div>
+            );
+          }
           return (
             <div key={key} className="elster-field-input">
               <label htmlFor={id}>{label}</label>
@@ -618,6 +798,66 @@ function IdentityForm({ subject, row }: { subject: string; row: IdentityRow | un
             </div>
           );
         })}
+
+        {kind === "supported_person" ? (
+          <div className="elster-contribs" data-testid="elster-contributors">
+            <p className="elster-label">{t.contributorsTitle(year)}</p>
+            {availableYears.length > 1 ? (
+              <div className="elster-field-input">
+                <label htmlFor="elster-contributors-year">{t.contributorsYear}</label>
+                <select
+                  id="elster-contributors-year"
+                  value={String(year)}
+                  onChange={(event) => switchYear(Number(event.target.value))}
+                  data-testid="elster-contributors-year"
+                >
+                  {availableYears.map((y) => (
+                    <option key={y} value={String(y)}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+            <p className="elster-note">{t.contributorsHint}</p>
+            {contributors.map((entry, idx) => (
+              <div key={idx} className="elster-contrib-row">
+                <input
+                  type="text"
+                  aria-label={t.contributorLine(idx + 1)}
+                  placeholder={t.contributorLine(idx + 1)}
+                  value={entry}
+                  maxLength={200}
+                  autoComplete="off"
+                  onChange={(event) =>
+                    updateContributors((list) => list.map((v, i) => (i === idx ? event.target.value : v)))
+                  }
+                  data-testid={`elster-contributor-${idx}`}
+                />
+                <Button
+                  secondary
+                  className="elster-small"
+                  onClick={() => updateContributors((list) => list.filter((_, i) => i !== idx))}
+                >
+                  {t.removeContributor}
+                </Button>
+              </div>
+            ))}
+            {contributors.length < 6 ? (
+              <Buttons>
+                <Button
+                  secondary
+                  className="elster-small"
+                  onClick={() => updateContributors((list) => [...list, ""])}
+                  data-testid="elster-add-contributor"
+                >
+                  {t.addContributor}
+                </Button>
+              </Buttons>
+            ) : null}
+          </div>
+        ) : null}
+
         <p className="elster-note">{t.identityLine}</p>
         {retype ? <p className="elster-box elster-warn">{t.retype}</p> : null}
         <div className="elster-full">

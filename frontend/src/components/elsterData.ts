@@ -24,6 +24,13 @@ export type SourceRef = components["schemas"]["ElsterSourceRef"];
 export type Transmission = components["schemas"]["ElsterTransmission"];
 export type SendResult = components["schemas"]["ElsterSendResult"];
 export type IdentityRow = components["schemas"]["FilerIdentityRow"];
+export type IdentitySubjectInfo = components["schemas"]["ElsterIdentitySubject"];
+export type BelegeView = components["schemas"]["ElsterBelegeView"];
+export type BelegeResult = components["schemas"]["ElsterBelegeResult"];
+export type BelegItem = components["schemas"]["BelegItem"];
+export type BelegDifference = components["schemas"]["BelegDifference"];
+export type ElsterPermission = components["schemas"]["ElsterPermission"];
+export type BelegDecision = components["schemas"]["ElsterBelegDecisionBody"]["decision"];
 export type Owner = components["schemas"]["Owner"];
 export type T = Translation<(typeof messages)["de"]>;
 
@@ -31,18 +38,58 @@ export type T = Translation<(typeof messages)["de"]>;
 export const ELSTER_PANEL = "elster"; // #d-elster-<year>: the four steps, or the sent / unknown state
 export const ELSTER_PART = "elsterteil"; // #d-elsterteil-<year>.<part>
 export const ELSTER_FIELD = "elsterfeld"; // #d-elsterfeld-<year>.<entry>: „Woher?“
-export const ELSTER_PERSON = "elsterperson"; // #d-elsterperson-<owner id> | haushalt
+export const ELSTER_PERSON = "elsterperson"; // #d-elsterperson-<owner id> | haushalt | kind.<id> | unterhalt.<id>
 export const ELSTER_UPLOAD = "elsterzert"; // #d-elsterzert-neu: the certificate form
 export const ELSTER_NOTICES = "elsterhinweise"; // #d-elsterhinweise-1
 export const ELSTER_SETTINGS = "elstereinst"; // #d-elstereinst-1: Einstellungen › ELSTER on top
 export const ELSTER_TEST = "elstertest"; // #d-elstertest-<year>: a test send from Einstellungen
 export const HOUSEHOLD = "haushalt";
+export const CHILD_PREFIX = "kind.";
+export const SUPPORTED_PREFIX = "unterhalt.";
+
+export function childSubject(id: string): string {
+  return `${CHILD_PREFIX}${id}`;
+}
+
+export function supportedSubject(id: string, year?: number): string {
+  return year != null ? `${SUPPORTED_PREFIX}${id}.${year}` : `${SUPPORTED_PREFIX}${id}`;
+}
+
+export type ParsedPersonSubject =
+  | { kind: "household"; id: null }
+  | { kind: "child"; id: string }
+  | { kind: "supported_person"; id: string; year: number | null }
+  | { kind: "owner"; id: string };
+
+export function parsePersonSubject(raw: string): ParsedPersonSubject {
+  if (raw === HOUSEHOLD) return { kind: "household", id: null };
+  if (raw.startsWith(CHILD_PREFIX)) return { kind: "child", id: raw.slice(CHILD_PREFIX.length) };
+  if (raw.startsWith(SUPPORTED_PREFIX)) {
+    const rest = raw.slice(SUPPORTED_PREFIX.length);
+    const dot = rest.lastIndexOf(".");
+    if (dot > 0) {
+      const maybeYear = Number(rest.slice(dot + 1));
+      if (Number.isInteger(maybeYear) && maybeYear >= 2000 && maybeYear <= 2100) {
+        return { kind: "supported_person", id: rest.slice(0, dot), year: maybeYear };
+      }
+    }
+    return { kind: "supported_person", id: rest, year: null };
+  }
+  return { kind: "owner", id: raw };
+}
 
 export type Part = "fehlt" | "daten" | "vorschau" | "senden";
 export const PARTS: readonly Part[] = ["fehlt", "daten", "vorschau", "senden"];
 
 const RETURN_CHANGED = "hausbuch:elster-return";
 const STATUS_CHANGED = "hausbuch:elster-status";
+const BELEGE_CHANGED = "hausbuch:elster-belege";
+export const IDENTITY_CHANGED = "hausbuch:elster-identity";
+
+export function identityChanged(): void {
+  window.dispatchEvent(new Event(IDENTITY_CHANGED));
+  returnChanged(null);
+}
 
 // --- the reads ----------------------------------------------------------------------------------
 
@@ -127,6 +174,49 @@ export function useOwners() {
   return useLoad(loadOwners);
 }
 
+const belegeInFlight = new Map<number, Promise<BelegeView>>();
+
+export function loadBelege(year: number): Promise<BelegeView> {
+  let pending = belegeInFlight.get(year);
+  if (!pending) {
+    const read = ok(api.GET("/api/tax/{tax_year}/elster/belege", { params: { path: { tax_year: year } } }));
+    pending = read;
+    belegeInFlight.set(year, read);
+    const drop = () => {
+      if (belegeInFlight.get(year) === read) belegeInFlight.delete(year);
+    };
+    read.then(drop, drop);
+  }
+  return pending;
+}
+
+export function belegeChanged(year: number, view?: BelegeView): void {
+  belegeInFlight.delete(year);
+  window.dispatchEvent(new CustomEvent(BELEGE_CHANGED, { detail: { year, view } }));
+  returnChanged(year);
+}
+
+export function useBelegeView(year: number) {
+  const load = useCallback(() => loadBelege(year), [year]);
+  const state = useLoad(load);
+  const [fresh, setFresh] = useState<BelegeView | null>(null);
+  const { reload } = state;
+  useEffect(() => {
+    const listener = (event: Event) => {
+      const detail = (event as CustomEvent<{ year: number; view?: BelegeView }>).detail;
+      if (detail.year !== year) return;
+      if (detail.view) setFresh(detail.view);
+      else {
+        setFresh(null);
+        reload();
+      }
+    };
+    window.addEventListener(BELEGE_CHANGED, listener);
+    return () => window.removeEventListener(BELEGE_CHANGED, listener);
+  }, [year, reload]);
+  return { ...state, data: fresh ?? state.data };
+}
+
 // --- people -------------------------------------------------------------------------------------
 
 /** Person A is the owner who sends (the return view's or status's `person_a`), B the other one. */
@@ -184,8 +274,14 @@ export function sortIssues(issues: readonly Issue[]): Sorted {
   return out;
 }
 
-/** The person form an identity gap opens: the owner's id, HOUSEHOLD, or null (no form here). */
-export function gapForm(issue: Issue, personA: string | null | undefined, owners: readonly Owner[] | undefined): string | null {
+/** The person form an identity gap opens: the owner's id, HOUSEHOLD, kind.<id>, unterhalt.<id>[.<year>], or null. */
+export function gapForm(
+  issue: Issue,
+  personA: string | null | undefined,
+  owners: readonly Owner[] | undefined,
+  status?: ElsterStatus | null,
+  view?: ReturnView | null,
+): string | null {
   if (issue.code !== "elster.gap") return null;
   const params = issue.params ?? {};
   const field = params.field ?? "";
@@ -196,6 +292,29 @@ export function gapForm(issue: Issue, personA: string | null | undefined, owners
   }
   if (field.startsWith("household.") || key.startsWith("household.") || key.startsWith("header.tax_office") || key.startsWith("header.state") || key.startsWith("vorsatz.")) {
     return HOUSEHOLD;
+  }
+  if (field.startsWith("child.") || (key.startsWith("child.") && params.instance)) {
+    const idx = Number(params.instance ?? 1) - 1;
+    const fromView = view?.child_ids;
+    if (fromView && fromView.length > 0) {
+      const id = fromView[idx] ?? (fromView.length === 1 ? fromView[0] : undefined);
+      return id ? childSubject(id) : null;
+    }
+    const found = status?.children?.[idx] ?? (status?.children?.length === 1 ? status.children[0] : undefined);
+    return found ? childSubject(found.subject_id) : null;
+  }
+  if (field.startsWith("supported_person.") || (key.startsWith("unterhalt.") && params.instance)) {
+    const idx = Number(params.instance ?? 1) - 1;
+    const year = view?.tax_year;
+    const fromView = view?.supported_person_ids;
+    if (fromView && fromView.length > 0) {
+      const id = fromView[idx] ?? (fromView.length === 1 ? fromView[0] : undefined);
+      return id ? supportedSubject(id, year) : null;
+    }
+    const found =
+      status?.supported_persons?.[idx] ??
+      (status?.supported_persons?.length === 1 ? status.supported_persons[0] : undefined);
+    return found ? supportedSubject(found.subject_id, year) : null;
   }
   return null;
 }
@@ -232,6 +351,16 @@ export function issueText(issue: Issue, c: TextContext): string {
       if (subject === "household" && attr) {
         const what = t.identity(attr) || label(p.key, c);
         return reasonMsg ? `${what}: ${reasonMsg}` : t.householdGap(what);
+      }
+      if (subject === "child" && attr) {
+        const who = t.childLabel(Number(p.instance ?? 1));
+        const what = t.identity(attr) || label(p.key, c);
+        return reasonMsg ? `${what} (${who}): ${reasonMsg}` : t.identityGap(what, who);
+      }
+      if (subject === "supported_person" && attr) {
+        const who = t.supportedLabel(Number(p.instance ?? 1));
+        const what = t.identity(attr) || label(p.key, c);
+        return reasonMsg ? `${what} (${who}): ${reasonMsg}` : t.identityGap(what, who);
       }
       const extra = p.person ? c.name(p.person) : p.instance ? Number(p.instance) : undefined;
       const where = formTitle(p.form ?? "", c.t, extra);

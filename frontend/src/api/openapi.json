@@ -28645,6 +28645,23 @@
             },
             "type": "object",
             "title": "Values"
+          },
+          "contributors": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contributors"
           }
         },
         "additionalProperties": false,
@@ -28653,7 +28670,48 @@
           "values"
         ],
         "title": "ElsterIdentityPut",
-        "description": "PUT /elster/identity/{subject}: the subject's values, written whole (a new row that\nsupersedes the current one). `subject_id`: the owner, or the child's or supported person's\nreturn_input row; none for the household."
+        "description": "PUT /elster/identity/{subject}: the subject's values, written whole (a new row that\nsupersedes the current one). `subject_id`: the owner, or the child's or supported person's\nreturn_input row (resolved to its chain root); none for the household. `contributors`: for\n`supported_person` only, merged per tax year so editing one year keeps the others (D707)."
+      },
+      "ElsterIdentitySubject": {
+        "properties": {
+          "subject_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Subject Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "default": ""
+          },
+          "tax_year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2100.0,
+                "minimum": 2000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Year"
+          },
+          "contributions_by_year": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Contributions By Year"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "subject_id"
+        ],
+        "title": "ElsterIdentitySubject",
+        "description": "One child or supported person that can hold a filer_identity row, keyed by its\nreturn_input chain root (`subject_id`, matching `elster_build`)."
       },
       "ElsterIssue": {
         "properties": {
@@ -29231,6 +29289,22 @@
           "test_send_offered": {
             "type": "boolean",
             "title": "Test Send Offered"
+          },
+          "child_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Child Ids"
+          },
+          "supported_person_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Supported Person Ids"
           }
         },
         "additionalProperties": false,
@@ -29547,6 +29621,20 @@
           "call_in_flight": {
             "type": "boolean",
             "title": "Call In Flight"
+          },
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/ElsterIdentitySubject"
+            },
+            "type": "array",
+            "title": "Children"
+          },
+          "supported_persons": {
+            "items": {
+              "$ref": "#/components/schemas/ElsterIdentitySubject"
+            },
+            "type": "array",
+            "title": "Supported Persons"
           }
         },
         "additionalProperties": false,
@@ -33027,6 +33115,16 @@
             "type": "object",
             "title": "Masked"
           },
+          "contributors": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Contributors"
+          },
           "recorded_at": {
             "type": "string",
             "format": "date-time",
@@ -33054,7 +33152,7 @@
           "recorded_at"
         ],
         "title": "FilerIdentityRow",
-        "description": "A filer_identity row as the API may show it: masked values only (§12: the last three\ncharacters of an identification number, a tax number or an IBAN)."
+        "description": "A filer_identity row as the API may show it: masked values only (§12: the last three\ncharacters of an identification number, a tax number or an IBAN). For `supported_person`,\nper-year contributor names/addresses (D707 fix 6) live in `contributors`."
       },
       "FilingCheck": {
         "properties": {

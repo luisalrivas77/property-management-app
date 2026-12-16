@@ -33,6 +33,7 @@ test("ELSTER send and PIN-bearing routes are never cloned or retried (D691, D695
   assert.equal(neverRetried("/api/elster/certificate"), true);
   assert.equal(neverRetried("/api/tax/2026/elster/belege/fetch"), true);
   assert.equal(neverRetried("/api/tax/2026/elster/belege/permission"), true);
+  assert.equal(neverRetried("/api/tax/2026/elster/belege/permission-list"), true);
   assert.equal(neverRetried("/api/tax/2026/elster/belege/unlock"), true);
   assert.equal(neverRetried("/api/tax/2026/elster/validate"), false);
   assert.equal(neverRetried("/api/tax/2026/elster/confirm"), false);
