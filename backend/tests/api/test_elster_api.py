@@ -228,3 +228,245 @@ def test_a_send_names_test_or_real_explicitly(client_a, setup, logs):
     assert response.status_code == 422
     assert "test" in json.dumps(response.json())
     _clean(response, logs)
+
+
+def test_child_and_supported_person_identities_resolve_root_and_merge_contributors(
+    client_a, client_b, setup, monkeypatch
+):
+    """Child and supported-person identity endpoints anchor on the return_input chain root,
+    refuse kind mismatches, mask IdNrs, enforce RLS, and merge supported-person contributors
+    per tax year so editing one year keeps the others (D707 fix 6)."""
+    child_root = client_a.post(
+        "/api/return-inputs",
+        json={
+            "kind": "child",
+            "tax_year": 2026,
+            "owner_id": None,
+            "value": {"born_on": "2026-03-14"},
+        },
+    )
+    assert child_root.status_code == 201, child_root.text
+    c1 = child_root.json()["id"]
+    # Supersede the child row so current id != chain root
+    child_v2 = client_a.post(
+        "/api/return-inputs",
+        json={
+            "kind": "child",
+            "tax_year": 2026,
+            "owner_id": None,
+            "supersedes_id": c1,
+            "value": {"born_on": "2026-03-14", "kindergeld_from": "2026-04-01"},
+        },
+    )
+    assert child_v2.status_code == 201, child_v2.text
+    c2 = child_v2.json()["id"]
+
+    sp_root = client_a.post(
+        "/api/return-inputs",
+        json={
+            "kind": "supported_person",
+            "tax_year": 2026,
+            "owner_id": None,
+            "value": {
+                "relationship": "Mutter",
+                "household_size": 1,
+                "others_contributed": True,
+                "contributions": [
+                    {
+                        "period": {"start": "2026-01-01", "end": "2026-12-31"},
+                        "amount": "1200.00",
+                    }
+                ],
+            },
+        },
+    )
+    assert sp_root.status_code == 201, sp_root.text
+    sp1 = sp_root.json()["id"]
+
+    # GET /elster/status exposes both by their chain root, plus contributions_by_year
+    status = client_a.get("/api/elster/status").json()
+    assert [c["subject_id"] for c in status["children"]] == [c1]
+    assert status["children"][0]["label"] == "2026-03-14"
+    assert [p["subject_id"] for p in status["supported_persons"]] == [sp1]
+    assert status["supported_persons"][0]["contributions_by_year"] == {"2026": 1}
+
+    # Saving child identity using superseded id c2 anchors cleanly on root c1
+    saved_child = client_a.put(
+        "/api/elster/identity/child",
+        json={
+            "subject_id": c2,
+            "values": {
+                "first_name": "Cleo",
+                "idnr": "01234567890",
+                "familienkasse": "Familienkasse Musterstadt",
+                "relation_a": "1",
+                "relation_b": "1",
+            },
+        },
+    )
+    assert saved_child.status_code == 200, saved_child.text
+    assert saved_child.json()["child_input_id"] == c1
+    assert saved_child.json()["masked"]["idnr"] == "…890"
+    assert saved_child.json()["masked"]["first_name"] == "Cleo"
+
+    # Wrong subject kind and contributors on child are refused
+    wrong_kind = client_a.put(
+        "/api/elster/identity/supported_person",
+        json={"subject_id": c1, "values": {"name": "Wrong"}},
+    )
+    assert wrong_kind.status_code == 422
+    wrong_contrib = client_a.put(
+        "/api/elster/identity/child",
+        json={"subject_id": c1, "values": {"first_name": "Cleo"}, "contributors": {"2026": ["X"]}},
+    )
+    assert wrong_contrib.status_code == 422
+
+    # RLS: another workspace cannot read or write client_a's identities
+    assert client_b.get("/api/elster/identity/child").json() == []
+    assert (
+        client_b.put(
+            "/api/elster/identity/child",
+            json={"subject_id": c1, "values": {"first_name": "Nope"}},
+        ).status_code
+        == 404
+    )
+
+    # Supported person: save 2025 contributors, then add 2026 contributors -> 2025 stays!
+    r1 = client_a.put(
+        "/api/elster/identity/supported_person",
+        json={
+            "subject_id": sp1,
+            "values": {
+                "name": "Muster, Erika",
+                "idnr": "02234567890",
+                "birth_date": "1955-05-10",
+                "address": "Hauptstr. 1, 10115 Berlin",
+            },
+            "contributors": {"2025": ["Anna Alt, Weg 1, 10115 Berlin"]},
+        },
+    )
+    assert r1.status_code == 200, r1.text
+    assert r1.json()["masked"]["idnr"] == "…890"
+    assert "contributors" not in r1.json()["masked"]
+    assert r1.json()["contributors"] == {"2025": ["Anna Alt, Weg 1, 10115 Berlin"]}
+
+    r2 = client_a.put(
+        "/api/elster/identity/supported_person",
+        json={
+            "subject_id": sp1,
+            "values": {
+                "name": "Muster, Erika",
+                "idnr": "02234567890",
+                "birth_date": "1955-05-10",
+                "address": "Hauptstr. 1, 10115 Berlin",
+            },
+            "contributors": {"2026": ["Max Neu, Weg 2, 10115 Berlin"]},
+        },
+    )
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["contributors"] == {
+        "2025": ["Anna Alt, Weg 1, 10115 Berlin"],
+        "2026": ["Max Neu, Weg 2, 10115 Berlin"],
+    }
+
+    # Updating other fields without contributors preserves all years
+    r3 = client_a.put(
+        "/api/elster/identity/supported_person",
+        json={
+            "subject_id": sp1,
+            "values": {
+                "name": "Muster, Erika",
+                "idnr": "02234567890",
+                "birth_date": "1955-05-10",
+                "address": "Hauptstr. 2, 10115 Berlin",
+            },
+        },
+    )
+    assert r3.status_code == 200, r3.text
+    assert r3.json()["contributors"] == {
+        "2025": ["Anna Alt, Weg 1, 10115 Berlin"],
+        "2026": ["Max Neu, Weg 2, 10115 Berlin"],
+    }
+
+    # Clearing 2026 via empty list drops only 2026 and keeps 2025
+    r4 = client_a.put(
+        "/api/elster/identity/supported_person",
+        json={
+            "subject_id": sp1,
+            "values": {
+                "name": "Muster, Erika",
+                "idnr": "02234567890",
+                "birth_date": "1955-05-10",
+                "address": "Hauptstr. 2, 10115 Berlin",
+            },
+            "contributors": {"2026": []},
+        },
+    )
+    assert r4.status_code == 200, r4.text
+    assert r4.json()["contributors"] == {"2025": ["Anna Alt, Weg 1, 10115 Berlin"]}
+
+    # Review fix 1: return_view exposes child_ids and supported_person_ids in the exact 1..N
+    # instance order builder.py uses (recorded_at order, excluding over-18 children and
+    # other-year supported persons).
+    child_older = client_a.post(
+        "/api/return-inputs",
+        json={
+            "kind": "child",
+            "tax_year": 2026,
+            "owner_id": None,
+            "value": {"born_on": "2020-01-10"},
+        },
+    )
+    assert child_older.status_code == 201, child_older.text
+    c_older = child_older.json()["id"]
+    child_adult = client_a.post(
+        "/api/return-inputs",
+        json={
+            "kind": "child",
+            "tax_year": 2026,
+            "owner_id": None,
+            "value": {"born_on": "2000-01-10"},
+        },
+    )
+    assert child_adult.status_code == 201, child_adult.text
+
+    sp_2027_only = client_a.post(
+        "/api/return-inputs",
+        json={
+            "kind": "supported_person",
+            "tax_year": 2027,
+            "owner_id": None,
+            "value": {"relationship": "Vater", "household_size": 1},
+        },
+    )
+    assert sp_2027_only.status_code == 201, sp_2027_only.text
+    sp_2026_second = client_a.post(
+        "/api/return-inputs",
+        json={
+            "kind": "supported_person",
+            "tax_year": 2026,
+            "owner_id": None,
+            "value": {"relationship": "Großmutter", "household_size": 1},
+        },
+    )
+    assert sp_2026_second.status_code == 201, sp_2026_second.text
+    sp2 = sp_2026_second.json()["id"]
+
+    monkeypatch.setattr(elster, "READ_YEAR", elster.read_year)
+    monkeypatch.setattr(elster, "_hersteller_id", lambda conn, settings: HID)
+    rv = client_a.get("/api/tax/2026/elster/return")
+    assert rv.status_code == 200, rv.text
+    rv_body = rv.json()
+    # c1 (superseded as c2, recorded_at before child_older) is instance 1, child_older is 2;
+    # adult child (born 2000) is excluded from 2026.
+    assert rv_body["child_ids"] == [c1, c_older]
+    # sp1 then sp2 for 2026; sp_2027_only is excluded from 2026.
+    assert rv_body["supported_person_ids"] == [sp1, sp2]
+    # Instance 1 has Cleo's identity saved already, while instance 2 (c_older) has no identity yet,
+    # so child.first_name gap must name instance 2 (never instance 1).
+    child_first_gaps = [
+        b
+        for b in rv_body["blockers"]
+        if b["code"] == "elster.gap" and b.get("params", {}).get("field") == "child.first_name"
+    ]
+    assert child_first_gaps and child_first_gaps[0]["params"]["instance"] == "2"

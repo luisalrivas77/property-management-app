@@ -133,7 +133,14 @@ def elster_identity_get(
 def elster_identity_put(
     subject: IdentitySubject, body: ElsterIdentityPut, cmd: Cmd, settings: SettingsDep
 ) -> FilerIdentityRow:
-    return cmd.run(elster.put_identity, subject, body.subject_id, body.values, settings=settings)
+    return cmd.run(
+        elster.put_identity,
+        subject,
+        body.subject_id,
+        body.values,
+        settings=settings,
+        contributors=body.contributors,
+    )
 
 
 @router.post("/elster/notices/seen")

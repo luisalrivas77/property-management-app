@@ -51,8 +51,10 @@ function answer(name: string, ids: [string, string]): { status: number; body: st
 class Replay {
   view = "return_live_off";
   status = "status_setup";
+  belegeBody: Record<string, unknown> = { tax_year: YEAR, permissions: [], fetched: {}, belege: [], items: [] };
   sent: { url: string; body: Record<string, unknown> }[] = [];
   handlers = new Map<string, (request: Request) => string>();
+  rawHandlers = new Map<string, (request: Request) => { status: number; body: unknown }>();
 
   constructor(private readonly ids: [string, string]) {}
 
@@ -69,6 +71,12 @@ class Replay {
       const json = (request.headers()["content-type"] ?? "").includes("application/json");
       this.sent.push({ url: url.toString(), body: json ? ((request.postDataJSON() as Record<string, unknown> | null) ?? {}) : {} });
     }
+    const raw = this.rawHandlers.get(key);
+    if (raw) {
+      const served = raw(request);
+      await route.fulfill({ status: served.status, contentType: "application/json", body: JSON.stringify(served.body) });
+      return;
+    }
     const handler = this.handlers.get(key);
     let name: string;
     if (handler) name = handler(request);
@@ -76,7 +84,13 @@ class Replay {
     else if (key === "GET /api/elster/status") name = this.status;
     else if (key === "GET /api/elster/identity/owner") name = "identity_owner";
     else if (key === "GET /api/elster/identity/household") name = "identity_household";
-    else if (key === `GET /api/tax/${YEAR}/elster/transmissions`) name = "transmissions_test";
+    else if (key === "GET /api/elster/identity/child" || key === "GET /api/elster/identity/supported_person") {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+      return;
+    } else if (key === `GET /api/tax/${YEAR}/elster/belege`) {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(this.belegeBody) });
+      return;
+    } else if (key === `GET /api/tax/${YEAR}/elster/transmissions`) name = "transmissions_test";
     else return route.fulfill({ status: 500, body: `no replay for ${key}` });
     const served = answer(name, this.ids);
     await route.fulfill({ status: served.status, contentType: "application/json", body: served.body });
@@ -84,6 +98,10 @@ class Replay {
 
   on(method: string, path: string, handler: (request: Request) => string): void {
     this.handlers.set(`${method} ${path}`, handler);
+  }
+
+  onJson(method: string, path: string, handler: (request: Request) => { status: number; body: unknown }): void {
+    this.rawHandlers.set(`${method} ${path}`, handler);
   }
 }
 
@@ -109,7 +127,7 @@ test("the card and its panel read the real return view; a gap is filled on top",
   await card.click();
   const steps = panel(page, "Über ELSTER abgeben");
   await expect(steps.getByText("Vier Schritte")).toBeVisible();
-  await expect(steps.getByRole("link", { name: /Daten von ELSTER.*noch nicht verfügbar/ })).toBeVisible();
+  await expect(steps.getByRole("link", { name: /Daten von ELSTER.*nicht abgerufen/ })).toBeVisible();
   await expect(steps.getByRole("link", { name: /Senden/ })).toContainText("gesperrt");
 
   await steps.getByRole("link", { name: /Was noch fehlt/ }).click();
@@ -129,10 +147,10 @@ test("the card and its panel read the real return view; a gap is filled on top",
   const ids = await apiCall<{ owner_id: string; masked: Record<string, string> }[]>(page, "GET", "/api/elster/identity/owner");
   expect(ids.find((r) => r.owner_id === ada)?.masked.idnr).toBe("…890");
 
-  // „Daten von ELSTER“ waits for step 4: one line, no fetch button.
+  // „Daten von ELSTER“ is wired; without ERiC on this machine it shows the unavailable notice and no fetch button.
   await page.goBack();
   await panel(page, "Über ELSTER abgeben").getByRole("link", { name: /Daten von ELSTER/ }).click();
-  await expect(page.getByTestId("elster-belege-unavailable")).toHaveText("Noch nicht verfügbar");
+  await expect(page.getByTestId("elster-belege-unavailable")).toContainText("ELSTER ist auf diesem Server nicht eingerichtet");
   await expect(page.getByRole("button", { name: "Daten von ELSTER abrufen" })).toHaveCount(0);
 });
 
@@ -313,4 +331,156 @@ test("an unclear outcome asks the tax office and takes one answer (replayed)", a
   await unknown.getByRole("button", { name: "Ist nicht angekommen" }).click();
   expect(replay.sent.at(-1)?.body).toEqual({ arrived: false });
   await expect(panel(page, "Über ELSTER abgeben").getByText("Vier Schritte")).toBeVisible();
+});
+
+test("Daten von ELSTER: fetch, compare, take over differing value, and clear PIN (replayed)", async ({ page, signedIn }) => {
+  void signedIn;
+  const ids = await owners(page);
+  const [ada, bo] = ids;
+  const replay = new Replay(ids);
+  replay.status = "status_live";
+  replay.view = "return_ready";
+  const belegId = "00000000-0000-0000-0000-000000000701";
+  const appId = "00000000-0000-0000-0000-000000000801";
+  const initialBelege = {
+    tax_year: YEAR,
+    permissions: [
+      { data_owner_id: ada, fetcher_owner_id: ada, status: "genehmigt", route: "own", recorded_at: "2026-12-15T10:00:00Z" },
+      { data_owner_id: bo, fetcher_owner_id: ada, status: "offen", route: "mein_elster", recorded_at: "2026-12-15T10:00:00Z" },
+    ],
+    fetched: {},
+    belege: [],
+    items: [],
+  };
+  const afterFetchBelege = {
+    ...initialBelege,
+    fetched: { [ada]: "2026-12-15T11:00:00Z" },
+    belege: [
+      {
+        id: belegId,
+        owner_id: ada,
+        tax_year: YEAR,
+        beleg_type: "VaSt_LStB",
+        document_id: "00000000-0000-0000-0000-000000000901",
+        recorded_at: "2026-12-15T11:00:00Z",
+      },
+    ],
+    items: [
+      {
+        kind: "wage",
+        outcome: "differs",
+        owner: ada,
+        fetched_ids: [belegId],
+        app_ids: [appId],
+        label: "Muster Logistik AG",
+        differences: [{ field: "income_tax", app: "4812.00", elster: "4821.00" }],
+        kept: false,
+        identity_fields: [],
+        values: {},
+        negative: false,
+      },
+    ],
+  };
+  const afterDecideBelege = {
+    ...afterFetchBelege,
+    items: [
+      {
+        ...afterFetchBelege.items[0],
+        outcome: "confirmed",
+        differences: [],
+      },
+    ],
+  };
+  replay.belegeBody = initialBelege;
+  replay.onJson("POST", `/api/tax/${YEAR}/elster/belege/fetch`, () => {
+    replay.belegeBody = afterFetchBelege;
+    return {
+      status: 200,
+      body: {
+        transmission_id: "00000000-0000-0000-0000-000000000601",
+        outcome: "ok",
+        fetched: 1,
+        view: afterFetchBelege,
+      },
+    };
+  });
+  replay.onJson("POST", `/api/tax/${YEAR}/elster/belege/decide`, () => {
+    replay.belegeBody = afterDecideBelege;
+    return { status: 200, body: afterDecideBelege };
+  });
+  await replay.install(page);
+
+  await page.goto(`/tax/${YEAR}?schritt=pruefen`);
+  await page.getByRole("link", { name: /Über ELSTER abgeben/ }).click();
+  await panel(page, "Über ELSTER abgeben").getByRole("link", { name: /Daten von ELSTER/ }).click();
+  const dataPanel = panel(page, "Daten von ELSTER");
+  await expect(dataPanel.getByTestId("elster-belege-body")).toBeVisible();
+  await expect(dataPanel.getByText("Wartet auf Freigabe von Bo Muster")).toBeVisible();
+
+  await dataPanel.getByTestId("elster-belege-pin").fill(PIN);
+  await dataPanel.getByTestId("elster-belege-fetch").click();
+  await expect(dataPanel.getByTestId("elster-belege-pin")).toHaveValue("");
+  await pinGone(page);
+  await expect(dataPanel.getByTestId("elster-beleg-differs")).toContainText("Muster Logistik AG");
+  await expect(dataPanel.getByTestId("elster-beleg-differs")).toContainText("4.812,00");
+  await expect(dataPanel.getByTestId("elster-beleg-differs")).toContainText("4.821,00");
+
+  await dataPanel.getByTestId("elster-beleg-take-over").click();
+  await expect(dataPanel.getByTestId("elster-beleg-confirmed")).toContainText("von ELSTER bestätigt");
+  expect(replay.sent.at(-1)?.body).toMatchObject({ beleg_id: belegId, decision: "take_over", return_input_id: appId });
+});
+
+test("Einstellungen › ELSTER: child and supported-person identity forms save masked values and contributors", async ({ page, signedIn }) => {
+  void signedIn;
+  await owners(page);
+  await apiCall(page, "POST", "/api/return-inputs", {
+    kind: "child",
+    tax_year: YEAR,
+    owner_id: null,
+    value: { born_on: "2026-03-14" },
+  });
+  await apiCall(page, "POST", "/api/return-inputs", {
+    kind: "supported_person",
+    tax_year: YEAR,
+    owner_id: null,
+    value: { relationship: "Mutter", household_size: 1 },
+  });
+
+  await page.goto("/settings");
+  await page.getByRole("link", { name: /^ELSTER\b/ }).click();
+  const settings = panel(page, "ELSTER");
+  await expect(settings.getByRole("link", { name: /1\. Kind/ })).toBeVisible();
+  await expect(settings.getByRole("link", { name: /1\. unterstützte Person/ })).toBeVisible();
+
+  // Fill child identity
+  await settings.getByRole("link", { name: /1\. Kind/ }).click();
+  const childForm = panel(page, /Angaben: 1\. Kind/);
+  await childForm.getByTestId("elster-id-first_name").fill("Cleo");
+  await childForm.getByTestId("elster-id-idnr").fill("01234567890");
+  await childForm.getByTestId("elster-id-familienkasse").fill("Familienkasse Musterstadt");
+  await childForm.getByTestId("elster-id-relation_a").selectOption("1");
+  await childForm.getByTestId("elster-id-relation_b").selectOption("1");
+  await childForm.getByRole("button", { name: "Speichern" }).click();
+  await expect(panel(page, "ELSTER").getByRole("link", { name: /Cleo/ })).toBeVisible();
+
+  // Fill supported-person identity + 2026 contributor
+  await panel(page, "ELSTER").getByRole("link", { name: /1\. unterstützte Person/ }).click();
+  const spForm = panel(page, /Unterstützte Person:/);
+  await spForm.getByTestId("elster-id-name").fill("Muster, Erika");
+  await spForm.getByTestId("elster-id-idnr").fill("02234567890");
+  await spForm.getByTestId("elster-id-birth_date").fill("1955-05-10");
+  await spForm.getByTestId("elster-id-address").fill("Hauptstr. 1, 10115 Berlin");
+  await spForm.getByTestId("elster-add-contributor").click();
+  await spForm.getByTestId("elster-contributor-0").fill("Max Muster, Nebenstr. 2, 10115 Berlin");
+  await spForm.getByRole("button", { name: "Speichern" }).click();
+  await expect(panel(page, "ELSTER").getByRole("link", { name: /Muster, Erika/ })).toBeVisible();
+
+  const savedSp = await apiCall<{ masked: Record<string, string>; contributors: Record<string, string[]> }[]>(
+    page,
+    "GET",
+    "/api/elster/identity/supported_person",
+  );
+  expect(savedSp[0]?.masked.idnr).toBe("…890");
+  expect(savedSp[0]?.masked.name).toBe("Muster, Erika");
+  expect(savedSp[0]?.contributors[String(YEAR)]).toEqual(["Max Muster, Nebenstr. 2, 10115 Berlin"]);
 });

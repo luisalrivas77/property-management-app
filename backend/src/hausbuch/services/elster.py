@@ -80,6 +80,7 @@ from hausbuch.schemas.elster import (
     ElsterConfirmed,
     ElsterFormYear,
     ElsterIdentityRecorded,
+    ElsterIdentitySubject,
     ElsterLiveChanged,
     ElsterMapping,
     ElsterMessage,
@@ -96,8 +97,9 @@ from hausbuch.schemas.elster import (
     FilerIdentityRow,
     HolderKind,
     IdentitySubject,
+    SupportedPersonIdentity,
 )
-from hausbuch.schemas.enums import DocumentSource, DocumentSubtype, DocumentType
+from hausbuch.schemas.enums import DocumentSource, DocumentSubtype, DocumentType, ReturnInputKind
 from hausbuch.schemas.events import EventType
 from hausbuch.settings import Settings
 from hausbuch.storage import BlobStore, blob_key
@@ -112,6 +114,7 @@ from .elster_check import year_facts
 from .errors import ConflictError, ElsterRefusedError, NotFoundError, RuleViolationError
 from .events import append_event
 from .owners import get_owner
+from .return_inputs import chain_roots, list_return_inputs
 
 logger = logging.getLogger("hausbuch.services.elster")
 
@@ -349,6 +352,59 @@ def certificates(conn: Connection, settings: Settings, today: date) -> list[Elst
     ]
 
 
+def _identity_subjects(
+    conn: Connection,
+) -> tuple[list[ElsterIdentitySubject], list[ElsterIdentitySubject]]:
+    """Current children and supported persons keyed by their return_input chain root (matching
+    `elster_build`), for Einstellungen › ELSTER and identity-gap navigation."""
+    child_rows = list_return_inputs(conn, kind=ReturnInputKind.CHILD)
+    child_roots = chain_roots(conn, ReturnInputKind.CHILD) if child_rows else {}
+    children_by_root: dict[UUID, Any] = {}
+    for r in child_rows:
+        if r.withdrawn:
+            continue
+        root = child_roots.get(r.id, r.id)
+        children_by_root[root] = r
+    children = [
+        ElsterIdentitySubject(
+            subject_id=root,
+            label=str(r.value.born_on),
+            tax_year=r.tax_year,
+        )
+        for root, r in sorted(
+            children_by_root.items(), key=lambda kv: (kv[1].recorded_at, str(kv[1].id))
+        )
+    ]
+
+    person_rows = list_return_inputs(conn, kind=ReturnInputKind.SUPPORTED_PERSON)
+    person_roots = chain_roots(conn, ReturnInputKind.SUPPORTED_PERSON) if person_rows else {}
+    persons_by_root: dict[UUID, list[Any]] = {}
+    for r in person_rows:
+        if r.withdrawn:
+            continue
+        root = person_roots.get(r.id, r.id)
+        persons_by_root.setdefault(root, []).append(r)
+    person_entries = [
+        (root, group, max(group, key=lambda r: (r.tax_year, r.recorded_at, str(r.id))))
+        for root, group in persons_by_root.items()
+    ]
+    persons: list[ElsterIdentitySubject] = []
+    for root, group, latest in sorted(
+        person_entries, key=lambda item: (item[2].recorded_at, str(item[2].id))
+    ):
+        rel = latest.value.relationship or latest.value.country or ""
+        contrib = {r.tax_year: len(r.value.contributions) for r in group if r.value.contributions}
+        persons.append(
+            ElsterIdentitySubject(
+                subject_id=root,
+                label=str(rel),
+                tax_year=latest.tax_year,
+                contributions_by_year=contrib,
+            )
+        )
+    return children, persons
+
+
 def status(
     conn: Connection, settings: Settings, *, member: UUID | None, today: date
 ) -> ElsterStatus:
@@ -357,6 +413,7 @@ def status(
     years = []
     for year in registry.elster_years():
         years.append(ElsterFormYear(tax_year=year, status=registry.elster_mapping(year).status))
+    children, supported_persons = _identity_subjects(conn)
     return ElsterStatus(
         available=AVAILABLE(),
         eric_version=version,
@@ -370,6 +427,8 @@ def status(
         live=ws.elster_live,
         test_send_offered=not ws.elster_live,
         call_in_flight=in_flight(conn, _workspace_id(conn)),
+        children=children,
+        supported_persons=supported_persons,
     )
 
 
@@ -564,7 +623,16 @@ def identities(
             continue
         found = opened.get((r.subject, _subject_id(r)))
         values = found[1].model_dump(exclude_none=True, mode="json") if found else {}
-        masked = {k: (mask(str(v)) if k in _MASKED_FIELDS else str(v)) for k, v in values.items()}
+        masked = {
+            k: (mask(str(v)) if k in _MASKED_FIELDS else str(v))
+            for k, v in values.items()
+            if k != "contributors"
+        }
+        contributors = (
+            dict(found[1].contributors)
+            if found and isinstance(found[1], SupportedPersonIdentity)
+            else {}
+        )
         out.append(
             FilerIdentityRow(
                 id=r.id,
@@ -574,6 +642,7 @@ def identities(
                 source=r.source,
                 document_id=r.document_id,
                 masked=masked,
+                contributors=contributors,
                 recorded_at=r.recorded_at,
                 recorded_by=r.recorded_by,
             )
@@ -590,18 +659,18 @@ def put_identity(
     settings: Settings,
     source: Literal["typed", "elster_stammdaten"] = "typed",
     document_id: UUID | None = None,
+    contributors: dict[int, list[str]] | None = None,
 ) -> FilerIdentityRow:
     """The subject's values, written whole as a new row superseding the current one. A
     refusal names the fields only, never a value. `source` elster_stammdaten (step 4, §11):
-    master data fetched from ELSTER and confirmed, naming their original (`document_id`)."""
+    master data fetched from ELSTER and confirmed, naming their original (`document_id`).
+    For `child` and `supported_person`, `subject_id` is resolved to its return_input chain
+    root; for `supported_person`, `contributors` is merged per tax year so editing one year
+    never drops another year's stored names (D707)."""
     if (source == "elster_stammdaten") != (document_id is not None):
         raise RuleViolationError([IDENTITY_INVALID], "fetched master data name their original")
-    model = IDENTITY_MODELS[subject]
-    try:
-        identity = model.model_validate({k: v for k, v in values.items() if v not in (None, "")})
-    except ValidationError as err:
-        fields = sorted({".".join(str(p) for p in e["loc"]) for e in err.errors()})
-        raise RuleViolationError([IDENTITY_INVALID], f"invalid: {', '.join(fields)}") from None
+    if contributors is not None and subject != "supported_person":
+        raise RuleViolationError([IDENTITY_INVALID], "contributors apply only to supported_person")
     if subject == "household":
         if subject_id is not None:
             raise RuleViolationError([IDENTITY_INVALID], "the household names no subject")
@@ -610,13 +679,44 @@ def put_identity(
     elif subject == "owner":
         if get_owner(ctx.conn, subject_id) is None:
             raise NotFoundError("owner", subject_id)
-    elif (
-        ctx.conn.execute(
-            select(return_input_table.c.id).where(return_input_table.c.id == subject_id)
-        ).scalar_one_or_none()
-        is None
-    ):
-        raise NotFoundError("return_input", subject_id)
+    else:
+        ri = ctx.conn.execute(
+            select(return_input_table.c.id, return_input_table.c.kind).where(
+                return_input_table.c.id == subject_id
+            )
+        ).one_or_none()
+        if ri is None:
+            raise NotFoundError("return_input", subject_id)
+        if ri.kind != subject:
+            raise RuleViolationError(
+                [IDENTITY_INVALID], f"return_input is {ri.kind}, not {subject}"
+            )
+        roots = chain_roots(ctx.conn, ReturnInputKind(subject))
+        subject_id = roots.get(subject_id, subject_id)
+
+    payload: dict[str, Any] = {k: v for k, v in values.items() if v not in (None, "")}
+    if subject == "supported_person":
+        existing_row = current_identities(ctx.conn, settings).get(("supported_person", subject_id))
+        merged: dict[int, list[str]] = (
+            dict(existing_row[1].contributors)
+            if existing_row and isinstance(existing_row[1], SupportedPersonIdentity)
+            else {}
+        )
+        if contributors is not None:
+            for yr, names in contributors.items():
+                cleaned = [n.strip() for n in names if n.strip()]
+                if cleaned:
+                    merged[yr] = cleaned
+                else:
+                    merged.pop(yr, None)
+        payload["contributors"] = merged
+
+    model = IDENTITY_MODELS[subject]
+    try:
+        identity = model.model_validate(payload)
+    except ValidationError as err:
+        fields = sorted({".".join(str(p) for p in e["loc"]) for e in err.errors()})
+        raise RuleViolationError([IDENTITY_INVALID], f"invalid: {', '.join(fields)}") from None
     i = identity_table.c
     column = i.owner_id if subject == "owner" else i.child_input_id
     rows = ctx.conn.execute(
@@ -962,6 +1062,9 @@ def return_view(
         None,
     )
     unknown = state.log.unknown[-1] if state.log.unknown else None
+    child_roots = chain_roots(conn, ReturnInputKind.CHILD) if year.inputs.children else {}
+    child_ids = [child_roots.get(c.child_input_id, c.child_input_id) for c in year.inputs.children]
+    supported_person_ids = [p.person_input_id for p in year.inputs.supported_persons]
     return ElsterReturnView(
         tax_year=tax_year,
         status=state.log.status,
@@ -981,6 +1084,8 @@ def return_view(
         call_in_flight=in_flight(conn, _workspace_id(conn)),
         # never offered when it would be refused: no test case for the household (offices.py)
         test_send_offered=not state.live and year.test_case is not None,
+        child_ids=child_ids,
+        supported_person_ids=supported_person_ids,
     )
 
 

@@ -471,6 +471,20 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
   "elster.notices_unseen": "Die Hinweise zu ELSTER sind noch nicht gelesen.",
   "elster.other_owner_unconfirmed": "Die andere Person hat die Erklärung noch nicht bestätigt.",
   "elster.before_year_end": "ELSTER nimmt die Erklärung erst nach dem Ende des Steuerjahres an.",
+  // Phase 12 step 4: Belegabruf refusals (services/elster_belege.py).
+  "elster.certificate_not_idnr": "Für den Belegabruf braucht es ein persönliches Zertifikat mit Steuer-ID (kein Organisations- oder Steuernummern-Zertifikat).",
+  "elster.identity_missing": "Steuer-ID oder Geburtsdatum der Person fehlen noch (unter Einstellungen › ELSTER eintragen).",
+  "elster.test_email_needed": "Für einen Test-Antrag braucht ELSTER eine E-Mail-Adresse, an die der Test-Code geht.",
+  "elster.permission_missing": "Für diese Person ist der Belegabruf noch nicht genehmigt.",
+  "elster.permission_exists": "Für diese Person gibt es bereits einen offenen oder genehmigten Abruf-Antrag.",
+  "elster.permission_unsettled": "Der Ausgang des letzten Antrags oder der Freischaltung ist unklar. Bitte zuerst „Status prüfen“ ausführen.",
+  "elster.no_open_application": "Es gibt keinen offenen Abruf-Antrag, der freigeschaltet werden könnte.",
+  "elster.year_out_of_range": "ELSTER stellt Bescheinigungen nur für die letzten vier Jahre bereit.",
+  "elster.beleg_not_current": "Diese Bescheinigung gehört nicht mehr zum neuesten Abruf; die Ansicht wurde aktualisiert.",
+  "elster.beleg_decision_not_applicable": "Diese Aktion gilt für die Bescheinigung gerade nicht mehr.",
+  "elster.beleg_negative": "ELSTER meldet hier einen negativen Korrekturbetrag; bitte den Eintrag von Hand prüfen.",
+  "elster.beleg_incomplete": "Der Bescheinigung fehlen Angaben (z. B. Steuerklasse oder Zeitraum), um daraus einen Eintrag anzulegen.",
+  "elster.beleg_ambiguous": "Es gibt mehrere Einträge dieser Leistungsart; bitte unter Eure Angaben von Hand anpassen.",
 };
 
 /** The rule codes' text in the chosen language; a code with no English yet reads German. */
