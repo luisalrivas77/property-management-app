@@ -13937,6 +13937,57 @@
         }
       }
     },
+    "/api/tax/{tax_year}/elster/signed-copy": {
+      "post": {
+        "summary": "Elster Signed Copy",
+        "operationId": "elster_signed_copy_api_tax__tax_year__elster_signed_copy_post",
+        "parameters": [
+          {
+            "name": "tax_year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Tax Year"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_elster_signed_copy_api_tax__tax_year__elster_signed_copy_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterReturnView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tax/{tax_year}/elster/transmissions": {
       "get": {
         "summary": "Elster Transmissions",
@@ -19615,6 +19666,20 @@
           "pin"
         ],
         "title": "Body_elster_certificate_put_api_elster_certificate_put"
+      },
+      "Body_elster_signed_copy_api_tax__tax_year__elster_signed_copy_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_elster_signed_copy_api_tax__tax_year__elster_signed_copy_post"
       },
       "Body_movement_import_create_api_accounts__account_id__movement_imports_post": {
         "properties": {
@@ -28488,7 +28553,8 @@
             "enum": [
               "sender",
               "other_owner",
-              "waiver"
+              "waiver",
+              "signed_copy"
             ],
             "title": "Role"
           },
@@ -28512,6 +28578,18 @@
               }
             ],
             "title": "Waiver Key"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
           },
           "note": {
             "anyOf": [
@@ -29305,6 +29383,18 @@
             },
             "type": "array",
             "title": "Supported Person Ids"
+          },
+          "signed_copy_document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signed Copy Document Id"
           }
         },
         "additionalProperties": false,

@@ -28,6 +28,7 @@ export function Card({
   label,
   id,
   className,
+  "data-testid": testId,
   children,
 }: {
   variant?: CardVariant;
@@ -39,6 +40,7 @@ export function Card({
   /** An anchor for a „scroll to“ link on the same page; not used when the card is a link. */
   id?: string;
   className?: string;
+  "data-testid"?: string;
   children: ReactNode;
 }) {
   const classes = cx("k-card", variant !== "plain" && `k-${variant}`, toneClass(tone), className);
@@ -46,19 +48,19 @@ export function Card({
     const { href, ...rest } = link;
     if (href.startsWith("#")) {
       return (
-        <a href={href} {...rest} className={classes}>
+        <a href={href} {...rest} className={classes} data-testid={testId}>
           {children}
         </a>
       );
     }
     return (
-      <Link href={href} {...rest} className={classes}>
+      <Link href={href} {...rest} className={classes} data-testid={testId}>
         {children}
       </Link>
     );
   }
   return (
-    <section id={id} className={classes} aria-label={label}>
+    <section id={id} className={classes} aria-label={label} data-testid={testId}>
       {children}
     </section>
   );

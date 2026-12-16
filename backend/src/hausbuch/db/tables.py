@@ -1637,4 +1637,6 @@ elster_confirmation = Table(
     _text("note", nullable=True),
     _timestamp("recorded_at"),
     _uuid("recorded_by"),
+    # 0083 (§10 (3), Q-O416): uploaded signed Freizeichnungsdokument scan (role = signed_copy)
+    _uuid("document_id", nullable=True),
 )

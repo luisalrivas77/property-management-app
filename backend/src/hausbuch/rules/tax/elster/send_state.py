@@ -118,7 +118,7 @@ class Call:
 
 @dataclass(frozen=True)
 class Confirmation:
-    role: Literal["sender", "other_owner", "waiver"]
+    role: Literal["sender", "other_owner", "waiver", "signed_copy"]
     at: Any
     xml_sha256: str | None = None
     waiver_key: str | None = None
@@ -185,7 +185,11 @@ def read_log(
     def fresh(c: Confirmation) -> bool:
         return since is None or c.at > since
 
-    mine = [c for c in confirmations if c.role != "waiver" and c.xml_sha256 == xml_sha256]
+    mine = [
+        c
+        for c in confirmations
+        if c.role in ("sender", "other_owner") and c.xml_sha256 == xml_sha256
+    ]
     return SendLog(
         filed=_filed(calls),
         unknown=tuple(_open_unknown(calls, "send")),

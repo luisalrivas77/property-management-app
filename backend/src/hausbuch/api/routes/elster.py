@@ -73,6 +73,8 @@ from hausbuch.services.documents import LOCAL_TIME_ZONE
 
 from ..commands import Commands
 from ..deps import Cmd, SettingsDep, StoreDep, domain_router
+from ..limits import too_large
+from .documents import INLINE_MEDIA_TYPES, upload_media_type
 
 router = domain_router()
 
@@ -241,6 +243,33 @@ def elster_resolve_unknown(
 ) -> ElsterReturnView:
     return cmd.run(
         elster.resolve_unknown, tax_year, body.arrived, settings=settings, today=_today()
+    )
+
+
+@router.post("/tax/{tax_year}/elster/signed-copy")
+async def elster_signed_copy(
+    tax_year: TaxYear,
+    file: Annotated[UploadFile, File()],
+    cmd: Cmd,
+    settings: SettingsDep,
+    store: StoreDep,
+) -> ElsterReturnView:
+    from starlette.concurrency import run_in_threadpool
+
+    media_type = upload_media_type(file.content_type, INLINE_MEDIA_TYPES)
+    data = await file.read(settings.max_upload_bytes + 1)
+    if len(data) > settings.max_upload_bytes:
+        raise too_large()
+    return await run_in_threadpool(
+        cmd.run,
+        elster.upload_signed_copy,
+        store,
+        tax_year,
+        data=data,
+        media_type=media_type,
+        filename=file.filename or None,
+        settings=settings,
+        today=_today(),
     )
 
 

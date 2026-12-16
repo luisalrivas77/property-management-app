@@ -46,11 +46,12 @@ from zoneinfo import ZoneInfo
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import TypeAdapter, ValidationError
-from sqlalchemy import Connection, Engine, func, select, text, update
+from sqlalchemy import Connection, Engine, exists, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from hausbuch import i18n
 from hausbuch.db.session import workspace_transaction
+from hausbuch.db.tables import document as document_table
 from hausbuch.db.tables import document_file as file_table
 from hausbuch.db.tables import elster_certificate as certificate_table
 from hausbuch.db.tables import elster_confirmation as confirmation_table
@@ -107,7 +108,7 @@ from hausbuch.storage import BlobStore, blob_key
 from .allocations import user_id
 from .bank_credentials import NONCE_BYTES, _aad, derive_key
 from .context import CommandContext
-from .documents import type_document, upload_document
+from .documents import ProofReadPendingError, _read_pending, type_document, upload_document
 from .elster_build import KEY_VERSION as IDENTITY_KEY_VERSION
 from .elster_build import build_inputs, current_identities, identity_aad, identity_key, person_a
 from .elster_check import year_facts
@@ -160,6 +161,9 @@ BAD_REQUEST = "elster.bad_request"
 NEEDS_MEMBER = "elster.needs_member"  # an act that names the member (a confirmation, …)
 IDENTITY_INVALID = "elster.identity_invalid"
 NO_OWNER = "elster.no_owner"
+NOT_FILED = "elster.not_filed"
+SIGNED_COPY_UNSIGNED = "elster.signed_copy_unsigned"
+SIGNED_COPY_OTHER_DOCUMENT = "elster.signed_copy_other_document"
 
 
 # --- Secrets -------------------------------------------------------------------------------
@@ -1061,6 +1065,20 @@ def return_view(
         ),
         None,
     )
+    signed_copy_document_id = (
+        next(
+            (
+                r.document_id
+                for r in reversed(state.confirmations)
+                if r.role == "signed_copy"
+                and r.xml_sha256 == filed.xml_sha256
+                and r.document_id is not None
+            ),
+            None,
+        )
+        if filed is not None
+        else None
+    )
     unknown = state.log.unknown[-1] if state.log.unknown else None
     child_roots = chain_roots(conn, ReturnInputKind.CHILD) if year.inputs.children else {}
     child_ids = [child_roots.get(c.child_input_id, c.child_input_id) for c in year.inputs.children]
@@ -1086,6 +1104,7 @@ def return_view(
         test_send_offered=not state.live and year.test_case is not None,
         child_ids=child_ids,
         supported_person_ids=supported_person_ids,
+        signed_copy_document_id=signed_copy_document_id,
     )
 
 
@@ -1377,6 +1396,141 @@ def waive(
             row,
             ElsterConfirmed(tax_year=tax_year, role="waiver", waiver_key=key),
         )
+    return return_view(ctx.conn, settings, tax_year, today=today, member=member)
+
+
+_SIGNED_COPY_EXT = {
+    "application/pdf": ".pdf",
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+
+
+def upload_signed_copy(
+    ctx: CommandContext,
+    store: BlobStore,
+    tax_year: int,
+    *,
+    data: bytes,
+    media_type: str,
+    filename: str | None,
+    settings: Settings,
+    today: date,
+) -> ElsterReturnView:
+    """§10 (3), Q-O416, frame 43: upload the signed Freizeichnungsdokument scan for a filed
+    return, closing the post-send to-do. Stored as an immutable original (`tax_return_copy`)
+    and linked append-only via `elster_confirmation` (role `signed_copy`)."""
+    member = _member(ctx)
+    calls = _calls(ctx.conn, tax_year)
+    filed = next(
+        (
+            r
+            for r in calls
+            if r.purpose == "send" and r.phase in ("finished", "answered") and r.outcome == "ok"
+        ),
+        None,
+    )
+    if filed is None or not filed.xml_sha256:
+        raise ElsterRefusedError(NOT_FILED)
+    if data:
+        digest = hashlib.sha256(data).digest()
+        existing = ctx.conn.execute(
+            select(
+                document_table.c.id,
+                document_table.c.type,
+                document_table.c.subtype,
+                document_table.c.tax_year,
+            ).where(document_table.c.file_sha256 == digest)
+        ).first()
+        if existing is not None:
+            t = transmission_table.c
+            is_unsigned_elster = bool(
+                ctx.conn.scalar(
+                    select(
+                        exists().where(
+                            or_(
+                                t.xml_document_id == existing.id,
+                                t.receipt_document_id == existing.id,
+                                t.answer_document_id == existing.id,
+                            )
+                        )
+                    )
+                )
+            )
+            if is_unsigned_elster:
+                raise ElsterRefusedError(SIGNED_COPY_UNSIGNED)
+            c = confirmation_table.c
+            used_other_year = bool(
+                ctx.conn.scalar(
+                    select(
+                        exists().where(
+                            c.role == "signed_copy",
+                            c.document_id == existing.id,
+                            c.tax_year != tax_year,
+                        )
+                    )
+                )
+            )
+            if used_other_year:
+                raise ElsterRefusedError(SIGNED_COPY_OTHER_DOCUMENT)
+            if existing.type is not None:
+                if existing.subtype != DocumentSubtype.TAX_RETURN_COPY.value or (
+                    existing.tax_year is not None and existing.tax_year != tax_year
+                ):
+                    raise ElsterRefusedError(SIGNED_COPY_OTHER_DOCUMENT)
+            elif _read_pending(ctx.conn, existing.id):
+                raise ProofReadPendingError(existing.id)
+    ext = _SIGNED_COPY_EXT.get(media_type, ".pdf")
+    doc = upload_document(
+        ctx,
+        store,
+        data,
+        media_type=media_type,
+        source=DocumentSource.UPLOAD,
+        original_filename=filename or f"ESt_{tax_year}_Freizeichnung_unterschrieben{ext}",
+    )
+    if doc.typing is None:
+        type_document(
+            ctx,
+            doc.id,
+            DocumentTyping(
+                type=DocumentType.OTHER,
+                subtype=DocumentSubtype.TAX_RETURN_COPY,
+                title=f"ELSTER {tax_year} Freizeichnungsdokument (unterschrieben)",
+                document_date=ctx.now.date(),
+                tax_year=tax_year,
+            ),
+        )
+    elif doc.typing.subtype is not DocumentSubtype.TAX_RETURN_COPY or (
+        doc.typing.tax_year is not None and doc.typing.tax_year != tax_year
+    ):
+        raise ElsterRefusedError(SIGNED_COPY_OTHER_DOCUMENT)
+    row_id = ctx.conn.execute(
+        confirmation_table.insert()
+        .values(
+            id=uuid4(),
+            workspace_id=ctx.workspace_id,
+            tax_year=tax_year,
+            xml_sha256=filed.xml_sha256,
+            role="signed_copy",
+            document_id=doc.id,
+            recorded_at=ctx.now,
+            recorded_by=member,
+        )
+        .returning(confirmation_table.c.id)
+    ).scalar_one()
+    append_event(
+        ctx,
+        EventType.ELSTER_CONFIRMED,
+        row_id,
+        ElsterConfirmed(
+            tax_year=tax_year,
+            role="signed_copy",
+            xml_sha256=filed.xml_sha256,
+            document_id=doc.id,
+        ),
+    )
     return return_view(ctx.conn, settings, tax_year, today=today, member=member)
 
 

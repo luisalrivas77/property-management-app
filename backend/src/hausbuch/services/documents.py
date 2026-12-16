@@ -34,6 +34,7 @@ from hausbuch.db.tables import document_extraction as extraction_table
 from hausbuch.db.tables import document_file as file_table
 from hausbuch.db.tables import document_link as link_table
 from hausbuch.db.tables import elster_beleg as elster_beleg_table
+from hausbuch.db.tables import elster_confirmation as elster_confirmation_table
 from hausbuch.db.tables import elster_transmission as elster_table
 from hausbuch.db.tables import filer_identity as filer_identity_table
 from hausbuch.db.tables import holding_statement as holding_statement_table
@@ -788,15 +789,19 @@ def deletion_blockers(conn: Connection, document_id: UUID) -> list[str]:
         (BLOCK_TAX_EXPORT, exists().where(_mentions(tax_export_table.c.draft, document_id))),
         # Append-only (migration 0019's trigger): the record of a forwarded mail's attachment.
         (BLOCK_INBOUND_MAIL, _refers(inbound_mail_table, "document_id", document_id)),
-        # Append-only too (migration 0077): the XML sent, ERiC's protocol, ELSTER's answer.
+        # Append-only too (migrations 0077, 0083): the XML sent, ERiC's protocol, ELSTER's
+        # answer, and any uploaded signed Freizeichnungsdokument scan.
         (
             BLOCK_ELSTER,
-            exists().where(
-                or_(
-                    elster_table.c.xml_document_id == document_id,
-                    elster_table.c.receipt_document_id == document_id,
-                    elster_table.c.answer_document_id == document_id,
-                )
+            or_(
+                exists().where(
+                    or_(
+                        elster_table.c.xml_document_id == document_id,
+                        elster_table.c.receipt_document_id == document_id,
+                        elster_table.c.answer_document_id == document_id,
+                    )
+                ),
+                _refers(elster_confirmation_table, "document_id", document_id),
             ),
         ),
         # Append-only too (migrations 0077, 0082): a certificate fetched from ELSTER (and

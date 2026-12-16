@@ -789,7 +789,7 @@ class ElsterTransmission(Schema):
 
 # --- Confirmations and waivers (D694, D697, D700) ----------------------------------------
 
-ConfirmationRole = Literal["sender", "other_owner", "waiver"]
+ConfirmationRole = Literal["sender", "other_owner", "waiver", "signed_copy"]
 # The claims the household may give up for a year (D700, the safety net of D703).
 WaiverKey = Literal["extraordinary", "riester", "maintenance", "job_move"]
 # D705 (11): one draft finding given up for the year: `draft:<form>:<owner or property>:<code>`.
@@ -804,6 +804,7 @@ class ElsterConfirmation(Schema):
     xml_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     role: ConfirmationRole
     waiver_key: AnyWaiverKey | None = None
+    document_id: UUID | None = None
     note: str | None = Field(default=None, max_length=500)
     recorded_at: datetime
     recorded_by: UUID  # a person's act (0077)
@@ -812,6 +813,8 @@ class ElsterConfirmation(Schema):
     def _shape(self) -> Self:
         if (self.role == "waiver") != (self.waiver_key is not None):
             raise ValueError("a waiver names its key, a confirmation none")
+        if (self.role == "signed_copy") != (self.document_id is not None):
+            raise ValueError("a signed copy names its document, nothing else does")
         if self.role != "waiver" and self.xml_sha256 is None:
             raise ValueError("a confirmation names the hash of the XML it confirms")
         return self
@@ -1003,6 +1006,7 @@ class ElsterConfirmed(Schema):
     role: ConfirmationRole
     xml_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     waiver_key: AnyWaiverKey | None = None
+    document_id: UUID | None = None
 
 
 ElsterNotice = Literal["data_protection", "os_data", "log_files"]
@@ -1414,6 +1418,8 @@ class ElsterReturnView(Schema):
     # Ordered 1..N to match builder.py `instance` indexes for this tax year, keyed by chain root.
     child_ids: list[UUID] = Field(default_factory=list)
     supported_person_ids: list[UUID] = Field(default_factory=list)
+    # §10 (3), Q-O416, frame 43: uploaded signed Freizeichnungsdokument scan for the filed send.
+    signed_copy_document_id: UUID | None = None
 
 
 class ElsterConfirmBody(Schema):

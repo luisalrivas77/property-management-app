@@ -485,6 +485,9 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
   "elster.beleg_negative": "ELSTER meldet hier einen negativen Korrekturbetrag; bitte den Eintrag von Hand prüfen.",
   "elster.beleg_incomplete": "Der Bescheinigung fehlen Angaben (z. B. Steuerklasse oder Zeitraum), um daraus einen Eintrag anzulegen.",
   "elster.beleg_ambiguous": "Es gibt mehrere Einträge dieser Leistungsart; bitte unter Eure Angaben von Hand anpassen.",
+  "elster.not_filed": "Dieses Steuerjahr wurde noch nicht über ELSTER abgegeben.",
+  "elster.signed_copy_unsigned": "Das ist noch das unveränderte ELSTER-Dokument ohne Unterschrift. Bitte den unterschriebenen Scan hochladen.",
+  "elster.signed_copy_other_document": "Diese Datei ist bereits als anderes Dokument gespeichert. Bitte den unterschriebenen Scan des Freizeichnungsdokuments wählen.",
 };
 
 /** The rule codes' text in the chosen language; a code with no English yet reads German. */

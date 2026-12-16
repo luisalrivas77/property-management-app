@@ -470,3 +470,184 @@ def test_child_and_supported_person_identities_resolve_root_and_merge_contributo
         if b["code"] == "elster.gap" and b.get("params", {}).get("field") == "child.first_name"
     ]
     assert child_first_gaps and child_first_gaps[0]["params"]["instance"] == "2"
+
+
+def test_signed_copy_upload_closes_todo_blocks_delete_and_refuses_unsigned(
+    client_a, client_b, setup
+):
+    """Phase 12 §10 (3), frame 43: uploading the signed Freizeichnungsdokument scan requires a
+    filed year, refuses the unchanged unsigned printout and other-typed vault documents, stores
+    an immutable tax_return_copy original protected against deletion, sets signed_copy_document_id,
+    and respects workspace RLS."""
+    (a, _), _ = setup
+
+    # Before filing: refused with 409 elster.not_filed
+    before = client_a.post(
+        "/api/tax/2026/elster/signed-copy",
+        files={"file": ("signed.pdf", b"%PDF-1.4 signed scan", "application/pdf")},
+    )
+    assert before.status_code == 409 and before.json()["code"] == "elster.not_filed"
+
+    # File the return
+    assert (
+        client_a.put(
+            "/api/elster/certificate",
+            files={"file": ("cert.pfx", fake.certificate(PIN), "application/x-pkcs12")},
+            data={"owner_id": a, "pin": PIN},
+        ).status_code
+        == 200
+    )
+    assert (
+        client_a.post(
+            "/api/elster/notices/seen", json={"notices": list(elster.NOTICES)}
+        ).status_code
+        == 200
+    )
+    assert client_a.put("/api/elster/live", json={"enabled": True}).status_code == 200
+    sha = client_a.post("/api/tax/2026/elster/validate").json()["xml_sha256"]
+    for role in ("sender", "other_owner"):
+        assert (
+            client_a.post(
+                "/api/tax/2026/elster/confirm", json={"xml_sha256": sha, "role": role}
+            ).status_code
+            == 200
+        )
+    sent = client_a.post(
+        "/api/tax/2026/elster/send", json={"xml_sha256": sha, "pin": PIN, "test": False}
+    )
+    assert sent.status_code == 200 and sent.json()["outcome"] == "ok"
+    receipt_doc_id = sent.json()["receipt_document_id"]
+    assert receipt_doc_id
+
+    view_before = client_a.get("/api/tax/2026/elster/return").json()
+    assert view_before["status"] == "filed"
+    assert view_before["signed_copy_document_id"] is None
+
+    # Wrong media type refused with 415; empty file refused with 422 (not elster.bad_request)
+    bad_type = client_a.post(
+        "/api/tax/2026/elster/signed-copy",
+        files={"file": ("note.txt", b"hello", "text/plain")},
+    )
+    assert bad_type.status_code == 415
+    empty = client_a.post(
+        "/api/tax/2026/elster/signed-copy",
+        files={"file": ("empty.pdf", b"", "application/pdf")},
+    )
+    assert empty.status_code == 422 and empty.json().get("code") != "elster.bad_request"
+
+    # Uploading the exact unsigned ERiC receipt bytes is refused with elster.signed_copy_unsigned
+    receipt_bytes = client_a.get(f"/api/documents/{receipt_doc_id}/original").content
+    unsigned = client_a.post(
+        "/api/tax/2026/elster/signed-copy",
+        files={"file": ("unsigned.pdf", receipt_bytes, "application/pdf")},
+    )
+    assert unsigned.status_code == 409 and unsigned.json()["code"] == "elster.signed_copy_unsigned"
+
+    # Uploading a document already typed as something else (with or without subtype) or from
+    # another tax year is refused with elster.signed_copy_other_document
+    other_bytes = b"%PDF-1.4 unrelated invoice"
+    other_doc = client_a.post(
+        "/api/documents",
+        files={"file": ("invoice.pdf", other_bytes, "application/pdf")},
+        data={"ai": "false"},
+    )
+    assert other_doc.status_code == 201
+    other_id = other_doc.json()["id"]
+    assert (
+        client_a.put(
+            f"/api/documents/{other_id}/typing",
+            json={"typing": {"type": "invoice", "subtype": "utility_bill", "title": "Strom"}},
+        ).status_code
+        == 200
+    )
+    wrong_doc = client_a.post(
+        "/api/tax/2026/elster/signed-copy",
+        files={"file": ("invoice.pdf", other_bytes, "application/pdf")},
+    )
+    assert (
+        wrong_doc.status_code == 409
+        and wrong_doc.json()["code"] == "elster.signed_copy_other_document"
+    )
+
+    stmt_bytes = b"%PDF-1.4 bank statement without subtype"
+    stmt_doc = client_a.post(
+        "/api/documents",
+        files={"file": ("stmt.pdf", stmt_bytes, "application/pdf")},
+        data={"ai": "false"},
+    )
+    assert stmt_doc.status_code == 201
+    assert (
+        client_a.put(
+            f"/api/documents/{stmt_doc.json()['id']}/typing",
+            json={"typing": {"type": "statement", "title": "Kontoauszug"}},
+        ).status_code
+        == 200
+    )
+    wrong_stmt = client_a.post(
+        "/api/tax/2026/elster/signed-copy",
+        files={"file": ("stmt.pdf", stmt_bytes, "application/pdf")},
+    )
+    assert (
+        wrong_stmt.status_code == 409
+        and wrong_stmt.json()["code"] == "elster.signed_copy_other_document"
+    )
+
+    prev_year_bytes = b"%PDF-1.4 2025 signed return"
+    prev_doc = client_a.post(
+        "/api/documents",
+        files={"file": ("2025.pdf", prev_year_bytes, "application/pdf")},
+        data={"ai": "false"},
+    )
+    assert prev_doc.status_code == 201
+    assert (
+        client_a.put(
+            f"/api/documents/{prev_doc.json()['id']}/typing",
+            json={
+                "typing": {
+                    "type": "other",
+                    "subtype": "tax_return_copy",
+                    "title": "ELSTER 2025",
+                    "tax_year": 2025,
+                }
+            },
+        ).status_code
+        == 200
+    )
+    wrong_year = client_a.post(
+        "/api/tax/2026/elster/signed-copy",
+        files={"file": ("2025.pdf", prev_year_bytes, "application/pdf")},
+    )
+    assert (
+        wrong_year.status_code == 409
+        and wrong_year.json()["code"] == "elster.signed_copy_other_document"
+    )
+
+    # Uploading a >1 MiB signed scan succeeds (BodyLimitMiddleware allows max_upload_bytes),
+    # sets signed_copy_document_id, and types it tax_return_copy
+    signed_bytes = b"%PDF-1.4 signed Freizeichnungsdokument scan" + b"0" * (1_100_000)
+    uploaded = client_a.post(
+        "/api/tax/2026/elster/signed-copy",
+        files={"file": ("Freizeichnung_unterschrieben.pdf", signed_bytes, "application/pdf")},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    signed_doc_id = uploaded.json()["signed_copy_document_id"]
+    assert signed_doc_id and signed_doc_id != receipt_doc_id
+
+    doc_detail = client_a.get(f"/api/documents/{signed_doc_id}").json()
+    assert doc_detail["document"]["typing"]["subtype"] == "tax_return_copy"
+    assert doc_detail["document"]["typing"]["tax_year"] == 2026
+
+    # Deletion of the stored signed copy is blocked as an ELSTER original (principle 6)
+    deleted = client_a.delete(f"/api/documents/{signed_doc_id}")
+    assert deleted.status_code == 409
+    assert "document.delete_blocked.elster_transmission" in deleted.json()["codes"]
+
+    # Another workspace still cannot upload to 2026 (not filed there) or see the signed document
+    assert (
+        client_b.post(
+            "/api/tax/2026/elster/signed-copy",
+            files={"file": ("signed.pdf", signed_bytes, "application/pdf")},
+        ).status_code
+        == 409
+    )
+    assert client_b.get(f"/api/documents/{signed_doc_id}").status_code == 404
