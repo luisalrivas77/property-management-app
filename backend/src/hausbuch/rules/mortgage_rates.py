@@ -35,17 +35,17 @@ BUNDESBANK_SERIES: dict[str, BundesbankSeriesSpec] = {
     "1_5y": BundesbankSeriesSpec(
         series_key="1_5y",
         bundesbank_key="BBIM1.M.DE.B.A2C.I.R.A.2250.EUR.N",
-        url="https://api.statistiken.bundesbank.de/rest/download/BBIM1/M.DE.B.A2C.I.R.A.2250.EUR.N?format=csv&lang=de",
+        url="https://api.statistiken.bundesbank.de/rest/data/BBIM1/M.DE.B.A2C.I.R.A.2250.EUR.N?startPeriod=2023-01&format=csv&lang=de",
     ),
     "5_10y": BundesbankSeriesSpec(
         series_key="5_10y",
         bundesbank_key="BBIM1.M.DE.B.A2C.O.R.A.2250.EUR.N",
-        url="https://api.statistiken.bundesbank.de/rest/download/BBIM1/M.DE.B.A2C.O.R.A.2250.EUR.N?format=csv&lang=de",
+        url="https://api.statistiken.bundesbank.de/rest/data/BBIM1/M.DE.B.A2C.O.R.A.2250.EUR.N?startPeriod=2023-01&format=csv&lang=de",
     ),
     "over_10y": BundesbankSeriesSpec(
         series_key="over_10y",
         bundesbank_key="BBIM1.M.DE.B.A2C.P.R.A.2250.EUR.N",
-        url="https://api.statistiken.bundesbank.de/rest/download/BBIM1/M.DE.B.A2C.P.R.A.2250.EUR.N?format=csv&lang=de",
+        url="https://api.statistiken.bundesbank.de/rest/data/BBIM1/M.DE.B.A2C.P.R.A.2250.EUR.N?startPeriod=2023-01&format=csv&lang=de",
     ),
 }
 
