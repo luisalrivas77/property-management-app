@@ -1455,3 +1455,90 @@ test("a failed spending read is said on the budget card, and the month's other c
   await expect(budget).toContainText("noch 1.440 €");
   await expect(page.getByRole("navigation", { name: "Bereiche" })).toBeVisible();
 });
+
+test("Monat running month with invest_budget (card_settled): card hides buffer chip, shows callout and opens 3-step panel", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await mockMonat(page);
+  const prev = MONAT_WINDOW[2] ?? monthsBack(1);
+  const cardId = "00000000-0000-4000-8000-000000000099";
+  await monthsOf(page, (from, to) =>
+    [...MONAT_WINDOW, RUNNING]
+      .filter((month) => month >= from && month <= to)
+      .map((month) =>
+        month === RUNNING
+          ? {
+              ...monthView(month, false),
+              free: "500.00",
+              invested: "0.00",
+              still_free: "500.00",
+              invest_budget: {
+                basis_month: prev,
+                status: "card_settled",
+                salaries: "8200.00",
+                private_spending: "3350.00",
+                spending_other: "3350.00",
+                card_settlements: [
+                  {
+                    account_id: cardId,
+                    account_label: "Barclays",
+                    booked_on: `${RUNNING}-02`,
+                    payment_amount: "850.00",
+                    added_spending: "850.00",
+                    already_in_spending: false,
+                    upload_href: `/accounts/${cardId}?tab=kontoauszuege`,
+                  },
+                ],
+                rental_shortfall: "0.00",
+                surplus: "4000.00",
+                buffer_percent: "10.0",
+                buffer_amount: "400.00",
+                investable: "3600.00",
+                invested_depot: "1500.00",
+                invested_crypto: "500.00",
+                invested_other: "0.00",
+                invested_total: "2000.00",
+                invested_items: [
+                  {
+                    account_id: "00000000-0000-4000-8000-000000000101",
+                    category: null,
+                    label: "Trade Republic",
+                    booked_on: `${RUNNING}-03`,
+                    asset_class: "depot",
+                    amount: "1500.00",
+                  },
+                  {
+                    account_id: "00000000-0000-4000-8000-000000000102",
+                    category: null,
+                    label: "Kraken",
+                    booked_on: `${RUNNING}-04`,
+                    asset_class: "crypto",
+                    amount: "500.00",
+                  },
+                ],
+                remaining: "1600.00",
+                over_budget: "0.00",
+                missing_todos: [],
+              },
+            }
+          : { ...monthView(month, true), free: "1300.00", invested: "500.00", still_free: "800.00" },
+      ),
+  );
+  await page.goto("/household");
+  const card = page.locator(".household-month-free");
+  await expect(card).toContainText(/1\.600\s€/);
+  await expect(card).toContainText(/3\.600\s€/);
+  await expect(card).toContainText("Barclays-Abrechnung offen");
+  await expect(card).not.toContainText("Sicherheitspuffer");
+  await expect(card.getByRole("link", { name: /Abrechnung hochladen/ })).toHaveAttribute("href", `/accounts/${cardId}?tab=kontoauszuege`);
+  await expect(card).toContainText(/2\.000\s€/);
+
+  await card.locator(`a[href="#d-frei-${RUNNING}"]`).first().click();
+  const panel = page.getByRole("complementary");
+  await expect(panel).toContainText("Sicherheitspuffer (10 %)");
+  await expect(panel).toContainText(/400\s€/);
+  await expect(panel).toContainText("Trade Republic");
+  await expect(panel).toContainText("Ausblick für");
+});

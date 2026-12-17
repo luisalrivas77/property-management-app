@@ -26,9 +26,17 @@ from hausbuch import i18n
 from hausbuch.rules.health.bands import proposals
 from hausbuch.rules.verdict.verdict import data as verdict_data
 from hausbuch.schemas.budget import BudgetMark, BudgetReference, BudgetThreshold, BudgetView
-from hausbuch.schemas.health import DebtGap, Light, MarkedFigure, Verdict, VerdictPart
+from hausbuch.schemas.health import (
+    DebtGap,
+    InvestBudgetMove,
+    Light,
+    MarkedFigure,
+    Verdict,
+    VerdictPart,
+)
 from hausbuch.schemas.net_worth import NetWorthLine
 from hausbuch.schemas.plan import ComparisonWords, SpendingComparisonRow
+from hausbuch.services.category_texts import english_label
 
 # --- The key figures' marks (rules/health/bands.yaml) ---------------------------------------
 
@@ -503,6 +511,13 @@ def _verdict(found: Verdict) -> Verdict:
     return found.model_copy(update={"line": _verdict_english().get(found.line, found.line)})
 
 
+def _invest_budget_move(move: InvestBudgetMove) -> InvestBudgetMove:
+    if move.category is None:
+        return move
+    translated = english_label(move.label)
+    return move if translated == move.label else move.model_copy(update={"label": translated})
+
+
 # What `todo_texts.english()` swaps besides the to-dos: each type's English copy, applied after
 # the walk has gone through the value's own fields (a BudgetView's marks and references).
 SWAPS: Mapping[type[BaseModel], Callable[[Any], BaseModel]] = {
@@ -510,6 +525,7 @@ SWAPS: Mapping[type[BaseModel], Callable[[Any], BaseModel]] = {
     DebtGap: _debt_gap,
     SpendingComparisonRow: _comparison,
     NetWorthLine: _net_worth_line,
+    InvestBudgetMove: _invest_budget_move,
     BudgetMark: _budget_mark,
     BudgetView: _budget_view,
     BudgetReference: _reference,

@@ -8945,6 +8945,32 @@ export interface components {
             net_cash: string;
         };
         /**
+         * CardSettlement
+         * @description Detected credit-card payoff settling an uncovered card's prior month before PDF import.
+         */
+        CardSettlement: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Label */
+            account_label: string;
+            /**
+             * Booked On
+             * Format: date
+             */
+            booked_on: string;
+            /** Payment Amount */
+            payment_amount: string;
+            /** Added Spending */
+            added_spending: string;
+            /** Already In Spending */
+            already_in_spending: boolean;
+            /** Upload Href */
+            upload_href: string;
+        };
+        /**
          * CardTenancyRent
          * @description A tenancy the list's card shows (per unit the one in force on `as_of`, else the next to
          *     start) and its rent row on `as_of`, or on its start when `upcoming`; None before any row.
@@ -13548,6 +13574,7 @@ export interface components {
             budget_bridge?: components["schemas"]["GoalBudgetBridge"] | null;
             cuts_bridge?: components["schemas"]["GoalCutsBridge"] | null;
             kept_plan?: components["schemas"]["GoalKeptPlan"] | null;
+            month_progress?: components["schemas"]["GoalMonthProgress"] | null;
         };
         /**
          * GoalInvestment
@@ -13610,6 +13637,119 @@ export interface components {
          * @enum {string}
          */
         GoalLeftOutReason: "too_short" | "no_series" | "no_coin";
+        /**
+         * GoalMonthProgress
+         * @description Live running-month progress on Haushalt › Ziel's PlanCard: monthly plan targets,
+         *     monthly above-reserve slice, live reserve status, and running-month wants spending.
+         */
+        GoalMonthProgress: {
+            /** Month */
+            month: string;
+            /** Depot Target */
+            depot_target?: string | null;
+            /**
+             * Depot Invested
+             * @default 0.00
+             */
+            depot_invested: string;
+            /**
+             * Depot Remaining
+             * @default 0.00
+             */
+            depot_remaining: string;
+            /**
+             * Depot Done
+             * @default false
+             */
+            depot_done: boolean;
+            /** Crypto Target */
+            crypto_target?: string | null;
+            /**
+             * Crypto Invested
+             * @default 0.00
+             */
+            crypto_invested: string;
+            /**
+             * Crypto Remaining
+             * @default 0.00
+             */
+            crypto_remaining: string;
+            /**
+             * Crypto Done
+             * @default false
+             */
+            crypto_done: boolean;
+            /** Total Target */
+            total_target: string;
+            /**
+             * Total Invested
+             * @default 0.00
+             */
+            total_invested: string;
+            /**
+             * Total Remaining
+             * @default 0.00
+             */
+            total_remaining: string;
+            /**
+             * Total Done
+             * @default false
+             */
+            total_done: boolean;
+            /** Reserve Slice Target */
+            reserve_slice_target?: string | null;
+            /**
+             * Reserve Slice Invested
+             * @default 0.00
+             */
+            reserve_slice_invested: string;
+            /**
+             * Reserve Slice Remaining
+             * @default 0.00
+             */
+            reserve_slice_remaining: string;
+            /**
+             * Reserve Slice Done
+             * @default false
+             */
+            reserve_slice_done: boolean;
+            /** Reserve Above Total */
+            reserve_above_total?: string | null;
+            /** Reserve Spread Months */
+            reserve_spread_months?: number | null;
+            /** Reserve Current */
+            reserve_current?: string | null;
+            /** Reserve Target */
+            reserve_target?: string | null;
+            /**
+             * Reserve Missing
+             * @default 0.00
+             */
+            reserve_missing: string;
+            /**
+             * Reserve Done
+             * @default false
+             */
+            reserve_done: boolean;
+            /** Wants Spent */
+            wants_spent?: string | null;
+            /** Wants Budget */
+            wants_budget?: string | null;
+            /**
+             * Wants Over
+             * @default 0.00
+             */
+            wants_over: string;
+            /**
+             * Wants Done
+             * @default false
+             */
+            wants_done: boolean;
+            /** Done Count */
+            done_count: number;
+            /** Total Count */
+            total_count: number;
+        };
         /**
          * GoalMoreReturn
          * @description Route 3 „Mehr Rendite“ (§7.11 (c) 3, D303, D310 amended): the one yearly return for
@@ -15029,6 +15169,7 @@ export interface components {
             withdrawn_from?: components["schemas"]["MoneyMove"][] | null;
             /** Late Bookings */
             late_bookings?: components["schemas"]["LateBooking"][] | null;
+            invest_budget?: components["schemas"]["InvestBudget"] | null;
         };
         /**
          * HealthSnapshot
@@ -16128,6 +16269,79 @@ export interface components {
             /** Amount */
             amount: string;
         };
+        /**
+         * InvestBudget
+         * @description Running-month „Frei zum Anlegen“ derived from the prior month's salary surplus and real
+         *     investments made in the running month (rules/budget/invest_budget.py).
+         */
+        InvestBudget: {
+            /** Basis Month */
+            basis_month: string;
+            status: components["schemas"]["InvestBudgetStatus"];
+            /** Salaries */
+            salaries: string;
+            /** Private Spending */
+            private_spending: string;
+            /** Spending Other */
+            spending_other: string;
+            /** Card Settlements */
+            card_settlements?: components["schemas"]["CardSettlement"][];
+            /** Rental Shortfall */
+            rental_shortfall: string;
+            /** Surplus */
+            surplus: string;
+            /** Buffer Percent */
+            buffer_percent: string;
+            /** Buffer Amount */
+            buffer_amount: string;
+            /** Investable */
+            investable: string;
+            /** Invested Depot */
+            invested_depot: string;
+            /** Invested Crypto */
+            invested_crypto: string;
+            /** Invested Other */
+            invested_other: string;
+            /** Invested Total */
+            invested_total: string;
+            /** Invested Items */
+            invested_items?: components["schemas"]["InvestBudgetMove"][];
+            /** Remaining */
+            remaining: string;
+            /** Over Budget */
+            over_budget: string;
+            /** Missing Todos */
+            missing_todos?: components["schemas"]["HealthTodo"][];
+        };
+        /**
+         * InvestBudgetMove
+         * @description One real investment made in the running month.
+         */
+        InvestBudgetMove: {
+            /** Account Id */
+            account_id?: string | null;
+            category?: components["schemas"]["AllocationCategory"] | null;
+            /** Label */
+            label: string;
+            /**
+             * Booked On
+             * Format: date
+             */
+            booked_on: string;
+            /**
+             * Asset Class
+             * @enum {string}
+             */
+            asset_class: "depot" | "crypto" | "other";
+            /** Amount */
+            amount: string;
+        };
+        /**
+         * InvestBudgetStatus
+         * @description Readiness of running-month „Frei zum Anlegen“ from the prior calendar month.
+         * @enum {string}
+         */
+        InvestBudgetStatus: "ready" | "card_settled" | "preliminary";
         /** InvestMonthsBody */
         InvestMonthsBody: {
             /** Months */

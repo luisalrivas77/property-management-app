@@ -22954,6 +22954,55 @@
         "title": "CardMonthPlan",
         "description": "The flat's „Überschuss im Monat“ (phase 10 §7.41 (b), D579): `month` (its first day) as\nthe forecast's bases expect it (rules/performance/rest_of_year.month_plan): the cold rent and\nthe Pauschalen or prepayments of the tenancies let in it, the loans' instalments due in it\n(interest + principal) and the cost lines on their cadence in it, the sums magnitudes;\nnet_cash = rent_in + umlagen_in − loan_payments − other_costs (negative: a deficit)."
       },
+      "CardSettlement": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "account_label": {
+            "type": "string",
+            "title": "Account Label"
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Booked On"
+          },
+          "payment_amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Payment Amount"
+          },
+          "added_spending": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Added Spending"
+          },
+          "already_in_spending": {
+            "type": "boolean",
+            "title": "Already In Spending"
+          },
+          "upload_href": {
+            "type": "string",
+            "title": "Upload Href"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "account_label",
+          "booked_on",
+          "payment_amount",
+          "added_spending",
+          "already_in_spending",
+          "upload_href"
+        ],
+        "title": "CardSettlement",
+        "description": "Detected credit-card payoff settling an uncovered card's prior month before PDF import."
+      },
       "CardTenancyRent": {
         "properties": {
           "tenancy_id": {
@@ -34874,6 +34923,16 @@
                 "type": "null"
               }
             ]
+          },
+          "month_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalMonthProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -35022,6 +35081,238 @@
           "no_coin"
         ],
         "title": "GoalLeftOutReason"
+      },
+      "GoalMonthProgress": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Month"
+          },
+          "depot_target": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depot Target"
+          },
+          "depot_invested": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Depot Invested",
+            "default": "0.00"
+          },
+          "depot_remaining": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Depot Remaining",
+            "default": "0.00"
+          },
+          "depot_done": {
+            "type": "boolean",
+            "title": "Depot Done",
+            "default": false
+          },
+          "crypto_target": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crypto Target"
+          },
+          "crypto_invested": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Crypto Invested",
+            "default": "0.00"
+          },
+          "crypto_remaining": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Crypto Remaining",
+            "default": "0.00"
+          },
+          "crypto_done": {
+            "type": "boolean",
+            "title": "Crypto Done",
+            "default": false
+          },
+          "total_target": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total Target"
+          },
+          "total_invested": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total Invested",
+            "default": "0.00"
+          },
+          "total_remaining": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total Remaining",
+            "default": "0.00"
+          },
+          "total_done": {
+            "type": "boolean",
+            "title": "Total Done",
+            "default": false
+          },
+          "reserve_slice_target": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Slice Target"
+          },
+          "reserve_slice_invested": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reserve Slice Invested",
+            "default": "0.00"
+          },
+          "reserve_slice_remaining": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reserve Slice Remaining",
+            "default": "0.00"
+          },
+          "reserve_slice_done": {
+            "type": "boolean",
+            "title": "Reserve Slice Done",
+            "default": false
+          },
+          "reserve_above_total": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Above Total"
+          },
+          "reserve_spread_months": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Spread Months"
+          },
+          "reserve_current": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Current"
+          },
+          "reserve_target": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Target"
+          },
+          "reserve_missing": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reserve Missing",
+            "default": "0.00"
+          },
+          "reserve_done": {
+            "type": "boolean",
+            "title": "Reserve Done",
+            "default": false
+          },
+          "wants_spent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wants Spent"
+          },
+          "wants_budget": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wants Budget"
+          },
+          "wants_over": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Wants Over",
+            "default": "0.00"
+          },
+          "wants_done": {
+            "type": "boolean",
+            "title": "Wants Done",
+            "default": false
+          },
+          "done_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Done Count"
+          },
+          "total_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "total_target",
+          "done_count",
+          "total_count"
+        ],
+        "title": "GoalMonthProgress",
+        "description": "Live running-month progress on Haushalt › Ziel's PlanCard: monthly plan targets,\nmonthly above-reserve slice, live reserve status, and running-month wants spending."
       },
       "GoalMoreReturn": {
         "properties": {
@@ -39076,6 +39367,16 @@
               }
             ],
             "title": "Late Bookings"
+          },
+          "invest_budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvestBudget"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -42258,6 +42559,200 @@
           "amount"
         ],
         "title": "InterestCertified"
+      },
+      "InvestBudget": {
+        "properties": {
+          "basis_month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Basis Month"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InvestBudgetStatus"
+          },
+          "salaries": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Salaries"
+          },
+          "private_spending": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Private Spending"
+          },
+          "spending_other": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Spending Other"
+          },
+          "card_settlements": {
+            "items": {
+              "$ref": "#/components/schemas/CardSettlement"
+            },
+            "type": "array",
+            "title": "Card Settlements"
+          },
+          "rental_shortfall": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Rental Shortfall"
+          },
+          "surplus": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Surplus"
+          },
+          "buffer_percent": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,1})?$",
+            "title": "Buffer Percent"
+          },
+          "buffer_amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Buffer Amount"
+          },
+          "investable": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Investable"
+          },
+          "invested_depot": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Invested Depot"
+          },
+          "invested_crypto": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Invested Crypto"
+          },
+          "invested_other": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Invested Other"
+          },
+          "invested_total": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Invested Total"
+          },
+          "invested_items": {
+            "items": {
+              "$ref": "#/components/schemas/InvestBudgetMove"
+            },
+            "type": "array",
+            "title": "Invested Items"
+          },
+          "remaining": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Remaining"
+          },
+          "over_budget": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Over Budget"
+          },
+          "missing_todos": {
+            "items": {
+              "$ref": "#/components/schemas/HealthTodo"
+            },
+            "type": "array",
+            "title": "Missing Todos"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "basis_month",
+          "status",
+          "salaries",
+          "private_spending",
+          "spending_other",
+          "rental_shortfall",
+          "surplus",
+          "buffer_percent",
+          "buffer_amount",
+          "investable",
+          "invested_depot",
+          "invested_crypto",
+          "invested_other",
+          "invested_total",
+          "remaining",
+          "over_budget"
+        ],
+        "title": "InvestBudget",
+        "description": "Running-month „Frei zum Anlegen“ derived from the prior month's salary surplus and real\ninvestments made in the running month (rules/budget/invest_budget.py)."
+      },
+      "InvestBudgetMove": {
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllocationCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Booked On"
+          },
+          "asset_class": {
+            "type": "string",
+            "enum": [
+              "depot",
+              "crypto",
+              "other"
+            ],
+            "title": "Asset Class"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "booked_on",
+          "asset_class",
+          "amount"
+        ],
+        "title": "InvestBudgetMove",
+        "description": "One real investment made in the running month."
+      },
+      "InvestBudgetStatus": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "card_settled",
+          "preliminary"
+        ],
+        "title": "InvestBudgetStatus",
+        "description": "Readiness of running-month „Frei zum Anlegen“ from the prior calendar month."
       },
       "InvestMonthsBody": {
         "properties": {
