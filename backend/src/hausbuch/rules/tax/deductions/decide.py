@@ -103,6 +103,7 @@ class DecideFacts:
     # The value of every return_input row of the history (superseded ones too), so a summed
     # candidate's sum at take-over is known (D679 (7)); None takes it from the rows given.
     values: dict[UUID, dict] | None = None
+    group_decided: dict[UUID, DeductionCandidate] = field(default_factory=dict)
     _successor: dict[UUID, UUID] | None = field(default=None, repr=False)
     _by_line: dict[UUID, DeductionCandidate] | None = field(default=None, repr=False)
 
@@ -840,8 +841,14 @@ def decide(found: Found, catalogue: DeductionCatalogue, facts: DecideFacts) -> C
     owner_id = found.owner_id
     stored = facts.stored.get(found.key)
     if found.transaction_id is not None:
-        # D679 (6): a bank line's newest decision, of whatever kind it was taken under.
-        stored = facts.line_row(found.transaction_id) or stored
+        # D679 (6): a bank line's newest decision, of whatever kind it was taken under; when
+        # the line only has an undecided row (or none) and previously belonged to a live
+        # decided group, that group decision stays in force.
+        line_stored = facts.line_row(found.transaction_id)
+        if line_stored is not None and _live(line_stored, facts):
+            stored = line_stored
+        else:
+            stored = facts.group_decided.get(found.transaction_id) or line_stored or stored
     if stored is not None and _live(stored, facts):
         decided = {
             "state": stored.status,

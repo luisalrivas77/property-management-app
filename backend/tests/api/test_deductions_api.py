@@ -649,3 +649,148 @@ def test_grouped_company_payments_sum_update_undo_and_gemini_allowed(client_a):
     assert over["held_back_reason"] is None
     scan = ok(client_a.post("/api/tax/2026/deductions/scan"), 202)
     assert scan["held_back_reason"] is None
+
+
+def test_manual_candidate_refuses_dismissed_or_linked_payee_group(client_a, app_engine, auth_a):
+    """Finding 4: creating a manual candidate for a non-retail payee whose `payee:` group is
+    already dismissed or linked must return 409 `deduction.candidate_stale` with zero orphan rows,
+    while adding to a confirmed group still opens a `needs_update` card."""
+    from sqlalchemy import func, select
+
+    from hausbuch.db.session import workspace_transaction
+    from hausbuch.db.tables import deduction_candidate as candidate_table
+
+    def _candidate_count() -> int:
+        with workspace_transaction(app_engine, auth_a.workspace_id) as conn:
+            return conn.execute(select(func.count()).select_from(candidate_table)).scalar_one()
+
+    owner = create(client_a, "/api/owners", {"full_name": "Person A"})
+    account = create(
+        client_a,
+        "/api/accounts",
+        {
+            "label": "Girokonto",
+            "bank": "Testbank",
+            "iban": "DE50100000000000000001",
+            "purpose": "private",
+            "opening_balance": "0.00",
+            "opening_balance_on": "2025-12-31",
+        },
+    )
+    txs = _import_csv_lines(
+        client_a,
+        account["id"],
+        [
+            ("10.01.26", "Special RPC GmbH", "-49,00"),
+            ("10.02.26", "Special RPC GmbH", "-49,00"),
+            ("11.01.26", "Custom Cloud", "-12,00"),
+            ("11.02.26", "Custom Cloud", "-12,00"),
+            ("12.01.26", "DevSaaS GmbH", "-15,00"),
+            ("12.02.26", "DevSaaS GmbH", "-15,00"),
+        ],
+    )
+    for tx in txs:
+        _allocate(client_a, tx, "hh_other")
+
+    by_payee: dict[str, list[dict]] = {}
+    for tx in sorted(txs, key=lambda t: t["booking_date"]):
+        by_payee.setdefault(tx["counterparty_name"], []).append(tx)
+
+    # 1. Dismissed payee: group -> manual on 2nd payment returns 409 with zero orphan rows
+    h1, h2 = by_payee["Special RPC GmbH"]
+    helius_card = ok(
+        client_a.post(
+            "/api/deduction-candidates/manual",
+            json={"transaction_id": h1["id"], "deduction_key": "work_equipment"},
+        ),
+        201,
+    )
+    ok(
+        client_a.post(
+            f"/api/deduction-candidates/{helius_card['key']}/dismiss",
+            json={"reason": "private"},
+        )
+    )
+    before_dismissed = _candidate_count()
+    refused_dismissed = client_a.post(
+        "/api/deduction-candidates/manual",
+        json={"transaction_id": h2["id"], "deduction_key": "work_equipment"},
+    )
+    assert refused_dismissed.status_code == 409, refused_dismissed.text
+    assert refused_dismissed.json()["constraint"] == "deduction.candidate_stale"
+    assert _candidate_count() == before_dismissed
+
+    # 2. Linked payee: group -> manual on 2nd payment returns 409 with zero orphan rows
+    existing = create(
+        client_a,
+        "/api/return-inputs",
+        {
+            "owner_id": owner["id"],
+            "kind": "work_equipment",
+            "tax_year": 2026,
+            "value": {
+                "label": "Custom Cloud Alt",
+                "gross": "12.00",
+                "bought_on": "2026-01-11",
+                "item_class": "subscription",
+                "professional_share": {"numerator": 100, "denominator": 100},
+            },
+        },
+    )
+    v1, v2 = by_payee["Custom Cloud"]
+    cloud_card = ok(
+        client_a.post(
+            "/api/deduction-candidates/manual",
+            json={"transaction_id": v1["id"], "deduction_key": "work_equipment"},
+        ),
+        201,
+    )
+    ok(
+        client_a.post(
+            f"/api/deduction-candidates/{cloud_card['key']}/link",
+            json={"return_input_id": existing["id"]},
+        )
+    )
+    before_linked = _candidate_count()
+    refused_linked = client_a.post(
+        "/api/deduction-candidates/manual",
+        json={"transaction_id": v2["id"], "deduction_key": "work_equipment"},
+    )
+    assert refused_linked.status_code == 409, refused_linked.text
+    assert refused_linked.json()["constraint"] == "deduction.candidate_stale"
+    assert _candidate_count() == before_linked
+
+    # 3. Confirmed payee: group -> manual on 2nd payment still succeeds (`needs_update`)
+    s1, s2 = by_payee["DevSaaS GmbH"]
+    saas_card = ok(
+        client_a.post(
+            "/api/deduction-candidates/manual",
+            json={"transaction_id": s1["id"], "deduction_key": "work_equipment"},
+        ),
+        201,
+    )
+    create(
+        client_a,
+        "/api/return-inputs",
+        saas_card["proposal"]
+        | {
+            "owner_id": owner["id"],
+            "value": saas_card["proposal"]["value"]
+            | {
+                "item_class": "subscription",
+                "professional_share": {"numerator": 100, "denominator": 100},
+            },
+        },
+    )
+    updated_card = ok(
+        client_a.post(
+            "/api/deduction-candidates/manual",
+            json={"transaction_id": s2["id"], "deduction_key": "work_equipment"},
+        ),
+        201,
+    )
+    assert (updated_card["key"], updated_card["state"], updated_card["paid"]) == (
+        saas_card["key"],
+        "needs_update",
+        "30.00",
+    )

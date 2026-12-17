@@ -787,3 +787,125 @@ def test_manual_found_and_merge_grouped_combine_company_payments():
         ("Amazon EU", Decimal("25.00"), False, 1),
         ("Amazon EU", Decimal("35.00"), False, 1),
     ]
+
+
+def test_cross_category_refund_and_zero_cancelled_rule_group():
+    """Finding 2:
+    1. A code-matched refund nets into a model/manual debit group via merge_grouped.
+    2. A rule group netted to <= 0 keeps its debits `taken` from model_found/manual_found."""
+    from datetime import UTC, date, datetime
+
+    from hausbuch.rules.tax.deductions.flag import merge_grouped, model_found
+    from hausbuch.rules.tax.deductions.matchers import FinderLine, candidate_key
+    from hausbuch.schemas.allocation import AllocationCategory as C
+    from hausbuch.schemas.deductions import DeductionCandidate
+    from hausbuch.schemas.enums import AccountPurpose
+
+    catalogue = registry.deductions(TAX_YEAR)
+    # 1. Partial cross-category refund: hh_other model debit (-20) + hh_software refund (+10) -> 10
+    tx_model_debit = FinderLine(
+        allocation_id=ident("a-md"),
+        transaction_id=ident("t-md"),
+        account_purpose=AccountPurpose.PRIVATE,
+        owner_ids=[ident("A")],
+        booking_date=date(TAX_YEAR, 1, 10),
+        amount=Decimal("-20.00"),
+        category=C.HH_OTHER,
+        payee="DevCloud AG",
+    )
+    tx_code_refund = FinderLine(
+        allocation_id=ident("a-cr"),
+        transaction_id=ident("t-cr"),
+        account_purpose=AccountPurpose.PRIVATE,
+        owner_ids=[ident("A")],
+        booking_date=date(TAX_YEAR, 1, 20),
+        amount=Decimal("10.00"),
+        category=C.HH_SOFTWARE,
+        payee="DevCloud AG",
+    )
+    stored = {
+        candidate_key(
+            TAX_YEAR, "work_equipment", f"tx:{tx_model_debit.transaction_id}"
+        ): DeductionCandidate(
+            id=ident("s-md"),
+            workspace_id=ident("ws-1"),
+            candidate_key=candidate_key(
+                TAX_YEAR, "work_equipment", f"tx:{tx_model_debit.transaction_id}"
+            ),
+            tax_year=TAX_YEAR,
+            deduction_key="work_equipment",
+            transaction_id=tx_model_debit.transaction_id,
+            allocation_id=tx_model_debit.allocation_id,
+            found_by="model",
+            catalogue_version=catalogue.version,
+            reason={"text": "Cloud", "cited_text": "DevCloud", "confidence": "0.9"},
+            status="open",
+            recorded_at=datetime(TAX_YEAR, 1, 11, tzinfo=UTC),
+        )
+    }
+    lines = [tx_model_debit, tx_code_refund]
+    found = find(TAX_YEAR, catalogue, lines, include_zero=True)
+    found += model_found(TAX_YEAR, catalogue, lines, found, stored, frozenset())
+    merged = merge_grouped(TAX_YEAR, catalogue, lines, found)
+    assert len(merged) == 1
+    assert (merged[0].paid, merged[0].found_by, (merged[0].value or {})["gross"]) == (
+        Decimal("10.00"),
+        "model",
+        "10.00",
+    )
+
+    # Full refund (+20) drops the group altogether
+    lines_full = [
+        tx_model_debit,
+        tx_code_refund.model_copy(update={"amount": Decimal("20.00")}),
+    ]
+    found_full = find(TAX_YEAR, catalogue, lines_full, include_zero=True)
+    found_full += model_found(TAX_YEAR, catalogue, lines_full, found_full, stored, frozenset())
+    assert merge_grouped(TAX_YEAR, catalogue, lines_full, found_full) == []
+
+    # 2. Zero-cancelled rule group keeps debits `taken` so stale model row never resurfaces
+    tx_zero_debit = FinderLine(
+        allocation_id=ident("a-zd"),
+        transaction_id=ident("t-zd"),
+        account_purpose=AccountPurpose.PRIVATE,
+        owner_ids=[ident("A")],
+        booking_date=date(TAX_YEAR, 2, 10),
+        amount=Decimal("-20.00"),
+        category=C.HH_SOFTWARE,
+        payee="SaaS Zero GmbH",
+    )
+    tx_zero_refund = FinderLine(
+        allocation_id=ident("a-zr"),
+        transaction_id=ident("t-zr"),
+        account_purpose=AccountPurpose.PRIVATE,
+        owner_ids=[ident("A")],
+        booking_date=date(TAX_YEAR, 2, 12),
+        amount=Decimal("20.00"),
+        category=C.HH_SOFTWARE,
+        payee="SaaS Zero GmbH",
+    )
+    stored_zero = {
+        candidate_key(
+            TAX_YEAR, "work_equipment", f"tx:{tx_zero_debit.transaction_id}"
+        ): DeductionCandidate(
+            id=ident("s-zd"),
+            workspace_id=ident("ws-1"),
+            candidate_key=candidate_key(
+                TAX_YEAR, "work_equipment", f"tx:{tx_zero_debit.transaction_id}"
+            ),
+            tax_year=TAX_YEAR,
+            deduction_key="work_equipment",
+            transaction_id=tx_zero_debit.transaction_id,
+            allocation_id=tx_zero_debit.allocation_id,
+            found_by="model",
+            catalogue_version=catalogue.version,
+            reason={"text": "SaaS", "cited_text": "SaaS Zero", "confidence": "0.9"},
+            status="open",
+            recorded_at=datetime(TAX_YEAR, 2, 11, tzinfo=UTC),
+        )
+    }
+    zero_lines = [tx_zero_debit, tx_zero_refund]
+    assert find(TAX_YEAR, catalogue, zero_lines) == []
+    zero_found = find(TAX_YEAR, catalogue, zero_lines, include_zero=True)
+    zero_found += model_found(TAX_YEAR, catalogue, zero_lines, zero_found, stored_zero, frozenset())
+    assert merge_grouped(TAX_YEAR, catalogue, zero_lines, zero_found) == []

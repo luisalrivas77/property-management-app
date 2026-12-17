@@ -176,3 +176,86 @@ def test_a_per_payee_fact_keeps_covering_its_lines_after_a_rebooking(world, priv
     world.cmd(create_input, ReturnInputCreate.model_validate(card.proposal | {"value": value}))
     _book(world, tx, "-120.00", "hh_household_services")
     assert world.query(booked_input_proposals, 2026) == []
+
+
+def test_rebooked_decided_payee_transaction_to_retail_stays_decided(world, private, owner):
+    """Finding 3: transactions that belonged to a confirmed or dismissed `payee:` group stay
+    decided if re-booked to `hh_online_shopping`, while brand-new retail transactions stay open."""
+    from hausbuch.schemas.deductions import ManualCandidateBody
+
+    # 1. Single-tx confirmed `payee:` group re-booked to `hh_online_shopping` stays confirmed
+    solo = private.line(date(2026, 1, 5), "-250.00", name="CloudHost Solo GmbH")
+    _book(world, solo, "-250.00", "hh_software")
+    (solo_card,) = _open(world)
+    solo_val = solo_card.proposal["value"] | {
+        "item_class": "subscription",
+        "professional_share": {"numerator": 100, "denominator": 100},
+    }
+    world.cmd(
+        create_input,
+        ReturnInputCreate.model_validate(
+            solo_card.proposal | {"owner_id": str(owner), "value": solo_val}
+        ),
+    )
+    _book(world, solo, "-250.00", "hh_online_shopping")
+    solo_over = _overview(world)
+    assert solo_over.open == 0 and [c.key for c in solo_over.confirmed] == [solo_card.key]
+
+    # 2. Multi-tx confirmed `payee:` group: re-booking one tx does not open a `tx:` card
+    c1 = private.line(date(2026, 1, 10), "-250.00", name="CloudHosting Muster GmbH")
+    c2 = private.line(date(2026, 2, 10), "-20.00", name="CloudHosting Muster GmbH")
+    _book(world, c1, "-250.00", "hh_software")
+    _book(world, c2, "-20.00", "hh_software")
+    (cloud_card,) = _open(world)
+    assert cloud_card.paid == Decimal("270.00")
+    val = cloud_card.proposal["value"] | {
+        "item_class": "subscription",
+        "professional_share": {"numerator": 100, "denominator": 100},
+    }
+    world.cmd(
+        create_input,
+        ReturnInputCreate.model_validate(
+            cloud_card.proposal | {"owner_id": str(owner), "value": val}
+        ),
+    )
+    _book(world, c1, "-250.00", "hh_online_shopping")
+    assert all(all(s.transaction_id != c1 for s in c.sources) for c in _open(world))
+
+    # 3. Dismissed `payee:` group (`Amazon`), single tx originally in `hh_cloud` / manual
+    # `hh_other`, then re-booked to `hh_online_shopping`, stays dismissed
+    a1 = private.line(date(2026, 3, 10), "-250.00", name="Amazon EU")
+    _book(world, a1, "-250.00", "hh_cloud")
+    a_man = private.line(date(2026, 3, 15), "-49.00", name="Amazon Business")
+    _book(world, a_man, "-49.00", "hh_other")
+    amz_card = next(c for c in _open(world) if c.payee == "Amazon EU")
+    world.cmd(deductions.dismiss_candidate, amz_card.key, DismissBody(reason="private"))
+    manual_card = world.cmd(
+        deductions.create_manual_candidate,
+        ManualCandidateBody(transaction_id=a_man, deduction_key="work_equipment"),
+    )
+    world.cmd(deductions.dismiss_candidate, manual_card.key, DismissBody(reason="private"))
+
+    _book(world, a1, "-250.00", "hh_online_shopping")
+    _book(world, a_man, "-49.00", "hh_online_shopping")
+    over = _overview(world)
+    assert not [c for c in _open(world) if any(s.transaction_id in (a1, a_man) for s in c.sources)]
+    assert amz_card.key in {c.key for c in over.dismissed}
+    assert manual_card.key in {c.key for c in over.dismissed}
+
+    # Re-trying manual candidate on re-booked dismissed tx raises 409 without orphan rows
+    with pytest.raises(ConflictError) as refused:
+        world.cmd(
+            deductions.create_manual_candidate,
+            ManualCandidateBody(transaction_id=a_man, deduction_key="work_equipment"),
+        )
+    assert refused.value.constraint == deductions.CANDIDATE_STALE
+
+    # 4. Brand-new future `hh_online_shopping` purchase at Amazon opens normally!
+    a_new = private.line(date(2026, 4, 20), "-250.00", name="Amazon EU")
+    _book(world, a_new, "-250.00", "hh_online_shopping")
+    new_cards = [c for c in _open(world) if any(s.transaction_id == a_new for s in c.sources)]
+    assert len(new_cards) == 1
+    assert (new_cards[0].paid, new_cards[0].deduction_key) == (
+        Decimal("250.00"),
+        "work_equipment",
+    )

@@ -70,7 +70,7 @@ from .matchers import OWNED_ELSEWHERE, _only_owner, _skipped, candidate_key, mod
 
 # General multi-purpose retail stores stay per-transaction so a private purchase can be
 # dismissed without dismissing a work purchase at the same merchant.
-_SEPARATE_RETAIL_CODES = frozenset(
+SEPARATE_RETAIL_CODES = frozenset(
     {
         AllocationCategory.HH_ONLINE_SHOPPING,
         AllocationCategory.HH_ELECTRONICS,
@@ -78,6 +78,7 @@ _SEPARATE_RETAIL_CODES = frozenset(
         AllocationCategory.HH_BOOKS_MEDIA,
     }
 )
+_SEPARATE_RETAIL_CODES = SEPARATE_RETAIL_CODES
 
 FLAG_BATCH = 50  # lines per request (§6.2)
 REASON_MAX = 200  # characters of the model's reason kept
@@ -316,7 +317,12 @@ def _grouped_found(
         first = parts[0]
         pk = payee_key(first.payee, first.purpose)[:200]
         separate_retail = any(p.category in _SEPARATE_RETAIL_CODES for p in parts)
-        if tx in live_decided or separate_retail or not pk:
+        if (
+            tx in live_decided
+            or separate_retail
+            or not pk
+            or kind.target.kind == "household_services"
+        ):
             subject = f"tx:{tx}"
             is_line = True
         else:
@@ -459,16 +465,32 @@ def merge_grouped(
             continue
         emitted.add(item.key)
         items = by_key[item.key]
-        if len(items) == 1:
-            out.append(items[0])
-            continue
+
+        def _has_debit(entry: Found) -> bool:
+            return any(aid in by_alloc and by_alloc[aid].amount < 0 for aid in entry.allocation_ids)
+
         primary = next(
             (
                 x
                 for x in items
-                if x.found_by == "rule" and x.reason.get("code") != "deduction.manual"
+                if _has_debit(x)
+                and x.found_by == "rule"
+                and x.reason.get("code") != "deduction.manual"
             ),
-            next((x for x in items if x.found_by == "rule"), items[0]),
+            next(
+                (x for x in items if _has_debit(x) and x.found_by == "rule"),
+                next(
+                    (x for x in items if _has_debit(x)),
+                    next(
+                        (
+                            x
+                            for x in items
+                            if x.found_by == "rule" and x.reason.get("code") != "deduction.manual"
+                        ),
+                        next((x for x in items if x.found_by == "rule"), items[0]),
+                    ),
+                ),
+            ),
         )
         seen_allocs: set[UUID] = set()
         alloc_ids: list[UUID] = []
@@ -482,11 +504,15 @@ def merge_grouped(
             key=lambda x: (x.booking_date, str(x.allocation_id)),
         )
         if not parts:
-            out.append(primary)
+            if primary.paid > 0:
+                out.append(primary)
             continue
         paid = -sum((x.amount for x in parts), ZERO)
         debits = [x for x in parts if x.amount < 0]
         if paid <= 0 or not debits:
+            continue
+        if len(items) == 1:
+            out.append(items[0])
             continue
         kind = catalogue.kind(primary.deduction_key)
         first = debits[0]

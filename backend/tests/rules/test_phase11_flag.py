@@ -353,3 +353,42 @@ def test_model_found_groups_recurring_companies_and_preserves_decided_and_retail
         ("Amazon EU", Decimal("44.90"), False, 1),
         (None, Decimal("19.00"), False, 1),
     ]
+
+
+def test_model_found_keeps_household_services_per_transaction():
+    """Household services (section 35a) need an explicit labour_cost per invoice, so a second
+    model-flagged payment to the same tradesman stays an open tx: card."""
+    lines = [
+        _line(
+            "hw1",
+            "-350.00",
+            category=C.HH_OTHER,
+            payee="Maler Muster GmbH",
+            booking_date=date(2026, 1, 15),
+        ),
+        _line(
+            "hw2",
+            "-350.00",
+            category=C.HH_OTHER,
+            payee="Maler Muster GmbH",
+            booking_date=date(2026, 2, 15),
+        ),
+    ]
+    reason = {"text": "Handwerker", "cited_text": "Maler", "confidence": "0.9"}
+    row1 = _stored(DueLine(lines[0].transaction_id, (lines[0],)), "services_handwerker", reason)
+    row1 = row1.model_copy(update={"status": "confirmed", "return_input_id": ident("ri-hw1")})
+    row2 = _stored(DueLine(lines[1].transaction_id, (lines[1],)), "services_handwerker", reason)
+    stored = {row1.candidate_key: row1, row2.candidate_key: row2}
+
+    out = model_found(
+        TAX_YEAR,
+        CATALOGUE,
+        lines,
+        [],
+        stored,
+        frozenset({lines[0].transaction_id}),
+    )
+    assert [(f.key, f.group_key, f.transaction_id, f.paid) for f in out] == [
+        (row1.candidate_key, None, lines[0].transaction_id, Decimal("350.00")),
+        (row2.candidate_key, None, lines[1].transaction_id, Decimal("350.00")),
+    ]
