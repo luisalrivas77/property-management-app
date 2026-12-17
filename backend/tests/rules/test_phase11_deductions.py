@@ -909,3 +909,413 @@ def test_cross_category_refund_and_zero_cancelled_rule_group():
     zero_found = find(TAX_YEAR, catalogue, zero_lines, include_zero=True)
     zero_found += model_found(TAX_YEAR, catalogue, zero_lines, zero_found, stored_zero, frozenset())
     assert merge_grouped(TAX_YEAR, catalogue, zero_lines, zero_found) == []
+
+
+def test_company_grouping_merges_card_codes_addresses_and_domain_variants() -> None:
+    """Avarda credit-card 8-char codes, billing address switches, and domain suffixes
+    (Anthropic US vs Ireland vs API, Helius vs Helius.dev) all group into one company card."""
+    from datetime import date
+
+    from hausbuch.rules.tax.deductions.matchers import FinderLine
+    from hausbuch.schemas.allocation import AllocationCategory as C
+    from hausbuch.schemas.enums import AccountPurpose
+
+    catalogue = registry.deductions(TAX_YEAR)
+    owner = ident("A")
+    claude_us = FinderLine(
+        allocation_id=ident("a-cl-1"),
+        transaction_id=ident("t-cl-1"),
+        account_purpose=AccountPurpose.PRIVATE,
+        account_kind="credit_card",
+        owner_ids=[owner],
+        booking_date=date(TAX_YEAR, 7, 9),
+        amount=Decimal("-21.42"),
+        category=C.HH_SOFTWARE,
+        payee="G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375",
+        purpose="G0A3LMSE ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375",
+    )
+    claude_api = FinderLine(
+        allocation_id=ident("a-cl-2"),
+        transaction_id=ident("t-cl-2"),
+        account_purpose=AccountPurpose.PRIVATE,
+        account_kind="credit_card",
+        owner_ids=[owner],
+        booking_date=date(TAX_YEAR, 7, 9),
+        amount=Decimal("-5.22"),
+        category=C.HH_SOFTWARE,
+        payee="G0A3LMSE ANTHROPIC 548 Market Street PMB 90375",
+        purpose="G0A3LMSE ANTHROPIC 548 Market Street PMB 90375 (5.95 USD, Kurs 0.87731)",
+    )
+    claude_ie = FinderLine(
+        allocation_id=ident("a-cl-3"),
+        transaction_id=ident("t-cl-3"),
+        account_purpose=AccountPurpose.PRIVATE,
+        account_kind="credit_card",
+        owner_ids=[owner],
+        booking_date=date(TAX_YEAR, 11, 16),
+        amount=Decimal("-121.33"),
+        category=C.HH_SOFTWARE,
+        payee="BDXBFXTP ANTHROPIC* CLAUDE SUB 6th Floor, South Bank House Barrow Street",
+        purpose="BDXBFXTP ANTHROPIC* CLAUDE SUB 6th Floor, South Bank House Barrow Street",
+    )
+    helius_1 = FinderLine(
+        allocation_id=ident("a-he-1"),
+        transaction_id=ident("t-he-1"),
+        account_purpose=AccountPurpose.PRIVATE,
+        account_kind="credit_card",
+        owner_ids=[owner],
+        booking_date=date(TAX_YEAR, 7, 17),
+        amount=Decimal("-44.54"),
+        category=C.HH_CLOUD,
+        payee="GSAWMNGF HELIUS 2093 Philadelphia Pike Unit 7808",
+        purpose="GSAWMNGF HELIUS 2093 Philadelphia Pike Unit 7808",
+    )
+    helius_2 = FinderLine(
+        allocation_id=ident("a-he-2"),
+        transaction_id=ident("t-he-2"),
+        account_purpose=AccountPurpose.PRIVATE,
+        account_kind="credit_card",
+        owner_ids=[owner],
+        booking_date=date(TAX_YEAR, 10, 19),
+        amount=Decimal("-45.34"),
+        category=C.HH_CLOUD,
+        payee="GSAWMNGF HELIUS.DEV 2093 Philadelphia Pike Unit 7808",
+        purpose="GSAWMNGF HELIUS.DEV 2093 Philadelphia Pike Unit 7808",
+    )
+    # Refund carrying variant spelling nets into the same company group
+    helius_refund = FinderLine(
+        allocation_id=ident("a-he-3"),
+        transaction_id=ident("t-he-3"),
+        account_purpose=AccountPurpose.PRIVATE,
+        account_kind="credit_card",
+        owner_ids=[owner],
+        booking_date=date(TAX_YEAR, 10, 21),
+        amount=Decimal("5.00"),
+        category=C.HH_CLOUD,
+        payee="GSAWMNGF HELIUS 2093 Philadelphia Pike Unit 7808",
+        purpose="GSAWMNGF HELIUS 2093 Philadelphia Pike Unit 7808",
+    )
+
+    found = find(
+        TAX_YEAR,
+        catalogue,
+        [claude_us, claude_api, claude_ie, helius_1, helius_2, helius_refund],
+    )
+    assert len(found) == 2
+    by_paid = {f.paid: f for f in found}
+    assert Decimal("147.97") in by_paid
+    assert Decimal("84.88") in by_paid
+    assert len(by_paid[Decimal("147.97")].transaction_ids) == 3
+    assert by_paid[Decimal("147.97")].group_key == f"payee:ANTHROPIC CLAUDE SUB:{owner}"
+    assert len(by_paid[Decimal("84.88")].transaction_ids) == 3
+
+    # Even without the US Claude Sub line, IE code-led + API plain still group into one.
+    found_two = find(TAX_YEAR, catalogue, [claude_api, claude_ie])
+    assert len(found_two) == 1
+    assert found_two[0].paid == Decimal("126.55")
+
+    # Two different all-alpha 8-char card codes on the same brand also group together.
+    claude_ie_2 = claude_ie.model_copy(
+        update={
+            "allocation_id": ident("a-cl-4"),
+            "transaction_id": ident("t-cl-4"),
+            "payee": "QWRTYUIK ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375",
+            "purpose": "QWRTYUIK ANTHROPIC* CLAUDE SUB 548 Market Street PMB 90375",
+            "amount": Decimal("-50.00"),
+        }
+    )
+    found_two_codes = find(TAX_YEAR, catalogue, [claude_ie, claude_ie_2])
+    assert len(found_two_codes) == 1
+    assert found_two_codes[0].paid == Decimal("171.33")
+
+
+def test_company_grouping_does_not_collide_unrelated_eight_letter_companies() -> None:
+    """Unrelated companies, distinct insurance contracts, and WEAK single-first-word matches
+    never merge, and a never_code (e.g. groceries) line never bridges two deductible payees."""
+    from datetime import date
+
+    from hausbuch.rules.tax.deductions.matchers import FinderLine
+    from hausbuch.schemas.allocation import AllocationCategory as C
+    from hausbuch.schemas.enums import AccountPurpose
+
+    catalogue = registry.deductions(TAX_YEAR)
+    owner = ident("A")
+
+    def _ln(
+        tag: str,
+        payee: str,
+        *,
+        cat: C = C.HH_SOFTWARE,
+        kind: str = "credit_card",
+        amount: str = "-30.00",
+    ) -> FinderLine:
+        return FinderLine(
+            allocation_id=ident(f"a-nc-{tag}"),
+            transaction_id=ident(f"t-nc-{tag}"),
+            account_purpose=AccountPurpose.PRIVATE,
+            account_kind=kind,
+            owner_ids=[owner],
+            booking_date=date(TAX_YEAR, 3, 1),
+            amount=Decimal(amount),
+            category=cat,
+            payee=payee,
+            purpose=payee,
+        )
+
+    separate_pairs = [
+        (_ln("1a", "VODAFONE DEUTSCHLAND GMBH"), _ln("1b", "TELEKOMM DEUTSCHLAND GMBH")),
+        (_ln("2a", "VODAFONE BUSINESS GMBH"), _ln("2b", "TELEKOMM BUSINESS GMBH")),
+        (_ln("3a", "VODAFONE BERLIN GMBH"), _ln("3b", "TELEKOMM BERLIN GMBH")),
+        (
+            _ln("4a", "BERLINER VOLKSBANK", kind="bank_current"),
+            _ln("4b", "VOLKSBANK MUENCHEN", kind="bank_current"),
+        ),
+        (
+            _ln("5a", "VODAFONE CLOUD GMBH", cat=C.HH_CLOUD, kind="bank_current"),
+            _ln("5b", "CLOUD HOSTING", cat=C.HH_CLOUD, kind="bank_current"),
+        ),
+        (
+            _ln("6a", "ALLIANZ HAFTPFLICHT", cat=C.HH_INS_LIABILITY_CONTENTS, kind="bank_current"),
+            _ln("6b", "ALLIANZ LEBENSVERSICHERUNG", cat=C.HH_INS_LIFE, kind="bank_current"),
+        ),
+        (_ln("7a", "DIGITAL OCEAN", cat=C.HH_CLOUD), _ln("7b", "DIGITAL TRAINING")),
+        (
+            _ln("8a", "Amazon EU", kind="bank_current"),
+            _ln("8b", "Amazon Business", kind="bank_current"),
+        ),
+        (
+            _ln("9a", "VODAFONE DEUTSCHLAND 40213 Duesseldorf"),
+            _ln("9b", "TELEKOMM DEUTSCHLAND 53113 Bonn"),
+        ),
+        (
+            _ln("10a", "BERLINER APOTHEKE 10117 Berlin"),
+            _ln("10b", "DRESDNER APOTHEKE 01067 Dresden"),
+        ),
+    ]
+    for first_ln, second_ln in separate_pairs:
+        found = find(TAX_YEAR, catalogue, [first_ln, second_ln])
+        assert len(found) == 2, f"unexpectedly merged {first_ln.payee!r} and {second_ln.payee!r}"
+
+    # A never_code line (hh_groceries) must not act as a transitive bridge.
+    bridge = _ln("br", "ANTHROPIC", cat=C.HH_GROCERIES, kind="bank_current", amount="-15.00")
+    a = _ln("ba", "ANTHROPIC CLAUDE", cat=C.HH_SOFTWARE, kind="bank_current")
+    b = _ln("bb", "ANTHROPIC API", cat=C.HH_SOFTWARE, kind="bank_current")
+    assert len(find(TAX_YEAR, catalogue, [a, b, bridge])) == 2
+
+
+def test_company_grouping_stored_decision_priority_and_no_double_count() -> None:
+    """Finding 1:
+    - A live confirmed variant beats a dismissed default spelling so no tax fact is orphaned.
+    - Two variants that are BOTH already confirmed stay separate so neither fact is orphaned
+      or double-counted via needs_update."""
+    from datetime import UTC, date, datetime
+
+    from hausbuch.rules.tax.deductions.matchers import FinderLine, candidate_key
+    from hausbuch.schemas.allocation import AllocationCategory as C
+    from hausbuch.schemas.deductions import DeductionCandidate
+    from hausbuch.schemas.enums import AccountPurpose
+
+    catalogue = registry.deductions(TAX_YEAR)
+    owner = ident("A")
+    helius_short = FinderLine(
+        allocation_id=ident("a-f1-1"),
+        transaction_id=ident("t-f1-1"),
+        account_purpose=AccountPurpose.PRIVATE,
+        account_kind="credit_card",
+        owner_ids=[owner],
+        booking_date=date(TAX_YEAR, 7, 17),
+        amount=Decimal("-44.54"),
+        category=C.HH_CLOUD,
+        payee="GSAWMNGF HELIUS 2093 Philadelphia Pike Unit 7808",
+        purpose="GSAWMNGF HELIUS 2093 Philadelphia Pike Unit 7808",
+    )
+    helius_dev = FinderLine(
+        allocation_id=ident("a-f1-2"),
+        transaction_id=ident("t-f1-2"),
+        account_purpose=AccountPurpose.PRIVATE,
+        account_kind="credit_card",
+        owner_ids=[owner],
+        booking_date=date(TAX_YEAR, 10, 19),
+        amount=Decimal("-45.34"),
+        category=C.HH_CLOUD,
+        payee="GSAWMNGF HELIUS.DEV 2093 Philadelphia Pike Unit 7808",
+        purpose="GSAWMNGF HELIUS.DEV 2093 Philadelphia Pike Unit 7808",
+    )
+    gk_short = f"payee:GSAWMNGF HELIUS PHILADELPHIA PIKE UNIT:{owner}"
+    gk_dev = f"payee:GSAWMNGF HELIUS DEV PHILADELPHIA PIKE UNIT:{owner}"
+    ck_short = candidate_key(TAX_YEAR, "work_equipment", gk_short)
+    ck_dev = candidate_key(TAX_YEAR, "work_equipment", gk_dev)
+
+    # 1a. Default spelling dismissed, variant spelling confirmed -> confirmed wins.
+    dismissed_short = DeductionCandidate(
+        id=ident("s-f1-ds"),
+        workspace_id=ident("ws-1"),
+        candidate_key=ck_short,
+        tax_year=TAX_YEAR,
+        deduction_key="work_equipment",
+        group_key=gk_short,
+        found_by="rule",
+        catalogue_version=catalogue.version,
+        reason={"code": "deduction.payee_word"},
+        status="dismissed",
+        dismiss_reason="private",
+        recorded_at=datetime(TAX_YEAR, 11, 1, tzinfo=UTC),
+    )
+    confirmed_dev = DeductionCandidate(
+        id=ident("s-f1-cd"),
+        workspace_id=ident("ws-1"),
+        candidate_key=ck_dev,
+        tax_year=TAX_YEAR,
+        deduction_key="work_equipment",
+        group_key=gk_dev,
+        found_by="rule",
+        catalogue_version=catalogue.version,
+        reason={"code": "deduction.payee_word"},
+        status="confirmed",
+        return_input_id=ident("fact-dev"),
+        recorded_at=datetime(TAX_YEAR, 10, 20, tzinfo=UTC),
+    )
+    found_1a = find(
+        TAX_YEAR,
+        catalogue,
+        [helius_short, helius_dev],
+        live_groups=[dismissed_short, confirmed_dev],
+    )
+    assert len(found_1a) == 1
+    assert found_1a[0].key == ck_dev
+    assert found_1a[0].paid == Decimal("89.88")
+
+    # 1b. Both variants already confirmed separately -> stay separate (zero double-counting).
+    confirmed_short = DeductionCandidate(
+        id=ident("s-f1-cs"),
+        workspace_id=ident("ws-1"),
+        candidate_key=ck_short,
+        tax_year=TAX_YEAR,
+        deduction_key="work_equipment",
+        group_key=gk_short,
+        found_by="rule",
+        catalogue_version=catalogue.version,
+        reason={"code": "deduction.payee_word"},
+        status="confirmed",
+        return_input_id=ident("fact-short"),
+        recorded_at=datetime(TAX_YEAR, 8, 1, tzinfo=UTC),
+    )
+    found_1b = find(
+        TAX_YEAR,
+        catalogue,
+        [helius_short, helius_dev],
+        live_groups=[confirmed_short, confirmed_dev],
+    )
+    assert {f.key: f.paid for f in found_1b} == {
+        ck_short: Decimal("44.54"),
+        ck_dev: Decimal("45.34"),
+    }
+
+
+def test_company_grouping_preserves_live_stored_group_key_and_triggers_sum_update() -> None:
+    """When a user confirmed a longer variant spelling first (HELIUS.DEV) and a shorter
+    spelling (HELIUS) arrives later, the merged group keeps the stored decision's key so
+    the existing confirmation stays intact and surfaces needs_update."""
+    from datetime import UTC, date, datetime
+
+    from hausbuch.rules.tax.deductions.flag import merge_grouped, model_found
+    from hausbuch.rules.tax.deductions.matchers import FinderLine, candidate_key
+    from hausbuch.schemas.allocation import AllocationCategory as C
+    from hausbuch.schemas.deductions import DeductionCandidate
+    from hausbuch.schemas.enums import AccountPurpose
+
+    catalogue = registry.deductions(TAX_YEAR)
+    owner = ident("A")
+    helius_dev = FinderLine(
+        allocation_id=ident("a-sd-1"),
+        transaction_id=ident("t-sd-1"),
+        account_purpose=AccountPurpose.PRIVATE,
+        account_kind="credit_card",
+        owner_ids=[owner],
+        booking_date=date(TAX_YEAR, 10, 19),
+        amount=Decimal("-45.34"),
+        category=C.HH_CLOUD,
+        payee="GSAWMNGF HELIUS.DEV 2093 Philadelphia Pike Unit 7808",
+        purpose="GSAWMNGF HELIUS.DEV 2093 Philadelphia Pike Unit 7808",
+    )
+    helius_short = FinderLine(
+        allocation_id=ident("a-sd-2"),
+        transaction_id=ident("t-sd-2"),
+        account_purpose=AccountPurpose.PRIVATE,
+        account_kind="credit_card",
+        owner_ids=[owner],
+        booking_date=date(TAX_YEAR, 11, 19),
+        amount=Decimal("-44.54"),
+        category=C.HH_CLOUD,
+        payee="GSAWMNGF HELIUS 2093 Philadelphia Pike Unit 7808",
+        purpose="GSAWMNGF HELIUS 2093 Philadelphia Pike Unit 7808",
+    )
+    stored_group_key = f"payee:GSAWMNGF HELIUS DEV PHILADELPHIA PIKE UNIT:{owner}"
+    stored_cand_key = candidate_key(TAX_YEAR, "work_equipment", stored_group_key)
+    fact_id = ident("f-helius-1")
+    stored_row = DeductionCandidate(
+        id=ident("s-helius-1"),
+        workspace_id=ident("ws-1"),
+        candidate_key=stored_cand_key,
+        tax_year=TAX_YEAR,
+        deduction_key="work_equipment",
+        group_key=stored_group_key,
+        found_by="rule",
+        catalogue_version=catalogue.version,
+        reason={"code": "deduction.payee_word"},
+        status="confirmed",
+        return_input_id=fact_id,
+        recorded_at=datetime(TAX_YEAR, 10, 20, tzinfo=UTC),
+    )
+
+    found = find(TAX_YEAR, catalogue, [helius_dev, helius_short], live_groups=[stored_row])
+    assert len(found) == 1
+    assert found[0].key == stored_cand_key
+    assert found[0].group_key == stored_group_key
+    assert found[0].paid == Decimal("89.88")
+
+    # Cross-source merge: a model-flagged variant spelling also merges into the same group.
+    helius_model = FinderLine(
+        allocation_id=ident("a-sd-3"),
+        transaction_id=ident("t-sd-3"),
+        account_purpose=AccountPurpose.PRIVATE,
+        account_kind="credit_card",
+        owner_ids=[owner],
+        booking_date=date(TAX_YEAR, 12, 1),
+        amount=Decimal("-20.00"),
+        category=C.HH_OTHER,
+        payee="GSAWMNGF HELIUS 2093 Philadelphia Pike Unit 7808",
+        purpose="GSAWMNGF HELIUS 2093 Philadelphia Pike Unit 7808",
+    )
+    model_row = DeductionCandidate(
+        id=ident("s-helius-m"),
+        workspace_id=ident("ws-1"),
+        candidate_key=candidate_key(
+            TAX_YEAR, "work_equipment", f"tx:{helius_model.transaction_id}"
+        ),
+        tax_year=TAX_YEAR,
+        deduction_key="work_equipment",
+        transaction_id=helius_model.transaction_id,
+        allocation_id=helius_model.allocation_id,
+        found_by="model",
+        catalogue_version=catalogue.version,
+        reason={"text": "Cloud RPC", "cited_text": "HELIUS", "confidence": "0.9"},
+        status="open",
+        recorded_at=datetime(TAX_YEAR, 12, 2, tzinfo=UTC),
+    )
+    all_lines = [helius_dev, helius_short, helius_model]
+    stored_map = {stored_cand_key: stored_row, model_row.candidate_key: model_row}
+    all_found = find(TAX_YEAR, catalogue, all_lines, live_groups=[stored_row])
+    all_found += model_found(
+        TAX_YEAR,
+        catalogue,
+        all_lines,
+        all_found,
+        stored_map,
+        frozenset(),
+        live_groups=[stored_row],
+    )
+    merged = merge_grouped(TAX_YEAR, catalogue, all_lines, all_found)
+    assert len(merged) == 1
+    assert merged[0].key == stored_cand_key
+    assert merged[0].paid == Decimal("109.88")

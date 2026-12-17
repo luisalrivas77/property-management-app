@@ -44,11 +44,23 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from hausbuch.rules.categories import tax_treatment
 from hausbuch.rules.household.taxonomy import TAXONOMY
-from hausbuch.rules.matching import payee_key, same_payee, shared_iban
+from hausbuch.rules.matching import (
+    BRAND_WORD_MIN,
+    GENERIC_FIRST_WORDS,
+    STRONG,
+    _identity,
+    payee_key,
+    same_payee,
+    shared_iban,
+)
+from hausbuch.rules.matching import (
+    payee as parse_payee,
+)
 from hausbuch.rules.tax.anlage_n._base import ZERO, cents
 from hausbuch.rules.tax.booked_inputs import PROPOSING_CODES
 from hausbuch.schemas.allocation import AllocationCategory, TaxTreatment
 from hausbuch.schemas.deductions import (
+    DeductionCandidate,
     DeductionCatalogue,
     DeductionKind,
     DeductionSignal,
@@ -60,6 +72,323 @@ from hausbuch.schemas.household import ProposedInput
 
 C = AllocationCategory
 LABEL_MAX = 120
+PAYEE_KEY_MAX = 200
+_CARD_CODE = re.compile(r"[A-Z0-9]{8}")
+# Trailing street / building address on credit-card merchant lines (e.g. Avarda's
+# "548 Market Street PMB 90375", "6th Floor, South Bank House...", "8, Rue de la Ville").
+# Excludes 5-digit German postal codes ("40213 Duesseldorf", "10117 Berlin").
+_CARD_ADDRESS = re.compile(r"\s+(?!\d{5}\b)\d+(?:st|nd|rd|th)?,?\s+[A-Za-z]")
+# Domain TLD suffixes on SaaS / cloud merchants (e.g. "HELIUS.DEV", "CLAUDE.AI").
+_DOMAIN_TLD = re.compile(
+    r"(?<=[A-Za-z0-9])\.(?:dev|io|ai|com|net|org|app|cloud|de|eu|co)\b",
+    re.IGNORECASE,
+)
+_LEGAL_SUFFIXES = frozenset(
+    {
+        "AG",
+        "BV",
+        "CO",
+        "CORP",
+        "EV",
+        "GMBH",
+        "INC",
+        "KG",
+        "LLC",
+        "LTD",
+        "NV",
+        "OHG",
+        "PLC",
+        "SA",
+        "SARL",
+        "SE",
+        "UG",
+        "VVAG",
+    }
+)
+# Generic country/corporate words that must not bridge two unrelated 8-letter prefixes on cards.
+_GENERIC_CARD_BRANDS = frozenset(
+    {
+        "BUSINESS",
+        "CLOUD",
+        "DEUTSCHLAND",
+        "DIGITAL",
+        "EUROPE",
+        "GERMANY",
+        "GLOBAL",
+        "INTERNATIONAL",
+        "IRELAND",
+        "ONLINE",
+        "SERVICE",
+        "SERVICES",
+        "SOLUTIONS",
+        "SYSTEMS",
+        "TECHNOLOGIES",
+        "TECHNOLOGY",
+    }
+)
+
+
+@dataclass(frozen=True)
+class CompanyPayeeIndex:
+    """Canonical company payee keys across all spellings seen in a tax year.
+
+    Joins card-network prefix variations (e.g. Avarda's 8-char ``G0A3LMSE`` / ``BDXBFXTP``),
+    billing-address changes, and domain/sub-brand variants (e.g. ``HELIUS`` vs ``HELIUS.DEV``,
+    ``ANTHROPIC* CLAUDE SUB`` vs ``ANTHROPIC``) using STRONG payee identity (never WEAK
+    single-first-word collisions) so distinct insurers, daycares, or companies never collapse
+    into one tax fact, while preserving existing live stored decisions."""
+
+    _by_text: dict[tuple[str | None, str | None], tuple[str, frozenset[str]]]
+
+    def default(self, name: str | None, purpose: str | None) -> str:
+        entry = self._by_text.get((name, purpose))
+        if entry is not None:
+            return entry[0]
+        return payee_key(name, purpose)[:PAYEE_KEY_MAX]
+
+    def members(self, name: str | None, purpose: str | None) -> frozenset[str]:
+        entry = self._by_text.get((name, purpose))
+        if entry is not None:
+            return entry[1]
+        raw = payee_key(name, purpose)[:PAYEE_KEY_MAX]
+        return frozenset({raw}) if raw else frozenset()
+
+    def resolve(
+        self,
+        name: str | None,
+        purpose: str | None,
+        deduction_key: str,
+        owner_tag: str,
+        live_groups: Sequence[DeductionCandidate] = (),
+    ) -> str:
+        """Canonical company payee key, preserving existing live stored decisions:
+
+        - A live ``confirmed`` / ``linked`` row always takes priority over a ``dismissed`` row so
+          an active tax fact is never orphaned behind a dismissed variant spelling.
+        - If two distinct variant spellings ALREADY have separate live ``confirmed`` / ``linked``
+          decisions, each keeps its own raw key so existing facts are never double-counted or
+          orphaned by a ``needs_update``."""
+        raw_pk = payee_key(name, purpose)[:PAYEE_KEY_MAX]
+        entry = self._by_text.get((name, purpose))
+        if entry is None:
+            return raw_pk
+        default_pk, member_pks = entry
+        if not live_groups or len(member_pks) <= 1:
+            return default_pk
+        prefix = "payee:"
+        suffix = f":{owner_tag}"
+        wanted = {f"{prefix}{pk}{suffix}" for pk in member_pks}
+        matches = [
+            r for r in live_groups if r.deduction_key == deduction_key and r.group_key in wanted
+        ]
+        if not matches:
+            return default_pk
+        active_facts = [r for r in matches if r.status in ("confirmed", "linked")]
+        if len(active_facts) > 1:
+            # Multiple variant spellings already hold separate live tax facts: keep each
+            # spelling attached to its own stored group so no fact is orphaned or double-counted.
+            own_group = f"{prefix}{raw_pk}{suffix}"
+            if raw_pk and any(r.group_key == own_group for r in active_facts):
+                return raw_pk
+            active_facts.sort(key=lambda r: (r.recorded_at, str(r.id)), reverse=True)
+            chosen = active_facts[0].group_key
+            assert chosen is not None
+            return chosen[len(prefix) : -len(suffix)]
+        if len(active_facts) == 1:
+            chosen = active_facts[0].group_key
+            assert chosen is not None
+            return chosen[len(prefix) : -len(suffix)]
+        # Only dismissed rows exist across the merged company spellings.
+        default_group = f"{prefix}{default_pk}{suffix}"
+        if any(r.group_key == default_group for r in matches):
+            return default_pk
+        matches.sort(key=lambda r: (r.recorded_at, str(r.id)), reverse=True)
+        chosen = matches[0].group_key
+        assert chosen is not None
+        return chosen[len(prefix) : -len(suffix)]
+
+
+def _strip_domain_tlds(text: str | None) -> str | None:
+    if not text:
+        return text
+    return _DOMAIN_TLD.sub("", text)
+
+
+def _strip_card_address(text: str) -> tuple[str, bool]:
+    """Strip a trailing street/building address from a credit-card merchant line when at least
+    one alphabetic merchant token precedes it. Returns ``(cleaned, had_address)``."""
+    m = _CARD_ADDRESS.search(text)
+    if m is None:
+        return text, False
+    head = text[: m.start()].strip()
+    if not head or not any(ch.isalpha() for ch in head):
+        return text, False
+    return head, True
+
+
+def _core_words(words: tuple[str, ...]) -> tuple[str, ...]:
+    trimmed = tuple(w for w in words if w not in _LEGAL_SUFFIXES)
+    return trimmed or words
+
+
+def _brand_identity(a: tuple[str, ...], b: tuple[str, ...]) -> bool:
+    """True only when two normalized brand-word tuples have STRONG payee identity (never a
+    WEAK single-first-word collision like 'ALLIANZ HAFTPFLICHT' vs 'ALLIANZ LEBENSVERSICHERUNG')."""
+    if not a or not b:
+        return False
+    return _identity(a, b, for_iban=True) == STRONG
+
+
+def _strong_post_code_brand(words: tuple[str, ...]) -> bool:
+    core = _core_words(words)
+    if not core:
+        return False
+    if core[0] in GENERIC_FIRST_WORDS or core[0] in _GENERIC_CARD_BRANDS:
+        return False
+    return len(core) >= 2 or len(core[0]) >= BRAND_WORD_MIN
+
+
+def _card_brand_info(
+    name: str | None, purpose: str | None, *, is_card: bool
+) -> tuple[tuple[str, ...], tuple[str, ...] | None, bool]:
+    """Return ``(brand_words, post_code_words, has_confirmed_card_code)`` for one text.
+
+    - Domain TLDs (``.dev``, ``.ai``, ``.com``, …) are folded on every text so ``HELIUS`` and
+      ``HELIUS.DEV`` produce identical brand words.
+    - Trailing street addresses and 8-char card-network prefixes are stripped ONLY on
+      ``credit_card`` lines. An all-alpha 8-char leading token (e.g. ``BDXBFXTP``) is treated as
+      a confirmed card code only when the line carries a card street address (Avarda format) or
+      contains a digit; otherwise ``post_code_words`` is only used to match an existing plain
+      company brand via STRONG identity (never bridging two unrelated 8-letter words like
+      ``VODAFONE BUSINESS GMBH`` and ``TELEKOMM BUSINESS GMBH``)."""
+    clean_name = _strip_domain_tlds(name)
+    clean_purpose = _strip_domain_tlds(purpose)
+    if not is_card or not clean_name:
+        return parse_payee(clean_name, clean_purpose).words, None, False
+
+    raw = clean_name.strip()
+    first, _, rest = raw.partition(" ")
+    has_code_token = bool(rest and _CARD_CODE.fullmatch(first))
+    has_digit_in_code = has_code_token and any(ch.isdigit() for ch in first)
+
+    if has_code_token:
+        rest_no_addr, had_addr = _strip_card_address(rest)
+        post_words = parse_payee(rest_no_addr, clean_purpose).words
+        full_no_addr, _ = _strip_card_address(raw)
+        full_words = parse_payee(full_no_addr, clean_purpose).words
+        if not post_words or post_words == full_words:
+            # matching.payee already dropped the leading code (e.g. G0A3LMSE -> plain text).
+            return full_words, None, False
+        post_core = _core_words(post_words)
+        non_generic_lead = (
+            bool(post_core)
+            and post_core[0] not in GENERIC_FIRST_WORDS
+            and post_core[0] not in _GENERIC_CARD_BRANDS
+        )
+        confirmed_code = (had_addr or has_digit_in_code) and non_generic_lead
+        return full_words, post_words, confirmed_code
+
+    no_addr, _ = _strip_card_address(raw)
+    return parse_payee(no_addr, clean_purpose).words, None, False
+
+
+def company_payee_index(
+    lines: Sequence[FinderLine],
+    catalogue: DeductionCatalogue | None = None,
+) -> CompanyPayeeIndex:
+    """Build a deterministic ``CompanyPayeeIndex`` over the distinct eligible (payee, purpose)
+    texts in `lines`. Lines in ``never_codes`` or ``OWNED_ELSEWHERE`` are excluded so unrelated
+    household spending (e.g. groceries) can never bridge two deductible payees."""
+    texts: list[tuple[str | None, str | None]] = []
+    seen: dict[tuple[str | None, str | None], int] = {}
+    card_indices: set[int] = set()
+    never = catalogue.never_codes if catalogue is not None else frozenset()
+    for line in lines:
+        if line.category in never or line.category in OWNED_ELSEWHERE:
+            continue
+        pair = (line.payee, line.purpose)
+        idx = seen.get(pair)
+        if idx is None:
+            idx = len(texts)
+            seen[pair] = idx
+            texts.append(pair)
+        if line.account_kind == "credit_card":
+            card_indices.add(idx)
+
+    n = len(texts)
+    if n == 0:
+        return CompanyPayeeIndex({})
+
+    parent = list(range(n))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def join(i: int, j: int) -> None:
+        a, b = root(i), root(j)
+        if a != b:
+            parent[max(a, b)] = min(a, b)
+
+    raw_pks = [payee_key(name, purpose)[:PAYEE_KEY_MAX] for name, purpose in texts]
+    brand_words: list[tuple[str, ...]] = []
+    post_code: list[tuple[str, ...] | None] = []
+    confirmed_code: list[bool] = []
+    for i, (name, purpose) in enumerate(texts):
+        bw, pc, cc = _card_brand_info(name, purpose, is_card=(i in card_indices))
+        brand_words.append(bw)
+        post_code.append(pc)
+        confirmed_code.append(cc)
+
+    # Effective brand words: for confirmed card-code lines (e.g. Avarda "BDXBFXTP ANTHROPIC*
+    # CLAUDE SUB 6th Floor..." or "GSAWMNGF HELIUS 2093 Philadelphia Pike..."), compare on the
+    # post-code brand directly; for all other lines compare on brand_words.
+    effective = [
+        post_code[i] if (confirmed_code[i] and post_code[i] is not None) else brand_words[i]
+        for i in range(n)
+    ]
+
+    # 1. Exact or STRONG identity over effective brand words (handles exact matches, TLD
+    # folding like HELIUS vs HELIUS.DEV, address changes, and STRONG brand prefixes like
+    # ANTHROPIC vs ANTHROPIC CLAUDE SUB, without WEAK single-word collisions).
+    for i in range(n):
+        if not effective[i]:
+            continue
+        for j in range(i + 1, n):
+            if not effective[j] or root(i) == root(j):
+                continue
+            if effective[i] == effective[j] or _brand_identity(effective[i], effective[j]):
+                join(i, j)
+
+    # 2. Unconfirmed all-alpha 8-char card codes (credit_card without a street address) may
+    # still join an existing plain (non-code-led) company text when the post-code brand has a
+    # strong non-generic lead and STRONG identity with that plain text.
+    plain_indices = [i for i in range(n) if post_code[i] is None and effective[i]]
+    for i in range(n):
+        pc = post_code[i]
+        if pc is None or confirmed_code[i] or not _strong_post_code_brand(pc):
+            continue
+        for j in plain_indices:
+            if root(i) != root(j) and _brand_identity(pc, effective[j]):
+                join(i, j)
+
+    comps: dict[int, list[int]] = {}
+    for i in range(n):
+        comps.setdefault(root(i), []).append(i)
+
+    by_text: dict[tuple[str | None, str | None], tuple[str, frozenset[str]]] = {}
+    for comp in comps.values():
+        all_pks = frozenset(raw_pks[i] for i in comp if raw_pks[i])
+        if not all_pks:
+            continue
+        plain_pks = [raw_pks[i] for i in comp if raw_pks[i] and post_code[i] is None]
+        default_pk = min(plain_pks or all_pks, key=lambda k: (len(k), k))
+        for i in comp:
+            by_text[texts[i]] = (default_pk, all_pks)
+    return CompanyPayeeIndex(by_text)
+
 
 # D679 (1): the lines D293 (booked_inputs) and D401 (the Dienstreisen trips) already propose.
 OWNED_ELSEWHERE = frozenset(PROPOSING_CODES) | frozenset(
@@ -299,6 +628,8 @@ def find(
     decided: frozenset[UUID] = frozenset(),
     *,
     include_zero: bool = False,
+    live_groups: Sequence[DeductionCandidate] = (),
+    payee_index: CompanyPayeeIndex | None = None,
 ) -> list[Found]:
     """The year's candidates from the bank and card lines (the module docstring), in the
     order of their first line (booking date, then allocation id). `decided`: the transactions
@@ -312,6 +643,7 @@ def find(
     )
     known = known_rental_payees(lines)
     shared = shared_ibans(lines)
+    pk_index = company_payee_index(of_year, catalogue) if payee_index is None else payee_index
     groups: dict[str, tuple[_Hit, list[FinderLine]]] = {}
     for line in of_year:
         if line.account_purpose is AccountPurpose.RENTAL:
@@ -330,15 +662,16 @@ def find(
             continue
         kind = hit.kind
         owner = _only_owner([line])
+        owner_tag = str(owner) if owner is not None else "joint"
         summed = hit.signal.sum_per_year or hit.signal.per_payee
         if summed and line.transaction_id in decided:
             # Its own line candidate, shown as the decision it carries (D679 (6)).
             subject = f"tx:{line.transaction_id}"
         elif hit.signal.sum_per_year:
-            subject = f"{kind.key}:{owner or 'joint'}"
+            subject = f"{kind.key}:{owner_tag}"
         elif hit.signal.per_payee:
-            pk = payee_key(line.payee, line.purpose)[:200]
-            subject = f"payee:{pk}:{owner or 'joint'}" if pk else f"tx:{line.transaction_id}"
+            pk = pk_index.resolve(line.payee, line.purpose, kind.key, owner_tag, live_groups)
+            subject = f"payee:{pk}:{owner_tag}" if pk else f"tx:{line.transaction_id}"
         else:
             subject = f"tx:{line.transaction_id}"
         entry = groups.setdefault(f"{kind.key}|{subject}", (hit, []))

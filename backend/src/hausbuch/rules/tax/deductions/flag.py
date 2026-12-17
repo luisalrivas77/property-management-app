@@ -50,7 +50,6 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
-from hausbuch.rules.matching import payee_key
 from hausbuch.rules.quote_check import normalized
 from hausbuch.rules.tax.anlage_n._base import ZERO, cents
 from hausbuch.schemas.allocation import AllocationCategory
@@ -66,7 +65,16 @@ from hausbuch.schemas.deductions import (
 )
 from hausbuch.schemas.enums import AccountPurpose
 
-from .matchers import OWNED_ELSEWHERE, _only_owner, _skipped, candidate_key, model_lines, prefill
+from .matchers import (
+    OWNED_ELSEWHERE,
+    CompanyPayeeIndex,
+    _only_owner,
+    _skipped,
+    candidate_key,
+    company_payee_index,
+    model_lines,
+    prefill,
+)
 
 # General multi-purpose retail stores stay per-transaction so a private purchase can be
 # dismissed without dismissing a work purchase at the same merchant.
@@ -288,9 +296,12 @@ def _grouped_found(
     found: Sequence[Found],
     stored: dict[UUID, DeductionCandidate],
     decided: frozenset[UUID] | None = None,
+    *,
+    payee_index: CompanyPayeeIndex,
+    live_groups: Sequence[DeductionCandidate] | None = None,
 ) -> list[Found]:
     """Rebuild model/manual candidates from their stored per-transaction rows, grouping
-    non-retail recurring companies by (deduction_key, payee_key, owner_or_joint) while
+    non-retail recurring companies by (deduction_key, canonical_payee_key, owner_or_joint) while
     preserving individual tx: decisions and keeping multi-purpose retail stores separate."""
     taken = {t for f in found for t in f.transaction_ids}
     taken |= {f.transaction_id for f in found if f.transaction_id is not None}
@@ -302,6 +313,15 @@ def _grouped_found(
             for r in stored.values()
             if r.transaction_id is not None and r.status in ("confirmed", "linked", "dismissed")
         )
+    )
+    active_groups: Sequence[DeductionCandidate] = (
+        live_groups
+        if live_groups is not None
+        else [
+            r
+            for r in stored.values()
+            if r.group_key is not None and r.status in ("confirmed", "linked", "dismissed")
+        ]
     )
     groups: dict[tuple[str, str, bool], list[tuple[DeductionCandidate, list[FinderLine]]]] = {}
     for row in rows:
@@ -315,7 +335,9 @@ def _grouped_found(
         if -sum((x.amount for x in parts), ZERO) <= 0:
             continue
         first = parts[0]
-        pk = payee_key(first.payee, first.purpose)[:200]
+        owner = _only_owner(parts)
+        owner_tag = str(owner) if owner is not None else "joint"
+        pk = payee_index.resolve(first.payee, first.purpose, kind.key, owner_tag, active_groups)
         separate_retail = any(p.category in _SEPARATE_RETAIL_CODES for p in parts)
         if (
             tx in live_decided
@@ -326,8 +348,7 @@ def _grouped_found(
             subject = f"tx:{tx}"
             is_line = True
         else:
-            owner = _only_owner(parts)
-            subject = f"payee:{pk}:{owner or 'joint'}"
+            subject = f"payee:{pk}:{owner_tag}"
             is_line = False
         groups.setdefault((kind.key, subject, is_line), []).append((row, parts))
 
@@ -378,6 +399,9 @@ def model_found(
     found: Sequence[Found],
     stored: dict[UUID, DeductionCandidate],
     decided: frozenset[UUID] | None = None,
+    *,
+    live_groups: Sequence[DeductionCandidate] | None = None,
+    payee_index: CompanyPayeeIndex | None = None,
 ) -> list[Found]:
     """The year's model candidates, rebuilt from their stored rows (`found_by: model`) and
     their bank lines as they are booked now: the line's current private debits that code
@@ -401,7 +425,23 @@ def model_found(
         key=lambda r: (r.recorded_at, str(r.id)),
         reverse=True,  # the newest row of a line first
     )
-    return _grouped_found(tax_year, "model", kinds, members, rows, found, stored, decided)
+    pk_index = (
+        company_payee_index([x for x in lines if x.booking_date.year == tax_year], catalogue)
+        if payee_index is None
+        else payee_index
+    )
+    return _grouped_found(
+        tax_year,
+        "model",
+        kinds,
+        members,
+        rows,
+        found,
+        stored,
+        decided,
+        payee_index=pk_index,
+        live_groups=live_groups,
+    )
 
 
 def manual_found(
@@ -411,6 +451,9 @@ def manual_found(
     found: Sequence[Found],
     stored: dict[UUID, DeductionCandidate],
     decided: frozenset[UUID] | None = None,
+    *,
+    live_groups: Sequence[DeductionCandidate] | None = None,
+    payee_index: CompanyPayeeIndex | None = None,
 ) -> list[Found]:
     """Private debits a person manually marked as deductible (`found_by == 'rule'` with
     `reason['code'] == 'deduction.manual'`), rebuilt from their current allocations even when
@@ -438,7 +481,23 @@ def manual_found(
         key=lambda r: (r.recorded_at, str(r.id)),
         reverse=True,
     )
-    return _grouped_found(tax_year, "rule", kinds, members, rows, found, stored, decided)
+    pk_index = (
+        company_payee_index([x for x in lines if x.booking_date.year == tax_year], catalogue)
+        if payee_index is None
+        else payee_index
+    )
+    return _grouped_found(
+        tax_year,
+        "rule",
+        kinds,
+        members,
+        rows,
+        found,
+        stored,
+        decided,
+        payee_index=pk_index,
+        live_groups=live_groups,
+    )
 
 
 def merge_grouped(

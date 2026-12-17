@@ -96,8 +96,10 @@ from hausbuch.rules.tax.deductions.flag import (
 )
 from hausbuch.rules.tax.deductions.matchers import (
     OWNED_ELSEWHERE,
+    CompanyPayeeIndex,
     _only_owner,
     candidate_key,
+    company_payee_index,
     find,
 )
 from hausbuch.rules.tax.questionnaire import reminders
@@ -405,14 +407,42 @@ def read_year(conn: Connection, tax_year: int, *, gde: Decimal | None = None) ->
         values=values,
     )
     decided = facts.decided_lines()
-    found = find(tax_year, catalogue, lines, decided, include_zero=True)
+    live_groups = [r for r in facts.stored.values() if r.group_key is not None and _live(r, facts)]
+    pk_index = company_payee_index([x for x in lines if x.booking_date.year == tax_year], catalogue)
+    found = find(
+        tax_year,
+        catalogue,
+        lines,
+        decided,
+        include_zero=True,
+        live_groups=live_groups,
+        payee_index=pk_index,
+    )
     # Phase 11 step 3 (§6.2): the model's candidates, from their stored rows and lines.
-    found += model_found(tax_year, catalogue, lines, found, facts.stored, decided)
+    found += model_found(
+        tax_year,
+        catalogue,
+        lines,
+        found,
+        facts.stored,
+        decided,
+        live_groups=live_groups,
+        payee_index=pk_index,
+    )
     # Manually flagged private debits (`reason.code == "deduction.manual"`).
-    found += manual_found(tax_year, catalogue, lines, found, facts.stored, decided)
+    found += manual_found(
+        tax_year,
+        catalogue,
+        lines,
+        found,
+        facts.stored,
+        decided,
+        live_groups=live_groups,
+        payee_index=pk_index,
+    )
     found = merge_grouped(tax_year, catalogue, lines, found)
     facts.group_decided = _decided_group_transactions(
-        conn, tax_year, catalogue, lines, facts, decided
+        conn, tax_year, catalogue, lines, facts, decided, payee_index=pk_index
     )
     if facts.group_decided:
         grouped_keys = {f.key for f in found if f.group_key is not None}
@@ -1537,11 +1567,19 @@ def create_manual_candidate(ctx: CommandContext, body: ManualCandidateBody) -> C
         )
     first_alloc = sorted(allocs, key=lambda x: str(x.allocation_id))[0]
     kind = year.catalogue.kind(body.deduction_key)
-    pk = payee_key(first_alloc.payee, first_alloc.purpose)[:_PAYEE_KEY_MAX]
+    live_groups = [
+        r for r in year.facts.stored.values() if r.group_key is not None and _live(r, year.facts)
+    ]
+    pk_index = company_payee_index(
+        [x for x in year.lines if x.booking_date.year == tax_year], year.catalogue
+    )
+    owner = _only_owner(allocs)
+    owner_tag = str(owner) if owner is not None else "joint"
+    pk = pk_index.resolve(
+        first_alloc.payee, first_alloc.purpose, body.deduction_key, owner_tag, live_groups
+    )
     separate_retail = any(x.category in SEPARATE_RETAIL_CODES for x in allocs)
     if not separate_retail and pk and kind.target.kind != "household_services":
-        owner = _only_owner(allocs)
-        owner_tag = str(owner) if owner is not None else "joint"
         group_key = candidate_key(tax_year, body.deduction_key, f"payee:{pk}:{owner_tag}")
         stored_group = year.facts.stored.get(group_key)
         if stored_group is not None and (
@@ -1577,9 +1615,11 @@ def create_manual_candidate(ctx: CommandContext, body: ManualCandidateBody) -> C
         ),
         None,
     )
-    assert found_after is not None
+    if found_after is None:
+        raise _stale("this payment is already offset by a refund for the same company")
     card = year.card(found_after.key)
-    assert card is not None
+    if card is None:
+        raise _stale("this payment cannot be marked as a deduction candidate")
     return card.model_copy(
         update={"sources": _sources(found_after, {x.allocation_id: x for x in year.lines})}
     )
@@ -1592,6 +1632,8 @@ def _decided_group_transactions(
     lines: Sequence[FinderLine],
     facts: DecideFacts,
     decided: frozenset[UUID] | None = None,
+    *,
+    payee_index: CompanyPayeeIndex | None = None,
 ) -> dict[UUID, DeductionCandidate]:
     """Map transactions that previously belonged to a live decided grouped candidate (via
     a superseded non-retail allocation or a model/manual row under that group) before
@@ -1601,6 +1643,11 @@ def _decided_group_transactions(
         return {}
     live_groups.sort(key=lambda r: (r.recorded_at, str(r.id)), reverse=True)
     line_dec = facts.decided_lines() if decided is None else decided
+    pk_index = (
+        company_payee_index([x for x in lines if x.booking_date.year == tax_year], catalogue)
+        if payee_index is None
+        else payee_index
+    )
     by_tx: dict[UUID, list[FinderLine]] = {}
     rental_lines: list[FinderLine] = []
     for line in lines:
@@ -1620,14 +1667,15 @@ def _decided_group_transactions(
     for tx, tx_lines in by_tx.items():
         tx_parts = sorted(tx_lines, key=lambda x: str(x.allocation_id))
         first = tx_parts[0]
-        pk = payee_key(first.payee, first.purpose)[:_PAYEE_KEY_MAX]
+        member_pks = pk_index.members(first.payee, first.purpose)
         owner = _only_owner(tx_parts)
         owner_tag = str(owner) if owner is not None else "joint"
+        payee_group_keys = {f"payee:{m}:{owner_tag}" for m in member_pks}
         matching = [
             r
             for r in live_groups
             if r.group_key == f"{r.deduction_key}:{owner_tag}"
-            or (pk and r.group_key == f"payee:{pk}:{owner_tag}")
+            or (payee_group_keys and r.group_key in payee_group_keys)
         ]
         if matching:
             candidates[tx] = (first, matching)
@@ -1695,7 +1743,16 @@ def _decided_group_transactions(
                     if r_group.deduction_key == "rental_private_cost"
                     else [probe]
                 )
-                if any(f.key in matching_keys for f in find(tax_year, catalogue, probe_input)):
+                if any(
+                    f.key in matching_keys
+                    for f in find(
+                        tax_year,
+                        catalogue,
+                        probe_input,
+                        live_groups=[r_group],
+                        payee_index=pk_index,
+                    )
+                ):
                     matched = True
                     break
                 if (

@@ -259,3 +259,36 @@ def test_rebooked_decided_payee_transaction_to_retail_stays_decided(world, priva
         Decimal("250.00"),
         "work_equipment",
     )
+
+
+def test_create_manual_candidate_offset_by_variant_refund_returns_conflict(world, private, owner):
+    """Finding 3: manually marking a debit that is fully offset by a refund on a variant
+    spelling of the same company returns 409 ConflictError (rolling back cleanly) instead of 500."""
+    from sqlalchemy import select
+
+    from hausbuch.db.session import workspace_transaction
+    from hausbuch.db.tables import deduction_candidate as candidate_table
+    from hausbuch.schemas.deductions import ManualCandidateBody
+
+    refund = private.line(
+        date(2026, 7, 17),
+        "25.00",
+        name="HELIUS.DEV",
+    )
+    _book(world, refund, "25.00", "hh_cloud")
+    debit = private.line(
+        date(2026, 7, 20),
+        "-20.00",
+        name="HELIUS",
+    )
+    _book(world, debit, "-20.00", "hh_other")
+
+    with pytest.raises(ConflictError) as refused:
+        world.cmd(
+            deductions.create_manual_candidate,
+            ManualCandidateBody(transaction_id=debit, deduction_key="work_equipment"),
+        )
+    assert refused.value.constraint == deductions.CANDIDATE_STALE
+    with workspace_transaction(world.engine, world.ws) as conn:
+        rows = conn.execute(select(candidate_table)).all()
+    assert rows == []
