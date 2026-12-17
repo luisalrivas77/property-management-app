@@ -110,7 +110,7 @@ export function EmergencyFolderPanel({
       const { data, response } = await api.GET("/api/emergency-folder/pdf", {
         parseAs: "blob",
       });
-      const blob = data instanceof Blob ? data : new Blob([data as BlobPart], { type: "application/pdf" });
+      const blob = data as unknown as Blob;
       const filename = parseFilename(
         response.headers.get("Content-Disposition"),
         `Notfallordner_${latest.generated_on}.pdf`,
