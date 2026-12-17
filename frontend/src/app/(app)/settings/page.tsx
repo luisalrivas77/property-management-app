@@ -16,7 +16,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
-import type { Invite, WorkspaceSettings } from "@/api/schemas";
+import type { EmergencyFolderSummary, Invite, WorkspaceSettings } from "@/api/schemas";
 import { useAuth } from "@/auth/AuthGate";
 import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
 import { ElsterSettingsBody } from "@/components/elsterSettings";
@@ -25,6 +25,7 @@ import { AI_SETTINGS_ANCHOR, APP_SECRETS_ANCHOR } from "@/components/labels";
 import { useLoad, type Loaded } from "@/components/useLoad";
 import { useLocale, useT } from "@/i18n";
 import { elsterSettings } from "@/i18n/elster";
+import { emergencyFolder as emergencyMessages } from "@/i18n/emergencyFolder";
 import { settings as messages } from "@/i18n/settings";
 import { settingsForms } from "@/i18n/settingsForms";
 import { ErrorNotice } from "@/lib/ErrorNotice";
@@ -35,6 +36,7 @@ import { AiSettings } from "./AiSettings";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { AppSecrets, SecretPanel, secretPanelId, unreadableKeys } from "./AppSecrets";
 import { BanksCard, BanksPanel } from "./BankConnections";
+import { EmergencyFolderPanel } from "./EmergencyFolder";
 import { InboxAddress } from "./InboxAddress";
 import { InvitationPanel, MembersPanel } from "./Members";
 import { Panel, StateRow } from "./parts";
@@ -48,9 +50,35 @@ const loadInvites = () => ok(api.GET("/api/auth/invites"));
 const loadSecrets = () => ok(api.GET("/api/app-secrets"));
 const loadInbox = () => ok(api.GET("/api/inbound-mail/address"));
 const loadBanks = () => ok(api.GET("/api/bank-connections"));
+const loadEmergencyFolder = () => ok(api.GET("/api/emergency-folder"));
 
-type Group = "theme" | "language" | "passkeys" | "members" | "invitation" | "ai" | "reminders" | "inbox" | "banks" | "secrets" | "elster";
-const GROUPS: readonly Group[] = ["theme", "language", "passkeys", "members", "invitation", "ai", "reminders", "inbox", "banks", "secrets", "elster"];
+type Group =
+  | "theme"
+  | "language"
+  | "passkeys"
+  | "members"
+  | "invitation"
+  | "ai"
+  | "reminders"
+  | "inbox"
+  | "banks"
+  | "secrets"
+  | "elster"
+  | "emergency_folder";
+const GROUPS: readonly Group[] = [
+  "theme",
+  "language",
+  "passkeys",
+  "members",
+  "invitation",
+  "ai",
+  "reminders",
+  "inbox",
+  "banks",
+  "secrets",
+  "elster",
+  "emergency_folder",
+];
 const KEY_PREFIX = "key-";
 
 /** The old in-page anchors, which other screens still link to. */
@@ -82,6 +110,7 @@ export default function SettingsPage() {
   const t = useT(messages);
   const forms = useT(settingsForms);
   const e = useT(elsterSettings);
+  const ef = useT(emergencyMessages);
   const { signOut } = useAuth();
   const theme = useTheme();
   const locale = useLocale();
@@ -100,6 +129,12 @@ export default function SettingsPage() {
   const secrets = useLoad(loadSecrets);
   const inbox = useLoad(loadInbox);
   const banks = useLoad(loadBanks);
+  const emergencyLoad = useLoad(loadEmergencyFolder);
+  const [savedEmergency, setSavedEmergency] = useState<EmergencyFolderSummary | null>(null);
+  const emergencyFolder: Loaded<EmergencyFolderSummary> = {
+    ...emergencyLoad,
+    data: savedEmergency ?? emergencyLoad.data,
+  };
 
   const secretRows = secrets.data?.secrets;
   const selectedKey = detail.id?.startsWith(KEY_PREFIX) ? detail.id.slice(KEY_PREFIX.length) : null;
@@ -116,6 +151,13 @@ export default function SettingsPage() {
     : null;
   const unreadable = secretRows ? unreadableKeys(secretRows).length : 0;
   const themeLabel = theme === "light" ? t.themeLight : theme === "dark" ? t.themeDark : t.themeSystem;
+  const emergencyAccounts = emergencyFolder.data
+    ? emergencyFolder.data.bank_accounts_count + emergencyFolder.data.depots_count + emergencyFolder.data.crypto_accounts_count
+    : null;
+  const emergencyState =
+    emergencyFolder.data && emergencyAccounts !== null
+      ? ef.rowState(emergencyAccounts, emergencyFolder.data.properties_count)
+      : undefined;
 
   const titles: Record<Group, string> = {
     theme: t.appearanceGroup,
@@ -129,6 +171,7 @@ export default function SettingsPage() {
     banks: t.banksTitle,
     secrets: t.secretsTitle,
     elster: e.title,
+    emergency_folder: ef.title,
   };
   // Panels opened from inside a panel stack on it; their „‹ …“ names this panel.
   const child = (id: string, parent: string) => detail.childLinkProps(id, parent);
@@ -199,6 +242,10 @@ export default function SettingsPage() {
     case "elster":
       title = titles.elster;
       body = <ElsterSettingsBody />;
+      break;
+    case "emergency_folder":
+      title = titles.emergency_folder;
+      body = <EmergencyFolderPanel folder={emergencyFolder} onSaved={setSavedEmergency} />;
       break;
     case "key":
       title = keyRow?.label ?? "";
@@ -297,6 +344,18 @@ export default function SettingsPage() {
               <Panel tone="cdr" letter="S" title={e.group}>
                 <div className="st-rows">
                   <StateRow link={link("elster")} tone="cdr" letter="E" title={e.title} hint={e.rowHint} />
+                </div>
+              </Panel>
+              <Panel tone="accent" letter="N" title={ef.group}>
+                <div className="st-rows">
+                  <StateRow
+                    link={link("emergency_folder")}
+                    tone="accent"
+                    letter="N"
+                    title={ef.title}
+                    hint={ef.rowHint}
+                    state={emergencyState}
+                  />
                 </div>
               </Panel>
               <Panel tone="kp" letter="Z" title={t.secretsGroup}>

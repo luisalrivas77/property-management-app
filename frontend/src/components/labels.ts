@@ -532,6 +532,7 @@ const EVENT_TYPE_DE: Record<EventType, string> = {
   "elster.identity_recorded": "Angaben zur Person für ELSTER gespeichert",
   "elster.permissions_listed": "ELSTER-Abrufberechtigungen geprüft",
   "elster.beleg_decided": "ELSTER-Bescheinigung entschieden",
+  "workspace.emergency_folder_updated": "Notfallordner-Notizen geändert",
 };
 const EVENT_TYPE_EN: Record<EventType, string> = {
   "owner.created": "Owner created",
@@ -705,6 +706,7 @@ const EVENT_TYPE_EN: Record<EventType, string> = {
   "elster.identity_recorded": "Personal details for ELSTER saved",
   "elster.permissions_listed": "ELSTER retrieval permissions checked",
   "elster.beleg_decided": "ELSTER certificate decided",
+  "workspace.emergency_folder_updated": "Emergency folder notes updated",
 };
 export const EVENT_TYPE: Record<EventType, string> = localized(EVENT_TYPE_DE, EVENT_TYPE_EN);
 
