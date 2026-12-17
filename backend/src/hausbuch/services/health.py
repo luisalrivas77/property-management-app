@@ -52,7 +52,6 @@ from hausbuch.db.tables import household_scenario as household_scenario_table
 from hausbuch.db.tables import property_ as property_table
 from hausbuch.db.tables import statement_import as import_table
 from hausbuch.db.tables import transaction as transaction_table
-from hausbuch.db.tables import transfer_link as transfer_link_table
 from hausbuch.rules.budget.budget import need_spending
 from hausbuch.rules.budget.differences import (
     compared_by_group,
@@ -180,8 +179,15 @@ from .net_worth import (
 from .plan_inputs import PlanInputs
 from .reminders import idle_cards
 from .scenarios import estimate_on_day
+from .transfers import (
+    _current_links,
+    extra_ibans,
+    import_covers_to,
+    list_links,
+    open_transfers,
+    saving_moves,
+)
 from .transfers import _first_days as history_starts
-from .transfers import extra_ibans, import_covers_to, list_links, open_transfers, saving_moves
 
 ZERO = Decimal("0.00")
 C = AllocationCategory
@@ -1149,14 +1155,17 @@ def _match_card_settlements(
     uncovered_cards: Mapping[UUID, CoverageAccount],
     today: date,
 ) -> tuple[list[CardSettlementCandidate], dict[UUID, Decimal], bool]:
-    """Match confirmed outgoing bank settlements in `[M-1-15, M-10]` to uncovered cards,
+    """Match confirmed outgoing bank settlements in `[M-1-20, M-10]` to uncovered cards,
     read per-card M-1 spending already in `private_spending`, and verify M-1 open transfers."""
     if not uncovered_cards:
-        return [], {}, True
+        has_open_transfer = any(
+            r.code is ClosedReasonCode.TRANSFER_OPEN for r in prev_read.closed.reasons
+        )
+        return [], {}, not has_open_transfer
 
     prev_start, prev_end = month_bounds(basis_month)
     curr_start, _ = month_bounds(current_month)
-    win_start = date(prev_start.year, prev_start.month, 15)
+    win_start = date(prev_start.year, prev_start.month, 20)
     win_end = date(curr_start.year, curr_start.month, 10)
     uncovered_all = {
         r.account_id
@@ -1241,21 +1250,24 @@ def _match_card_settlements(
 
     linked_to: dict[UUID, tuple[UUID | None, date | None, bool]] = {}
     if by_tx:
-        tl = transfer_link_table.c
-        in_tx = transaction_table.alias("in_tx")
-        for r in conn.execute(
-            select(
-                tl.out_transaction_id,
-                tl.in_movement_id,
-                in_tx.c.account_id.label("in_account_id"),
-                in_tx.c.booking_date.label("in_booked_on"),
-            )
-            .select_from(transfer_link_table.outerjoin(in_tx, in_tx.c.id == tl.in_transaction_id))
-            .where(tl.superseded_by.is_(None), tl.out_transaction_id.in_(sorted(by_tx)))
-        ):
+        relevant_links = [r for r in _current_links(conn) if r.out_transaction_id in by_tx]
+        in_tx_ids = sorted({r.in_transaction_id for r in relevant_links if r.in_transaction_id})
+        in_tx_info = (
+            {
+                r.id: (r.account_id, r.booking_date)
+                for r in conn.execute(
+                    select(t.id, t.account_id, t.booking_date).where(t.id.in_(in_tx_ids))
+                )
+            }
+            if in_tx_ids
+            else {}
+        )
+        for r in relevant_links:
+            assert r.out_transaction_id is not None
+            in_meta = in_tx_info.get(r.in_transaction_id) if r.in_transaction_id else None
             linked_to[r.out_transaction_id] = (
-                r.in_account_id,
-                r.in_booked_on,
+                in_meta[0] if in_meta else None,
+                in_meta[1] if in_meta else None,
                 r.in_movement_id is not None,
             )
 
@@ -1272,12 +1284,16 @@ def _match_card_settlements(
         if r.account_id in uncovered_cards and r.iban_hmac is not None:
             iban_to_cards[bytes(r.iban_hmac)].add(r.account_id)
 
+    m2_end = prev_start - timedelta(days=1)
+
     def _stale_for_card(card: CoverageAccount, booked_on: date) -> bool:
-        return (
-            card.covered_to is not None
-            and card.covered_to >= prev_start
-            and booked_on <= card.covered_to
-        )
+        if card.covered_to is None:
+            return False
+        if card.covered_to < m2_end:
+            return True
+        if prev_start <= card.covered_to < prev_end:
+            return booked_on <= card.covered_to + timedelta(days=5)
+        return booked_on <= card.covered_to
 
     candidates: list[CardSettlementCandidate] = []
     settled_tx_ids: set[UUID] = set()
@@ -1339,7 +1355,9 @@ def _match_card_settlements(
                     ]
                     if len(label_hits) == 1:
                         matched_card_id = label_hits[0]
-                relevant_allocs = [x for x in allocs if x[1] == C.HH_CREDIT_CARD.value]
+                relevant_allocs = [x for x in allocs if x[1] in _SETTLEMENT_TRANSFER_CODES] or [
+                    x for x in allocs if x[1] == C.HH_CREDIT_CARD.value
+                ]
             else:
                 continue
 
@@ -1347,7 +1365,10 @@ def _match_card_settlements(
             continue
         card = uncovered_cards[matched_card_id]
         payment_amount = sum((-amt for _, _, amt in relevant_allocs), ZERO)
-        already = any(aid in prev_spending_alloc_ids for aid, _, _ in relevant_allocs)
+        already_booked_amount = sum(
+            (-amt for aid, _, amt in relevant_allocs if aid in prev_spending_alloc_ids),
+            ZERO,
+        )
         settled_tx_ids.add(tx_id)
         candidates.append(
             CardSettlementCandidate(
@@ -1355,8 +1376,9 @@ def _match_card_settlements(
                 account_label=card.label,
                 booked_on=booked_on,
                 payment_amount=payment_amount,
-                already_in_spending=already,
+                already_in_spending=already_booked_amount >= payment_amount,
                 upload_href=f"/accounts/{card.account_id}?tab=kontoauszuege",
+                already_booked_amount=already_booked_amount,
             )
         )
 
@@ -1401,7 +1423,7 @@ def _invest_budget_for_running_month(
         conn, basis_month, current_month, prev_read, covs, uncovered_cards, today
     )
 
-    acc, a, t, tl = account_table.c, allocation_table.c, transaction_table.c, transfer_link_table.c
+    acc, a, t = account_table.c, allocation_table.c, transaction_table.c
     accounts = {r.id: r for r in conn.execute(select(acc.id, acc.label, acc.kind, acc.purpose))}
     private_ids = {aid for aid, r in accounts.items() if r.purpose == AccountPurpose.PRIVATE.value}
     reserve_depots = set(levers.reserve_accounts.added)
@@ -1436,18 +1458,7 @@ def _invest_budget_for_running_month(
             )
 
         linked_out_ids = {
-            r.out_transaction_id
-            for r in conn.execute(
-                select(tl.out_transaction_id)
-                .join(transaction_table, t.id == tl.out_transaction_id)
-                .where(
-                    tl.superseded_by.is_(None),
-                    tl.out_transaction_id.is_not(None),
-                    t.account_id.in_(sorted(private_ids)),
-                    t.booking_date >= curr_start,
-                    t.booking_date <= curr_end,
-                )
-            )
+            r.out_transaction_id for r in _current_links(conn) if r.out_transaction_id is not None
         }
         booking_codes = [c.value for c in _INVESTMENT_BOOKING_CODES]
         unlinked_q = (

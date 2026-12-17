@@ -14,6 +14,7 @@ from sqlalchemy import Connection, select
 from hausbuch.db.tables import account as account_table
 from hausbuch.rules import investment_split as X
 from hausbuch.rules.budget import fixed_budget as FB
+from hausbuch.rules.budget.budget import class_of
 from hausbuch.rules.budget.invest_budget import compute_goal_month_progress
 from hausbuch.rules.goal import GoalInputs, current_month
 from hausbuch.rules.goal import history as H
@@ -149,7 +150,8 @@ def _month_progress(
         else:
             total_target = path.monthly
 
-    reserve_accounts = built.parts.reserve.accounts
+    live_reserve = built.plan.reserve or built.parts.reserve
+    reserve_accounts = live_reserve.accounts
     reserve_depots = {
         a.account_id for a in reserve_accounts if a.kind is AccountKind.DEPOT and a.counted
     }
@@ -219,8 +221,8 @@ def _month_progress(
         reserve_spread_months = None
 
     if keep is not None:
-        reserve_current: Decimal | None = built.parts.reserve.amount
-        reserve_target: Decimal | None = built.parts.reserve.target
+        reserve_current: Decimal | None = live_reserve.amount
+        reserve_target: Decimal | None = live_reserve.target
     else:
         reserve_current = None
         reserve_target = None
@@ -262,7 +264,12 @@ def _month_progress(
                 now_read.one_off_codes,
             )
             wants_spent = sum(
-                (v for c, v in codes.items() if built.goal.classes.get(c) is BudgetClass.WANT), ZERO
+                (
+                    v
+                    for c, v in codes.items()
+                    if class_of(c, levers.budget_class_overrides, r.codes) is BudgetClass.WANT
+                ),
+                ZERO,
             )
     else:
         wants_spent = None

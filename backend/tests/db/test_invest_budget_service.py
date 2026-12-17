@@ -12,7 +12,7 @@ from db.matching_support import World
 from db.test_goal_path import DOABLE, _goal_world
 from db.test_services_health import _account, _book, _statement
 from db.test_services_health_snapshots import TODAY as GOAL_TODAY
-from sqlalchemy import insert
+from sqlalchemy import insert, select, update
 
 from hausbuch.db.session import workspace_transaction
 from hausbuch.db.tables import account as account_table
@@ -20,10 +20,17 @@ from hausbuch.db.tables import account_extra_iban as extra_iban_table
 from hausbuch.db.tables import statement_import as import_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.db.tables import transfer_link as transfer_link_table
-from hausbuch.schemas.allocation import AllocationCategory as C
-from hausbuch.schemas.enums import AccountKind, ImportStatus
+from hausbuch.schemas.allocation import (
+    AllocationCategory as C,
+)
+from hausbuch.schemas.allocation import (
+    AllocationDraft,
+    AllocationMethod,
+    AllocationSet,
+)
+from hausbuch.schemas.enums import AccountKind, AccountPurpose, ImportStatus
 from hausbuch.schemas.health import InvestBudgetStatus
-from hausbuch.services import goal_details, health, iban
+from hausbuch.services import allocations, goal_details, health, iban
 
 pytestmark = pytest.mark.db
 
@@ -261,8 +268,202 @@ def test_credit_card_early_unlock_via_extra_iban_and_open_transfer_allowed(world
 
 def test_goal_details_month_progress_live(world: World) -> None:
     _goal_world(world, DOABLE)
-    got = world.query(goal_details.goal_details, GOAL_TODAY)
-    assert got.month_progress is not None
-    assert got.month_progress.month == "2027-04"
-    assert got.month_progress.total_target > 0
-    assert got.month_progress.total_count >= 2
+    got_before = world.query(goal_details.goal_details, GOAL_TODAY)
+    assert got_before.month_progress is not None
+    assert got_before.month_progress.month == "2027-04"
+    assert got_before.month_progress.total_target > 0
+    assert got_before.month_progress.total_count >= 2
+
+    # Issue #4 & #5: a running-month (April) WANT line in a category with 0.00 closed-window
+    # spend (C.HH_SPORT) updates live reserve_current/missing/done AND wants_spent via class_of.
+    with workspace_transaction(world.engine, world.ws) as conn:
+        priv = conn.execute(
+            select(account_table.c.id).where(
+                account_table.c.kind == AccountKind.BANK_CURRENT.value,
+                account_table.c.purpose == AccountPurpose.PRIVATE.value,
+            )
+        ).scalar_one()
+        priv_imp = conn.execute(
+            select(import_table.c.id).where(import_table.c.account_id == priv)
+        ).scalar_one()
+        conn.execute(
+            update(import_table)
+            .where(import_table.c.id == priv_imp)
+            .values(last_booking_on=date(2027, 4, 10))
+        )
+    sport_tx = _tx(world, priv, priv_imp, date(2027, 4, 5), "-5000.00", name="Sportverein")
+    _book(world, sport_tx, "-5000.00", C.HH_SPORT)
+
+    got_after = world.query(goal_details.goal_details, GOAL_TODAY)
+    mp_before = got_before.month_progress
+    mp_after = got_after.month_progress
+    assert mp_after is not None
+    assert mp_after.reserve_current == mp_before.reserve_current - Decimal("5000.00")
+    assert mp_after.wants_spent == (mp_before.wants_spent or Decimal("0.00")) + Decimal("5000.00")
+
+
+def test_no_uncovered_cards_with_open_transfer_stays_preliminary(world: World) -> None:
+    checking, c_imp, *_ = _setup_closed_march_and_april(world)
+    unmatched = _tx(world, checking, c_imp, date(2027, 3, 25), "-200.00", name="Unmatched")
+    _book(world, unmatched, "-200.00", C.INTERNAL_TRANSFER_OUT)
+
+    views = world.query(health.health_months, "2027-04", "2027-04", TODAY)
+    ib = views[0].invest_budget
+    assert ib is not None
+    assert ib.status is InvestBudgetStatus.PRELIMINARY
+    assert any(t.code.value == "transfer_open" for t in ib.missing_todos)
+
+
+def test_stale_card_settlement_guards(world: World) -> None:
+    checking, c_imp, *_ = _setup_closed_march_and_april(world)
+    card = _account(world, "Barclays Visa", AccountKind.CREDIT_CARD)
+    with workspace_transaction(world.engine, world.ws) as conn:
+        pay = iban.protect_iban(CARD_PAY_IBAN, TEST_IBAN_KEY)
+        conn.execute(
+            account_table.update()
+            .where(account_table.c.id == card)
+            .values(payment_iban_masked=pay.masked, payment_iban_hmac=pay.hmac)
+        )
+        # Case A: card covered_to 2 months behind (2027-02-20 < 2027-02-28) -> never settled
+        imp_old = conn.execute(
+            insert(import_table)
+            .values(
+                workspace_id=world.ws,
+                account_id=card,
+                document_id=world._document_row(conn, type="statement", subtype=None, title=None),
+                format="pdf",
+                status=ImportStatus.RECONCILED.value,
+                period_end=date(2027, 2, 20),
+                balance_source="file",
+                declared_opening=Decimal("0.00"),
+                computed_opening=Decimal("0.00"),
+                declared_closing=Decimal("0.00"),
+                computed_closing=Decimal("0.00"),
+                first_booking_on=date(2027, 2, 1),
+                last_booking_on=date(2027, 2, 20),
+                created_at=NOW,
+                updated_at=NOW,
+            )
+            .returning(import_table.c.id)
+        ).scalar_one()
+
+    _tx_april = _tx(
+        world,
+        checking,
+        c_imp,
+        date(2027, 4, 2),
+        "-600.00",
+        iban_str=CARD_PAY_IBAN,
+        name="Barclays",
+    )
+    _book(world, _tx_april, "-600.00", C.INTERNAL_TRANSFER_OUT)
+    views = world.query(health.health_months, "2027-04", "2027-04", TODAY)
+    assert views[0].invest_budget is not None
+    assert views[0].invest_budget.status is InvestBudgetStatus.PRELIMINARY
+    assert views[0].invest_budget.card_settlements == []
+
+    # Case B: mid-month covered_to (2027-03-20): debit on 2027-03-19 (< day 20) and 2027-03-23
+    # (<= 2027-03-25) are both rejected while April 2 debit settles.
+    with workspace_transaction(world.engine, world.ws) as conn:
+        conn.execute(
+            update(import_table)
+            .where(import_table.c.id == imp_old)
+            .values(
+                period_end=date(2027, 3, 20),
+                last_booking_on=date(2027, 3, 20),
+            )
+        )
+    early_m2 = _tx(
+        world, checking, c_imp, date(2027, 3, 19), "-100.00", iban_str=CARD_PAY_IBAN, name="M-2"
+    )
+    _book(world, early_m2, "-100.00", C.INTERNAL_TRANSFER_OUT)
+    mid_month = _tx(
+        world, checking, c_imp, date(2027, 3, 23), "-200.00", iban_str=CARD_PAY_IBAN, name="Mid"
+    )
+    _book(world, mid_month, "-200.00", C.INTERNAL_TRANSFER_OUT)
+
+    views_mid = world.query(health.health_months, "2027-04", "2027-04", TODAY)
+    ib_mid = views_mid[0].invest_budget
+    assert ib_mid is not None
+    assert len(ib_mid.card_settlements) == 1
+    assert ib_mid.card_settlements[0].booked_on == date(2027, 4, 2)
+    assert ib_mid.card_settlements[0].payment_amount == Decimal("600.00")
+
+
+def test_withdrawn_matcher_link_and_split_settlement(world: World) -> None:
+    checking, c_imp, savings, s_imp, *_ = _setup_closed_march_and_april(world)
+    card = _account(world, "Barclays Visa", AccountKind.CREDIT_CARD)
+    with workspace_transaction(world.engine, world.ws) as conn:
+        pay = iban.protect_iban(CARD_PAY_IBAN, TEST_IBAN_KEY)
+        conn.execute(
+            account_table.update()
+            .where(account_table.c.id == card)
+            .values(payment_iban_masked=pay.masked, payment_iban_hmac=pay.hmac)
+        )
+
+    # (a) Running-month tx whose matcher link was withdrawn by re-booking to securities
+    inv_tx = _tx(world, checking, c_imp, date(2027, 4, 6), "-500.00", name="Broker")
+    sav_in = _tx(world, savings, s_imp, date(2027, 4, 6), "500.00")
+    _book(world, sav_in, "500.00", C.INTERNAL_TRANSFER_IN)
+    with workspace_transaction(world.engine, world.ws) as conn:
+        conn.execute(
+            insert(transfer_link_table).values(
+                id=uuid.uuid4(),
+                workspace_id=world.ws,
+                kind="internal",
+                out_transaction_id=inv_tx,
+                in_transaction_id=sav_in,
+                matched_by="matcher",
+                created_at=NOW,
+            )
+        )
+    _book(world, inv_tx, "-500.00", C.HH_INVESTMENT_SECURITIES)  # withdraws matcher link
+
+    # (b) Split settlement in March (-50 hh_credit_card + -800 internal_transfer_out) with a
+    # withdrawn matcher link (re-booked one side so matcher link no longer holds)
+    split_tx = _tx(
+        world,
+        checking,
+        c_imp,
+        date(2027, 3, 28),
+        "-850.00",
+        iban_str=CARD_PAY_IBAN,
+        name="Barclays Split",
+    )
+    bogus_in = _tx(world, savings, s_imp, date(2027, 3, 28), "850.00")
+    _book(world, bogus_in, "850.00", C.HH_GROCERIES)  # NOT a transfer -> withdraws matcher link
+    with workspace_transaction(world.engine, world.ws) as conn:
+        conn.execute(
+            insert(transfer_link_table).values(
+                id=uuid.uuid4(),
+                workspace_id=world.ws,
+                kind="internal",
+                out_transaction_id=split_tx,
+                in_transaction_id=bogus_in,
+                matched_by="matcher",
+                created_at=NOW,
+            )
+        )
+    world.cmd(
+        allocations.record_set,
+        AllocationSet(
+            transaction_id=split_tx,
+            allocations=[
+                AllocationDraft(amount=Decimal("-50.00"), category=C.HH_CREDIT_CARD),
+                AllocationDraft(amount=Decimal("-800.00"), category=C.INTERNAL_TRANSFER_OUT),
+            ],
+            method=AllocationMethod.USER,
+            confidence=Decimal("1.000"),
+        ),
+        confirm=True,
+        auto=False,
+    )
+
+    views = world.query(health.health_months, "2027-04", "2027-04", TODAY)
+    ib = views[0].invest_budget
+    assert ib is not None
+    assert ib.invested_depot == Decimal("500.00")
+    assert len(ib.card_settlements) == 1
+    assert ib.card_settlements[0].payment_amount == Decimal("850.00")
+    assert ib.card_settlements[0].added_spending == Decimal("800.00")
+    assert ib.card_settlements[0].already_in_spending is False

@@ -55,6 +55,7 @@ class CardSettlementCandidate:
     payment_amount: Decimal
     already_in_spending: bool
     upload_href: str
+    already_booked_amount: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -88,13 +89,19 @@ def build_card_settlements(
     out: list[CardSettlement] = []
     for c in ordered:
         payment = max(ZERO, c.payment_amount)
-        if c.already_in_spending:
+        if c.already_booked_amount is not None:
+            booked = min(payment, max(ZERO, c.already_booked_amount))
+        else:
+            booked = payment if c.already_in_spending else ZERO
+        unbooked = payment - booked
+        already = unbooked == ZERO
+        if already:
             added = ZERO
         else:
             credit = remaining_credit.get(c.account_id, ZERO)
-            used = min(credit, payment)
+            used = min(credit, unbooked)
             remaining_credit[c.account_id] = credit - used
-            added = payment - used
+            added = unbooked - used
         out.append(
             CardSettlement(
                 account_id=c.account_id,
@@ -102,7 +109,7 @@ def build_card_settlements(
                 booked_on=c.booked_on,
                 payment_amount=payment,
                 added_spending=added,
-                already_in_spending=c.already_in_spending,
+                already_in_spending=already,
                 upload_href=c.upload_href,
             )
         )

@@ -255,6 +255,38 @@ test("„Aus der Reserve anlegen“ on Ziel's plan card: monthly reserve slice i
     (url) => url.pathname === "/api/household-goal/details",
     (route: Route) => route.fulfill({ json: { month_progress: monthProgress } }),
   );
+  await page.route(
+    (url) => url.pathname === "/api/household-events",
+    (route: Route) =>
+      route.fulfill({
+        json: {
+          newest_closed: monthsAhead(-1),
+          events: [],
+          legacy: [],
+          people: [],
+          above: {
+            reserve: "28000.00",
+            target: "16000.00",
+            amount: "12000.00",
+            set_aside: "0.00",
+            to_invest: "12000.00",
+            months: 12,
+            per_month: "1000.00",
+            first_month: monthsAhead(1),
+            last_month: monthsAhead(12),
+            by_class: {},
+            shares: {},
+          },
+          reserve_without_set_aside: "28000.00",
+          set_aside_now: "0.00",
+          months: [],
+          saving_now: null,
+          saving_after: null,
+          kindergeld: null,
+          sources: [],
+        },
+      }),
+  );
   await page.goto("/household?tab=ziel");
   const summary = page.getByTestId("goal-path-summary");
   // Reserve slice chip and checklist row (never the old lump-sum „Heute einmal“ row, no standalone AboveReserveCard).
@@ -264,7 +296,7 @@ test("„Aus der Reserve anlegen“ on Ziel's plan card: monthly reserve slice i
   await expect(summary.getByTestId("path-invest-now")).toContainText(/1\.000\s€/);
   await expect(summary.getByTestId("path-invest-now")).toContainText(/über 12 Monate · noch 12\.000\s€ über Reserve/);
   await expect(summary).not.toContainText("Heute einmal");
-  await expect(page.locator(".reserve-above")).toHaveCount(0);
+  await expect(page.locator(".ev-above")).toHaveCount(0);
 
   // When nothing lies above reserve target, neither reserve slice chip nor checklist row appears.
   const kept: GoalPath["actions"] = [

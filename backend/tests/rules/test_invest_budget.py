@@ -521,3 +521,68 @@ def test_english_read_texts_swaps_category_move_label() -> None:
     with i18n.use(i18n.EN):
         assert todo_texts.english(cat_move).label == "Other investments"
         assert todo_texts.english(payee_move).label == "Fidelity"
+
+
+def test_uncovered_empty_with_transfer_open_stays_preliminary() -> None:
+    transfer_open_only = ClosedMonth(
+        month="2026-11",
+        closed=False,
+        reasons=[ClosedReason(code=ClosedReasonCode.TRANSFER_OPEN, count=1)],
+        todos=[_todo(HealthTodoCode.TRANSFER_OPEN, "Gegenbuchung zuordnen")],
+    )
+    got = compute_invest_budget(
+        basis_month="2026-11",
+        current_month="2026-12",
+        basis_household=_household(),
+        basis_private_lines=_lines(salary="8200.00", kindergeld="0.00", tax_refund="0.00"),
+        basis_closed=transfer_open_only,
+        uncovered_card_ids=set(),
+        card_candidates=[],
+        card_spending_in_basis={},
+        open_transfers_are_settled_cards_only=False,
+        buffer_percent=Decimal("10.0"),
+        current_moves=[],
+        reserve_accounts=set(),
+    )
+    assert got.status is InvestBudgetStatus.PRELIMINARY
+    assert [t.code for t in got.missing_todos] == [HealthTodoCode.TRANSFER_OPEN]
+
+
+def test_split_settlement_subtracts_only_already_booked_split() -> None:
+    card_id = uuid4()
+    open_card_closed = ClosedMonth(
+        month="2026-11",
+        closed=False,
+        reasons=[ClosedReason(code=ClosedReasonCode.ACCOUNT_NOT_COVERED, account_id=card_id)],
+        todos=[_todo(HealthTodoCode.ACCOUNT_NOT_COVERED, "Abrechnung hochladen")],
+    )
+    got = compute_invest_budget(
+        basis_month="2026-11",
+        current_month="2026-12",
+        basis_household=_household(private_spending="3400.00"),  # includes 50 hh_credit_card
+        basis_private_lines=_lines(salary="8200.00", kindergeld="0.00", tax_refund="0.00"),
+        basis_closed=open_card_closed,
+        uncovered_card_ids={card_id},
+        card_candidates=[
+            CardSettlementCandidate(
+                account_id=card_id,
+                account_label="Barclays Visa",
+                booked_on=date(2026, 11, 29),
+                payment_amount=Decimal("850.00"),
+                already_in_spending=False,
+                upload_href=f"/accounts/{card_id}?tab=kontoauszuege",
+                already_booked_amount=Decimal("50.00"),
+            )
+        ],
+        card_spending_in_basis={},
+        open_transfers_are_settled_cards_only=True,
+        buffer_percent=Decimal("10.0"),
+        current_moves=[],
+        reserve_accounts=set(),
+    )
+    assert got.status is InvestBudgetStatus.CARD_SETTLED
+    assert len(got.card_settlements) == 1
+    assert got.card_settlements[0].already_in_spending is False
+    assert got.card_settlements[0].added_spending == Decimal("800.00")
+    assert got.surplus == Decimal("4000.00")  # 8200 - 3400 - 800 - 0
+    assert got.investable == Decimal("3600.00")
