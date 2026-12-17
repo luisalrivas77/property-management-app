@@ -10,7 +10,7 @@ import pytest
 from db.db_support import TEST_IBAN_KEY
 from db.matching_support import World
 from db.test_goal_path import DOABLE, _goal_world
-from db.test_services_health import _account, _book, _statement
+from db.test_services_health import _account, _book
 from db.test_services_health_snapshots import TODAY as GOAL_TODAY
 from sqlalchemy import insert, select, update
 
@@ -36,11 +36,11 @@ pytestmark = pytest.mark.db
 
 NOW = datetime(2027, 4, 10, 8, 0, tzinfo=UTC)
 TODAY = date(2027, 4, 10)
-CHECK_IBAN = "DE89370400440532013001"
-CARD_PAY_IBAN = "DE89370400440532013002"
-CARD_EXTRA_IBAN = "DE89370400440532013003"
-DEPOT_IBAN = "DE89370400440532013004"
-SAVINGS_IBAN = "DE89370400440532013005"
+CHECK_IBAN = "DE62370400440532013001"
+CARD_PAY_IBAN = "DE35370400440532013002"
+CARD_EXTRA_IBAN = "DE08370400440532013003"
+DEPOT_IBAN = "DE78370400440532013004"
+SAVINGS_IBAN = "DE51370400440532013005"
 
 
 @pytest.fixture
@@ -111,7 +111,7 @@ def _tx(
 
 def _setup_closed_march_and_april(world: World):
     """Cover world's rental account through April 2027, create checking/savings/depot/wallet."""
-    _statement(world, world.account_id, date(2027, 3, 1), date(2027, 4, 5), NOW)
+    r_imp = _imp(world, world.account_id, date(2027, 3, 1), date(2027, 4, 5))
     checking = _account(world, "Giro", AccountKind.BANK_CURRENT)
     savings = _account(world, "Tagesgeld", AccountKind.BANK_SAVINGS)
     depot = _account(world, "Depot", AccountKind.DEPOT)
@@ -119,6 +119,12 @@ def _setup_closed_march_and_april(world: World):
     c_imp = _imp(world, checking, date(2027, 3, 1), date(2027, 4, 5))
     s_imp = _imp(world, savings, date(2027, 3, 1), date(2027, 4, 5))
     d_imp = _imp(world, depot, date(2027, 3, 1), date(2027, 4, 5))
+
+    # Each covered account needs at least one line in March so `_first_days` sees history_start.
+    rent_tx = _tx(world, world.account_id, r_imp, date(2027, 3, 2), "500.00", name="Mieter")
+    _book(world, rent_tx, "500.00", C.RENT_COLD)  # positive rental cash -> rental_shortfall stays 0
+    sav_int = _tx(world, savings, s_imp, date(2027, 3, 2), "5.00", name="Zinsen")
+    _book(world, sav_int, "5.00", C.HH_OTHER_INCOME)  # non-salary -> excluded from salaries
 
     sal = _tx(world, checking, c_imp, date(2027, 3, 28), "5000.00", name="Arbeitgeber")
     _book(world, sal, "5000.00", C.HH_SALARY)
@@ -145,12 +151,15 @@ def test_running_month_invest_budget_and_exclusions(world: World) -> None:
     _book(world, in_s, "600.00", C.INTERNAL_TRANSFER_IN)
 
     with workspace_transaction(world.engine, world.ws) as conn:
-        for out_id, in_id in ((out_d, in_d), (out_s, in_s)):
+        for out_id, in_id, link_kind in (
+            (out_d, in_d, "depot_cash"),
+            (out_s, in_s, "bank"),
+        ):
             conn.execute(
                 insert(transfer_link_table).values(
                     id=uuid.uuid4(),
                     workspace_id=world.ws,
-                    kind="internal",
+                    kind=link_kind,
                     out_transaction_id=out_id,
                     in_transaction_id=in_id,
                     matched_by="matcher",
@@ -229,7 +238,8 @@ def test_credit_card_early_unlock_via_extra_iban_and_open_transfer_allowed(world
     card_tx = _tx(world, card, c_card_imp, date(2027, 3, 12), "-200.00", name="Hotel")
     _book(world, card_tx, "-200.00", C.HH_TRAVEL)
 
-    # Stale settlement from 2027-03-16 (<= card.covered_to=2027-03-20) must be ignored
+    # Stale settlement from 2027-03-16 (<= card.covered_to=2027-03-20), already linked to the
+    # card statement's counterpart credit: must be ignored for March's uncovered tail.
     stale = _tx(
         world,
         checking,
@@ -239,7 +249,21 @@ def test_credit_card_early_unlock_via_extra_iban_and_open_transfer_allowed(world
         iban_str=CARD_PAY_IBAN,
         name="Old Cycle",
     )
+    stale_in = _tx(world, card, c_card_imp, date(2027, 3, 16), "120.00", name="Ausgleich")
     _book(world, stale, "-120.00", C.INTERNAL_TRANSFER_OUT)
+    _book(world, stale_in, "120.00", C.INTERNAL_TRANSFER_IN)
+    with workspace_transaction(world.engine, world.ws) as conn:
+        conn.execute(
+            insert(transfer_link_table).values(
+                id=uuid.uuid4(),
+                workspace_id=world.ws,
+                kind="bank",
+                out_transaction_id=stale,
+                in_transaction_id=stale_in,
+                matched_by="matcher",
+                created_at=NOW,
+            )
+        )
 
     # Unlinked April 2 settlement matching card extra IBAN for 750.00
     payoff = _tx(
@@ -291,15 +315,15 @@ def test_goal_details_month_progress_live(world: World) -> None:
             .where(import_table.c.id == priv_imp)
             .values(last_booking_on=date(2027, 4, 10))
         )
-    sport_tx = _tx(world, priv, priv_imp, date(2027, 4, 5), "-5000.00", name="Sportverein")
-    _book(world, sport_tx, "-5000.00", C.HH_SPORT)
+    sport_tx = _tx(world, priv, priv_imp, date(2027, 4, 5), "-150.00", name="Sportverein")
+    _book(world, sport_tx, "-150.00", C.HH_SPORT)
 
     got_after = world.query(goal_details.goal_details, GOAL_TODAY)
     mp_before = got_before.month_progress
     mp_after = got_after.month_progress
     assert mp_after is not None
-    assert mp_after.reserve_current == mp_before.reserve_current - Decimal("5000.00")
-    assert mp_after.wants_spent == (mp_before.wants_spent or Decimal("0.00")) + Decimal("5000.00")
+    assert mp_after.reserve_current == mp_before.reserve_current - Decimal("150.00")
+    assert mp_after.wants_spent == (mp_before.wants_spent or Decimal("0.00")) + Decimal("150.00")
 
 
 def test_no_uncovered_cards_with_open_transfer_stays_preliminary(world: World) -> None:
@@ -410,7 +434,7 @@ def test_withdrawn_matcher_link_and_split_settlement(world: World) -> None:
             insert(transfer_link_table).values(
                 id=uuid.uuid4(),
                 workspace_id=world.ws,
-                kind="internal",
+                kind="bank",
                 out_transaction_id=inv_tx,
                 in_transaction_id=sav_in,
                 matched_by="matcher",
@@ -437,7 +461,7 @@ def test_withdrawn_matcher_link_and_split_settlement(world: World) -> None:
             insert(transfer_link_table).values(
                 id=uuid.uuid4(),
                 workspace_id=world.ws,
-                kind="internal",
+                kind="bank",
                 out_transaction_id=split_tx,
                 in_transaction_id=bogus_in,
                 matched_by="matcher",
