@@ -442,3 +442,133 @@ test("§7.24 D356: the adopted plan is what Ziel tracks: its month, amount and r
   await expect(page.getByTestId("goal-when-budget")).toHaveCount(0);
   await expect(page.getByText("So wie jetzt")).toHaveCount(0);
 });
+
+test("unconfirmed goal main card shows feasibility chip and Entwurf chip without redundant prose", async ({ page, signedIn }) => {
+  void signedIn;
+  const state = { goal: withPath(stepOne()), tracking: tracking([]) };
+  await pathApi(page, state, () => ({ status: 201, json: {} }));
+  await page.goto("/household?tab=ziel");
+  const main = page.locator(".zgoal-main");
+  await expect(main).toContainText("Euer Ziel");
+  await expect(main.getByTestId("goal-target")).toContainText(/500\.000\s€/);
+  await expect(main).toContainText("Machbar");
+  await expect(main).toContainText("Entwurf");
+  await expect(main).not.toContainText("Bestätige den Plan");
+  await expect(main).not.toContainText("Plan noch nicht bestätigt");
+  await expect(page.getByTestId("goal-progress-card")).toHaveCount(0);
+  await expect(page.getByTestId("goal-path-summary").getByRole("button", { name: "Diesen Plan übernehmen" })).toBeVisible();
+});
+
+test("confirmed net-worth goal in month 1 shows streamlined Ziel-Fortschritt card without duplicate PathVsCard", async ({ page, signedIn }) => {
+  void signedIn;
+  const state = { goal: withPath({ ...stepOne(), adopted: ADOPTED }, FOLLOWED), tracking: tracking([]) };
+  await pathApi(page, state, () => ({ status: 201, json: {} }));
+  const liveProgress: components["schemas"]["GoalDetails"]["live_progress"] = {
+    as_of: TODAY,
+    milestone_month: "2026-12",
+    actual_net_worth: "144489.00",
+    target_net_worth: "153421.00",
+    gap: "-8932.00",
+    percent: "28.9",
+    is_first_month: true,
+    closed_months: 0,
+    tracked_from: "2027-01-01",
+  };
+  await page.route(
+    (url) => url.pathname === "/api/household-goal/details",
+    (route: Route) => route.fulfill({ json: { live_progress: liveProgress } }),
+  );
+  await page.goto("/household?tab=ziel");
+  const card = page.getByTestId("goal-progress-card");
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("Ziel-Fortschritt");
+  await expect(card.getByTestId("goal-target")).toContainText(/500\.000\s€/);
+  await expect(card.getByTestId("goal-progress-gap")).toHaveText(/−8\.932\s€/);
+  await expect(card).toContainText("Erster Monat");
+  await expect(card).toContainText("Ab 1. Jan.");
+  await expect(card).toContainText("Plan Dez.");
+  await expect(card).toContainText(/144\.489\s€ von 500\.000\s€/);
+  await expect(card).toContainText("28,9 %");
+  await expect(card).toContainText("Vermögen heute");
+  await expect(card).toContainText("Zielpfad Dez.");
+  await expect(card).not.toContainText("Erreicht laut Plan");
+  await expect(card).not.toContainText("Verlauf");
+  await expect(card).not.toContainText("Meilenstein");
+  await expect(page.locator(".zgoal-pathvs")).toHaveCount(0);
+
+  // Clicking the card body in month 1 opens the goal words panel cleanly (not an empty path panel).
+  await card.locator(".zgoal-main-body").click();
+  await expect(detail(page, "Euer Ziel")).toBeVisible();
+});
+
+test("confirmed net-worth goal with closed months shows Auf Kurs / Hinter dem Plan, history link, and no overflow on phone", async ({ page, signedIn }) => {
+  void signedIn;
+  const closedRow: GoalPathRow = {
+    ...ROW,
+    month_end: "2027-01-31",
+    word: "on_path",
+    net_worth: "160150.00",
+    path_net_worth: "157310.00",
+    net_worth_gap: null,
+  };
+  let liveProgress: NonNullable<components["schemas"]["GoalDetails"]["live_progress"]> = {
+    as_of: "2027-01-31",
+    milestone_month: "2027-01",
+    actual_net_worth: "160150.00",
+    target_net_worth: "157310.00",
+    gap: "2840.00",
+    percent: "32.0",
+    is_first_month: false,
+    closed_months: 1,
+    tracked_from: null,
+  };
+  const state = { goal: withPath({ ...stepOne(), adopted: ADOPTED }, FOLLOWED), tracking: tracking([closedRow]) };
+  await pathApi(page, state, () => ({ status: 201, json: {} }));
+  await page.route(
+    (url) => url.pathname === "/api/household-goal/details",
+    (route: Route) => route.fulfill({ json: { live_progress: liveProgress, path_gaps: [{ month_end: liveProgress.as_of, gap: liveProgress.gap }] } }),
+  );
+
+  // On track (ahead of plan)
+  await page.goto("/household?tab=ziel");
+  const card = page.getByTestId("goal-progress-card");
+  await expect(card).toContainText("Ziel-Fortschritt");
+  await expect(card.getByTestId("goal-progress-gap")).toHaveText(/\+2\.840\s€/);
+  await expect(card).toContainText("Auf Kurs");
+  await expect(card).toContainText("Stand 31. Jan.");
+  await expect(card).toContainText("Plan Jan.");
+  await expect(card).toContainText("32 %");
+  await expect(card).toContainText("Vermögen");
+  await expect(card).toContainText("Zielpfad Jan.");
+  await expect(card).toContainText("Verlauf");
+  await expect(page.locator(".zgoal-pathvs")).toHaveCount(0);
+
+  await card.getByRole("link", { name: /Verlauf/ }).click();
+  await expect(detail(page, "Vermögen gegen den Pfad")).toBeVisible();
+
+  // Behind plan on phone width in dark mode: no horizontal overflow even near 100%
+  liveProgress = {
+    as_of: "2027-02-28",
+    milestone_month: "2027-02",
+    actual_net_worth: "491000.00",
+    target_net_worth: "495620.00",
+    gap: "-4620.00",
+    percent: "98.2",
+    is_first_month: false,
+    closed_months: 2,
+    tracked_from: null,
+  };
+  state.tracking = tracking([
+    closedRow,
+    { ...ROW, month_end: "2027-02-28", word: "behind", net_worth: "491000.00", path_net_worth: "495620.00", net_worth_gap: "4620.00" },
+  ]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/household?tab=ziel");
+  await expect(card.getByTestId("goal-progress-gap")).toHaveText(/−4\.620\s€/);
+  await expect(card).toContainText("Hinter dem Plan");
+  await expect(card).toContainText("Stand 28. Feb.");
+  await expect(card).toContainText("Zielpfad Feb.");
+  await expect(page.locator(".zgoal-pathvs")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

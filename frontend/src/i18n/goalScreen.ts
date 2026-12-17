@@ -377,6 +377,20 @@ const de = {
   reserveLiveOpen: (current: string, missing: string) => `aktuell ${current} · noch ${missing} bis Ziel`,
   wantsInFrame: (spent: string, budget: string) => `bisher ${spent} von ${budget} · im Rahmen`,
   wantsOver: (spent: string, budget: string, over: string) => `bisher ${spent} von ${budget} · ${over} drüber`,
+
+  // Streamlined live goal progress main card & unconfirmed draft chip
+  draftChip: "Entwurf",
+  progressTitle: "Ziel-Fortschritt",
+  untilYear: (year: string) => `bis ${year}`,
+  onPlan: "Genau im Plan",
+  firstMonthChip: "Erster Monat",
+  trackedFromChip: (day: string) => `Ab ${day}`,
+  adoptedSinceChip: (day: string) => `Seit ${day}`,
+  onTrackChip: "Auf Kurs",
+  behindPlanChip: "Hinter dem Plan",
+  planMilestone: (month: string) => `Plan ${month}`,
+  targetPathMonth: (month: string) => `Zielpfad ${month}`,
+  historyLink: "Verlauf",
 };
 
 const en: Translation<typeof de> = {
@@ -724,6 +738,19 @@ const en: Translation<typeof de> = {
   reserveLiveOpen: (current, missing) => `currently ${current} · ${missing} below target`,
   wantsInFrame: (spent, budget) => `${spent} of ${budget} so far · within budget`,
   wantsOver: (spent, budget, over) => `${spent} of ${budget} so far · ${over} over`,
+
+  draftChip: "Draft",
+  progressTitle: "Goal progress",
+  untilYear: (year) => `by ${year}`,
+  onPlan: "On plan",
+  firstMonthChip: "First month",
+  trackedFromChip: (day) => `From ${day}`,
+  adoptedSinceChip: (day) => `Since ${day}`,
+  onTrackChip: "On track",
+  behindPlanChip: "Behind plan",
+  planMilestone: (month) => `Plan ${month}`,
+  targetPathMonth: (month) => `Plan ${month}`,
+  historyLink: "History",
 };
 
 export const goalScreenText = defineMessages({ de, en });

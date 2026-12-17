@@ -633,3 +633,18 @@ class GoalTracking(Schema):
     # points begin with the day adopted at 0 % (§7.13 (d) 3), so the chart has one from that day
     rows: list[GoalPathRow] = Field(default_factory=list)
     points: list[GoalPathPoint] = Field(default_factory=list)
+
+
+class GoalLiveProgress(Schema):
+    """Confirmed net-worth goal's live progress against the adopted plan's milestone: last closed
+    month-end when closed months exist, or running month against its milestone in month 1."""
+
+    as_of: date
+    milestone_month: YearMonth
+    actual_net_worth: Money
+    target_net_worth: Money
+    gap: Money
+    percent: GoalPercent | None = None
+    is_first_month: bool
+    closed_months: int = Field(ge=0)
+    tracked_from: date | None = None

@@ -13575,6 +13575,7 @@ export interface components {
             cuts_bridge?: components["schemas"]["GoalCutsBridge"] | null;
             kept_plan?: components["schemas"]["GoalKeptPlan"] | null;
             month_progress?: components["schemas"]["GoalMonthProgress"] | null;
+            live_progress?: components["schemas"]["GoalLiveProgress"] | null;
         };
         /**
          * GoalInvestment
@@ -13637,6 +13638,34 @@ export interface components {
          * @enum {string}
          */
         GoalLeftOutReason: "too_short" | "no_series" | "no_coin";
+        /**
+         * GoalLiveProgress
+         * @description Confirmed net-worth goal's live progress against the adopted plan's milestone: last closed
+         *     month-end when closed months exist, or current running month against its milestone in month 1.
+         */
+        GoalLiveProgress: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Milestone Month */
+            milestone_month: string;
+            /** Actual Net Worth */
+            actual_net_worth: string;
+            /** Target Net Worth */
+            target_net_worth: string;
+            /** Gap */
+            gap: string;
+            /** Percent */
+            percent?: string | null;
+            /** Is First Month */
+            is_first_month: boolean;
+            /** Closed Months */
+            closed_months: number;
+            /** Tracked From */
+            tracked_from?: string | null;
+        };
         /**
          * GoalMonthProgress
          * @description Live running-month progress on Haushalt › Ziel's PlanCard: monthly plan targets,

@@ -14,7 +14,7 @@ from pydantic import Field, model_validator
 
 from .budget import BudgetKept, BudgetLineChange
 from .common import Money, NonNegativeMoney, Schema
-from .goal import GoalReturn, GoalShare
+from .goal import GoalLiveProgress, GoalReturn, GoalShare
 from .health import TargetMonths, YearMonth
 from .plan import OneOff
 
@@ -366,3 +366,5 @@ class GoalDetails(Schema):
     kept_plan: GoalKeptPlan | None = None
     # Running-month live progress for Haushalt › Ziel's PlanCard
     month_progress: GoalMonthProgress | None = None
+    # Confirmed net-worth goal's live progress against the adopted plan's milestone
+    live_progress: GoalLiveProgress | None = None

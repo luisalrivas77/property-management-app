@@ -352,3 +352,74 @@ def test_the_reserve_at_an_earlier_month_end_when_the_newest_is_not_stored(world
     assert sorted(t.month_end for t in world.query(goal_tracking.run_totals)) == [jan, feb]
     got = _details(world)
     assert got.reserve_at is not None and got.reserve_at.month_end == feb
+
+
+def test_live_progress_month_1_and_reserve_none(world):
+    """Live progress is None before adopting and for reserve goals; in month 1 before
+    month-end closes it returns `is_first_month=True`, `closed_months=0`, and `tracked_from`."""
+    _goal_world(world, DOABLE)
+    assert _details(world).live_progress is None
+
+    adopted = _adopt(world)
+    answer = _answer(world)
+    tracked_1 = world.query(goal_tracking.goal_tracking, TODAY)
+    got_1 = _details(world)
+    lp_1 = got_1.live_progress
+    assert lp_1 is not None
+    assert lp_1.is_first_month is True
+    assert lp_1.closed_months == 0
+    assert lp_1.as_of == TODAY
+    assert lp_1.milestone_month == "2027-04"
+    assert lp_1.actual_net_worth == answer.value_today
+    months = adopted.levers.goal_path.months
+    april_target = next(m.net_worth for m in months if m.month == "2027-04")
+    assert lp_1.target_net_worth == april_target
+    assert lp_1.gap == lp_1.actual_net_worth - lp_1.target_net_worth
+    assert lp_1.percent == answer.percent
+    assert lp_1.tracked_from == tracked_1.tracked_from == date(2027, 5, 1)
+
+    _follow(world, None, goal=_goal("6", kind=GoalKind.RESERVE_MONTHS))
+    assert _details(world).live_progress is None
+
+
+def test_live_progress_closed_months(world):
+    """Once closed month-end snapshots exist, live progress uses the latest closed row with
+    `is_first_month=False`, `closed_months >= 1`, and `tracked_from=None`."""
+    _goal_world(world, DOABLE)
+    jan, feb = date(2027, 1, 31), date(2027, 2, 28)
+    for end in (jan, feb):
+        world.cmd(net_worth.capture_month_end, end)
+    lever = _adopt(world).levers.goal_path
+    current = world.query(household_scenarios.default_scenario)
+    stored = {t.month_end: t.total for t in world.query(goal_tracking.run_totals)}
+    walk = [
+        GoalPathMonth(month="2027-01", net_worth=stored[jan] + 100),
+        GoalPathMonth(month="2027-02", net_worth=stored[feb] - 250),
+        *lever.months,
+    ]
+    early = lever.model_copy(update={"adopted_on": date(2027, 1, 2), "months": walk})
+    choice = current.levers.goal_choice.model_copy(
+        update={"investment_chosen_on": date(2027, 1, 2)}
+    )
+    world.cmd(
+        household_scenarios.create_scenario,
+        HouseholdScenarioCreate(
+            name="Basis",
+            is_default=True,
+            supersedes_id=current.id,
+            levers=current.levers.model_copy(update={"goal_path": early, "goal_choice": choice}),
+        ),
+        adopt=True,
+    )
+    got_2 = _details(world)
+    lp_2 = got_2.live_progress
+    assert lp_2 is not None
+    assert lp_2.is_first_month is False
+    assert lp_2.closed_months == 2
+    assert lp_2.as_of == feb
+    assert lp_2.milestone_month == "2027-02"
+    assert lp_2.actual_net_worth == stored[feb]
+    assert lp_2.target_net_worth == stored[feb] - Decimal("250.00")
+    assert lp_2.gap == lp_2.actual_net_worth - lp_2.target_net_worth == Decimal("250.00")
+    assert lp_2.percent is not None
+    assert lp_2.tracked_from is None
