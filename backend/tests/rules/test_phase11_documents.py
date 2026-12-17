@@ -411,3 +411,85 @@ def test_live_document_on_one_line_keeps_sibling_payments_in_group():
         (by_key[group_key].value or {})["gross"],
         decide(by_key[group_key], CATALOGUE, facts).state,
     ) == (Decimal("60.00"), [ident("tx2")], [], "60.00", "needs_input")
+
+
+def test_different_kind_document_on_grouped_company_keeps_its_own_kind_and_trims_group():
+    """A training invoice paid by one transaction in a grouped work_equipment company stays
+    a `training` candidate and trims only that payment out of the `work_equipment` group
+    (keeping sibling work_equipment payments intact without double-counting). A same-kind
+    work_equipment invoice still attaches as evidence to the company group."""
+    from hausbuch.schemas.allocation import AllocationCategory as C
+    from hausbuch.schemas.deductions import FinderLine
+    from hausbuch.schemas.enums import AccountPurpose
+
+    training_doc = FinderDocument(
+        document_id=ident("doc-tr"),
+        subtype=DocumentSubtype.WORK_EXPENSE_INVOICE,
+        title="Fortbildung Python Kurs",
+        document_date=date(2026, 2, 8),
+        received_on=date(2026, 2, 8),
+        fields={
+            "amount": "300.00",
+            "vendor": "CloudAcademy GmbH",
+            "item_description": "Online Seminar Fortbildung",
+            "invoice_date": "2026-02-08",
+        },
+    )
+    sub_doc = FinderDocument(
+        document_id=ident("doc-sub"),
+        subtype=DocumentSubtype.WORK_EXPENSE_INVOICE,
+        title="CloudAcademy Abo",
+        document_date=date(2026, 1, 9),
+        received_on=date(2026, 1, 9),
+        fields={
+            "amount": "40.00",
+            "vendor": "CloudAcademy GmbH",
+            "item_description": "Software Abo Januar",
+            "invoice_date": "2026-01-09",
+        },
+    )
+    tx_sub = FinderLine(
+        allocation_id=ident("a-ca-1"),
+        transaction_id=ident("tx-ca-1"),
+        account_purpose=AccountPurpose.PRIVATE,
+        owner_ids=[ident("A")],
+        booking_date=date(2026, 1, 10),
+        amount=Decimal("-40.00"),
+        category=C.HH_SOFTWARE,
+        payee="CloudAcademy GmbH",
+        document_id=ident("doc-sub"),
+    )
+    tx_course = FinderLine(
+        allocation_id=ident("a-ca-2"),
+        transaction_id=ident("tx-ca-2"),
+        account_purpose=AccountPurpose.PRIVATE,
+        owner_ids=[ident("A")],
+        booking_date=date(2026, 2, 10),
+        amount=Decimal("-300.00"),
+        category=C.HH_SOFTWARE,
+        payee="CloudAcademy GmbH",
+        document_id=ident("doc-tr"),
+    )
+    lines = [tx_sub, tx_course]
+    out = join_documents(
+        TAX_YEAR,
+        CATALOGUE,
+        find(TAX_YEAR, CATALOGUE, lines),
+        [sub_doc, training_doc],
+        [tx_sub, tx_course],
+        lines,
+        frozenset(),
+        first_year=min(registry.deduction_years()),
+    )
+    by_kind = {f.deduction_key: f for f in out}
+    assert set(by_kind) == {"work_equipment", "training"}
+    assert (
+        by_kind["training"].paid,
+        by_kind["training"].transaction_ids,
+        by_kind["training"].document_ids,
+    ) == (Decimal("300.00"), [ident("tx-ca-2")], [ident("doc-tr")])
+    assert (
+        by_kind["work_equipment"].paid,
+        by_kind["work_equipment"].transaction_ids,
+        by_kind["work_equipment"].document_ids,
+    ) == (Decimal("40.00"), [ident("tx-ca-1")], [ident("doc-sub")])

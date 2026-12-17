@@ -691,6 +691,68 @@ def join_documents(
     return [f for i, f in enumerate(found) if i not in dropped] + extra
 
 
+def _trim_group_hits(
+    found: list[Found],
+    hits: Sequence[int],
+    paid_allocs: set[UUID],
+    paid_txs: set[UUID],
+    year_lines: Sequence[FinderLine],
+    catalogue: DeductionCatalogue,
+) -> set[int]:
+    """Remove `paid_allocs`/`paid_txs` from any grouped candidate in `hits` (keeping its
+    remaining sibling payments intact) and return the indices of candidates fully absorbed."""
+    by_alloc = {x.allocation_id: x for x in year_lines}
+    absorbed: set[int] = set()
+    for i in hits:
+        if found[i].group_key is None or not year_lines:
+            absorbed.add(i)
+            continue
+        rem_lines = sorted(
+            (
+                by_alloc[aid]
+                for aid in found[i].allocation_ids
+                if aid in by_alloc
+                and aid not in paid_allocs
+                and by_alloc[aid].transaction_id not in paid_txs
+            ),
+            key=lambda x: (x.booking_date, str(x.allocation_id)),
+        )
+        rem_debits = [x for x in rem_lines if x.amount < 0]
+        rem_paid = -sum((x.amount for x in rem_lines), ZERO)
+        if not rem_lines or rem_paid <= 0 or not rem_debits:
+            absorbed.add(i)
+            continue
+        kind = catalogue.kind(found[i].deduction_key)
+        first_rem = rem_debits[0]
+        props = sorted({x.property_id for x in rem_lines if x.property_id}, key=str)
+        prop_id = props[0] if len(props) == 1 else (found[i].property_id if not props else None)
+        value = None
+        if kind.target.action is None:
+            prev_value = dict(found[i].value or {})
+            new_value = prev_value | prefill(kind, rem_debits, found[i].key, rem_paid)
+            if found[i].deduction_key == "other_insurance" and prev_value.get("items"):
+                prev_item = dict(prev_value["items"][0])
+                new_item = dict((new_value.get("items") or [{}])[0])
+                new_value["items"] = [prev_item | new_item]
+            value = new_value
+        found[i] = found[i].model_copy(
+            update={
+                "allocation_ids": [x.allocation_id for x in rem_lines],
+                "transaction_ids": [x.transaction_id for x in rem_lines],
+                "owner_id": _only_owner(rem_lines) if kind.scope == "owner" else None,
+                "property_id": prop_id,
+                "payee": first_rem.payee,
+                "paid": cents(rem_paid),
+                "first_date": first_rem.booking_date,
+                "value": value,
+                "document_ids": sorted(
+                    {x.document_id for x in rem_lines if x.document_id}, key=str
+                ),
+            }
+        )
+    return absorbed
+
+
 def _join_paid(
     tax_year: int,
     catalogue: DeductionCatalogue,
@@ -710,61 +772,11 @@ def _join_paid(
     first = paid_by[0]
     if d.key not in live and any(_owned_elsewhere(x, catalogue) for x in paid_by):
         return None  # D293, D401, D161 or the Anlage V own that payment
+    ids = [x.allocation_id for x in paid_by]
+    txs = [x.transaction_id for x in paid_by]
     if d.key in live:
         # Item 3: the decision on the document stands; the line is its source now.
-        ids = [x.allocation_id for x in paid_by]
-        txs = [x.transaction_id for x in paid_by]
-        paid_allocs = set(ids)
-        paid_txs = set(txs)
-        by_alloc = {x.allocation_id: x for x in year_lines}
-        absorbed: set[int] = set()
-        for i in hits:
-            if found[i].group_key is None or not year_lines:
-                absorbed.add(i)
-                continue
-            rem_lines = sorted(
-                (
-                    by_alloc[aid]
-                    for aid in found[i].allocation_ids
-                    if aid in by_alloc
-                    and aid not in paid_allocs
-                    and by_alloc[aid].transaction_id not in paid_txs
-                ),
-                key=lambda x: (x.booking_date, str(x.allocation_id)),
-            )
-            rem_debits = [x for x in rem_lines if x.amount < 0]
-            rem_paid = -sum((x.amount for x in rem_lines), ZERO)
-            if not rem_lines or rem_paid <= 0 or not rem_debits:
-                absorbed.add(i)
-                continue
-            kind = catalogue.kind(found[i].deduction_key)
-            first_rem = rem_debits[0]
-            props = sorted({x.property_id for x in rem_lines if x.property_id}, key=str)
-            prop_id = props[0] if len(props) == 1 else (found[i].property_id if not props else None)
-            value = None
-            if kind.target.action is None:
-                prev_value = dict(found[i].value or {})
-                new_value = prev_value | prefill(kind, rem_debits, found[i].key, rem_paid)
-                if found[i].deduction_key == "other_insurance" and prev_value.get("items"):
-                    prev_item = dict(prev_value["items"][0])
-                    new_item = dict((new_value.get("items") or [{}])[0])
-                    new_value["items"] = [prev_item | new_item]
-                value = new_value
-            found[i] = found[i].model_copy(
-                update={
-                    "allocation_ids": [x.allocation_id for x in rem_lines],
-                    "transaction_ids": [x.transaction_id for x in rem_lines],
-                    "owner_id": _only_owner(rem_lines) if kind.scope == "owner" else None,
-                    "property_id": prop_id,
-                    "payee": first_rem.payee,
-                    "paid": cents(rem_paid),
-                    "first_date": first_rem.booking_date,
-                    "value": value,
-                    "document_ids": sorted(
-                        {x.document_id for x in rem_lines if x.document_id}, key=str
-                    ),
-                }
-            )
+        absorbed = _trim_group_hits(found, hits, set(ids), set(txs), year_lines, catalogue)
         return d.model_copy(
             update={
                 "tax_year": tax_year,
@@ -775,8 +787,10 @@ def _join_paid(
             }
         ), absorbed
     for i in hits:
-        if found[i].group_key is not None:
-            # A summed candidate (an insurer's year): the document is its evidence.
+        if found[i].group_key is not None and found[i].deduction_key == d.deduction_key:
+            # A summed candidate of the same kind (e.g. an insurer's year or software company):
+            # the document is its evidence. A different-kind document (e.g. a training invoice
+            # paid by one line in a work_equipment company group) keeps its own kind below.
             found[i] = _with_document(found[i], d)
             return None, set()
     line = found[hits[0]] if hits else None
@@ -794,12 +808,15 @@ def _join_paid(
     key = candidate_key(tax_year, d.deduction_key, f"tx:{first.transaction_id}")
     if d.deduction_key == "other_insurance" and value.get("items"):
         value["items"] = [dict(value["items"][0], candidate_id=str(key))]
-    ids = [x.allocation_id for x in paid_by]
-    txs = [x.transaction_id for x in paid_by]
-    documents = list(line.document_ids) if line is not None else []
+    documents = (
+        list(line.document_ids)
+        if line is not None and line.group_key is None
+        else sorted({x.document_id for x in paid_by if x.document_id}, key=str)
+    )
     for doc_id in d.document_ids:
         if doc_id not in documents:
             documents.append(doc_id)
+    absorbed = _trim_group_hits(found, hits, set(ids), set(txs), year_lines, catalogue)
     return (
         Found(
             key=key,
@@ -820,7 +837,7 @@ def _join_paid(
             value=value,
             document_ids=documents,
         ),
-        set(hits),
+        absorbed,
     )
 
 

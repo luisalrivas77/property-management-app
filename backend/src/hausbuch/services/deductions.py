@@ -1502,6 +1502,34 @@ def create_manual_candidate(ctx: CommandContext, body: ManualCandidateBody) -> C
         ),
         None,
     )
+
+    def _reopen_and_return(candidate_to_reopen: UUID) -> CandidateCard:
+        reopen_candidate(ctx, candidate_to_reopen)
+        refreshed = read_year(ctx.conn, tax_year)
+        found_after = refreshed.by_key.get(candidate_to_reopen) or next(
+            (
+                f
+                for f in refreshed.found
+                if f.transaction_id == body.transaction_id
+                or body.transaction_id in f.transaction_ids
+            ),
+            None,
+        )
+        if found_after is None:
+            raise _stale("this payment is already offset by a refund for the same company")
+        reopened = refreshed.card(found_after.key)
+        if reopened is None:
+            raise _stale("this payment cannot be reopened right now")
+        if reopened.state == "dismissed":
+            raise _stale(
+                "this payment belongs to a dismissed group; reopen it under Deductible costs"
+            )
+        if reopened.state == "linked":
+            raise _stale("this payee already has a linked deduction candidate")
+        return reopened.model_copy(
+            update={"sources": _sources(found_after, {x.allocation_id: x for x in refreshed.lines})}
+        )
+
     if body.transaction_id in year.facts.decided_lines():
         stored_tx = year.facts.line_row(body.transaction_id)
         if (
@@ -1511,18 +1539,7 @@ def create_manual_candidate(ctx: CommandContext, body: ManualCandidateBody) -> C
             and existing_found.group_key is None
             and existing_found.key == stored_tx.candidate_key
         ):
-            reopen_candidate(ctx, existing_found.key)
-            year = read_year(ctx.conn, tax_year)
-            reopened = year.card(existing_found.key)
-            assert reopened is not None
-            return reopened.model_copy(
-                update={
-                    "sources": _sources(
-                        year.by_key[existing_found.key],
-                        {x.allocation_id: x for x in year.lines},
-                    )
-                }
-            )
+            return _reopen_and_return(existing_found.key)
         state_label = stored_tx.status if stored_tx is not None else "decided"
         raise _stale(f"this payment already has a {state_label} deduction candidate")
     if body.transaction_id in year.facts.group_decided:
@@ -1541,17 +1558,7 @@ def create_manual_candidate(ctx: CommandContext, body: ManualCandidateBody) -> C
                 raise _stale(
                     "this payment belongs to a dismissed group; reopen it under Deductible costs"
                 )
-            reopen_candidate(ctx, card.key)
-            year = read_year(ctx.conn, tax_year)
-            reopened = year.card(card.key)
-            assert reopened is not None
-            return reopened.model_copy(
-                update={
-                    "sources": _sources(
-                        year.by_key[card.key], {x.allocation_id: x for x in year.lines}
-                    )
-                }
-            )
+            return _reopen_and_return(card.key)
         raise _stale(f"this payment already has a {card.state} deduction candidate")
     allocs = [
         x
