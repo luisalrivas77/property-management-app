@@ -60,12 +60,12 @@ from hausbuch.schemas.plan import GoalKind, HouseholdLevers, PlanClass, SurplusK
 from .fixed_budget import BudgetReads, bridges, reads_and_view
 from .goal import GoalReads, goal_inputs, goal_of, with_path
 from .goal_tracking import goal_tracking
-from .health import _window, key_figures, levers_one_off_codes
+from .health import _window, key_figures, levers_one_off_codes, unlinked_investment_transfers
 from .household import month_bounds
 from .household_events import _above as _events_above
 from .plan import LINK_MARGIN, _balances, _scenario, plan_lines
 from .plan_inputs import PlanInputs
-from .transfers import list_links
+from .transfers import _current_links, list_links
 
 ZERO = Decimal("0.00")
 RATE_PLACES = Decimal("0.001")
@@ -150,19 +150,24 @@ def _month_progress(
         else:
             total_target = path.monthly
 
-    live_reserve = built.plan.reserve or built.parts.reserve
-    reserve_accounts = live_reserve.accounts
-    reserve_depots = {
-        a.account_id for a in reserve_accounts if a.kind is AccountKind.DEPOT and a.counted
-    }
-    reserve_savings = {
-        a.account_id for a in reserve_accounts if a.kind is AccountKind.BANK_SAVINGS and a.counted
-    }
-
     acc = account_table.c
     acct_info = {
         row.id: (AccountKind(row.kind), AccountPurpose(row.purpose))
         for row in conn.execute(select(acc.id, acc.kind, acc.purpose))
+    }
+
+    live_reserve = built.plan.reserve or built.parts.reserve
+    reserve_accounts = live_reserve.accounts
+    reserve_depots = {
+        a.account_id for a in reserve_accounts if a.kind is AccountKind.DEPOT and a.counted
+    } | {
+        aid
+        for aid in levers.reserve_accounts.added
+        if aid not in levers.reserve_accounts.removed
+        and acct_info.get(aid, (None, None))[0] is AccountKind.DEPOT
+    }
+    reserve_savings = {
+        a.account_id for a in reserve_accounts if a.kind is AccountKind.BANK_SAVINGS and a.counted
     }
 
     lines = list(plan_lines(conn, [month]))
@@ -203,6 +208,34 @@ def _month_progress(
             lines.append(
                 S.PlanLine(out_leg.booked_on, out_leg.amount, in_leg.account_id, into_kind)
             )
+
+    linked_out_ids = {
+        r.out_transaction_id for r in _current_links(conn) if r.out_transaction_id is not None
+    }
+    unlinked_sources = {
+        aid
+        for aid, (kind, purpose) in acct_info.items()
+        if purpose is AccountPurpose.PRIVATE
+        and kind in (AccountKind.BANK_CURRENT, AccountKind.BANK_SAVINGS)
+    }
+    for (
+        _tx_id,
+        src_id,
+        booked_on,
+        signed_amount,
+        target_id,
+        target_kind,
+        _target_label,
+    ) in unlinked_investment_transfers(conn, start, end, unlinked_sources, linked_out_ids):
+        if target_id in reserve_depots or target_kind not in X.PURCHASE_KINDS:
+            continue
+        if src_id in reserve_savings:
+            if X.PURCHASE_KINDS[target_kind] is PlanClass.DEPOT:
+                direct_depot += -signed_amount
+            else:
+                direct_crypto += -signed_amount
+        elif acct_info[src_id][0] is AccountKind.BANK_CURRENT:
+            lines.append(S.PlanLine(booked_on, signed_amount, target_id, target_kind))
 
     buys = X.bought(lines, [month], reserve_depots)
 

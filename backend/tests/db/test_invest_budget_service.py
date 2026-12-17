@@ -3,7 +3,7 @@ live Goal Plan progress (`services.goal_details.goal_details`)."""
 
 import hashlib
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -17,6 +17,8 @@ from sqlalchemy import insert, select, update
 from hausbuch.db.session import workspace_transaction
 from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import account_extra_iban as extra_iban_table
+from hausbuch.db.tables import carried_counterparty as carry_table
+from hausbuch.db.tables import household_scenario as scenario_table
 from hausbuch.db.tables import statement_import as import_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.db.tables import transfer_link as transfer_link_table
@@ -491,3 +493,180 @@ def test_withdrawn_matcher_link_and_split_settlement(world: World) -> None:
     assert ib.card_settlements[0].payment_amount == Decimal("850.00")
     assert ib.card_settlements[0].added_spending == Decimal("800.00")
     assert ib.card_settlements[0].already_in_spending is False
+
+
+def test_unlinked_carried_iban_depot_transfers_counted_and_reserve_depot_excluded(
+    world: World,
+) -> None:
+    """Running-month unlinked `internal_transfer_out` debits whose own or carried IBAN
+    (`carried_counterparty`) uniquely names a non-reserve depot count immediately before the
+    depot's month-end PDF arrives, while a reserve depot (`reserve_accounts.added`) is excluded,
+    and linking later does not double-count."""
+    checking, c_imp, _savings, _s_imp, _depot, _d_imp, _wallet = _setup_closed_march_and_april(
+        world
+    )
+    depot_a = _account(world, "Quirion Globales Portfolio", AccountKind.DEPOT)
+    depot_b = _account(world, "Quirion Megatrends Portfolio", AccountKind.DEPOT)
+    depot_res = _account(world, "Quirion Cash Invest Portfolio", AccountKind.DEPOT)
+
+    # Valid mod-97 IBANs for each depot
+    iban_a = "DE24370400440532013006"
+    iban_b = "DE94370400440532013007"
+    iban_res = "DE67370400440532013008"
+    with workspace_transaction(world.engine, world.ws) as conn:
+        for aid, raw in ((depot_a, iban_a), (depot_b, iban_b), (depot_res, iban_res)):
+            prot = iban.protect_iban(raw, TEST_IBAN_KEY)
+            conn.execute(
+                account_table.update()
+                .where(account_table.c.id == aid)
+                .values(iban_masked=prot.masked, iban_hmac=prot.hmac)
+            )
+        # Mark Quirion Cash Invest Portfolio as a reserve depot
+        conn.execute(
+            insert(scenario_table).values(
+                id=uuid.uuid4(),
+                workspace_id=world.ws,
+                name="Default",
+                is_default=True,
+                levers={"reserve_accounts": {"added": [str(depot_res)], "removed": []}},
+                created_at=NOW,
+            )
+        )
+
+    # Three unlinked April debits on checking with NO own counterparty_iban (like DKB PDF),
+    # each carrying its target depot's IBAN in `carried_counterparty`
+    tx_a = _tx(world, checking, c_imp, date(2027, 4, 3), "-600.00", name="Quirion A")
+    tx_b = _tx(world, checking, c_imp, date(2027, 4, 3), "-600.00", name="Quirion B")
+    tx_res = _tx(world, checking, c_imp, date(2027, 4, 3), "-7750.00", name="Quirion Reserve")
+    for tx_id in (tx_a, tx_b, tx_res):
+        _book(world, tx_id, "-600.00" if tx_id != tx_res else "-7750.00", C.INTERNAL_TRANSFER_OUT)
+
+    with workspace_transaction(world.engine, world.ws) as conn:
+        for tx_id, raw in ((tx_a, iban_a), (tx_b, iban_b), (tx_res, iban_res)):
+            prot = iban.protect_iban(raw, TEST_IBAN_KEY)
+            conn.execute(
+                insert(carry_table).values(
+                    id=uuid.uuid4(),
+                    workspace_id=world.ws,
+                    transaction_id=tx_id,
+                    source_import_id=c_imp,
+                    iban_hmac=prot.hmac,
+                    iban_masked=prot.masked,
+                    created_at=NOW,
+                )
+            )
+
+    views = world.query(health.health_months, "2027-04", "2027-04", TODAY)
+    ib = views[0].invest_budget
+    assert ib is not None
+    assert ib.invested_depot == Decimal("1200.00")
+    assert ib.invested_total == Decimal("1200.00")
+    assert sorted(m.label for m in ib.invested_items) == [
+        "Quirion Globales Portfolio",
+        "Quirion Megatrends Portfolio",
+    ]
+
+    # Once depot_a's statement arrives and links tx_a, it must still be counted once (1200.00)
+    da_imp = _imp(world, depot_a, date(2027, 4, 1), date(2027, 4, 5))
+    in_a = _tx(world, depot_a, da_imp, date(2027, 4, 3), "600.00", name="Einzahlung")
+    _book(world, in_a, "600.00", C.INTERNAL_TRANSFER_IN)
+    with workspace_transaction(world.engine, world.ws) as conn:
+        conn.execute(
+            insert(transfer_link_table).values(
+                id=uuid.uuid4(),
+                workspace_id=world.ws,
+                kind="depot_cash",
+                out_transaction_id=tx_a,
+                in_transaction_id=in_a,
+                matched_by="matcher",
+                created_at=NOW,
+            )
+        )
+    views_linked = world.query(health.health_months, "2027-04", "2027-04", TODAY)
+    ib_linked = views_linked[0].invest_budget
+    assert ib_linked is not None
+    assert ib_linked.invested_depot == Decimal("1200.00")
+    assert ib_linked.invested_total == Decimal("1200.00")
+
+
+def test_goal_details_counts_unlinked_carried_iban_depot_transfer(world: World) -> None:
+    _goal_world(world, DOABLE)
+    got_before = world.query(goal_details.goal_details, GOAL_TODAY)
+    assert got_before.month_progress is not None
+    before_depot = got_before.month_progress.depot_invested
+
+    depot = _account(world, "Quirion Globales Portfolio", AccountKind.DEPOT)
+    depot_res = _account(world, "Quirion Cash Invest", AccountKind.DEPOT)
+    iban_d = "DE24370400440532013006"
+    iban_res = "DE89370400440532013000"
+    with workspace_transaction(world.engine, world.ws) as conn:
+        for aid, raw in ((depot, iban_d), (depot_res, iban_res)):
+            prot = iban.protect_iban(raw, TEST_IBAN_KEY)
+            conn.execute(
+                account_table.update()
+                .where(account_table.c.id == aid)
+                .values(iban_masked=prot.masked, iban_hmac=prot.hmac)
+            )
+        superseded = select(scenario_table.c.supersedes_id).where(
+            scenario_table.c.supersedes_id.is_not(None)
+        )
+        scen = (
+            conn.execute(
+                select(scenario_table).where(
+                    scenario_table.c.is_default.is_(True),
+                    scenario_table.c.withdrawn.is_(False),
+                    scenario_table.c.id.not_in(superseded),
+                )
+            )
+            .mappings()
+            .one()
+        )
+        levers = dict(scen["levers"])
+        levers["reserve_accounts"] = {"added": [str(depot_res)], "removed": []}
+        conn.execute(
+            insert(scenario_table).values(
+                id=uuid.uuid4(),
+                workspace_id=world.ws,
+                name=scen["name"],
+                is_default=True,
+                levers=levers,
+                supersedes_id=scen["id"],
+                created_at=scen["created_at"] + timedelta(seconds=1),
+            )
+        )
+        priv = conn.execute(
+            select(account_table.c.id).where(
+                account_table.c.kind == AccountKind.BANK_CURRENT.value,
+                account_table.c.purpose == AccountPurpose.PRIVATE.value,
+            )
+        ).scalar_one()
+        priv_imp = conn.execute(
+            select(import_table.c.id).where(import_table.c.account_id == priv)
+        ).scalar_one()
+        conn.execute(
+            update(import_table)
+            .where(import_table.c.id == priv_imp)
+            .values(last_booking_on=date(2027, 4, 10))
+        )
+    tx_d = _tx(world, priv, priv_imp, date(2027, 4, 4), "-600.00", name="Quirion")
+    tx_res = _tx(world, priv, priv_imp, date(2027, 4, 4), "-7750.00", name="Quirion Cash")
+    _book(world, tx_d, "-600.00", C.INTERNAL_TRANSFER_OUT)
+    _book(world, tx_res, "-7750.00", C.INTERNAL_TRANSFER_OUT)
+    with workspace_transaction(world.engine, world.ws) as conn:
+        for tx_id, raw in ((tx_d, iban_d), (tx_res, iban_res)):
+            prot = iban.protect_iban(raw, TEST_IBAN_KEY)
+            conn.execute(
+                insert(carry_table).values(
+                    id=uuid.uuid4(),
+                    workspace_id=world.ws,
+                    transaction_id=tx_id,
+                    source_import_id=priv_imp,
+                    iban_hmac=prot.hmac,
+                    iban_masked=prot.masked,
+                    created_at=NOW,
+                )
+            )
+
+    got_after = world.query(goal_details.goal_details, GOAL_TODAY)
+    assert got_after.month_progress is not None
+    assert got_after.month_progress.depot_invested == before_depot + Decimal("600.00")

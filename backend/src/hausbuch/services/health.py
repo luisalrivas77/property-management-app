@@ -1396,6 +1396,87 @@ def _match_card_settlements(
     return candidates, card_spending_in_basis, open_transfers_are_settled_cards_only
 
 
+def unlinked_investment_transfers(
+    conn: Connection,
+    start: date,
+    end: date,
+    source_account_ids: Iterable[UUID],
+    linked_out_ids: set[UUID],
+) -> list[tuple[UUID, UUID, date, Decimal, UUID, AccountKind, str]]:
+    """Unlinked confirmed `internal_transfer_out` debits in `[start, end]` on `source_account_ids`
+    whose own or carried counterparty IBAN (`services.carried_iban.iban_hmac`, D292/D437) uniquely
+    identifies an own account (via `account.iban_hmac` or active `account_extra_iban`).
+
+    Lets running-month investment tracking (`InvestBudget` and `GoalMonthProgress`) count depot
+    and exchange transfers as soon as the bank debit books, before the depot's month-end PDF
+    statement arrives and creates a `transfer_link`. Ambiguous shared IBANs (matching >1 own
+    account), self-transfers, duplicates, and already-linked legs (`linked_out_ids`) are skipped."""
+    sources = sorted(set(source_account_ids))
+    if not sources:
+        return []
+    acc, a, t = account_table.c, allocation_table.c, transaction_table.c
+    own_accounts = {
+        r.id: (AccountKind(r.kind), r.label, r.iban_hmac)
+        for r in conn.execute(select(acc.id, acc.kind, acc.label, acc.iban_hmac))
+    }
+    iban_to_accounts: dict[bytes, set[UUID]] = defaultdict(set)
+    for aid, (_kind, _label, hmac_val) in own_accounts.items():
+        if hmac_val is not None:
+            iban_to_accounts[bytes(hmac_val)].add(aid)
+    for extra in extra_ibans(conn):
+        if extra.iban_hmac is not None and extra.account_id in own_accounts:
+            iban_to_accounts[bytes(extra.iban_hmac)].add(extra.account_id)
+    if not iban_to_accounts:
+        return []
+
+    cp_hmac = carried.iban_hmac(transaction_table)
+    q = (
+        select(
+            t.id,
+            t.account_id,
+            t.booking_date,
+            cp_hmac.label("cp_hmac"),
+            a.amount,
+        )
+        .join(transaction_table, t.id == a.transaction_id)
+        .where(
+            t.account_id.in_(sources),
+            t.excluded_as_duplicate_of.is_(None),
+            t.booking_date >= start,
+            t.booking_date <= end,
+            a.status == AllocationStatus.CONFIRMED.value,
+            a.category == C.INTERNAL_TRANSFER_OUT.value,
+            a.amount < 0,
+            cp_hmac.is_not(None),
+        )
+        .order_by(t.booking_date, t.id, a.id)
+    )
+    if linked_out_ids:
+        q = q.where(t.id.not_in(sorted(linked_out_ids)))
+
+    grouped: dict[UUID, tuple[UUID, date, bytes, Decimal]] = {}
+    for r in conn.execute(q):
+        if r.cp_hmac is None:
+            continue
+        prev = grouped.get(r.id)
+        if prev is None:
+            grouped[r.id] = (r.account_id, r.booking_date, bytes(r.cp_hmac), r.amount)
+        else:
+            grouped[r.id] = (prev[0], prev[1], prev[2], prev[3] + r.amount)
+
+    out: list[tuple[UUID, UUID, date, Decimal, UUID, AccountKind, str]] = []
+    for tx_id, (src_id, booked_on, hmac_bytes, signed_amount) in grouped.items():
+        if signed_amount >= 0:
+            continue
+        targets = iban_to_accounts.get(hmac_bytes, set()) - {src_id}
+        if len(targets) != 1:
+            continue
+        target_id = next(iter(targets))
+        target_kind, target_label, _ = own_accounts[target_id]
+        out.append((tx_id, src_id, booked_on, signed_amount, target_id, target_kind, target_label))
+    return out
+
+
 def _invest_budget_for_running_month(
     conn: Connection,
     basis_month: str,
@@ -1460,6 +1541,32 @@ def _invest_budget_for_running_month(
         linked_out_ids = {
             r.out_transaction_id for r in _current_links(conn) if r.out_transaction_id is not None
         }
+        current_private_ids = {
+            aid
+            for aid in private_ids
+            if AccountKind(accounts[aid].kind) is AccountKind.BANK_CURRENT
+        }
+        for (
+            _tx_id,
+            _src_id,
+            booked_on,
+            signed_amount,
+            target_id,
+            target_kind,
+            target_label,
+        ) in unlinked_investment_transfers(
+            conn, curr_start, curr_end, current_private_ids, linked_out_ids
+        ):
+            current_moves.append(
+                InvestmentLine(
+                    booked_on=booked_on,
+                    amount=signed_amount,
+                    label=target_label,
+                    account_id=target_id,
+                    account_kind=target_kind,
+                )
+            )
+
         booking_codes = [c.value for c in _INVESTMENT_BOOKING_CODES]
         unlinked_q = (
             select(t.booking_date, a.amount, a.category, t.counterparty_name)
