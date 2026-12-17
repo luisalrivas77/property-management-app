@@ -3,7 +3,7 @@ live Goal Plan progress (`services.goal_details.goal_details`)."""
 
 import hashlib
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -596,13 +596,43 @@ def test_goal_details_counts_unlinked_carried_iban_depot_transfer(world: World) 
     before_depot = got_before.month_progress.depot_invested
 
     depot = _account(world, "Quirion Globales Portfolio", AccountKind.DEPOT)
+    depot_res = _account(world, "Quirion Cash Invest", AccountKind.DEPOT)
     iban_d = "DE24370400440532013006"
+    iban_res = "DE89370400440532013000"
     with workspace_transaction(world.engine, world.ws) as conn:
-        prot = iban.protect_iban(iban_d, TEST_IBAN_KEY)
+        for aid, raw in ((depot, iban_d), (depot_res, iban_res)):
+            prot = iban.protect_iban(raw, TEST_IBAN_KEY)
+            conn.execute(
+                account_table.update()
+                .where(account_table.c.id == aid)
+                .values(iban_masked=prot.masked, iban_hmac=prot.hmac)
+            )
+        superseded = select(scenario_table.c.supersedes_id).where(
+            scenario_table.c.supersedes_id.is_not(None)
+        )
+        scen = (
+            conn.execute(
+                select(scenario_table).where(
+                    scenario_table.c.is_default.is_(True),
+                    scenario_table.c.withdrawn.is_(False),
+                    scenario_table.c.id.not_in(superseded),
+                )
+            )
+            .mappings()
+            .one()
+        )
+        levers = dict(scen["levers"])
+        levers["reserve_accounts"] = {"added": [str(depot_res)], "removed": []}
         conn.execute(
-            account_table.update()
-            .where(account_table.c.id == depot)
-            .values(iban_masked=prot.masked, iban_hmac=prot.hmac)
+            insert(scenario_table).values(
+                id=uuid.uuid4(),
+                workspace_id=world.ws,
+                name=scen["name"],
+                is_default=True,
+                levers=levers,
+                supersedes_id=scen["id"],
+                created_at=scen["created_at"] + timedelta(seconds=1),
+            )
         )
         priv = conn.execute(
             select(account_table.c.id).where(
@@ -619,20 +649,23 @@ def test_goal_details_counts_unlinked_carried_iban_depot_transfer(world: World) 
             .values(last_booking_on=date(2027, 4, 10))
         )
     tx_d = _tx(world, priv, priv_imp, date(2027, 4, 4), "-600.00", name="Quirion")
+    tx_res = _tx(world, priv, priv_imp, date(2027, 4, 4), "-7750.00", name="Quirion Cash")
     _book(world, tx_d, "-600.00", C.INTERNAL_TRANSFER_OUT)
+    _book(world, tx_res, "-7750.00", C.INTERNAL_TRANSFER_OUT)
     with workspace_transaction(world.engine, world.ws) as conn:
-        prot = iban.protect_iban(iban_d, TEST_IBAN_KEY)
-        conn.execute(
-            insert(carry_table).values(
-                id=uuid.uuid4(),
-                workspace_id=world.ws,
-                transaction_id=tx_d,
-                source_import_id=priv_imp,
-                iban_hmac=prot.hmac,
-                iban_masked=prot.masked,
-                created_at=NOW,
+        for tx_id, raw in ((tx_d, iban_d), (tx_res, iban_res)):
+            prot = iban.protect_iban(raw, TEST_IBAN_KEY)
+            conn.execute(
+                insert(carry_table).values(
+                    id=uuid.uuid4(),
+                    workspace_id=world.ws,
+                    transaction_id=tx_id,
+                    source_import_id=priv_imp,
+                    iban_hmac=prot.hmac,
+                    iban_masked=prot.masked,
+                    created_at=NOW,
+                )
             )
-        )
 
     got_after = world.query(goal_details.goal_details, GOAL_TODAY)
     assert got_after.month_progress is not None

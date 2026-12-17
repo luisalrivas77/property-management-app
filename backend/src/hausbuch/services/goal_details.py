@@ -150,19 +150,24 @@ def _month_progress(
         else:
             total_target = path.monthly
 
-    live_reserve = built.plan.reserve or built.parts.reserve
-    reserve_accounts = live_reserve.accounts
-    reserve_depots = {
-        a.account_id for a in reserve_accounts if a.kind is AccountKind.DEPOT and a.counted
-    }
-    reserve_savings = {
-        a.account_id for a in reserve_accounts if a.kind is AccountKind.BANK_SAVINGS and a.counted
-    }
-
     acc = account_table.c
     acct_info = {
         row.id: (AccountKind(row.kind), AccountPurpose(row.purpose))
         for row in conn.execute(select(acc.id, acc.kind, acc.purpose))
+    }
+
+    live_reserve = built.plan.reserve or built.parts.reserve
+    reserve_accounts = live_reserve.accounts
+    reserve_depots = {
+        a.account_id for a in reserve_accounts if a.kind is AccountKind.DEPOT and a.counted
+    } | {
+        aid
+        for aid in levers.reserve_accounts.added
+        if aid not in levers.reserve_accounts.removed
+        and acct_info.get(aid, (None, None))[0] is AccountKind.DEPOT
+    }
+    reserve_savings = {
+        a.account_id for a in reserve_accounts if a.kind is AccountKind.BANK_SAVINGS and a.counted
     }
 
     lines = list(plan_lines(conn, [month]))
