@@ -35165,7 +35165,7 @@
           "closed_months"
         ],
         "title": "GoalLiveProgress",
-        "description": "Confirmed net-worth goal's live progress against the adopted plan's milestone: last closed\nmonth-end when closed months exist, or current running month against its milestone in month 1."
+        "description": "Confirmed net-worth goal's live progress against the adopted plan's milestone: last closed\nmonth-end when closed months exist, or running month against its milestone in month 1."
       },
       "GoalMonthProgress": {
         "properties": {

@@ -13641,7 +13641,7 @@ export interface components {
         /**
          * GoalLiveProgress
          * @description Confirmed net-worth goal's live progress against the adopted plan's milestone: last closed
-         *     month-end when closed months exist, or current running month against its milestone in month 1.
+         *     month-end when closed months exist, or running month against its milestone in month 1.
          */
         GoalLiveProgress: {
             /**
