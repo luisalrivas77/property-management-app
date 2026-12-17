@@ -292,3 +292,42 @@ def test_create_manual_candidate_offset_by_variant_refund_returns_conflict(world
     with workspace_transaction(world.engine, world.ws) as conn:
         rows = conn.execute(select(candidate_table)).all()
     assert rows == []
+
+
+def test_create_manual_candidate_reopens_dismissed_tx_rebooked_into_grouped_company(
+    world, private, owner
+):
+    """When a transaction was dismissed as a single `tx:` retail purchase and later re-booked
+    into a grouped `per_payee` category (`hh_software`), calling `create_manual_candidate`
+    reopens it into the company group cleanly instead of crashing with AssertionError."""
+    from hausbuch.schemas.deductions import ManualCandidateBody
+
+    tx = private.line(date(2026, 5, 10), "-200.00", name="DevSuite Pro GmbH")
+    _book(world, tx, "-200.00", "hh_online_shopping")
+    (retail_card,) = _open(world)
+    world.cmd(deductions.dismiss_candidate, retail_card.key, DismissBody(reason="private"))
+
+    # Re-book into `hh_software` (grouped `per_payee`) and reopen via manual marking.
+    _book(world, tx, "-200.00", "hh_software")
+    reopened = world.cmd(
+        deductions.create_manual_candidate,
+        ManualCandidateBody(transaction_id=tx, deduction_key="work_equipment"),
+    )
+    assert reopened.state == "needs_input"
+    assert reopened.paid == Decimal("200.00")
+    assert [s.transaction_id for s in reopened.sources] == [tx]
+    assert reopened.key != retail_card.key
+
+    # If the target company group itself is already dismissed, reopening rolls back with 409.
+    tx2 = private.line(date(2026, 6, 10), "-180.00", name="DevSuite Pro GmbH")
+    _book(world, tx2, "-180.00", "hh_online_shopping")
+    card_tx2 = next(c for c in _open(world) if any(s.transaction_id == tx2 for s in c.sources))
+    world.cmd(deductions.dismiss_candidate, card_tx2.key, DismissBody(reason="private"))
+    world.cmd(deductions.dismiss_candidate, reopened.key, DismissBody(reason="private"))
+    _book(world, tx2, "-180.00", "hh_software")
+    with pytest.raises(ConflictError) as refused:
+        world.cmd(
+            deductions.create_manual_candidate,
+            ManualCandidateBody(transaction_id=tx2, deduction_key="work_equipment"),
+        )
+    assert refused.value.constraint == deductions.CANDIDATE_STALE
