@@ -1,0 +1,366 @@
+/* Haushalt › Hauskauf (Build 2): light and dark mode using globals.css / kit.css tokens only. */
+
+.purchase-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.purchase-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.purchase-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.purchase-hero-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--kit-muted);
+}
+
+.purchase-hero-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.purchase-pending {
+  opacity: 0.65;
+  transition: opacity 120ms ease;
+}
+
+.purchase-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 599px) {
+  .purchase-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.purchase-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--kit-border);
+  border-radius: 12px;
+  background: var(--kit-surf2);
+  min-width: 0;
+}
+
+.purchase-tile-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--kit-muted);
+}
+
+.purchase-tile-value {
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--kit-text);
+}
+
+.purchase-tile-value.is-positive {
+  color: var(--kit-up);
+}
+
+.purchase-tile-value.is-negative {
+  color: var(--kit-down);
+}
+
+.purchase-tile-sub {
+  font-size: 12px;
+  color: var(--kit-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.purchase-bands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--kit-surf2);
+  border: 1px solid var(--kit-border);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--kit-text2);
+}
+
+.purchase-band-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.purchase-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--kit-border);
+  align-items: start;
+}
+
+.purchase-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.purchase-field label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--kit-muted);
+}
+
+.purchase-field input,
+.purchase-field select {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--kit-surf);
+  color: var(--kit-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.purchase-field input[aria-invalid="true"] {
+  border-color: var(--kit-down);
+}
+
+.purchase-field .field-errors {
+  margin: 2px 0 0;
+  padding-left: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--kit-down);
+}
+
+.purchase-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  grid-column: 1 / -1;
+}
+
+.purchase-toggle-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--kit-text2);
+}
+
+/* Card 2: Bundesbank rate boxes & SVG chart */
+.purchase-rate-boxes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 639px) {
+  .purchase-rate-boxes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.purchase-rate-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--kit-border);
+  border-radius: 12px;
+  background: var(--kit-surf2);
+  color: var(--kit-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.purchase-rate-box:hover {
+  border-color: var(--kit-accent);
+}
+
+.purchase-rate-box[aria-pressed="true"] {
+  border-color: var(--kit-accent);
+  background: var(--kit-res);
+  box-shadow: inset 0 0 0 1px var(--kit-accent);
+}
+
+.purchase-rate-box-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--kit-muted);
+}
+
+.purchase-rate-box-val {
+  font-size: 1.3rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.purchase-rate-box-delta {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--kit-muted);
+}
+
+.purchase-chart-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.purchase-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.purchase-chart-grid {
+  stroke: var(--kit-border);
+  stroke-width: 1;
+}
+
+.purchase-chart-ylabel,
+.purchase-chart-xlabel {
+  fill: var(--kit-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.purchase-chart-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.purchase-chart-line-5_10y {
+  stroke: var(--kit-accent);
+  stroke-width: 2.5;
+}
+
+.purchase-chart-line-over_10y {
+  stroke: var(--kit-go);
+  stroke-width: 1.8;
+  stroke-dasharray: 5 3;
+}
+
+.purchase-chart-line-1_5y {
+  stroke: var(--kit-muted);
+  stroke-width: 1.8;
+  stroke-dasharray: 2 3;
+}
+
+.purchase-chart-line.is-active {
+  stroke-width: 3;
+}
+
+.purchase-chart-dot {
+  stroke: var(--kit-surf);
+  stroke-width: 1.5;
+}
+
+.purchase-chart-dot-5_10y {
+  fill: var(--kit-accent);
+}
+
+.purchase-chart-dot-over_10y {
+  fill: var(--kit-go);
+}
+
+.purchase-chart-dot-1_5y {
+  fill: var(--kit-muted);
+}
+
+.purchase-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--kit-muted);
+}
+
+.purchase-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.purchase-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  border-top: 2.5px solid var(--kit-muted);
+}
+
+.purchase-swatch-5_10y {
+  border-top-color: var(--kit-accent);
+}
+
+.purchase-swatch-over_10y {
+  border-top-color: var(--kit-go);
+  border-top-style: dashed;
+}
+
+.purchase-swatch-1_5y {
+  border-top-color: var(--kit-muted);
+  border-top-style: dotted;
+}
+
+/* Card 3: Refinancing */
+.purchase-refi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 679px) {
+  .purchase-refi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.purchase-refi-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--kit-border);
+  font-size: 12.5px;
+}

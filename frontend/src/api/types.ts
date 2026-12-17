@@ -3678,6 +3678,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/household-purchase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Household Purchase Get
+         * @description Read household baseline, Bundesbank mortgage-rate series, and initial calculations.
+         */
+        get: operations["household_purchase_get_api_household_purchase_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/household-purchase/simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Household Purchase Simulate
+         * @description Compute Eigenheim affordability, Kapitalanlage cashflow, and refinancing/Sondertilgung.
+         */
+        post: operations["household_purchase_simulate_api_household_purchase_simulate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/household-purchase/rates/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Household Purchase Rates Refresh
+         * @description Fetch fresh Bundesbank MFI CSVs outside the DB transaction and persist per workspace.
+         */
+        post: operations["household_purchase_rates_refresh_api_household_purchase_rates_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/accounts/{account_id}/movement-imports": {
         parameters: {
             query?: never;
@@ -8752,6 +8812,14 @@ export interface components {
             saving_destinations?: components["schemas"]["SavingDestination"][] | null;
             /** Saving Rest */
             saving_rest?: string | null;
+        };
+        /** BundeslandOption */
+        BundeslandOption: {
+            code: components["schemas"]["StateCode"];
+            /** Name */
+            name: string;
+            /** Transfer Tax Rate */
+            transfer_tax_rate: string;
         };
         /**
          * BusinessTripFact
@@ -15599,6 +15667,62 @@ export interface components {
             /** Accounts */
             accounts?: components["schemas"]["AccountHoldings"][];
         };
+        /** HomeAffordabilityResult */
+        HomeAffordabilityResult: {
+            state_code: components["schemas"]["StateCode"];
+            /** State Name */
+            state_name: string;
+            /** Transfer Tax Rate */
+            transfer_tax_rate: string;
+            /** Notary Rate */
+            notary_rate: string;
+            /** Land Registry Rate */
+            land_registry_rate: string;
+            /** Broker Rate */
+            broker_rate: string;
+            /** Closing Cost Rate */
+            closing_cost_rate: string;
+            /** Include Broker */
+            include_broker: boolean;
+            /** Include Current Rent */
+            include_current_rent: boolean;
+            /** Interest Rate */
+            interest_rate: string;
+            /** Initial Repayment Rate */
+            initial_repayment_rate: string;
+            /** Equity */
+            equity: string;
+            /** Monthly Budget Cap */
+            monthly_budget_cap: string;
+            /** Max Loan */
+            max_loan: string;
+            /** Purchase Price */
+            purchase_price: string;
+            /** Transfer Tax Amount */
+            transfer_tax_amount: string;
+            /** Notary Land Registry Amount */
+            notary_land_registry_amount: string;
+            /** Broker Amount */
+            broker_amount: string;
+            /** Closing Costs */
+            closing_costs: string;
+            /** Loan Amount */
+            loan_amount: string;
+            /** Ltv */
+            ltv: string;
+            /** Monthly Payment */
+            monthly_payment: string;
+            /** Income Share */
+            income_share?: string | null;
+            /** Closing Costs Buffer */
+            closing_costs_buffer: string;
+            /** Income Share Ok */
+            income_share_ok?: boolean | null;
+            /** Closing Costs Covered */
+            closing_costs_covered: boolean;
+            /** Ltv Under 80 */
+            ltv_under_80: boolean;
+        };
         /**
          * HomeOfficeComponent
          * @description §5.3: (days_other_workplace + days_no_other_workplace) × day_rate, at most cap.
@@ -15936,6 +16060,80 @@ export interface components {
             levers: components["schemas"]["HouseholdLevers"];
             /** Scenario Id */
             scenario_id?: string | null;
+        };
+        /** HouseholdPurchaseSimulateRequest */
+        HouseholdPurchaseSimulateRequest: {
+            /** @default NW */
+            state_code: components["schemas"]["StateCode"];
+            /** @default 5_10y */
+            selected_series: components["schemas"]["MortgageSeriesKey"];
+            /** Interest Rate */
+            interest_rate?: string | null;
+            /**
+             * Initial Repayment Rate
+             * @default 0.020000
+             */
+            initial_repayment_rate: string;
+            /**
+             * Include Broker
+             * @default true
+             */
+            include_broker: boolean;
+            /**
+             * Include Current Rent
+             * @default true
+             */
+            include_current_rent: boolean;
+            /** Equity Override */
+            equity_override?: string | null;
+            /** Monthly Budget Override */
+            monthly_budget_override?: string | null;
+            /** Home Purchase Price Override */
+            home_purchase_price_override?: string | null;
+            /**
+             * Rental Purchase Price
+             * @default 300000.00
+             */
+            rental_purchase_price: string;
+            /**
+             * Rental Monthly Cold Rent
+             * @default 1150.00
+             */
+            rental_monthly_cold_rent: string;
+            /** Rental Equity Override */
+            rental_equity_override?: string | null;
+            /**
+             * Extra Repayment
+             * @default 10000.00
+             */
+            extra_repayment: string;
+            /** Refinancing Market Rate */
+            refinancing_market_rate?: string | null;
+        };
+        /** HouseholdPurchaseSimulateResponse */
+        HouseholdPurchaseSimulateResponse: {
+            home: components["schemas"]["HomeAffordabilityResult"];
+            rental: components["schemas"]["RentalPropertyResult"];
+            /** Refinancing */
+            refinancing: components["schemas"]["LoanRefinancingResult"][];
+        };
+        /** HouseholdPurchaseView */
+        HouseholdPurchaseView: {
+            baseline: components["schemas"]["PurchaseHouseholdBaseline"];
+            rates: components["schemas"]["MortgageRatesBundle"];
+            /** States */
+            states: components["schemas"]["BundeslandOption"][];
+            default_state: components["schemas"]["StateCode"];
+            /** @default 5_10y */
+            selected_series: components["schemas"]["MortgageSeriesKey"];
+            /** Max Income Share */
+            max_income_share: string;
+            /** Preferred Ltv */
+            preferred_ltv: string;
+            home: components["schemas"]["HomeAffordabilityResult"];
+            rental: components["schemas"]["RentalPropertyResult"];
+            /** Refinancing */
+            refinancing: components["schemas"]["LoanRefinancingResult"][];
         };
         /**
          * HouseholdScenario
@@ -17257,6 +17455,55 @@ export interface components {
              */
             last_paid_on: string;
         };
+        /** LoanRefinancingResult */
+        LoanRefinancingResult: {
+            /**
+             * Loan Id
+             * Format: uuid
+             */
+            loan_id: string;
+            /**
+             * Property Id
+             * Format: uuid
+             */
+            property_id: string;
+            /** Property Label */
+            property_label: string;
+            /** Lender */
+            lender: string;
+            /** Principal */
+            principal: string;
+            /** Current Balance */
+            current_balance: string;
+            /** Nominal Rate */
+            nominal_rate: string;
+            /** Monthly Payment */
+            monthly_payment: string;
+            /** Fixed Until */
+            fixed_until?: string | null;
+            /** Remaining At Fixed */
+            remaining_at_fixed: string;
+            /** Months Until Fixed End */
+            months_until_fixed_end: number;
+            /** Market Rate */
+            market_rate: string;
+            /** Repayment Rate */
+            repayment_rate: string;
+            /** New Monthly Payment */
+            new_monthly_payment: string;
+            /** Monthly Delta */
+            monthly_delta: string;
+            /** Extra Repayment */
+            extra_repayment: string;
+            /** Applied Extra */
+            applied_extra: string;
+            /** Interest Saved */
+            interest_saved: string;
+            /** Depot Return Rate */
+            depot_return_rate?: string | null;
+            /** Depot Growth Comparison */
+            depot_growth_comparison?: string | null;
+        };
         /** LoanSchedule */
         LoanSchedule: {
             /** Entries */
@@ -17789,6 +18036,59 @@ export interface components {
          * @enum {string}
          */
         MonthRowKey: "income_rest" | "elterngeld" | "kindergeld" | "plan" | "set_aside" | "rest";
+        /** MortgageRatePoint */
+        MortgageRatePoint: {
+            /** Period */
+            period: string;
+            /** Rate */
+            rate: string;
+            /**
+             * Provisional
+             * @default false
+             */
+            provisional: boolean;
+        };
+        /** MortgageRateSeriesView */
+        MortgageRateSeriesView: {
+            series_key: components["schemas"]["MortgageSeriesKey"];
+            /** Bundesbank Key */
+            bundesbank_key: string;
+            /** Latest Period */
+            latest_period: string;
+            /** Latest Rate */
+            latest_rate: string;
+            /** Previous Rate */
+            previous_rate?: string | null;
+            /** Delta */
+            delta?: string | null;
+            /**
+             * Provisional
+             * @default false
+             */
+            provisional: boolean;
+            /** Points */
+            points: components["schemas"]["MortgageRatePoint"][];
+        };
+        /** MortgageRatesBundle */
+        MortgageRatesBundle: {
+            /** Source */
+            source: string;
+            /** Is Fallback */
+            is_fallback: boolean;
+            /** As Of */
+            as_of: string;
+            /** Source Updated At */
+            source_updated_at?: string | null;
+            /** Fetched At */
+            fetched_at?: string | null;
+            /** Series */
+            series: components["schemas"]["MortgageRateSeriesView"][];
+        };
+        /**
+         * MortgageSeriesKey
+         * @enum {string}
+         */
+        MortgageSeriesKey: "1_5y" | "5_10y" | "over_10y";
         /**
          * MovableAfaLine
          * @description wk.afa_movable for one asset and tax year (D80): linear over useful_life_years from the
@@ -21123,6 +21423,23 @@ export interface components {
             /** @description the date that renovation is to be finished, only if printed as a date */
             renovation_end?: components["schemas"]["ExtractedValue"];
         };
+        /** PurchaseHouseholdBaseline */
+        PurchaseHouseholdBaseline: {
+            /** Liquid Equity */
+            liquid_equity: string;
+            /** Reserve Target */
+            reserve_target: string;
+            /** Monthly Net Income */
+            monthly_net_income: string;
+            /** Monthly Free Cash */
+            monthly_free_cash: string;
+            /** Current Rent */
+            current_rent: string;
+            /** Depot Return Assumption */
+            depot_return_assumption?: string | null;
+            /** Has Enough Months */
+            has_enough_months: boolean;
+        };
         /**
          * PurchaseSummary
          * @description GET /properties/{id}/purchase-summary (phase 10, mockup 25): the Nebenkosten's Summe and
@@ -21863,6 +22180,60 @@ export interface components {
              * Format: date-time
              */
             recorded_at: string;
+        };
+        /** RentalPropertyResult */
+        RentalPropertyResult: {
+            state_code: components["schemas"]["StateCode"];
+            /** State Name */
+            state_name: string;
+            /** Transfer Tax Rate */
+            transfer_tax_rate: string;
+            /** Notary Rate */
+            notary_rate: string;
+            /** Land Registry Rate */
+            land_registry_rate: string;
+            /** Broker Rate */
+            broker_rate: string;
+            /** Closing Cost Rate */
+            closing_cost_rate: string;
+            /** Include Broker */
+            include_broker: boolean;
+            /** Interest Rate */
+            interest_rate: string;
+            /** Initial Repayment Rate */
+            initial_repayment_rate: string;
+            /** Non Recoverable Cost Rate */
+            non_recoverable_cost_rate: string;
+            /** Purchase Price */
+            purchase_price: string;
+            /** Monthly Cold Rent */
+            monthly_cold_rent: string;
+            /** Equity */
+            equity: string;
+            /** Transfer Tax Amount */
+            transfer_tax_amount: string;
+            /** Notary Land Registry Amount */
+            notary_land_registry_amount: string;
+            /** Broker Amount */
+            broker_amount: string;
+            /** Closing Costs */
+            closing_costs: string;
+            /** Loan Amount */
+            loan_amount: string;
+            /** Ltv */
+            ltv: string;
+            /** Gross Yield */
+            gross_yield: string;
+            /** Monthly Payment */
+            monthly_payment: string;
+            /** Monthly Non Recoverable */
+            monthly_non_recoverable: string;
+            /** Monthly Cashflow Before Tax */
+            monthly_cashflow_before_tax: string;
+            /** Closing Costs Covered */
+            closing_costs_covered: boolean;
+            /** Closing Costs Buffer */
+            closing_costs_buffer: string;
         };
         /**
          * ReplacementFact
@@ -33801,6 +34172,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReferenceRefreshQueued"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_purchase_get_api_household_purchase_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdPurchaseView"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_purchase_simulate_api_household_purchase_simulate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HouseholdPurchaseSimulateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdPurchaseSimulateResponse"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    household_purchase_rates_refresh_api_household_purchase_rates_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MortgageRatesBundle"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

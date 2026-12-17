@@ -60,6 +60,7 @@ from .routes import (
     owners,
     performance,
     properties,
+    property_purchase,
     proposals,
     questionnaire,
     reminders,
@@ -103,6 +104,7 @@ ROUTE_MODULES = (
     household,
     health_figures,
     household_plan,
+    property_purchase,
     exchange,
     crypto_refresh,  # phase 10 D291: /crypto/refresh
     holdings,  # before wallets: GET /wallets/holdings, not /wallets/{account_id}

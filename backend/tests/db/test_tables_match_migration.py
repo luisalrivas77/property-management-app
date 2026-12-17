@@ -53,7 +53,8 @@ def test_same_tables(reflected):
     # 0077 four (phase 12 §8: elster_certificate, filer_identity, elster_transmission,
     # elster_confirmation), 0078 one (phase 11 §9: deduction_scan_attempt, D684 amended),
     # 0082 three (phase 12 §11: elster_permission, elster_beleg, elster_beleg_decision)
-    assert len(metadata.tables) == 87
+    # 0085 one (Build 2: mortgage_rate_series)
+    assert len(metadata.tables) == 88
 
 
 @pytest.mark.parametrize("table", sorted(metadata.tables))

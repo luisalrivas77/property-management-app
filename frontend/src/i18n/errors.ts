@@ -39,6 +39,7 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
   "iban.bad_checksum": "The IBAN's check digits do not match.",
   "loan.payment_does_not_cover_interest": "The payment does not cover the interest; the loan would never be repaid.",
   "loan.term_too_long": "At this payment, repayment takes longer than 100 years.",
+  "mortgage_rates.fetch_failed": "Deutsche Bundesbank mortgage rates could not be loaded right now.",
   "event.correction_mismatch": "The correction does not match the original entry.",
   "proposal.already_decided": "This suggestion has already been decided (applied or discarded).",
   "proposal.not_ready": "This suggestion is not ready yet or has been replaced.",

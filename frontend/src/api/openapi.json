@@ -9406,6 +9406,103 @@
         }
       }
     },
+    "/api/household-purchase": {
+      "get": {
+        "summary": "Household Purchase Get",
+        "description": "Read household baseline, Bundesbank mortgage-rate series, and initial calculations.",
+        "operationId": "household_purchase_get_api_household_purchase_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdPurchaseView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/household-purchase/simulate": {
+      "post": {
+        "summary": "Household Purchase Simulate",
+        "description": "Compute Eigenheim affordability, Kapitalanlage cashflow, and refinancing/Sondertilgung.",
+        "operationId": "household_purchase_simulate_api_household_purchase_simulate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseholdPurchaseSimulateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdPurchaseSimulateResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/household-purchase/rates/refresh": {
+      "post": {
+        "summary": "Household Purchase Rates Refresh",
+        "description": "Fetch fresh Bundesbank MFI CSVs outside the DB transaction and persist per workspace.",
+        "operationId": "household_purchase_rates_refresh_api_household_purchase_rates_refresh_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MortgageRatesBundle"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/accounts/{account_id}/movement-imports": {
       "post": {
         "summary": "Movement Import Create",
@@ -22341,6 +22438,30 @@
         ],
         "title": "BudgetView",
         "description": "GET /household-budget?scenario_id= (§6). Below three closed months, `income`, `months`\nand `lines` are empty and a to-do says why (D231); with ΣE ≤ 0 the lines stand without\nshares or marks and `no_shares` says why (D273)."
+      },
+      "BundeslandOption": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/StateCode"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "transfer_tax_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Transfer Tax Rate"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "transfer_tax_rate"
+        ],
+        "title": "BundeslandOption"
       },
       "BusinessTripFact": {
         "properties": {
@@ -40383,6 +40504,181 @@
         ],
         "title": "HoldingsStatement"
       },
+      "HomeAffordabilityResult": {
+        "properties": {
+          "state_code": {
+            "$ref": "#/components/schemas/StateCode"
+          },
+          "state_name": {
+            "type": "string",
+            "title": "State Name"
+          },
+          "transfer_tax_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Transfer Tax Rate"
+          },
+          "notary_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Notary Rate"
+          },
+          "land_registry_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Land Registry Rate"
+          },
+          "broker_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Broker Rate"
+          },
+          "closing_cost_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Closing Cost Rate"
+          },
+          "include_broker": {
+            "type": "boolean",
+            "title": "Include Broker"
+          },
+          "include_current_rent": {
+            "type": "boolean",
+            "title": "Include Current Rent"
+          },
+          "interest_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Interest Rate"
+          },
+          "initial_repayment_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Initial Repayment Rate"
+          },
+          "equity": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Equity"
+          },
+          "monthly_budget_cap": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly Budget Cap"
+          },
+          "max_loan": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Max Loan"
+          },
+          "purchase_price": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Purchase Price"
+          },
+          "transfer_tax_amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Transfer Tax Amount"
+          },
+          "notary_land_registry_amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Notary Land Registry Amount"
+          },
+          "broker_amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Broker Amount"
+          },
+          "closing_costs": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Closing Costs"
+          },
+          "loan_amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Loan Amount"
+          },
+          "ltv": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Ltv"
+          },
+          "monthly_payment": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly Payment"
+          },
+          "income_share": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Share"
+          },
+          "closing_costs_buffer": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Closing Costs Buffer"
+          },
+          "income_share_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Share Ok"
+          },
+          "closing_costs_covered": {
+            "type": "boolean",
+            "title": "Closing Costs Covered"
+          },
+          "ltv_under_80": {
+            "type": "boolean",
+            "title": "Ltv Under 80"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state_code",
+          "state_name",
+          "transfer_tax_rate",
+          "notary_rate",
+          "land_registry_rate",
+          "broker_rate",
+          "closing_cost_rate",
+          "include_broker",
+          "include_current_rent",
+          "interest_rate",
+          "initial_repayment_rate",
+          "equity",
+          "monthly_budget_cap",
+          "max_loan",
+          "purchase_price",
+          "transfer_tax_amount",
+          "notary_land_registry_amount",
+          "broker_amount",
+          "closing_costs",
+          "loan_amount",
+          "ltv",
+          "monthly_payment",
+          "closing_costs_buffer",
+          "closing_costs_covered",
+          "ltv_under_80"
+        ],
+        "title": "HomeAffordabilityResult"
+      },
       "HomeOfficeComponent": {
         "properties": {
           "amount": {
@@ -41621,6 +41917,213 @@
         ],
         "title": "HouseholdPlanPreview",
         "description": "POST /household-plan/preview (D263 (c)): the levers as typed; nothing is stored.\n`scenario_id`: the row previewed (its levers replaced; what is carried from it is not\nrefused), else the default scenario in force."
+      },
+      "HouseholdPurchaseSimulateRequest": {
+        "properties": {
+          "state_code": {
+            "$ref": "#/components/schemas/StateCode",
+            "default": "NW"
+          },
+          "selected_series": {
+            "$ref": "#/components/schemas/MortgageSeriesKey",
+            "default": "5_10y"
+          },
+          "interest_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interest Rate"
+          },
+          "initial_repayment_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Initial Repayment Rate",
+            "default": "0.020000"
+          },
+          "include_broker": {
+            "type": "boolean",
+            "title": "Include Broker",
+            "default": true
+          },
+          "include_current_rent": {
+            "type": "boolean",
+            "title": "Include Current Rent",
+            "default": true
+          },
+          "equity_override": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equity Override"
+          },
+          "monthly_budget_override": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Budget Override"
+          },
+          "home_purchase_price_override": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Purchase Price Override"
+          },
+          "rental_purchase_price": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Rental Purchase Price",
+            "default": "300000.00"
+          },
+          "rental_monthly_cold_rent": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Rental Monthly Cold Rent",
+            "default": "1150.00"
+          },
+          "rental_equity_override": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rental Equity Override"
+          },
+          "extra_repayment": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Extra Repayment",
+            "default": "10000.00"
+          },
+          "refinancing_market_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refinancing Market Rate"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "HouseholdPurchaseSimulateRequest"
+      },
+      "HouseholdPurchaseSimulateResponse": {
+        "properties": {
+          "home": {
+            "$ref": "#/components/schemas/HomeAffordabilityResult"
+          },
+          "rental": {
+            "$ref": "#/components/schemas/RentalPropertyResult"
+          },
+          "refinancing": {
+            "items": {
+              "$ref": "#/components/schemas/LoanRefinancingResult"
+            },
+            "type": "array",
+            "title": "Refinancing"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "home",
+          "rental",
+          "refinancing"
+        ],
+        "title": "HouseholdPurchaseSimulateResponse"
+      },
+      "HouseholdPurchaseView": {
+        "properties": {
+          "baseline": {
+            "$ref": "#/components/schemas/PurchaseHouseholdBaseline"
+          },
+          "rates": {
+            "$ref": "#/components/schemas/MortgageRatesBundle"
+          },
+          "states": {
+            "items": {
+              "$ref": "#/components/schemas/BundeslandOption"
+            },
+            "type": "array",
+            "title": "States"
+          },
+          "default_state": {
+            "$ref": "#/components/schemas/StateCode"
+          },
+          "selected_series": {
+            "$ref": "#/components/schemas/MortgageSeriesKey",
+            "default": "5_10y"
+          },
+          "max_income_share": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Max Income Share"
+          },
+          "preferred_ltv": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Preferred Ltv"
+          },
+          "home": {
+            "$ref": "#/components/schemas/HomeAffordabilityResult"
+          },
+          "rental": {
+            "$ref": "#/components/schemas/RentalPropertyResult"
+          },
+          "refinancing": {
+            "items": {
+              "$ref": "#/components/schemas/LoanRefinancingResult"
+            },
+            "type": "array",
+            "title": "Refinancing"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "baseline",
+          "rates",
+          "states",
+          "default_state",
+          "max_income_share",
+          "preferred_ltv",
+          "home",
+          "rental",
+          "refinancing"
+        ],
+        "title": "HouseholdPurchaseView"
       },
       "HouseholdScenario": {
         "properties": {
@@ -45046,6 +45549,151 @@
         "title": "LoanPayingAccountProposal",
         "description": "The own account the loan's confirmed instalments were paid from (D578): the one the\nlatest of them left, with how many of them left it."
       },
+      "LoanRefinancingResult": {
+        "properties": {
+          "loan_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Loan Id"
+          },
+          "property_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Property Id"
+          },
+          "property_label": {
+            "type": "string",
+            "title": "Property Label"
+          },
+          "lender": {
+            "type": "string",
+            "title": "Lender"
+          },
+          "principal": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Principal"
+          },
+          "current_balance": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Current Balance"
+          },
+          "nominal_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Nominal Rate"
+          },
+          "monthly_payment": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly Payment"
+          },
+          "fixed_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Until"
+          },
+          "remaining_at_fixed": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Remaining At Fixed"
+          },
+          "months_until_fixed_end": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Months Until Fixed End"
+          },
+          "market_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Market Rate"
+          },
+          "repayment_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Repayment Rate"
+          },
+          "new_monthly_payment": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "New Monthly Payment"
+          },
+          "monthly_delta": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly Delta"
+          },
+          "extra_repayment": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Extra Repayment"
+          },
+          "applied_extra": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Applied Extra"
+          },
+          "interest_saved": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Interest Saved"
+          },
+          "depot_return_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depot Return Rate"
+          },
+          "depot_growth_comparison": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depot Growth Comparison"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "loan_id",
+          "property_id",
+          "property_label",
+          "lender",
+          "principal",
+          "current_balance",
+          "nominal_rate",
+          "monthly_payment",
+          "remaining_at_fixed",
+          "months_until_fixed_end",
+          "market_rate",
+          "repayment_rate",
+          "new_monthly_payment",
+          "monthly_delta",
+          "extra_repayment",
+          "applied_extra",
+          "interest_saved"
+        ],
+        "title": "LoanRefinancingResult"
+      },
       "LoanSchedule": {
         "properties": {
           "entries": {
@@ -46378,6 +47026,164 @@
           "rest"
         ],
         "title": "MonthRowKey"
+      },
+      "MortgageRatePoint": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Period"
+          },
+          "rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Rate"
+          },
+          "provisional": {
+            "type": "boolean",
+            "title": "Provisional",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "period",
+          "rate"
+        ],
+        "title": "MortgageRatePoint"
+      },
+      "MortgageRateSeriesView": {
+        "properties": {
+          "series_key": {
+            "$ref": "#/components/schemas/MortgageSeriesKey"
+          },
+          "bundesbank_key": {
+            "type": "string",
+            "title": "Bundesbank Key"
+          },
+          "latest_period": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Latest Period"
+          },
+          "latest_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Latest Rate"
+          },
+          "previous_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Rate"
+          },
+          "delta": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta"
+          },
+          "provisional": {
+            "type": "boolean",
+            "title": "Provisional",
+            "default": false
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/MortgageRatePoint"
+            },
+            "type": "array",
+            "title": "Points"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "series_key",
+          "bundesbank_key",
+          "latest_period",
+          "latest_rate",
+          "points"
+        ],
+        "title": "MortgageRateSeriesView"
+      },
+      "MortgageRatesBundle": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "is_fallback": {
+            "type": "boolean",
+            "title": "Is Fallback"
+          },
+          "as_of": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "As Of"
+          },
+          "source_updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Updated At"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/MortgageRateSeriesView"
+            },
+            "type": "array",
+            "title": "Series"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "is_fallback",
+          "as_of",
+          "series"
+        ],
+        "title": "MortgageRatesBundle"
+      },
+      "MortgageSeriesKey": {
+        "type": "string",
+        "enum": [
+          "1_5y",
+          "5_10y",
+          "over_10y"
+        ],
+        "title": "MortgageSeriesKey"
       },
       "MovableAfaLine": {
         "properties": {
@@ -54734,6 +55540,62 @@
         "title": "PurchaseContractExtraction",
         "description": "Kaufvertrag (contract / purchase_contract)."
       },
+      "PurchaseHouseholdBaseline": {
+        "properties": {
+          "liquid_equity": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Liquid Equity"
+          },
+          "reserve_target": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reserve Target"
+          },
+          "monthly_net_income": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly Net Income"
+          },
+          "monthly_free_cash": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly Free Cash"
+          },
+          "current_rent": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Current Rent"
+          },
+          "depot_return_assumption": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depot Return Assumption"
+          },
+          "has_enough_months": {
+            "type": "boolean",
+            "title": "Has Enough Months"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "liquid_equity",
+          "reserve_target",
+          "monthly_net_income",
+          "monthly_free_cash",
+          "current_rent",
+          "has_enough_months"
+        ],
+        "title": "PurchaseHouseholdBaseline"
+      },
       "PurchaseSummary": {
         "properties": {
           "acquisition_costs_total": {
@@ -56632,6 +57494,166 @@
           "recorded_at"
         ],
         "title": "RentScheduleEntry"
+      },
+      "RentalPropertyResult": {
+        "properties": {
+          "state_code": {
+            "$ref": "#/components/schemas/StateCode"
+          },
+          "state_name": {
+            "type": "string",
+            "title": "State Name"
+          },
+          "transfer_tax_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Transfer Tax Rate"
+          },
+          "notary_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Notary Rate"
+          },
+          "land_registry_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Land Registry Rate"
+          },
+          "broker_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Broker Rate"
+          },
+          "closing_cost_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Closing Cost Rate"
+          },
+          "include_broker": {
+            "type": "boolean",
+            "title": "Include Broker"
+          },
+          "interest_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Interest Rate"
+          },
+          "initial_repayment_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Initial Repayment Rate"
+          },
+          "non_recoverable_cost_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Non Recoverable Cost Rate"
+          },
+          "purchase_price": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Purchase Price"
+          },
+          "monthly_cold_rent": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly Cold Rent"
+          },
+          "equity": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Equity"
+          },
+          "transfer_tax_amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Transfer Tax Amount"
+          },
+          "notary_land_registry_amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Notary Land Registry Amount"
+          },
+          "broker_amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Broker Amount"
+          },
+          "closing_costs": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Closing Costs"
+          },
+          "loan_amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Loan Amount"
+          },
+          "ltv": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Ltv"
+          },
+          "gross_yield": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Gross Yield"
+          },
+          "monthly_payment": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly Payment"
+          },
+          "monthly_non_recoverable": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly Non Recoverable"
+          },
+          "monthly_cashflow_before_tax": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly Cashflow Before Tax"
+          },
+          "closing_costs_covered": {
+            "type": "boolean",
+            "title": "Closing Costs Covered"
+          },
+          "closing_costs_buffer": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Closing Costs Buffer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state_code",
+          "state_name",
+          "transfer_tax_rate",
+          "notary_rate",
+          "land_registry_rate",
+          "broker_rate",
+          "closing_cost_rate",
+          "include_broker",
+          "interest_rate",
+          "initial_repayment_rate",
+          "non_recoverable_cost_rate",
+          "purchase_price",
+          "monthly_cold_rent",
+          "equity",
+          "transfer_tax_amount",
+          "notary_land_registry_amount",
+          "broker_amount",
+          "closing_costs",
+          "loan_amount",
+          "ltv",
+          "gross_yield",
+          "monthly_payment",
+          "monthly_non_recoverable",
+          "monthly_cashflow_before_tax",
+          "closing_costs_covered",
+          "closing_costs_buffer"
+        ],
+        "title": "RentalPropertyResult"
       },
       "ReplacementFact": {
         "properties": {

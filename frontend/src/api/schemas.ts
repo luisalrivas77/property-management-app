@@ -303,3 +303,17 @@ export type TypedPriceBody = Schemas["TypedPriceBody"];
 // emergency folder (Notfallordner)
 export type EmergencyFolderSummary = Schemas["EmergencyFolderSummary"];
 export type EmergencyFolderNotesPatch = Schemas["EmergencyFolderNotesPatch"];
+
+// Haushalt › Hauskauf (Build 2)
+export type MortgageSeriesKey = Schemas["MortgageSeriesKey"];
+export type BundeslandOption = Schemas["BundeslandOption"];
+export type MortgageRatePoint = Schemas["MortgageRatePoint"];
+export type MortgageRateSeriesView = Schemas["MortgageRateSeriesView"];
+export type MortgageRatesBundle = Schemas["MortgageRatesBundle"];
+export type PurchaseHouseholdBaseline = Schemas["PurchaseHouseholdBaseline"];
+export type HomeAffordabilityResult = Schemas["HomeAffordabilityResult"];
+export type RentalPropertyResult = Schemas["RentalPropertyResult"];
+export type LoanRefinancingResult = Schemas["LoanRefinancingResult"];
+export type HouseholdPurchaseView = Schemas["HouseholdPurchaseView"];
+export type HouseholdPurchaseSimulateRequest = Schemas["HouseholdPurchaseSimulateRequest"];
+export type HouseholdPurchaseSimulateResponse = Schemas["HouseholdPurchaseSimulateResponse"];

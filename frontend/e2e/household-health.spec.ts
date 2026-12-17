@@ -1083,6 +1083,7 @@ test("Monat (§7.14, mockup 33a): four tabs, an old Budget link opens the budget
     "Ziel",
     "Reserve",
     "Durchspielen",
+    "Hauskauf",
   ]);
 
   // Each card opens its own panel, and each shows „›“.
