@@ -69,6 +69,7 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
   "iban.bad_checksum": "Die Prüfziffern der IBAN stimmen nicht.",
   "loan.payment_does_not_cover_interest": "Die Rate deckt die Zinsen nicht; das Darlehen würde nie getilgt.",
   "loan.term_too_long": "Mit dieser Rate dauert die Tilgung länger als 100 Jahre.",
+  "mortgage_rates.fetch_failed": "Die Bauzinsen der Deutschen Bundesbank konnten gerade nicht geladen werden.",
   "event.correction_mismatch": "Die Korrektur passt nicht zum ursprünglichen Eintrag.",
   // phase 2 (phase-2.md §12)
   "proposal.already_decided": "Über diesen Vorschlag wurde schon entschieden (übernommen oder verworfen).",

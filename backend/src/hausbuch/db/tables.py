@@ -1643,3 +1643,18 @@ elster_confirmation = Table(
     # 0083 (§10 (3), Q-O416): uploaded signed Freizeichnungsdokument scan (role = signed_copy)
     _uuid("document_id", nullable=True),
 )
+
+# Build 2 (migration 0085): Deutsche Bundesbank MFI mortgage-rate monthly series per workspace.
+mortgage_rate_series = Table(
+    "mortgage_rate_series",
+    metadata,
+    _id(),
+    _workspace_id(),
+    _text("series_key"),
+    _text("bundesbank_key"),
+    _text("period"),
+    Column("rate", Numeric(8, 6), nullable=False),
+    Column("provisional", Boolean, nullable=False, server_default=text("false")),
+    _text("source_updated_at", nullable=True),
+    _timestamp("fetched_at"),
+)

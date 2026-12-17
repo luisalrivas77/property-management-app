@@ -36,6 +36,7 @@ from hausbuch.schemas.household import (
     TransferMatchedBy,
 )
 from hausbuch.schemas.inbound_mail import InboundDecision
+from hausbuch.schemas.property_purchase import MortgageSeriesKey
 from hausbuch.schemas.recurring import (
     RecurringInterval,
     SpendingJudgementKind,
@@ -145,6 +146,8 @@ COLUMNS: dict[tuple[str, str], type[StrEnum]] = {
     ("spending_judgement", "interval"): RecurringInterval,
     # Phase 10 §7.55 3, D660 (0074)
     ("payee_name", "source"): NameSource,
+    # Build 2 (0085)
+    ("mortgage_rate_series", "series_key"): MortgageSeriesKey,
 }
 
 

@@ -208,6 +208,10 @@ MESSAGES = i18n.Patterns(
             "Die eigene Währung einer Blockchain kann nicht als Spam verborgen werden.",
             "A blockchain's own currency cannot be hidden as spam.",
         ),
+        (
+            "Die Bauzinsen der Deutschen Bundesbank konnten gerade nicht geladen werden.",
+            "Deutsche Bundesbank mortgage rates could not be loaded right now.",
+        ),
     ],
 )
 

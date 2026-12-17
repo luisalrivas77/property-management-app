@@ -1,0 +1,66 @@
+# 2026 German property acquisition cost rates and published bank reference bands.
+# Outside rules/health/ and rules/plan/: services.health.rule_version() stays unchanged.
+year: 2026
+source: "Landesfinanzministerien / BMF (Stand 2026)"
+
+defaults:
+  notary_rate: "0.015"
+  land_registry_rate: "0.005"
+  broker_rate: "0.0357"
+  initial_repayment_rate: "0.02"
+  non_recoverable_cost_rate: "0.14"
+  default_state: "NW"
+
+bank_reference:
+  max_income_share: "0.35"
+  preferred_ltv: "0.80"
+
+states:
+  BW:
+    name: "Baden-Württemberg"
+    transfer_tax_rate: "0.050"
+  BY:
+    name: "Bayern"
+    transfer_tax_rate: "0.035"
+  BE:
+    name: "Berlin"
+    transfer_tax_rate: "0.060"
+  BB:
+    name: "Brandenburg"
+    transfer_tax_rate: "0.065"
+  HB:
+    name: "Bremen"
+    transfer_tax_rate: "0.055"
+  HH:
+    name: "Hamburg"
+    transfer_tax_rate: "0.055"
+  HE:
+    name: "Hessen"
+    transfer_tax_rate: "0.060"
+  MV:
+    name: "Mecklenburg-Vorpommern"
+    transfer_tax_rate: "0.060"
+  NI:
+    name: "Niedersachsen"
+    transfer_tax_rate: "0.050"
+  NW:
+    name: "Nordrhein-Westfalen"
+    transfer_tax_rate: "0.065"
+  RP:
+    name: "Rheinland-Pfalz"
+    transfer_tax_rate: "0.050"
+  SL:
+    name: "Saarland"
+    transfer_tax_rate: "0.065"
+  SN:
+    name: "Sachsen"
+    transfer_tax_rate: "0.055"
+  ST:
+    name: "Sachsen-Anhalt"
+    transfer_tax_rate: "0.050"
+  SH:
+    name: "Schleswig-Holstein"
+    transfer_tax_rate: "0.065"
+  TH:
+    name: "Thüringen"
+    transfer_tax_rate: "0.050"

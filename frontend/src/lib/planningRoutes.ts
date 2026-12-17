@@ -50,7 +50,7 @@ export function isAssumptionGroup(value: string | null): value is AssumptionGrou
 
 /** The Haushalt tabs (D288; Durchspielen since §7.10 (a), D299; Budget folded into Monat's
  * budget card and its panel since §7.14, mockup 33a). */
-export const HOUSEHOLD_TABS = ["monat", "ziel", "reserve", "durchspielen"] as const;
+export const HOUSEHOLD_TABS = ["monat", "ziel", "reserve", "durchspielen", "hauskauf"] as const;
 export type HouseholdTab = (typeof HOUSEHOLD_TABS)[number];
 
 /** The panel of Monat's budget card (§7.14, mockup 33a frame 10): `#d-monatsbudget-<part>`,

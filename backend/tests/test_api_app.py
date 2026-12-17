@@ -111,6 +111,7 @@ def test_every_router_is_included_under_api(engine, tmp_path, monkeypatch):
         "household",
         "health_figures",  # phase 9 step 1: /health*
         "household_plan",  # phase 9 step 2: /household-scenarios*, /household-plan
+        "property_purchase",  # Build 2: /household-purchase*
         "exchange",
         "crypto_refresh",  # phase 10 D291: /crypto/refresh
         "holdings",  # before wallets: GET /wallets/holdings (phase 7 step 6)

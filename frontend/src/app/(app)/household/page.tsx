@@ -87,6 +87,7 @@ import {
 } from "@/components/fixedBudget";
 import { HouseholdPlayTab } from "@/components/householdPlay";
 import { PlayDraftProvider } from "@/components/householdPlayDraft";
+import { HouseholdPurchaseTab } from "@/components/householdPurchase";
 import { ForecastFreePanel, ForecastIncomePanel, monthForecast } from "@/components/monthForecast";
 import {
   budgetPanelKind,
@@ -356,6 +357,7 @@ function Household() {
     { key: "ziel", label: t.tabGoal },
     { key: "reserve", label: t.tabReserve },
     { key: "durchspielen", label: t.tabPlay },
+    { key: "hauskauf", label: t.tabPurchase },
   ];
   // Monat keeps the chosen month; the other tabs run over the closed months, so a link back to
   // Monat lands on the month that was shown.
@@ -412,7 +414,7 @@ function Household() {
         page={tab === "monat" ? pathname : `${pathname}?tab=${tab}`}
         backLabel={t.title}
         goal={tab === "ziel"}
-        layout={tab !== "monat" && tab !== "reserve" && tab !== "durchspielen"}
+        layout={tab === "ziel"}
       >
         {/* Durchspielen's draft (§7.17 (a)) lives here too, so it survives a tab switch and no
             other tab sees it before „Als Budget übernehmen“. */}
@@ -427,6 +429,8 @@ function Household() {
             <HouseholdGoalTab />
           ) : tab === "durchspielen" ? (
             <HouseholdPlayTab />
+          ) : tab === "hauskauf" ? (
+            <HouseholdPurchaseTab />
           ) : (
             <HouseholdReserveTab />
           )}
@@ -436,7 +440,7 @@ function Household() {
   );
 }
 
-/** ?tab=ziel|reserve|durchspielen, else Monat (D288, D299; ?tab=budget redirects, §7.14). */
+/** ?tab=ziel|reserve|durchspielen|hauskauf, else Monat (D288, D299; ?tab=budget redirects, §7.14). */
 function householdTab(raw: string | null): HouseholdTab {
   return raw !== null && (HOUSEHOLD_TABS as readonly string[]).includes(raw)
     ? (raw as HouseholdTab)

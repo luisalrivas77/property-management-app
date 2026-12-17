@@ -134,6 +134,8 @@ MIGRATION_TABLES = {
     "elster_permission",
     "elster_beleg",
     "elster_beleg_decision",
+    # Build 2: Hauskauf mortgage-rate tracker (migration 0085)
+    "mortgage_rate_series",
 }
 # Procrastinate's own tables (0005): not RLS'd, no workspace_id (D20). The one exclusion.
 QUEUE_TABLE_PREFIX = "procrastinate_"

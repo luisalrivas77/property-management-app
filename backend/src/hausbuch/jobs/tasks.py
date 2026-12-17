@@ -46,6 +46,12 @@ from .enqueue import (
     WARM_NOW_TASK,
 )
 from .explain_plan import run_explain_plan
+from .fetch_mortgage_rates import (
+    FETCH_MORTGAGE_RATES_CRON,
+    FETCH_MORTGAGE_RATES_TASK,
+    MORTGAGE_RATES_LOCK,
+    run_fetch_mortgage_rates,
+)
 from .fetch_prices import FETCH_PRICES_CRON, FETCH_PRICES_LOCK, FETCH_PRICES_TASK
 from .fetch_reference_returns import (
     FETCH_REFERENCE_CRON,
@@ -440,6 +446,12 @@ def refresh_reference_returns(context: JobContext, *, workspace_id: str) -> None
     run_refresh_reference_returns(deps, workspace_id=UUID(workspace_id))
 
 
+def fetch_mortgage_rates(context: JobContext, *, timestamp: int) -> None:
+    """Build 2, daily at 06:20 UTC: Deutsche Bundesbank mortgage rates for due workspaces."""
+    deps: JobDeps = context.additional_context[DEPS_KEY]
+    run_fetch_mortgage_rates(deps)
+
+
 def register_tasks(app: procrastinate.App) -> procrastinate.App:
     """The queued tasks, plus scrub_proposals as a periodic task: the worker's periodic
     deferrer queues it at SCRUB_CRON. Procrastinate skips a schedule missed by more than
@@ -541,6 +553,13 @@ def register_tasks(app: procrastinate.App) -> procrastinate.App:
     app.periodic(cron=FETCH_REFERENCE_CRON, periodic_id=FETCH_REFERENCE_TASK)(reference)
     app.task(name=REFRESH_REFERENCE_TASK, pass_context=True, lock=REFERENCE_LOCK)(
         refresh_reference_returns
+    )
+    # Build 2: Deutsche Bundesbank mortgage rates, daily at 06:20 UTC (no retry: next day retries).
+    mortgage_rates = app.task(
+        name=FETCH_MORTGAGE_RATES_TASK, pass_context=True, lock=MORTGAGE_RATES_LOCK
+    )(fetch_mortgage_rates)
+    app.periodic(cron=FETCH_MORTGAGE_RATES_CRON, periodic_id=FETCH_MORTGAGE_RATES_TASK)(
+        mortgage_rates
     )
     # The morning chain (jobs.morning). No retry for either: the clock's fallback runs are the
     # backstop. The retry shares the wallets' lock; the gates run one at a time.

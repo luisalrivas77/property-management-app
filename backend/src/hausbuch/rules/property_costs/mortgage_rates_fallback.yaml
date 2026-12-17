@@ -1,0 +1,89 @@
+# Verified official 24-month Deutsche Bundesbank MFI mortgage-rate fallback series (2024-11..2026-10).
+# Used when a workspace has not yet fetched live Bundesbank CSV data.
+# Stored as decimal rates (e.g. "0.040300" = 4.03 % p.a.).
+source: "Deutsche Bundesbank (MFI-Zinsstatistik)"
+as_of: "2026-10"
+source_updated_at: "02.12.2026"
+
+series:
+  1_5y:
+    bundesbank_key: "BBIM1.M.DE.B.A2C.I.R.A.2250.EUR.N"
+    points:
+      - { period: "2024-11", rate: "0.036700", provisional: false }
+      - { period: "2024-12", rate: "0.037000", provisional: false }
+      - { period: "2025-01", rate: "0.035000", provisional: false }
+      - { period: "2025-02", rate: "0.036000", provisional: false }
+      - { period: "2025-03", rate: "0.036200", provisional: false }
+      - { period: "2025-04", rate: "0.035900", provisional: false }
+      - { period: "2025-05", rate: "0.035200", provisional: false }
+      - { period: "2025-06", rate: "0.035200", provisional: false }
+      - { period: "2025-07", rate: "0.035000", provisional: false }
+      - { period: "2025-08", rate: "0.035500", provisional: false }
+      - { period: "2025-09", rate: "0.035800", provisional: false }
+      - { period: "2025-10", rate: "0.036000", provisional: false }
+      - { period: "2025-11", rate: "0.035600", provisional: false }
+      - { period: "2025-12", rate: "0.036100", provisional: false }
+      - { period: "2026-01", rate: "0.036000", provisional: false }
+      - { period: "2026-02", rate: "0.036300", provisional: false }
+      - { period: "2026-03", rate: "0.036300", provisional: false }
+      - { period: "2026-04", rate: "0.037800", provisional: false }
+      - { period: "2026-05", rate: "0.039200", provisional: false }
+      - { period: "2026-06", rate: "0.039600", provisional: false }
+      - { period: "2026-07", rate: "0.039700", provisional: false }
+      - { period: "2026-08", rate: "0.040300", provisional: false }
+      - { period: "2026-09", rate: "0.040300", provisional: false }
+      - { period: "2026-10", rate: "0.043400", provisional: true }
+  5_10y:
+    bundesbank_key: "BBIM1.M.DE.B.A2C.O.R.A.2250.EUR.N"
+    points:
+      - { period: "2024-11", rate: "0.033600", provisional: false }
+      - { period: "2024-12", rate: "0.033200", provisional: false }
+      - { period: "2025-01", rate: "0.033000", provisional: false }
+      - { period: "2025-02", rate: "0.033500", provisional: false }
+      - { period: "2025-03", rate: "0.033900", provisional: false }
+      - { period: "2025-04", rate: "0.034800", provisional: false }
+      - { period: "2025-05", rate: "0.035100", provisional: false }
+      - { period: "2025-06", rate: "0.035200", provisional: false }
+      - { period: "2025-07", rate: "0.035500", provisional: false }
+      - { period: "2025-08", rate: "0.035600", provisional: false }
+      - { period: "2025-09", rate: "0.036000", provisional: false }
+      - { period: "2025-10", rate: "0.035800", provisional: false }
+      - { period: "2025-11", rate: "0.035600", provisional: false }
+      - { period: "2025-12", rate: "0.035800", provisional: false }
+      - { period: "2026-01", rate: "0.035800", provisional: false }
+      - { period: "2026-02", rate: "0.036100", provisional: false }
+      - { period: "2026-03", rate: "0.036000", provisional: false }
+      - { period: "2026-04", rate: "0.036600", provisional: false }
+      - { period: "2026-05", rate: "0.037400", provisional: false }
+      - { period: "2026-06", rate: "0.037600", provisional: false }
+      - { period: "2026-07", rate: "0.037800", provisional: false }
+      - { period: "2026-08", rate: "0.038100", provisional: false }
+      - { period: "2026-09", rate: "0.039100", provisional: false }
+      - { period: "2026-10", rate: "0.040300", provisional: true }
+  over_10y:
+    bundesbank_key: "BBIM1.M.DE.B.A2C.P.R.A.2250.EUR.N"
+    points:
+      - { period: "2024-11", rate: "0.033900", provisional: false }
+      - { period: "2024-12", rate: "0.033400", provisional: false }
+      - { period: "2025-01", rate: "0.034100", provisional: false }
+      - { period: "2025-02", rate: "0.034800", provisional: false }
+      - { period: "2025-03", rate: "0.035400", provisional: false }
+      - { period: "2025-04", rate: "0.036500", provisional: false }
+      - { period: "2025-05", rate: "0.036300", provisional: false }
+      - { period: "2025-06", rate: "0.036800", provisional: false }
+      - { period: "2025-07", rate: "0.036900", provisional: false }
+      - { period: "2025-08", rate: "0.037300", provisional: false }
+      - { period: "2025-09", rate: "0.037900", provisional: false }
+      - { period: "2025-10", rate: "0.037100", provisional: false }
+      - { period: "2025-11", rate: "0.037200", provisional: false }
+      - { period: "2025-12", rate: "0.037300", provisional: false }
+      - { period: "2026-01", rate: "0.038400", provisional: false }
+      - { period: "2026-02", rate: "0.038200", provisional: false }
+      - { period: "2026-03", rate: "0.037400", provisional: false }
+      - { period: "2026-04", rate: "0.039100", provisional: false }
+      - { period: "2026-05", rate: "0.039700", provisional: false }
+      - { period: "2026-06", rate: "0.039800", provisional: false }
+      - { period: "2026-07", rate: "0.039200", provisional: false }
+      - { period: "2026-08", rate: "0.040400", provisional: false }
+      - { period: "2026-09", rate: "0.041300", provisional: false }
+      - { period: "2026-10", rate: "0.043000", provisional: true }
