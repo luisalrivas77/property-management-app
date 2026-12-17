@@ -76,7 +76,7 @@ cases:
         - {id: r1, account: miete, booked_on: 2026-02-01, amount: "-310.00", category: insurance, payee: Gebäudeversicherung Nord AG, iban: INS, property: P}
         - {id: p1, account: giro, booked_on: 2026-05-10, amount: "-142.80", category: hh_other, payee: Gebaeudeversicherung Nord, iban: INS}
     expect:
-      - {kind: rental_private_cost, lines: [p1], property: P, paid: "142.80", reason: deduction.known_rental_payee, missing: [cost_class],
+      - {kind: rental_private_cost, lines: [p1], property: P, paid: "142.80", group: true, reason: deduction.known_rental_payee, missing: [cost_class],
          value: {label: Gebaeudeversicherung Nord, amount: "142.80"}}
 
   - name: weak_signal_above_threshold
@@ -192,7 +192,7 @@ cases:
         - {id: s2, account: giro, booked_on: 2026-03-03, amount: "-45.00", category: hh_clothing, payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: Ihr Einkauf bei Modehaus Muster, iban: PAYPAL}
         - {id: s3, account: giro, booked_on: 2026-04-03, amount: "-84.20", category: hh_other, payee: "PayPal Europe S.a.r.l. et Cie S.C.A", purpose: Ihr Einkauf bei Baumarkt Beispiel, iban: PAYPAL}
     expect:
-      - {kind: rental_private_cost, lines: [s3], property: P, paid: "84.20", reason: deduction.known_rental_payee, missing: [cost_class],
+      - {kind: rental_private_cost, lines: [s3], property: P, paid: "84.20", group: true, reason: deduction.known_rental_payee, missing: [cost_class],
          value: {label: "PayPal Europe S.a.r.l. et Cie S.C.A", amount: "84.20"}}
 
   - name: refund_nets_into_its_sum

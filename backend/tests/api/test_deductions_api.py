@@ -469,3 +469,328 @@ def test_undo_merged_insurance_clears_undone_document_id(client_a):
     assert len(ins_after) == 1
     assert ins_after[0]["document_id"] is None
     assert c_with_doc["key"] in [c["key"] for c in _cards(client_a)]
+
+
+def _import_csv_lines(client, account_id: str, rows: list[tuple[str, str, str]]) -> list[dict]:
+    """Import (dd.mm.yy, payee, signed_comma_amount) rows into `account_id` and reconcile."""
+    from decimal import Decimal
+
+    prior = ok(client.get(f"/api/accounts/{account_id}/transactions"))
+    prior_sum = sum((Decimal(t["amount"]) for t in prior), Decimal("0.00"))
+    added_sum = sum((Decimal(a.replace(",", ".")) for _, _, a in rows), Decimal("0.00"))
+    header = (
+        '"Auftragskonto";"Buchungstag";"Valutadatum";"Buchungstext";"Verwendungszweck";'
+        '"Glaeubiger ID";"Mandatsreferenz";"Kundenreferenz (End-to-End)";"Sammlerreferenz";'
+        '"Lastschrift Ursprungsbetrag";"Auslagenersatz Ruecklastschrift";'
+        '"Beguenstigter/Zahlungspflichtiger";"Kontonummer/IBAN";"BIC (SWIFT-Code)";'
+        '"Betrag";"Waehrung";"Info"'
+    )
+    body_rows = [
+        f'"DE50100000000000000001";"{day}";"{day}";"FOLGELASTSCHRIFT";"Abo {i + 1}";'
+        '"";"";"";"";"";"";'
+        f'"{payee}";"DE2110000000000000100{i}";"TSTEDEFFXXX";"{amount}";"EUR";"Umsatz gebucht"'
+        for i, (day, payee, amount) in enumerate(rows)
+    ]
+    payload = "\n".join([header, *body_rows]).encode("latin1")
+    imp = ok(
+        client.post(
+            f"/api/accounts/{account_id}/imports",
+            files={"file": ("umsaetze.csv", payload, "text/csv")},
+        ),
+        201,
+    )
+    ok(
+        client.post(
+            f"/api/imports/{imp['id']}/balances",
+            json={"closing_balance": f"{prior_sum + added_sum:.2f}"},
+        )
+    )
+    return ok(client.get(f"/api/accounts/{account_id}/transactions"))
+
+
+def test_grouped_company_payments_sum_update_undo_and_gemini_allowed(client_a):
+    """End-to-end API coverage for Fix 1 + Fix 2:
+    1. Recurring Claude/Helius/Vultr charges group by company while Amazon retail stays separate.
+    2. New payments trigger `needs_update` (Summe aktualisieren) for both return_input and
+       tax_input targets, and undo cleanly reopens the group.
+    3. Switching AI provider to gemini_vertex never triggers `provider_not_evaluated`."""
+    owner = create(client_a, "/api/owners", {"full_name": "Person A"})
+    prop = new_property(client_a)
+    account = create(
+        client_a,
+        "/api/accounts",
+        {
+            "label": "Girokonto",
+            "bank": "Testbank",
+            "iban": "DE50100000000000000001",
+            "purpose": "private",
+            "opening_balance": "0.00",
+            "opening_balance_on": "2025-12-31",
+        },
+    )
+    txs = _import_csv_lines(
+        client_a,
+        account["id"],
+        [
+            ("10.01.26", "Claude.AI Subscription", "-20,00"),
+            ("10.02.26", "Claude.AI Subscription", "-20,00"),
+            ("10.03.26", "Claude.AI Subscription", "-20,00"),
+            ("15.01.26", "Helius Labs", "-49,00"),
+            ("15.02.26", "Helius Labs", "-49,00"),
+            ("20.01.26", "Amazon EU", "-160,00"),
+            ("20.02.26", "Amazon EU", "-210,00"),
+        ],
+    )
+    for tx in txs:
+        cat = (
+            "hh_software"
+            if "Claude" in (tx["counterparty_name"] or "")
+            else "hh_online_shopping"
+            if "Amazon" in (tx["counterparty_name"] or "")
+            else "hh_other"
+        )
+        _allocate(client_a, tx, cat)
+
+    cards = _cards(client_a)
+    claude_cards = [c for c in cards if c["payee"] == "Claude.AI Subscription"]
+    helius_cards = [c for c in cards if c["payee"] == "Helius Labs"]
+    amazon_cards = [c for c in cards if c["payee"] == "Amazon EU"]
+    assert len(claude_cards) == 1
+    assert claude_cards[0]["paid"] == "60.00"
+    assert len(claude_cards[0]["sources"]) == 3
+    assert len(helius_cards) == 1
+    assert helius_cards[0]["paid"] == "98.00"
+    assert len(helius_cards[0]["sources"]) == 2
+    assert len(amazon_cards) == 2
+
+    # Confirm Claude as Anlage N work_equipment (60.00)
+    claude = claude_cards[0]
+    create(
+        client_a,
+        "/api/return-inputs",
+        claude["proposal"]
+        | {
+            "owner_id": owner["id"],
+            "value": claude["proposal"]["value"]
+            | {
+                "item_class": "subscription",
+                "professional_share": {"numerator": 100, "denominator": 100},
+            },
+        },
+    )
+
+    # Import a 4th Claude charge -> needs_update (80.00), update via proposal, then undo
+    txs2 = _import_csv_lines(
+        client_a, account["id"], [("10.04.26", "Claude.AI Subscription", "-20,00")]
+    )
+    feb_later = next(t for t in txs2 if t["booking_date"] == "2026-04-10")
+    _allocate(client_a, feb_later, "hh_software")
+    todo = next(c for c in _cards(client_a) if c["key"] == claude["key"])
+    assert (todo["state"], todo["state_code"], todo["paid"]) == (
+        "needs_update",
+        "deduction.sum_changed",
+        "80.00",
+    )
+    assert len(todo["sources"]) == 4
+    assert todo["proposal"]["value"]["gross"] == "80.00"
+    create(client_a, "/api/return-inputs", todo["proposal"])
+    assert not any(c["key"] == claude["key"] for c in _cards(client_a))
+    ri = ok(client_a.get("/api/return-inputs", params={"tax_year": 2026, "kind": "work_equipment"}))
+    assert len(ri) == 1 and ri[0]["value"]["gross"] == "80.00"
+
+    # Undo reopens the 4-payment Claude group
+    ok(client_a.post(f"/api/deduction-candidates/{claude['key']}/undo"))
+    assert ok(client_a.get("/api/return-inputs", params={"tax_year": 2026})) == []
+    reopened = next(c for c in _cards(client_a) if c["key"] == claude["key"])
+    assert reopened["paid"] == "80.00" and len(reopened["sources"]) == 4
+
+    # Confirm Claude onto rental property (tax_input), add 5th payment -> needs_update for tax_input
+    create(
+        client_a,
+        f"/api/properties/{prop['id']}/tax-inputs",
+        {
+            "property_id": prop["id"],
+            "kind": "private_cost",
+            "tax_year": 2026,
+            "value": {
+                "label": "Claude.AI Subscription",
+                "amount": "80.00",
+                "cost_class": "software",
+                "share": {"numerator": 100, "denominator": 100},
+            },
+            "from_candidate": claude["key"],
+        },
+    )
+    txs3 = _import_csv_lines(
+        client_a, account["id"], [("10.05.26", "Claude.AI Subscription", "-20,00")]
+    )
+    may_tx = next(t for t in txs3 if t["booking_date"] == "2026-05-10")
+    _allocate(client_a, may_tx, "hh_software")
+    tax_todo = next(c for c in _cards(client_a) if c["key"] == claude["key"])
+    assert (tax_todo["state"], tax_todo["target"], tax_todo["paid"]) == (
+        "needs_update",
+        "tax_input",
+        "100.00",
+    )
+    assert tax_todo["proposal"]["value"]["amount"] == "100.00"
+    create(client_a, f"/api/properties/{prop['id']}/tax-inputs", tax_todo["proposal"])
+    ti = ok(client_a.get(f"/api/properties/{prop['id']}/tax-inputs", params={"tax_year": 2026}))
+    assert len(ti) == 1 and ti[0]["value"]["amount"] == "100.00"
+
+    # Fix 2: switching to gemini_vertex with ai_private_accounts on does NOT hold lines back
+    ok(
+        client_a.patch(
+            "/api/workspace/settings",
+            json={"ai_private_accounts": True, "ai_provider": "gemini_vertex"},
+        )
+    )
+    over = ok(client_a.get("/api/tax/2026/deductions"))
+    assert over["ai_private_active"] is True
+    assert over["held_back_reason"] is None
+    scan = ok(client_a.post("/api/tax/2026/deductions/scan"), 202)
+    assert scan["held_back_reason"] is None
+
+
+def test_manual_candidate_refuses_dismissed_or_linked_payee_group(client_a, app_engine, auth_a):
+    """Finding 4: creating a manual candidate for a non-retail payee whose `payee:` group is
+    already dismissed or linked must return 409 `deduction.candidate_stale` with zero orphan rows,
+    while adding to a confirmed group still opens a `needs_update` card."""
+    from sqlalchemy import func, select
+
+    from hausbuch.db.session import workspace_transaction
+    from hausbuch.db.tables import deduction_candidate as candidate_table
+
+    def _candidate_count() -> int:
+        with workspace_transaction(app_engine, auth_a.workspace_id) as conn:
+            return conn.execute(select(func.count()).select_from(candidate_table)).scalar_one()
+
+    owner = create(client_a, "/api/owners", {"full_name": "Person A"})
+    account = create(
+        client_a,
+        "/api/accounts",
+        {
+            "label": "Girokonto",
+            "bank": "Testbank",
+            "iban": "DE50100000000000000001",
+            "purpose": "private",
+            "opening_balance": "0.00",
+            "opening_balance_on": "2025-12-31",
+        },
+    )
+    txs = _import_csv_lines(
+        client_a,
+        account["id"],
+        [
+            ("10.01.26", "Special RPC GmbH", "-49,00"),
+            ("10.02.26", "Special RPC GmbH", "-49,00"),
+            ("11.01.26", "Custom Cloud", "-12,00"),
+            ("11.02.26", "Custom Cloud", "-12,00"),
+            ("12.01.26", "DevSaaS GmbH", "-15,00"),
+            ("12.02.26", "DevSaaS GmbH", "-15,00"),
+        ],
+    )
+    for tx in txs:
+        _allocate(client_a, tx, "hh_other")
+
+    by_payee: dict[str, list[dict]] = {}
+    for tx in sorted(txs, key=lambda t: t["booking_date"]):
+        by_payee.setdefault(tx["counterparty_name"], []).append(tx)
+
+    # 1. Dismissed payee: group -> manual on 2nd payment returns 409 with zero orphan rows
+    h1, h2 = by_payee["Special RPC GmbH"]
+    helius_card = ok(
+        client_a.post(
+            "/api/deduction-candidates/manual",
+            json={"transaction_id": h1["id"], "deduction_key": "work_equipment"},
+        ),
+        201,
+    )
+    ok(
+        client_a.post(
+            f"/api/deduction-candidates/{helius_card['key']}/dismiss",
+            json={"reason": "private"},
+        )
+    )
+    before_dismissed = _candidate_count()
+    refused_dismissed = client_a.post(
+        "/api/deduction-candidates/manual",
+        json={"transaction_id": h2["id"], "deduction_key": "work_equipment"},
+    )
+    assert refused_dismissed.status_code == 409, refused_dismissed.text
+    assert refused_dismissed.json()["constraint"] == "deduction.candidate_stale"
+    assert _candidate_count() == before_dismissed
+
+    # 2. Linked payee: group -> manual on 2nd payment returns 409 with zero orphan rows
+    existing = create(
+        client_a,
+        "/api/return-inputs",
+        {
+            "owner_id": owner["id"],
+            "kind": "work_equipment",
+            "tax_year": 2026,
+            "value": {
+                "label": "Custom Cloud Alt",
+                "gross": "12.00",
+                "bought_on": "2026-01-11",
+                "item_class": "subscription",
+                "professional_share": {"numerator": 100, "denominator": 100},
+            },
+        },
+    )
+    v1, v2 = by_payee["Custom Cloud"]
+    cloud_card = ok(
+        client_a.post(
+            "/api/deduction-candidates/manual",
+            json={"transaction_id": v1["id"], "deduction_key": "work_equipment"},
+        ),
+        201,
+    )
+    ok(
+        client_a.post(
+            f"/api/deduction-candidates/{cloud_card['key']}/link",
+            json={"return_input_id": existing["id"]},
+        )
+    )
+    before_linked = _candidate_count()
+    refused_linked = client_a.post(
+        "/api/deduction-candidates/manual",
+        json={"transaction_id": v2["id"], "deduction_key": "work_equipment"},
+    )
+    assert refused_linked.status_code == 409, refused_linked.text
+    assert refused_linked.json()["constraint"] == "deduction.candidate_stale"
+    assert _candidate_count() == before_linked
+
+    # 3. Confirmed payee: group -> manual on 2nd payment still succeeds (`needs_update`)
+    s1, s2 = by_payee["DevSaaS GmbH"]
+    saas_card = ok(
+        client_a.post(
+            "/api/deduction-candidates/manual",
+            json={"transaction_id": s1["id"], "deduction_key": "work_equipment"},
+        ),
+        201,
+    )
+    create(
+        client_a,
+        "/api/return-inputs",
+        saas_card["proposal"]
+        | {
+            "owner_id": owner["id"],
+            "value": saas_card["proposal"]["value"]
+            | {
+                "item_class": "subscription",
+                "professional_share": {"numerator": 100, "denominator": 100},
+            },
+        },
+    )
+    updated_card = ok(
+        client_a.post(
+            "/api/deduction-candidates/manual",
+            json={"transaction_id": s2["id"], "deduction_key": "work_equipment"},
+        ),
+        201,
+    )
+    assert (updated_card["key"], updated_card["state"], updated_card["paid"]) == (
+        saas_card["key"],
+        "needs_update",
+        "30.00",
+    )

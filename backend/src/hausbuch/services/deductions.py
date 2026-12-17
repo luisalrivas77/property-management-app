@@ -71,10 +71,12 @@ from hausbuch.rules.tax import registry
 from hausbuch.rules.tax.anlage_n._base import ZERO, current, rules_for
 from hausbuch.rules.tax.deductions.decide import (
     DecideFacts,
+    _live,
     _owner_with,
     apply_booked_dismissals,
     chain_head,
     decide,
+    fact_current,
     insurance_item_current,
     line_decided,
     merge_insurance,
@@ -83,16 +85,25 @@ from hausbuch.rules.tax.deductions.decide import (
 from hausbuch.rules.tax.deductions.documents import SUBTYPES, join_documents
 from hausbuch.rules.tax.deductions.flag import (
     FLAG_ATTEMPTS,
+    SEPARATE_RETAIL_CODES,
     DueLine,
     KeptFlag,
     due,
     flag_key,
     manual_found,
+    merge_grouped,
     model_found,
 )
-from hausbuch.rules.tax.deductions.matchers import OWNED_ELSEWHERE, candidate_key, find
+from hausbuch.rules.tax.deductions.matchers import (
+    OWNED_ELSEWHERE,
+    _only_owner,
+    candidate_key,
+    find,
+)
 from hausbuch.rules.tax.questionnaire import reminders
 from hausbuch.rules.tax.return_estimate import return_estimate
+from hausbuch.schemas.ai import AiProvider
+from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.booked_inputs import BookedLine, BookedProposal
 from hausbuch.schemas.deductions import (
     GROUP_ORDER,
@@ -138,9 +149,9 @@ from .errors import ConflictError, NotFoundError
 from .events import append_event
 from .workspace_settings import private_ai_allowed
 
-# The providers whose flag eval is recorded (D684 amended, step 3 review): the flag job sends
-# only on these. Gemini's recording is due in January 2027; adding it is this one line.
-FLAG_EVALUATED_PROVIDERS = frozenset({"anthropic"})
+# Both configured AI providers (Claude and Gemini) are cleared for private-account flagging
+# without requiring an extra provider-switch permission.
+FLAG_EVALUATED_PROVIDERS = frozenset(p.value for p in AiProvider)
 
 CANDIDATE_STALE = "deduction.candidate_stale"
 BOOKED_PREFIX = "d293_"  # the deduction_key of a dismissed D293 proposal (§9)
@@ -346,9 +357,12 @@ def fact_history(
         history[row.id] = (row.supersedes_id, row.withdrawn)
         values[row.id] = row.value
     for row in conn.execute(
-        select(t.id, t.supersedes_id, t.withdrawn).where(t.kind == TaxInputKind.PRIVATE_COST.value)
+        select(t.id, t.supersedes_id, t.withdrawn, t.value).where(
+            t.kind == TaxInputKind.PRIVATE_COST.value
+        )
     ):
         history[row.id] = (row.supersedes_id, row.withdrawn)
+        values[row.id] = row.value
     return history, values
 
 
@@ -390,11 +404,28 @@ def read_year(conn: Connection, tax_year: int, *, gde: Decimal | None = None) ->
         history=history,
         values=values,
     )
-    found = find(tax_year, catalogue, lines, facts.decided_lines())
+    decided = facts.decided_lines()
+    found = find(tax_year, catalogue, lines, decided, include_zero=True)
     # Phase 11 step 3 (§6.2): the model's candidates, from their stored rows and lines.
-    found += model_found(tax_year, catalogue, lines, found, facts.stored)
+    found += model_found(tax_year, catalogue, lines, found, facts.stored, decided)
     # Manually flagged private debits (`reason.code == "deduction.manual"`).
-    found += manual_found(tax_year, catalogue, lines, found, facts.stored)
+    found += manual_found(tax_year, catalogue, lines, found, facts.stored, decided)
+    found = merge_grouped(tax_year, catalogue, lines, found)
+    facts.group_decided = _decided_group_transactions(
+        conn, tax_year, catalogue, lines, facts, decided
+    )
+    if facts.group_decided:
+        grouped_keys = {f.key for f in found if f.group_key is not None}
+        found = [
+            f
+            for f in found
+            if not (
+                f.group_key is None
+                and f.transaction_id is not None
+                and f.transaction_id in facts.group_decided
+                and facts.group_decided[f.transaction_id].candidate_key in grouped_keys
+            )
+        ]
     # Phase 11 step 2 (§6.3): the documents, joined to the lines that paid them (D679).
     documents = finder_documents(conn)
     if documents:
@@ -694,7 +725,7 @@ def year_due(conn: Connection, year: Year, marks: dict[UUID, str] | None = None)
         year.catalogue,
         year.lines,
         year.found,
-        year.facts.decided_lines(),
+        year.facts.decided_lines() | frozenset(year.facts.group_decided),
         marks,
     )
 
@@ -1464,24 +1495,30 @@ def create_manual_candidate(ctx: CommandContext, body: ManualCandidateBody) -> C
             )
         state_label = stored_tx.status if stored_tx is not None else "decided"
         raise _stale(f"this payment already has a {state_label} deduction candidate")
+    if body.transaction_id in year.facts.group_decided:
+        group_row = year.facts.group_decided[body.transaction_id]
+        raise _stale(f"this payment already has a {group_row.status} deduction candidate")
     if existing_found is not None:
         card = year.card(existing_found.key)
         assert card is not None
         if card.state in OPEN_STATES:
             return card.model_copy(update={"sources": _sources(existing_found, lines)})
         if card.state == "dismissed":
-            if existing_found.group_key is not None:
+            if (
+                existing_found.group_key is not None
+                and len(set(existing_found.transaction_ids)) > 1
+            ):
                 raise _stale(
                     "this payment belongs to a dismissed group; reopen it under Deductible costs"
                 )
             reopen_candidate(ctx, card.key)
             year = read_year(ctx.conn, tax_year)
-            reopened = year.card(existing_found.key)
+            reopened = year.card(card.key)
             assert reopened is not None
             return reopened.model_copy(
                 update={
                     "sources": _sources(
-                        year.by_key[existing_found.key], {x.allocation_id: x for x in year.lines}
+                        year.by_key[card.key], {x.allocation_id: x for x in year.lines}
                     )
                 }
             )
@@ -1499,6 +1536,19 @@ def create_manual_candidate(ctx: CommandContext, body: ManualCandidateBody) -> C
             "this payment has no eligible confirmed debit allocation; change its category first"
         )
     first_alloc = sorted(allocs, key=lambda x: str(x.allocation_id))[0]
+    kind = year.catalogue.kind(body.deduction_key)
+    pk = payee_key(first_alloc.payee, first_alloc.purpose)[:_PAYEE_KEY_MAX]
+    separate_retail = any(x.category in SEPARATE_RETAIL_CODES for x in allocs)
+    if not separate_retail and pk and kind.target.kind != "household_services":
+        owner = _only_owner(allocs)
+        owner_tag = str(owner) if owner is not None else "joint"
+        group_key = candidate_key(tax_year, body.deduction_key, f"payee:{pk}:{owner_tag}")
+        stored_group = year.facts.stored.get(group_key)
+        if stored_group is not None and (
+            stored_group.status == "dismissed"
+            or (stored_group.status == "linked" and fact_current(stored_group, year.facts))
+        ):
+            raise _stale(f"this payee already has a {stored_group.status} deduction candidate")
     key = candidate_key(tax_year, body.deduction_key, f"tx:{body.transaction_id}")
     _record(
         ctx,
@@ -1519,11 +1569,152 @@ def create_manual_candidate(ctx: CommandContext, body: ManualCandidateBody) -> C
         event=EventType.DEDUCTION_FOUND,
     )
     year = read_year(ctx.conn, tax_year)
-    card = year.card(key)
+    found_after = next(
+        (
+            f
+            for f in year.found
+            if f.transaction_id == body.transaction_id or body.transaction_id in f.transaction_ids
+        ),
+        None,
+    )
+    assert found_after is not None
+    card = year.card(found_after.key)
     assert card is not None
     return card.model_copy(
-        update={"sources": _sources(year.by_key[key], {x.allocation_id: x for x in year.lines})}
+        update={"sources": _sources(found_after, {x.allocation_id: x for x in year.lines})}
     )
+
+
+def _decided_group_transactions(
+    conn: Connection,
+    tax_year: int,
+    catalogue: DeductionCatalogue,
+    lines: Sequence[FinderLine],
+    facts: DecideFacts,
+    decided: frozenset[UUID] | None = None,
+) -> dict[UUID, DeductionCandidate]:
+    """Map transactions that previously belonged to a live decided grouped candidate (via
+    a superseded non-retail allocation or a model/manual row under that group) before
+    being re-booked, so re-booking them to a retail category never resurrects them open."""
+    live_groups = [r for r in facts.stored.values() if r.group_key is not None and _live(r, facts)]
+    if not live_groups:
+        return {}
+    live_groups.sort(key=lambda r: (r.recorded_at, str(r.id)), reverse=True)
+    line_dec = facts.decided_lines() if decided is None else decided
+    by_tx: dict[UUID, list[FinderLine]] = {}
+    rental_lines: list[FinderLine] = []
+    for line in lines:
+        if line.account_purpose is AccountPurpose.RENTAL:
+            rental_lines.append(line)
+        elif (
+            line.booking_date.year == tax_year
+            and line.account_purpose is AccountPurpose.PRIVATE
+            and line.amount < 0
+            and line.transaction_id not in line_dec
+        ):
+            by_tx.setdefault(line.transaction_id, []).append(line)
+    if not by_tx:
+        return {}
+
+    candidates: dict[UUID, tuple[FinderLine, list[DeductionCandidate]]] = {}
+    for tx, tx_lines in by_tx.items():
+        tx_parts = sorted(tx_lines, key=lambda x: str(x.allocation_id))
+        first = tx_parts[0]
+        pk = payee_key(first.payee, first.purpose)[:_PAYEE_KEY_MAX]
+        owner = _only_owner(tx_parts)
+        owner_tag = str(owner) if owner is not None else "joint"
+        matching = [
+            r
+            for r in live_groups
+            if r.group_key == f"{r.deduction_key}:{owner_tag}"
+            or (pk and r.group_key == f"payee:{pk}:{owner_tag}")
+        ]
+        if matching:
+            candidates[tx] = (first, matching)
+    if not candidates:
+        return {}
+
+    a = allocation_table.c
+    prior_by_tx: dict[UUID, list] = {}
+    for row in conn.execute(
+        select(
+            a.id,
+            a.transaction_id,
+            a.amount,
+            a.category,
+            a.property_id,
+            a.document_id,
+            a.confirmed_at,
+            a.recorded_at,
+        )
+        .where(
+            a.transaction_id.in_(sorted(candidates, key=str)),
+            a.status == AllocationStatus.SUPERSEDED.value,
+            a.amount < 0,
+        )
+        .order_by(a.recorded_at.desc(), a.id.desc())
+    ):
+        prior_by_tx.setdefault(row.transaction_id, []).append(row)
+
+    flagged_rows_by_tx: dict[UUID, list[DeductionCandidate]] = {}
+    for r in facts.stored.values():
+        if r.transaction_id in candidates and (
+            r.found_by == "model" or r.reason.get("code") == "deduction.manual"
+        ):
+            flagged_rows_by_tx.setdefault(r.transaction_id, []).append(r)
+
+    known_kinds = {k.key: k for k in catalogue.kinds}
+    result: dict[UUID, DeductionCandidate] = {}
+    for tx, (first, matching) in candidates.items():
+        prior_rows = prior_by_tx.get(tx)
+        if not prior_rows:
+            continue
+        flagged_rows = flagged_rows_by_tx.get(tx, ())
+        for r_group in matching:
+            matching_keys = {r_group.candidate_key}
+            kind = known_kinds.get(r_group.deduction_key)
+            matched = False
+            for row in prior_rows:
+                prior_at = row.confirmed_at or row.recorded_at
+                if prior_at > r_group.recorded_at:
+                    continue
+                old_cat = AllocationCategory(row.category)
+                if old_cat in SEPARATE_RETAIL_CODES:
+                    continue
+                probe = first.model_copy(
+                    update={
+                        "allocation_id": row.id,
+                        "amount": row.amount,
+                        "category": old_cat,
+                        "property_id": row.property_id,
+                        "document_id": row.document_id,
+                    }
+                )
+                probe_input = (
+                    [probe, *rental_lines]
+                    if r_group.deduction_key == "rental_private_cost"
+                    else [probe]
+                )
+                if any(f.key in matching_keys for f in find(tax_year, catalogue, probe_input)):
+                    matched = True
+                    break
+                if (
+                    kind is not None
+                    and kind.target.kind != "household_services"
+                    and old_cat not in catalogue.never_codes
+                    and old_cat not in OWNED_ELSEWHERE
+                    and any(
+                        fr.deduction_key == r_group.deduction_key
+                        and fr.recorded_at <= r_group.recorded_at
+                        for fr in flagged_rows
+                    )
+                ):
+                    matched = True
+                    break
+            if matched:
+                result[tx] = r_group
+                break
+    return result
 
 
 def _card_after(year: Year, key: UUID) -> CandidateCard:

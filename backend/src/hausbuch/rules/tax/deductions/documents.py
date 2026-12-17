@@ -61,7 +61,9 @@ from hausbuch.rules.tax.deductions.matchers import (
     LABEL_MAX,
     OWNED_ELSEWHERE,
     _has,
+    _only_owner,
     candidate_key,
+    prefill,
 )
 from hausbuch.schemas.deductions import (
     DeductionCatalogue,
@@ -669,7 +671,7 @@ def join_documents(
                 key=lambda x: (x.booking_date, str(x.allocation_id)),
             )
             if paid_by:
-                joined = _join_paid(tax_year, catalogue, d, paid_by, found, by_tx, live)
+                joined = _join_paid(tax_year, catalogue, d, paid_by, found, by_tx, live, year_lines)
                 if joined is None:
                     continue
                 new, absorbed = joined
@@ -697,6 +699,7 @@ def _join_paid(
     found: list[Found],
     by_tx: dict[UUID, int],
     live: frozenset[UUID],
+    year_lines: Sequence[FinderLine] = (),
 ) -> tuple[Found | None, set[int]] | None:
     """A document paid by bank lines (item 1 of the module docstring): (the candidate to add
     or None, the line candidates it replaces); None when it is no candidate this year."""
@@ -711,6 +714,57 @@ def _join_paid(
         # Item 3: the decision on the document stands; the line is its source now.
         ids = [x.allocation_id for x in paid_by]
         txs = [x.transaction_id for x in paid_by]
+        paid_allocs = set(ids)
+        paid_txs = set(txs)
+        by_alloc = {x.allocation_id: x for x in year_lines}
+        absorbed: set[int] = set()
+        for i in hits:
+            if found[i].group_key is None or not year_lines:
+                absorbed.add(i)
+                continue
+            rem_lines = sorted(
+                (
+                    by_alloc[aid]
+                    for aid in found[i].allocation_ids
+                    if aid in by_alloc
+                    and aid not in paid_allocs
+                    and by_alloc[aid].transaction_id not in paid_txs
+                ),
+                key=lambda x: (x.booking_date, str(x.allocation_id)),
+            )
+            rem_debits = [x for x in rem_lines if x.amount < 0]
+            rem_paid = -sum((x.amount for x in rem_lines), ZERO)
+            if not rem_lines or rem_paid <= 0 or not rem_debits:
+                absorbed.add(i)
+                continue
+            kind = catalogue.kind(found[i].deduction_key)
+            first_rem = rem_debits[0]
+            props = sorted({x.property_id for x in rem_lines if x.property_id}, key=str)
+            prop_id = props[0] if len(props) == 1 else (found[i].property_id if not props else None)
+            value = None
+            if kind.target.action is None:
+                prev_value = dict(found[i].value or {})
+                new_value = prev_value | prefill(kind, rem_debits, found[i].key, rem_paid)
+                if found[i].deduction_key == "other_insurance" and prev_value.get("items"):
+                    prev_item = dict(prev_value["items"][0])
+                    new_item = dict((new_value.get("items") or [{}])[0])
+                    new_value["items"] = [prev_item | new_item]
+                value = new_value
+            found[i] = found[i].model_copy(
+                update={
+                    "allocation_ids": [x.allocation_id for x in rem_lines],
+                    "transaction_ids": [x.transaction_id for x in rem_lines],
+                    "owner_id": _only_owner(rem_lines) if kind.scope == "owner" else None,
+                    "property_id": prop_id,
+                    "payee": first_rem.payee,
+                    "paid": cents(rem_paid),
+                    "first_date": first_rem.booking_date,
+                    "value": value,
+                    "document_ids": sorted(
+                        {x.document_id for x in rem_lines if x.document_id}, key=str
+                    ),
+                }
+            )
         return d.model_copy(
             update={
                 "tax_year": tax_year,
@@ -719,7 +773,7 @@ def _join_paid(
                 "paid": lines_paid,
                 "paid_in_cash": False,
             }
-        ), set(hits)
+        ), absorbed
     for i in hits:
         if found[i].group_key is not None:
             # A summed candidate (an insurer's year): the document is its evidence.

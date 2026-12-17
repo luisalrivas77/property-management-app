@@ -297,15 +297,20 @@ function SearchBlock({ overview, year }: { overview: Overview; year: number }) {
 
 /** A card's one line in the list (frame 31): what it waits for, or why it counts. */
 function rowLine(card: CandidateCard, t: T, en: boolean): string {
-  if (card.state === "maybe_covered") return t.sameEntry;
-  if (card.state === "needs_update") return t.sumChanged;
-  const stated = card.state_code ? t.state(card.state_code, card.state_params ?? {}) : "";
-  if (card.state === "not_deductible") return stated;
-  if (card.state === "ready") {
-    const label = (en ? card.label_en : card.label_de) ?? card.deduction_key;
-    return t.countsAs(label);
-  }
-  return stated || ((en ? card.question_en : card.question_de) ?? "");
+  const base = (() => {
+    if (card.state === "maybe_covered") return t.sameEntry;
+    if (card.state === "needs_update") return t.sumChanged;
+    const stated = card.state_code ? t.state(card.state_code, card.state_params ?? {}) : "";
+    if (card.state === "not_deductible") return stated;
+    if (card.state === "ready") {
+      const label = (en ? card.label_en : card.label_de) ?? card.deduction_key;
+      return t.countsAs(label);
+    }
+    return stated || ((en ? card.question_en : card.question_de) ?? "");
+  })();
+  const count = card.sources?.length ?? 0;
+  if (count > 1) return base ? `${t.paymentsCount(count)} · ${base}` : t.paymentsCount(count);
+  return base;
 }
 
 function cardTitle(card: CandidateCard, en: boolean): string {
@@ -430,12 +435,14 @@ function DecidedCard({ title, icon, tone, cards, year }: { title: string; icon: 
       </summary>
       <ul className="deductions-decided-rows">
         {cards.map((card) => {
-          const sub =
+          const base =
             card.state === "dismissed"
               ? t.reason(card.dismiss_reason ?? "other")
               : card.state === "linked"
                 ? t.linkedSub
                 : ((en ? card.label_en : card.label_de) ?? "");
+          const count = card.sources?.length ?? 0;
+          const sub = count > 1 ? (base ? `${t.paymentsCount(count)} · ${base}` : t.paymentsCount(count)) : base;
           const back = card.state === "dismissed" || card.state === "linked";
           return (
             <li key={card.key} className="deductions-decided-row">
@@ -730,28 +737,29 @@ function CandidateBody({ card, year }: { card: CandidateCard; year: number }) {
   const [stale, setStale] = useState(false);
 
   const askOnly = card.state_code === "deduction.no_rules_for_year";
-  const baseNames = useMemo(() => (askOnly ? [] : (card.needs ?? []).filter((n) => !NOT_A_FIELD.has(n))), [card.needs, askOnly]);
-  const lists = useLists(baseNames, year, Boolean(card.allow_property_target));
+  const isUpdate = card.state === "needs_update";
+  const baseNames = useMemo(() => (askOnly || isUpdate ? [] : (card.needs ?? []).filter((n) => !NOT_A_FIELD.has(n))), [card.needs, askOnly, isUpdate]);
+  const lists = useLists(baseNames, year, Boolean(card.allow_property_target) && !isUpdate);
   const canSwitchTarget =
-    Boolean(card.allow_property_target) && lists.properties.length > 0 && card.state !== "not_deductible" && !askOnly;
+    Boolean(card.allow_property_target) && lists.properties.length > 0 && card.state !== "not_deductible" && !isUpdate && !askOnly;
   const [chosenTarget, setChosenTarget] = useState<"return_input" | "tax_input">("return_input");
   const effectiveTarget: CandidateCard["target"] = canSwitchTarget ? chosenTarget : card.target;
   const switchedToProperty = effectiveTarget === "tax_input" && card.target !== "tax_input";
 
   const isTelecom =
-    card.deduction_key === "telecom" && card.state !== "not_deductible" && card.state !== "needs_update" && !askOnly;
+    card.deduction_key === "telecom" && card.state !== "not_deductible" && !isUpdate && !askOnly;
   const [telecomMode, setTelecomMode] = useState<"flat" | "custom">(() =>
     valueOf(card).professional_share ? "custom" : "flat",
   );
 
   const names = useMemo(() => {
-    if (askOnly) return [];
+    if (askOnly || isUpdate) return [];
     if (switchedToProperty) return ["property_id", "cost_class", "share"];
     const out = [...baseNames];
     if (card.target === "tax_input" && !out.includes("share")) out.push("share");
     if (isTelecom && telecomMode === "custom" && !out.includes("professional_share")) out.push("professional_share");
     return out;
-  }, [askOnly, switchedToProperty, baseNames, card.target, isTelecom, telecomMode]);
+  }, [askOnly, isUpdate, switchedToProperty, baseNames, card.target, isTelecom, telecomMode]);
 
   const fields = names.map((n) => fieldSpec(n, card, t, lists));
   const [texts, setTexts] = useState<Record<string, string>>(() => {
@@ -787,7 +795,7 @@ function CandidateBody({ card, year }: { card: CandidateCard; year: number }) {
     !switchedToProperty &&
     !(isTelecom && telecomMode === "custom") &&
     names.every((n) => (texts[n] ?? "") === initialText(n, card, en));
-  const wantsPreview = typed.ok && !(card.state === "ready" && untouched) && card.state !== "not_deductible" && effectiveTarget !== "rebook";
+  const wantsPreview = typed.ok && !(card.state === "ready" && untouched) && card.state !== "not_deductible" && !isUpdate && effectiveTarget !== "rebook";
   useEffect(() => {
     if (!wantsPreview) return;
     let cancelled = false;
@@ -830,8 +838,11 @@ function CandidateBody({ card, year }: { card: CandidateCard; year: number }) {
     setBusy(true);
     setError(null);
     try {
-      const body = createBody(card, typed, effectiveTarget, en);
-      if (effectiveTarget === "tax_input") {
+      const body = isUpdate
+        ? ((card.proposal ?? {}) as Record<string, unknown>)
+        : createBody(card, typed, effectiveTarget, en);
+      const postTarget = isUpdate && card.tax_input_id != null ? "tax_input" : effectiveTarget;
+      if (postTarget === "tax_input") {
         const property = String(body.property_id ?? "");
         await ok(
           api.POST("/api/properties/{property_id}/tax-inputs", {
@@ -876,17 +887,19 @@ function CandidateBody({ card, year }: { card: CandidateCard; year: number }) {
     }
   }
 
-  const source = card.sources?.[0];
+  const sources = card.sources ?? [];
+  const source = sources[0];
   const documentId = card.document_ids?.[0];
-  const view = source?.transaction_id ? (
-    <Button secondary className="k-full" link={record(PAYMENT, source.transaction_id, card.payee ?? undefined)}>
-      {t.viewPayment}
-    </Button>
-  ) : documentId ? (
-    <Button secondary className="k-full" link={record(DOCUMENT, documentId, card.payee ?? undefined)}>
-      {t.viewDocument}
-    </Button>
-  ) : null;
+  const view =
+    sources.length === 1 && source?.transaction_id ? (
+      <Button secondary className="k-full" link={record(PAYMENT, source.transaction_id, card.payee ?? undefined)}>
+        {t.viewPayment}
+      </Button>
+    ) : sources.length === 0 && documentId ? (
+      <Button secondary className="k-full" link={record(DOCUMENT, documentId, card.payee ?? undefined)}>
+        {t.viewDocument}
+      </Button>
+    ) : null;
 
   const groupName = t.group(card.group);
   const statement = isStatement(card);
@@ -1088,6 +1101,7 @@ function CandidateBody({ card, year }: { card: CandidateCard; year: number }) {
         ) : null}
         {view}
       </div>
+      <IncludedPayments card={card} />
       <ErrorNotice error={error} />
     </div>
   );
@@ -1101,16 +1115,49 @@ function isStatement(card: CandidateCard): boolean {
 function HeadChips({ card }: { card: CandidateCard }) {
   const t = useT(messages);
   const f = useFormat();
-  const source = card.sources?.[0];
+  const sources = card.sources ?? [];
+  const source = sources[0];
   if (source) {
     return (
       <>
         <Chip nb>{f.date(source.booking_date)}</Chip>
         {source.account_label ? <Chip nb>{source.account_label}</Chip> : null}
+        {sources.length > 1 ? <Chip nb>{t.paymentsCount(sources.length)}</Chip> : null}
       </>
     );
   }
   return card.document_ids?.length ? <Chip nb>{t.document}</Chip> : null;
+}
+
+function IncludedPayments({ card }: { card: CandidateCard }) {
+  const t = useT(messages);
+  const f = useFormat();
+  const record = useRecordLink();
+  const sources = card.sources ?? [];
+  if (sources.length <= 1) return null;
+  return (
+    <details className="k-card deductions-fold deductions-sources" open data-testid="deductions-sources">
+      <summary className="k-head">
+        <span className="k-title">{t.includedPayments}</span>
+        <span className="k-more">
+          <span className="k-aside">{sources.length}</span>
+          <span className="deductions-chev" aria-hidden="true" />
+        </span>
+      </summary>
+      <TaxRows label={t.includedPayments}>
+        {sources.map((s) => (
+          <TaxRow
+            key={s.allocation_id}
+            link={s.transaction_id ? record(PAYMENT, s.transaction_id, s.payee ?? card.payee ?? undefined) : undefined}
+            plain={!s.transaction_id}
+            title={f.date(s.booking_date)}
+            sub={[s.account_label, s.payee].filter(Boolean).join(" · ") || undefined}
+            figure={f.money(s.amount)}
+          />
+        ))}
+      </TaxRows>
+    </details>
+  );
 }
 
 function StatementPositions({ card, counted }: { card: CandidateCard; counted: boolean }) {

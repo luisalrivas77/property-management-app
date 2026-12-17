@@ -297,6 +297,8 @@ def find(
     catalogue: DeductionCatalogue,
     lines: Sequence[FinderLine],
     decided: frozenset[UUID] = frozenset(),
+    *,
+    include_zero: bool = False,
 ) -> list[Found]:
     """The year's candidates from the bank and card lines (the module docstring), in the
     order of their first line (booking date, then allocation id). `decided`: the transactions
@@ -335,7 +337,8 @@ def find(
         elif hit.signal.sum_per_year:
             subject = f"{kind.key}:{owner or 'joint'}"
         elif hit.signal.per_payee:
-            subject = f"payee:{payee_key(line.payee, line.purpose)[:200]}:{owner or 'joint'}"
+            pk = payee_key(line.payee, line.purpose)[:200]
+            subject = f"payee:{pk}:{owner or 'joint'}" if pk else f"tx:{line.transaction_id}"
         else:
             subject = f"tx:{line.transaction_id}"
         entry = groups.setdefault(f"{kind.key}|{subject}", (hit, []))
@@ -351,10 +354,10 @@ def find(
         is_line = subject.startswith("tx:")
         key = candidate_key(tax_year, kind.key, subject)
         paid = -sum((x.amount for x in members), ZERO)
-        if paid <= 0:
-            continue
         debits = [x for x in members if x.amount < 0]
-        first = debits[0]
+        if paid <= 0 and not (include_zero and not is_line):
+            continue
+        first = debits[0] if debits else members[0]
         props = [p for p in hit.properties if p is not None]
         if not hit.signal.known_rental_payee:
             props = sorted({x.property_id for x in members if x.property_id}, key=str)
@@ -372,11 +375,11 @@ def find(
                 owner_id=_only_owner(members) if kind.scope == "owner" else None,
                 property_id=props[0] if len(props) == 1 else None,
                 payee=first.payee,
-                paid=cents(paid),
+                paid=cents(max(ZERO, paid)),
                 first_date=first.booking_date,
                 reason=reason,
                 value=None
-                if kind.target.action is not None
+                if kind.target.action is not None or paid <= 0 or not debits
                 else prefill(kind, debits, key, paid, hit.signal),
                 document_ids=sorted({x.document_id for x in members if x.document_id}, key=str),
             )

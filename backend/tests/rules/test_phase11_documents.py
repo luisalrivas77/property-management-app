@@ -304,3 +304,110 @@ def test_a_collective_receipts_period_is_its_year():
     (found,) = join_documents(2026, CATALOGUE, [], [doc], [], [])
     assert found.tax_year == 2026 and found.ask_fields == []
     assert join_documents(2027, registry.deductions(2027), [], [doc], [], []) == []
+
+
+def test_live_document_on_one_line_keeps_sibling_payments_in_group():
+    """Finding 5: confirming one invoice document that pays tx1 removes only tx1 from a
+    grouped payee candidate, preserving sibling tx2 intact in the group."""
+    from hausbuch.rules.matching import payee_key
+    from hausbuch.schemas.allocation import AllocationCategory as C
+    from hausbuch.schemas.deductions import FinderLine
+    from hausbuch.schemas.enums import AccountPurpose
+
+    doc = FinderDocument(
+        document_id=ident("doc1"),
+        subtype=DocumentSubtype.WORK_EXPENSE_INVOICE,
+        title="Rechnung CloudTools",
+        document_date=date(2026, 1, 9),
+        received_on=date(2026, 1, 9),
+        fields={
+            "amount": "40.00",
+            "vendor": "CloudTools GmbH",
+            "item_description": "Abo Januar",
+            "invoice_date": "2026-01-09",
+        },
+    )
+    tx1 = FinderLine(
+        allocation_id=ident("a1"),
+        transaction_id=ident("tx1"),
+        account_purpose=AccountPurpose.PRIVATE,
+        owner_ids=[ident("A")],
+        booking_date=date(2026, 1, 10),
+        amount=Decimal("-40.00"),
+        category=C.HH_SOFTWARE,
+        payee="CloudTools GmbH",
+        document_id=ident("doc1"),
+    )
+    tx2 = FinderLine(
+        allocation_id=ident("a2"),
+        transaction_id=ident("tx2"),
+        account_purpose=AccountPurpose.PRIVATE,
+        owner_ids=[ident("A")],
+        booking_date=date(2026, 2, 10),
+        amount=Decimal("-60.00"),
+        category=C.HH_SOFTWARE,
+        payee="CloudTools GmbH",
+    )
+    lines = [tx1, tx2]
+    doc_key = candidate_key(TAX_YEAR, "work_equipment", f"doc:{ident('doc1')}")
+    ri_id = ident("ri-doc1")
+    world = World(
+        owners=["A"],
+        rows=[
+            RowIn(
+                id="ri-doc1",
+                owner="A",
+                kind="work_equipment",
+                document="doc1",
+                value={
+                    "label": "Abo Januar",
+                    "gross": "40.00",
+                    "bought_on": "2026-01-09",
+                    "item_class": "subscription",
+                    "professional_share": {"numerator": 100, "denominator": 100},
+                },
+            )
+        ],
+    )
+    stored_doc = DeductionCandidate(
+        id=ident("stored-doc1"),
+        workspace_id=ident("workspace"),
+        candidate_key=doc_key,
+        tax_year=TAX_YEAR,
+        deduction_key="work_equipment",
+        document_id=ident("doc1"),
+        found_by="rule",
+        catalogue_version=CATALOGUE.version,
+        reason={"code": "deduction.document"},
+        status="confirmed",
+        return_input_id=ri_id,
+        recorded_at=datetime(2026, 1, 12, tzinfo=UTC),
+    )
+    facts = facts_of(world)
+    facts.stored[doc_key] = stored_doc
+    out = join_documents(
+        TAX_YEAR,
+        CATALOGUE,
+        find(TAX_YEAR, CATALOGUE, lines, facts.decided_lines()),
+        [doc],
+        [tx1],
+        lines,
+        facts.live_keys(),
+        first_year=min(registry.deduction_years()),
+    )
+    by_key = {f.key: f for f in out}
+    pk = payee_key("CloudTools GmbH", None)
+    group_key = candidate_key(TAX_YEAR, "work_equipment", f"payee:{pk}:{ident('A')}")
+    assert set(by_key) == {doc_key, group_key}
+    assert (
+        by_key[doc_key].paid,
+        by_key[doc_key].transaction_ids,
+        decide(by_key[doc_key], CATALOGUE, facts).state,
+    ) == (Decimal("40.00"), [ident("tx1")], "confirmed")
+    assert (
+        by_key[group_key].paid,
+        by_key[group_key].transaction_ids,
+        by_key[group_key].document_ids,
+        (by_key[group_key].value or {})["gross"],
+        decide(by_key[group_key], CATALOGUE, facts).state,
+    ) == (Decimal("60.00"), [ident("tx2")], [], "60.00", "needs_input")

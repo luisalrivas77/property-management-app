@@ -38,10 +38,52 @@ async function patchSettings(page: Page, body: Record<string, unknown>): Promise
   expect(response.status()).toBe(200);
 }
 
-/** An owner with an expected gross pay (the estimate needs one), a private account of theirs with
- * `lines` imported and each booked by hand. Returns the owner's id and the lines' ids by payee. */
-async function seed(page: Page, lines: SeedLine[] = LINES): Promise<{ ownerId: string; ids: Map<string, string> }> {
+async function importAndBook(
+  page: Page,
+  accountId: string,
+  lines: SeedLine[],
+  priorCents = 0,
+): Promise<{ ids: Map<string, string>; totalCents: number }> {
   const origin = new URL(page.url()).origin;
+  const rows = lines.map(
+    (l, i) =>
+      `"DE50100000000000000001";"${l.day}";"${l.day}";"FOLGELASTSCHRIFT";"Rechnung ${i + 1}";"";"";"";"";"";"";"${l.payee}";"DE2110000000000000100${i}";"TSTEDEFFXXX";"${l.amount}";"EUR";"Umsatz gebucht"`,
+  );
+  const imported = await page.request.post(`/api/accounts/${accountId}/imports`, {
+    multipart: { file: { name: "umsaetze.csv", mimeType: "text/csv", buffer: Buffer.from([HEADER, ...rows].join("\n"), "latin1") } },
+    headers: { Origin: origin },
+  });
+  expect(imported.status(), await imported.text()).toBe(201);
+  // A CSV states no balance: the one online banking would show reconciles it (opening 0).
+  const importId = ((await imported.json()) as { id: string }).id;
+  const addedCents = lines.reduce((sum, l) => sum + Math.round(Number(l.amount.replace(",", ".")) * 100), 0);
+  const totalCents = priorCents + addedCents;
+  await apiCall(page, "POST", `/api/imports/${importId}/balances`, { closing_balance: (totalCents / 100).toFixed(2) }, 200);
+  const booked = await apiCall<{ id: string; amount: string; counterparty_name: string | null }[]>(page, "GET", `/api/accounts/${accountId}/transactions`);
+  const ids = new Map<string, string>();
+  const used = new Set<string>();
+  for (const line of lines) {
+    const amount = line.amount.replace(",", ".");
+    const tx = booked.find((b) => !used.has(b.id) && b.counterparty_name === line.payee && b.amount === amount);
+    if (!tx) throw new Error(`no line for ${line.payee}`);
+    used.add(tx.id);
+    ids.set(line.payee, tx.id);
+    const put = await page.request.fetch(`/api/transactions/${tx.id}/allocations`, {
+      method: "PUT",
+      data: {
+        allocation_set: { transaction_id: tx.id, allocations: [{ amount, category: line.category }], method: "user", confidence: "1.000" },
+        learn_rule: false,
+      },
+      headers: { Origin: origin },
+    });
+    expect(put.status(), await put.text()).toBe(200);
+  }
+  return { ids, totalCents };
+}
+
+/** An owner with an expected gross pay (the estimate needs one), a private account of theirs with
+ * `lines` imported and each booked by hand. Returns the owner's id, account id and the lines' ids. */
+async function seed(page: Page, lines: SeedLine[] = LINES): Promise<{ ownerId: string; accountId: string; totalCents: number; ids: Map<string, string> }> {
   const owner = await apiCall<{ id: string }>(page, "POST", "/api/owners", { full_name: "Person A", church_tax: false });
   await apiCall(page, "POST", "/api/income-inputs", {
     kind: "expected_gross_pay",
@@ -60,37 +102,8 @@ async function seed(page: Page, lines: SeedLine[] = LINES): Promise<{ ownerId: s
     opening_balance_on: "2025-12-31",
   });
   await apiCall(page, "POST", `/api/accounts/${account.id}/ownership`, { shares: [{ owner_id: owner.id, share_numerator: 1, share_denominator: 1 }] }, 200);
-  const rows = lines.map(
-    (l, i) =>
-      `"DE50100000000000000001";"${l.day}";"${l.day}";"FOLGELASTSCHRIFT";"Rechnung ${i + 1}";"";"";"";"";"";"";"${l.payee}";"DE2110000000000000100${i}";"TSTEDEFFXXX";"${l.amount}";"EUR";"Umsatz gebucht"`,
-  );
-  const imported = await page.request.post(`/api/accounts/${account.id}/imports`, {
-    multipart: { file: { name: "umsaetze.csv", mimeType: "text/csv", buffer: Buffer.from([HEADER, ...rows].join("\n"), "latin1") } },
-    headers: { Origin: origin },
-  });
-  expect(imported.status(), await imported.text()).toBe(201);
-  // A CSV states no balance: the one online banking would show reconciles it (opening 0).
-  const importId = ((await imported.json()) as { id: string }).id;
-  const cents = lines.reduce((sum, l) => sum + Math.round(Number(l.amount.replace(",", ".")) * 100), 0);
-  await apiCall(page, "POST", `/api/imports/${importId}/balances`, { closing_balance: (cents / 100).toFixed(2) }, 200);
-  const booked = await apiCall<{ id: string; amount: string; counterparty_name: string | null }[]>(page, "GET", `/api/accounts/${account.id}/transactions`);
-  const ids = new Map<string, string>();
-  for (const line of lines) {
-    const amount = line.amount.replace(",", ".");
-    const tx = booked.find((b) => b.counterparty_name === line.payee && b.amount === amount);
-    if (!tx) throw new Error(`no line for ${line.payee}`);
-    ids.set(line.payee, tx.id);
-    const put = await page.request.fetch(`/api/transactions/${tx.id}/allocations`, {
-      method: "PUT",
-      data: {
-        allocation_set: { transaction_id: tx.id, allocations: [{ amount, category: line.category }], method: "user", confidence: "1.000" },
-        learn_rule: false,
-      },
-      headers: { Origin: origin },
-    });
-    expect(put.status(), await put.text()).toBe(200);
-  }
-  return { ownerId: owner.id, ids };
+  const { ids, totalCents } = await importAndBook(page, account.id, lines);
+  return { ownerId: owner.id, accountId: account.id, totalCents, ids };
 }
 
 /** The panel „Absetzbares 2026“ opened from the card on Eure Angaben. */
@@ -271,4 +284,67 @@ test("Zu prüfen: one card per tax year opens the same panel on top, nothing lea
   await page.keyboard.press("Escape");
   await expect(page.locator(".inbox-entry").filter({ hasText: `Absetzbares ${YEAR}: 4 Vorschläge` })).toBeVisible();
   await expect(page).toHaveURL(/\/inbox/);
+});
+
+test("recurring subscriptions group with included payments list while retail stays separate; Gemini works without re-consent", async ({ page, signedIn }) => {
+  void signedIn;
+  test.setTimeout(90_000);
+  await page.goto("/");
+  await patchSettings(page, { ai_private_accounts: true, ai_provider: "gemini_vertex" });
+  const { accountId, totalCents } = await seed(page, [
+    { day: "10.01.26", payee: "Claude.AI", amount: "-20,00", category: "hh_software" },
+    { day: "10.02.26", payee: "Claude.AI", amount: "-20,00", category: "hh_software" },
+    { day: "10.03.26", payee: "Claude.AI", amount: "-20,00", category: "hh_software" },
+    { day: "15.01.26", payee: "Amazon EU", amount: "-160,00", category: "hh_online_shopping" },
+    { day: "15.02.26", payee: "Amazon EU", amount: "-180,00", category: "hh_online_shopping" },
+  ]);
+
+  const panel = await openPanel(page);
+  // Fix 2: Gemini provider is active without "Suche mit KI noch nicht freigegeben"
+  await expect(panel.getByRole("button", { name: "Absetzbares suchen" })).toBeVisible();
+  await expect(panel.getByText("Suche mit KI noch nicht freigegeben")).toHaveCount(0);
+
+  // 1 grouped Claude card (60.00 €) + 2 separate Amazon cards = 3 proposals
+  await expect(panel.getByTestId("deductions-open")).toHaveText("3 Vorschläge");
+  const arbeit = panel.locator('[data-group="arbeit"]');
+  await expect(arbeit.getByRole("link", { name: /Claude\.AI/ })).toHaveCount(1);
+  await expect(arbeit).toContainText("3 Zahlungen");
+  await expect(arbeit).toContainText("60,00 €");
+  await expect(arbeit.getByRole("link", { name: /Amazon EU/ })).toHaveCount(2);
+
+  // Detail view shows all 3 included payments and lets the user take it over
+  await arbeit.getByRole("link", { name: /Claude\.AI/ }).click();
+  const card = panelTitled(page, "Claude.AI");
+  const sources = card.getByTestId("deductions-sources");
+  await expect(sources).toBeVisible();
+  await expect(sources).toContainText("Enthaltene Zahlungen");
+  await expect(sources.locator(".tax-k-row")).toHaveCount(3);
+  await card.getByLabel("Anteil beruflich").fill("100");
+  await card.getByLabel("Art", { exact: true }).selectOption({ label: "Abo (z. B. Software, Fachzeitschrift)" });
+  await card.getByRole("button", { name: "Übernehmen" }).click();
+
+  const list = panelTitled(page, `Absetzbares ${YEAR}`);
+  await expect(list.getByTestId("deductions-open")).toHaveText("2 Vorschläge");
+
+  // Import a 4th Claude payment -> appears as "Summe geändert: bitte aktualisieren", updates to 80.00 €
+  await importAndBook(
+    page,
+    accountId,
+    [{ day: "10.04.26", payee: "Claude.AI", amount: "-20,00", category: "hh_software" }],
+    totalCents,
+  );
+  const updatedPanel = await openPanel(page);
+  await expect(updatedPanel.getByTestId("deductions-open")).toHaveText("3 Vorschläge");
+  const updatedArbeit = updatedPanel.locator('[data-group="arbeit"]');
+  await expect(updatedArbeit).toContainText("4 Zahlungen · Summe geändert: bitte aktualisieren");
+  await expect(updatedArbeit).toContainText("80,00 €");
+  await updatedArbeit.getByRole("link", { name: /Claude\.AI/ }).click();
+  const updateCard = panelTitled(page, "Claude.AI");
+  await expect(updateCard.getByTestId("deductions-sources").locator(".tax-k-row")).toHaveCount(4);
+  await updateCard.getByRole("button", { name: "Summe aktualisieren" }).click();
+
+  await expect(panelTitled(page, `Absetzbares ${YEAR}`).getByTestId("deductions-open")).toHaveText("2 Vorschläge");
+  const inputs = await apiCall<{ value: { gross?: string } }[]>(page, "GET", `/api/return-inputs?tax_year=${YEAR}&kind=work_equipment`);
+  expect(inputs).toHaveLength(1);
+  expect(inputs[0]?.value.gross).toBe("80.00");
 });
