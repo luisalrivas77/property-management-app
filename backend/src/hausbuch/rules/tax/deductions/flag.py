@@ -50,8 +50,10 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
+from hausbuch.rules.matching import payee_key
 from hausbuch.rules.quote_check import normalized
 from hausbuch.rules.tax.anlage_n._base import ZERO, cents
+from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.deductions import (
     DeductionCandidate,
     DeductionCatalogue,
@@ -60,10 +62,22 @@ from hausbuch.schemas.deductions import (
     FlagAnswer,
     FlagRequestLine,
     Found,
+    FoundBy,
 )
 from hausbuch.schemas.enums import AccountPurpose
 
 from .matchers import OWNED_ELSEWHERE, _only_owner, _skipped, candidate_key, model_lines, prefill
+
+# General multi-purpose retail stores stay per-transaction so a private purchase can be
+# dismissed without dismissing a work purchase at the same merchant.
+_SEPARATE_RETAIL_CODES = frozenset(
+    {
+        AllocationCategory.HH_ONLINE_SHOPPING,
+        AllocationCategory.HH_ELECTRONICS,
+        AllocationCategory.HH_HOME,
+        AllocationCategory.HH_BOOKS_MEDIA,
+    }
+)
 
 FLAG_BATCH = 50  # lines per request (§6.2)
 REASON_MAX = 200  # characters of the model's reason kept
@@ -264,19 +278,105 @@ def flag_key(tax_year: int, kind: str, transaction_id: UUID) -> UUID:
     return candidate_key(tax_year, kind, f"tx:{transaction_id}")
 
 
+def _grouped_found(
+    tax_year: int,
+    found_by: FoundBy,
+    kinds: dict[str, DeductionKind],
+    members: dict[UUID, list[FinderLine]],
+    rows: Sequence[DeductionCandidate],
+    found: Sequence[Found],
+    stored: dict[UUID, DeductionCandidate],
+    decided: frozenset[UUID] | None = None,
+) -> list[Found]:
+    """Rebuild model/manual candidates from their stored per-transaction rows, grouping
+    non-retail recurring companies by (deduction_key, payee_key, owner_or_joint) while
+    preserving individual tx: decisions and keeping multi-purpose retail stores separate."""
+    taken = {t for f in found for t in f.transaction_ids}
+    taken |= {f.transaction_id for f in found if f.transaction_id is not None}
+    live_decided = (
+        decided
+        if decided is not None
+        else frozenset(
+            r.transaction_id
+            for r in stored.values()
+            if r.transaction_id is not None and r.status in ("confirmed", "linked", "dismissed")
+        )
+    )
+    groups: dict[tuple[str, str, bool], list[tuple[DeductionCandidate, list[FinderLine]]]] = {}
+    for row in rows:
+        tx = row.transaction_id
+        kind = kinds.get(row.deduction_key)
+        parts = members.get(tx) if tx is not None else None
+        if tx is None or tx in taken or kind is None or not parts:
+            continue
+        taken.add(tx)
+        parts = sorted(parts, key=lambda x: str(x.allocation_id))
+        if -sum((x.amount for x in parts), ZERO) <= 0:
+            continue
+        first = parts[0]
+        pk = payee_key(first.payee, first.purpose)[:200]
+        separate_retail = any(p.category in _SEPARATE_RETAIL_CODES for p in parts)
+        if tx in live_decided or separate_retail or not pk:
+            subject = f"tx:{tx}"
+            is_line = True
+        else:
+            owner = _only_owner(parts)
+            subject = f"payee:{pk}:{owner or 'joint'}"
+            is_line = False
+        groups.setdefault((kind.key, subject, is_line), []).append((row, parts))
+
+    out: list[Found] = []
+    for (kind_key, subject, is_line), entries in groups.items():
+        kind = kinds[kind_key]
+        all_parts = sorted(
+            (p for _, parts in entries for p in parts),
+            key=lambda x: (x.booking_date, str(x.allocation_id)),
+        )
+        paid = -sum((x.amount for x in all_parts), ZERO)
+        if paid <= 0:
+            continue
+        first = all_parts[0]
+        newest = max((r for r, _ in entries), key=lambda r: (r.recorded_at, str(r.id)))
+        key = newest.candidate_key if is_line else candidate_key(tax_year, kind.key, subject)
+        props = sorted({x.property_id for x in all_parts if x.property_id}, key=str)
+        out.append(
+            Found(
+                key=key,
+                deduction_key=kind.key,
+                tax_year=tax_year,
+                found_by=found_by,
+                transaction_id=first.transaction_id if is_line else None,
+                allocation_id=first.allocation_id if is_line else None,
+                group_key=None if is_line else subject,
+                allocation_ids=[x.allocation_id for x in all_parts],
+                transaction_ids=[x.transaction_id for x in all_parts],
+                owner_id=_only_owner(all_parts) if kind.scope == "owner" else None,
+                property_id=props[0] if len(props) == 1 else None,
+                payee=first.payee,
+                paid=cents(paid),
+                first_date=first.booking_date,
+                reason=dict(newest.reason),
+                value=None
+                if kind.target.action is not None
+                else prefill(kind, all_parts, key, paid),
+                document_ids=sorted({x.document_id for x in all_parts if x.document_id}, key=str),
+            )
+        )
+    return sorted(out, key=lambda f: (f.first_date, str(f.key)))
+
+
 def model_found(
     tax_year: int,
     catalogue: DeductionCatalogue,
     lines: Sequence[FinderLine],
     found: Sequence[Found],
     stored: dict[UUID, DeductionCandidate],
+    decided: frozenset[UUID] | None = None,
 ) -> list[Found]:
     """The year's model candidates, rebuilt from their stored rows (`found_by: model`) and
     their bank lines as they are booked now: the line's current private debits that code
     neither skips nor found. A line code now finds, or whose kind the catalogue no longer
     lets the model name, gives none (its decision still follows the line, D679 (6))."""
-    taken = {t for f in found for t in f.transaction_ids}
-    taken |= {f.transaction_id for f in found if f.transaction_id is not None}
     members: dict[UUID, list[FinderLine]] = {}
     for x in lines:
         if (
@@ -295,43 +395,7 @@ def model_found(
         key=lambda r: (r.recorded_at, str(r.id)),
         reverse=True,  # the newest row of a line first
     )
-    out: list[Found] = []
-    for row in rows:
-        tx = row.transaction_id
-        kind = kinds.get(row.deduction_key)
-        parts = members.get(tx) if tx is not None else None
-        if tx is None or tx in taken or kind is None or not parts:
-            continue
-        taken.add(tx)
-        parts = sorted(parts, key=lambda x: str(x.allocation_id))
-        paid = -sum((x.amount for x in parts), ZERO)
-        if paid <= 0:
-            continue
-        first = parts[0]
-        props = sorted({x.property_id for x in parts if x.property_id}, key=str)
-        out.append(
-            Found(
-                key=row.candidate_key,
-                deduction_key=kind.key,
-                tax_year=tax_year,
-                found_by="model",
-                transaction_id=tx,
-                allocation_id=first.allocation_id,
-                allocation_ids=[x.allocation_id for x in parts],
-                transaction_ids=[x.transaction_id for x in parts],
-                owner_id=_only_owner(parts) if kind.scope == "owner" else None,
-                property_id=props[0] if len(props) == 1 else None,
-                payee=first.payee,
-                paid=cents(paid),
-                first_date=first.booking_date,
-                reason=dict(row.reason),
-                value=None
-                if kind.target.action is not None
-                else prefill(kind, parts, row.candidate_key, paid),
-                document_ids=sorted({x.document_id for x in parts if x.document_id}, key=str),
-            )
-        )
-    return sorted(out, key=lambda f: (f.first_date, str(f.key)))
+    return _grouped_found(tax_year, "model", kinds, members, rows, found, stored, decided)
 
 
 def manual_found(
@@ -340,12 +404,11 @@ def manual_found(
     lines: Sequence[FinderLine],
     found: Sequence[Found],
     stored: dict[UUID, DeductionCandidate],
+    decided: frozenset[UUID] | None = None,
 ) -> list[Found]:
     """Private debits a person manually marked as deductible (`found_by == 'rule'` with
     `reason['code'] == 'deduction.manual'`), rebuilt from their current allocations even when
     they would be skipped by the automatic floor or category rules."""
-    taken = {t for f in found for t in f.transaction_ids}
-    taken |= {f.transaction_id for f in found if f.transaction_id is not None}
     members: dict[UUID, list[FinderLine]] = {}
     for x in lines:
         if (
@@ -369,40 +432,90 @@ def manual_found(
         key=lambda r: (r.recorded_at, str(r.id)),
         reverse=True,
     )
+    return _grouped_found(tax_year, "rule", kinds, members, rows, found, stored, decided)
+
+
+def merge_grouped(
+    tax_year: int,
+    catalogue: DeductionCatalogue,
+    lines: Sequence[FinderLine],
+    found: Sequence[Found],
+) -> list[Found]:
+    """Merge grouped candidates that share a key across matchers, model_found and
+    manual_found (e.g. one payment booked as hh_software and another as hh_other)."""
+    by_alloc = {x.allocation_id: x for x in lines if x.booking_date.year == tax_year}
+    by_key: dict[UUID, list[Found]] = {}
+    for item in found:
+        if item.group_key is not None:
+            by_key.setdefault(item.key, []).append(item)
+
     out: list[Found] = []
-    for row in rows:
-        tx = row.transaction_id
-        kind = kinds.get(row.deduction_key)
-        parts = members.get(tx) if tx is not None else None
-        if tx is None or tx in taken or kind is None or not parts:
+    emitted: set[UUID] = set()
+    for item in found:
+        if item.group_key is None:
+            out.append(item)
             continue
-        taken.add(tx)
-        parts = sorted(parts, key=lambda x: str(x.allocation_id))
+        if item.key in emitted:
+            continue
+        emitted.add(item.key)
+        items = by_key[item.key]
+        if len(items) == 1:
+            out.append(items[0])
+            continue
+        primary = next(
+            (
+                x
+                for x in items
+                if x.found_by == "rule" and x.reason.get("code") != "deduction.manual"
+            ),
+            next((x for x in items if x.found_by == "rule"), items[0]),
+        )
+        seen_allocs: set[UUID] = set()
+        alloc_ids: list[UUID] = []
+        for entry in items:
+            for aid in entry.allocation_ids:
+                if aid not in seen_allocs:
+                    seen_allocs.add(aid)
+                    alloc_ids.append(aid)
+        parts = sorted(
+            (by_alloc[aid] for aid in alloc_ids if aid in by_alloc),
+            key=lambda x: (x.booking_date, str(x.allocation_id)),
+        )
+        if not parts:
+            out.append(primary)
+            continue
         paid = -sum((x.amount for x in parts), ZERO)
-        if paid <= 0:
+        debits = [x for x in parts if x.amount < 0]
+        if paid <= 0 or not debits:
             continue
-        first = parts[0]
-        props = sorted({x.property_id for x in parts if x.property_id}, key=str)
+        kind = catalogue.kind(primary.deduction_key)
+        first = debits[0]
+        props = sorted(
+            {entry.property_id for entry in items if entry.property_id is not None}
+            | {x.property_id for x in parts if x.property_id},
+            key=str,
+        )
+        value = None
+        if kind.target.action is None:
+            value = dict(primary.value or {}) | prefill(kind, debits, primary.key, paid)
+        docs = sorted(
+            {d for entry in items for d in entry.document_ids}
+            | {x.document_id for x in parts if x.document_id},
+            key=str,
+        )
         out.append(
-            Found(
-                key=row.candidate_key,
-                deduction_key=kind.key,
-                tax_year=tax_year,
-                found_by="rule",
-                transaction_id=tx,
-                allocation_id=first.allocation_id,
-                allocation_ids=[x.allocation_id for x in parts],
-                transaction_ids=[x.transaction_id for x in parts],
-                owner_id=_only_owner(parts) if kind.scope == "owner" else None,
-                property_id=props[0] if len(props) == 1 else None,
-                payee=first.payee,
-                paid=cents(paid),
-                first_date=first.booking_date,
-                reason=dict(row.reason),
-                value=None
-                if kind.target.action is not None
-                else prefill(kind, parts, row.candidate_key, paid),
-                document_ids=sorted({x.document_id for x in parts if x.document_id}, key=str),
+            primary.model_copy(
+                update={
+                    "allocation_ids": [x.allocation_id for x in parts],
+                    "transaction_ids": [x.transaction_id for x in parts],
+                    "owner_id": _only_owner(parts) if kind.scope == "owner" else None,
+                    "property_id": props[0] if len(props) == 1 else None,
+                    "payee": first.payee,
+                    "paid": cents(paid),
+                    "first_date": first.booking_date,
+                    "value": value,
+                    "document_ids": docs,
+                }
             )
         )
-    return sorted(out, key=lambda f: (f.first_date, str(f.key)))
+    return out

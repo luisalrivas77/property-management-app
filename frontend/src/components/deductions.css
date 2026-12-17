@@ -128,3 +128,6 @@
 
 /* The buttons under the cards, one per line (35e `.btns.under.col`). */
 .deductions-buttons { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+
+/* Included payments card for grouped candidates. */
+.deductions-sources > .k-rows { margin-top: 6px; }

@@ -469,3 +469,183 @@ def test_undo_merged_insurance_clears_undone_document_id(client_a):
     assert len(ins_after) == 1
     assert ins_after[0]["document_id"] is None
     assert c_with_doc["key"] in [c["key"] for c in _cards(client_a)]
+
+
+def _import_csv_lines(client, account_id: str, rows: list[tuple[str, str, str]]) -> list[dict]:
+    """Import (dd.mm.yy, payee, signed_comma_amount) rows into `account_id` and reconcile."""
+    from decimal import Decimal
+
+    prior = ok(client.get(f"/api/accounts/{account_id}/transactions"))
+    prior_sum = sum((Decimal(t["amount"]) for t in prior), Decimal("0.00"))
+    added_sum = sum((Decimal(a.replace(",", ".")) for _, _, a in rows), Decimal("0.00"))
+    header = (
+        '"Auftragskonto";"Buchungstag";"Valutadatum";"Buchungstext";"Verwendungszweck";'
+        '"Glaeubiger ID";"Mandatsreferenz";"Kundenreferenz (End-to-End)";"Sammlerreferenz";'
+        '"Lastschrift Ursprungsbetrag";"Auslagenersatz Ruecklastschrift";'
+        '"Beguenstigter/Zahlungspflichtiger";"Kontonummer/IBAN";"BIC (SWIFT-Code)";'
+        '"Betrag";"Waehrung";"Info"'
+    )
+    body_rows = [
+        f'"DE50100000000000000001";"{day}";"{day}";"FOLGELASTSCHRIFT";"Abo {i + 1}";'
+        '"";"";"";"";"";"";'
+        f'"{payee}";"DE2110000000000000100{i}";"TSTEDEFFXXX";"{amount}";"EUR";"Umsatz gebucht"'
+        for i, (day, payee, amount) in enumerate(rows)
+    ]
+    payload = "\n".join([header, *body_rows]).encode("latin1")
+    imp = ok(
+        client.post(
+            f"/api/accounts/{account_id}/imports",
+            files={"file": ("umsaetze.csv", payload, "text/csv")},
+        ),
+        201,
+    )
+    ok(
+        client.post(
+            f"/api/imports/{imp['id']}/balances",
+            json={"closing_balance": f"{prior_sum + added_sum:.2f}"},
+        )
+    )
+    return ok(client.get(f"/api/accounts/{account_id}/transactions"))
+
+
+def test_grouped_company_payments_sum_update_undo_and_gemini_allowed(client_a):
+    """End-to-end API coverage for Fix 1 + Fix 2:
+    1. Recurring Claude/Helius/Vultr charges group by company while Amazon retail stays separate.
+    2. New payments trigger `needs_update` (Summe aktualisieren) for both return_input and
+       tax_input targets, and undo cleanly reopens the group.
+    3. Switching AI provider to gemini_vertex never triggers `provider_not_evaluated`."""
+    owner = create(client_a, "/api/owners", {"full_name": "Person A"})
+    prop = new_property(client_a)
+    account = create(
+        client_a,
+        "/api/accounts",
+        {
+            "label": "Girokonto",
+            "bank": "Testbank",
+            "iban": "DE50100000000000000001",
+            "purpose": "private",
+            "opening_balance": "0.00",
+            "opening_balance_on": "2025-12-31",
+        },
+    )
+    txs = _import_csv_lines(
+        client_a,
+        account["id"],
+        [
+            ("10.01.26", "Claude.AI Subscription", "-20,00"),
+            ("10.02.26", "Claude.AI Subscription", "-20,00"),
+            ("10.03.26", "Claude.AI Subscription", "-20,00"),
+            ("15.01.26", "Helius Labs", "-49,00"),
+            ("15.02.26", "Helius Labs", "-49,00"),
+            ("20.01.26", "Amazon EU", "-160,00"),
+            ("20.02.26", "Amazon EU", "-210,00"),
+        ],
+    )
+    for tx in txs:
+        cat = (
+            "hh_software"
+            if "Claude" in (tx["counterparty_name"] or "")
+            else "hh_online_shopping"
+            if "Amazon" in (tx["counterparty_name"] or "")
+            else "hh_other"
+        )
+        _allocate(client_a, tx, cat)
+
+    cards = _cards(client_a)
+    claude_cards = [c for c in cards if c["payee"] == "Claude.AI Subscription"]
+    helius_cards = [c for c in cards if c["payee"] == "Helius Labs"]
+    amazon_cards = [c for c in cards if c["payee"] == "Amazon EU"]
+    assert len(claude_cards) == 1
+    assert claude_cards[0]["paid"] == "60.00"
+    assert len(claude_cards[0]["sources"]) == 3
+    assert len(helius_cards) == 1
+    assert helius_cards[0]["paid"] == "98.00"
+    assert len(helius_cards[0]["sources"]) == 2
+    assert len(amazon_cards) == 2
+
+    # Confirm Claude as Anlage N work_equipment (60.00)
+    claude = claude_cards[0]
+    create(
+        client_a,
+        "/api/return-inputs",
+        claude["proposal"]
+        | {
+            "owner_id": owner["id"],
+            "value": claude["proposal"]["value"]
+            | {
+                "item_class": "subscription",
+                "professional_share": {"numerator": 100, "denominator": 100},
+            },
+        },
+    )
+
+    # Import a 4th Claude charge -> needs_update (80.00), update via proposal, then undo
+    txs2 = _import_csv_lines(
+        client_a, account["id"], [("10.04.26", "Claude.AI Subscription", "-20,00")]
+    )
+    feb_later = next(t for t in txs2 if t["booking_date"] == "2026-04-10")
+    _allocate(client_a, feb_later, "hh_software")
+    todo = next(c for c in _cards(client_a) if c["key"] == claude["key"])
+    assert (todo["state"], todo["state_code"], todo["paid"]) == (
+        "needs_update",
+        "deduction.sum_changed",
+        "80.00",
+    )
+    assert len(todo["sources"]) == 4
+    assert todo["proposal"]["value"]["gross"] == "80.00"
+    create(client_a, "/api/return-inputs", todo["proposal"])
+    assert not any(c["key"] == claude["key"] for c in _cards(client_a))
+    ri = ok(client_a.get("/api/return-inputs", params={"tax_year": 2026, "kind": "work_equipment"}))
+    assert len(ri) == 1 and ri[0]["value"]["gross"] == "80.00"
+
+    # Undo reopens the 4-payment Claude group
+    ok(client_a.post(f"/api/deduction-candidates/{claude['key']}/undo"))
+    assert ok(client_a.get("/api/return-inputs", params={"tax_year": 2026})) == []
+    reopened = next(c for c in _cards(client_a) if c["key"] == claude["key"])
+    assert reopened["paid"] == "80.00" and len(reopened["sources"]) == 4
+
+    # Confirm Claude onto rental property (tax_input), add 5th payment -> needs_update for tax_input
+    create(
+        client_a,
+        f"/api/properties/{prop['id']}/tax-inputs",
+        {
+            "property_id": prop["id"],
+            "kind": "private_cost",
+            "tax_year": 2026,
+            "value": {
+                "label": "Claude.AI Subscription",
+                "amount": "80.00",
+                "cost_class": "software",
+                "share": {"numerator": 100, "denominator": 100},
+            },
+            "from_candidate": claude["key"],
+        },
+    )
+    txs3 = _import_csv_lines(
+        client_a, account["id"], [("10.05.26", "Claude.AI Subscription", "-20,00")]
+    )
+    may_tx = next(t for t in txs3 if t["booking_date"] == "2026-05-10")
+    _allocate(client_a, may_tx, "hh_software")
+    tax_todo = next(c for c in _cards(client_a) if c["key"] == claude["key"])
+    assert (tax_todo["state"], tax_todo["target"], tax_todo["paid"]) == (
+        "needs_update",
+        "tax_input",
+        "100.00",
+    )
+    assert tax_todo["proposal"]["value"]["amount"] == "100.00"
+    create(client_a, f"/api/properties/{prop['id']}/tax-inputs", tax_todo["proposal"])
+    ti = ok(client_a.get(f"/api/properties/{prop['id']}/tax-inputs", params={"tax_year": 2026}))
+    assert len(ti) == 1 and ti[0]["value"]["amount"] == "100.00"
+
+    # Fix 2: switching to gemini_vertex with ai_private_accounts on does NOT hold lines back
+    ok(
+        client_a.patch(
+            "/api/workspace/settings",
+            json={"ai_private_accounts": True, "ai_provider": "gemini_vertex"},
+        )
+    )
+    over = ok(client_a.get("/api/tax/2026/deductions"))
+    assert over["ai_private_active"] is True
+    assert over["held_back_reason"] is None
+    scan = ok(client_a.post("/api/tax/2026/deductions/scan"), 202)
+    assert scan["held_back_reason"] is None

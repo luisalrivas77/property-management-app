@@ -88,11 +88,14 @@ from hausbuch.rules.tax.deductions.flag import (
     due,
     flag_key,
     manual_found,
+    merge_grouped,
     model_found,
 )
 from hausbuch.rules.tax.deductions.matchers import OWNED_ELSEWHERE, candidate_key, find
 from hausbuch.rules.tax.questionnaire import reminders
 from hausbuch.rules.tax.return_estimate import return_estimate
+from hausbuch.schemas.ai import AiProvider
+from hausbuch.schemas.allocation import AllocationCategory
 from hausbuch.schemas.booked_inputs import BookedLine, BookedProposal
 from hausbuch.schemas.deductions import (
     GROUP_ORDER,
@@ -138,9 +141,9 @@ from .errors import ConflictError, NotFoundError
 from .events import append_event
 from .workspace_settings import private_ai_allowed
 
-# The providers whose flag eval is recorded (D684 amended, step 3 review): the flag job sends
-# only on these. Gemini's recording is due in January 2027; adding it is this one line.
-FLAG_EVALUATED_PROVIDERS = frozenset({"anthropic"})
+# Both configured AI providers (Claude and Gemini) are cleared for private-account flagging
+# without requiring an extra provider-switch permission.
+FLAG_EVALUATED_PROVIDERS = frozenset(p.value for p in AiProvider)
 
 CANDIDATE_STALE = "deduction.candidate_stale"
 BOOKED_PREFIX = "d293_"  # the deduction_key of a dismissed D293 proposal (§9)
@@ -346,9 +349,12 @@ def fact_history(
         history[row.id] = (row.supersedes_id, row.withdrawn)
         values[row.id] = row.value
     for row in conn.execute(
-        select(t.id, t.supersedes_id, t.withdrawn).where(t.kind == TaxInputKind.PRIVATE_COST.value)
+        select(t.id, t.supersedes_id, t.withdrawn, t.value).where(
+            t.kind == TaxInputKind.PRIVATE_COST.value
+        )
     ):
         history[row.id] = (row.supersedes_id, row.withdrawn)
+        values[row.id] = row.value
     return history, values
 
 
@@ -390,11 +396,13 @@ def read_year(conn: Connection, tax_year: int, *, gde: Decimal | None = None) ->
         history=history,
         values=values,
     )
-    found = find(tax_year, catalogue, lines, facts.decided_lines())
+    decided = facts.decided_lines()
+    found = find(tax_year, catalogue, lines, decided)
     # Phase 11 step 3 (§6.2): the model's candidates, from their stored rows and lines.
-    found += model_found(tax_year, catalogue, lines, found, facts.stored)
+    found += model_found(tax_year, catalogue, lines, found, facts.stored, decided)
     # Manually flagged private debits (`reason.code == "deduction.manual"`).
-    found += manual_found(tax_year, catalogue, lines, found, facts.stored)
+    found += manual_found(tax_year, catalogue, lines, found, facts.stored, decided)
+    found = merge_grouped(tax_year, catalogue, lines, found)
     # Phase 11 step 2 (§6.3): the documents, joined to the lines that paid them (D679).
     documents = finder_documents(conn)
     if documents:
@@ -1470,18 +1478,21 @@ def create_manual_candidate(ctx: CommandContext, body: ManualCandidateBody) -> C
         if card.state in OPEN_STATES:
             return card.model_copy(update={"sources": _sources(existing_found, lines)})
         if card.state == "dismissed":
-            if existing_found.group_key is not None:
+            if (
+                existing_found.group_key is not None
+                and len(set(existing_found.transaction_ids)) > 1
+            ):
                 raise _stale(
                     "this payment belongs to a dismissed group; reopen it under Deductible costs"
                 )
             reopen_candidate(ctx, card.key)
             year = read_year(ctx.conn, tax_year)
-            reopened = year.card(existing_found.key)
+            reopened = year.card(card.key)
             assert reopened is not None
             return reopened.model_copy(
                 update={
                     "sources": _sources(
-                        year.by_key[existing_found.key], {x.allocation_id: x for x in year.lines}
+                        year.by_key[card.key], {x.allocation_id: x for x in year.lines}
                     )
                 }
             )
@@ -1499,6 +1510,8 @@ def create_manual_candidate(ctx: CommandContext, body: ManualCandidateBody) -> C
             "this payment has no eligible confirmed debit allocation; change its category first"
         )
     first_alloc = sorted(allocs, key=lambda x: str(x.allocation_id))[0]
+    if _rebooked_from_confirmed_group(ctx.conn, year, body.transaction_id, first_alloc):
+        raise _stale("this payment already has a confirmed deduction candidate")
     key = candidate_key(tax_year, body.deduction_key, f"tx:{body.transaction_id}")
     _record(
         ctx,
@@ -1519,11 +1532,66 @@ def create_manual_candidate(ctx: CommandContext, body: ManualCandidateBody) -> C
         event=EventType.DEDUCTION_FOUND,
     )
     year = read_year(ctx.conn, tax_year)
-    card = year.card(key)
+    found_after = next(
+        (
+            f
+            for f in year.found
+            if f.transaction_id == body.transaction_id or body.transaction_id in f.transaction_ids
+        ),
+        None,
+    )
+    assert found_after is not None
+    card = year.card(found_after.key)
     assert card is not None
     return card.model_copy(
-        update={"sources": _sources(year.by_key[key], {x.allocation_id: x for x in year.lines})}
+        update={"sources": _sources(found_after, {x.allocation_id: x for x in year.lines})}
     )
+
+
+def _rebooked_from_confirmed_group(
+    conn: Connection, year: Year, transaction_id: UUID, current_line: FinderLine
+) -> bool:
+    """Whether `transaction_id` previously belonged to a live confirmed/linked grouped
+    candidate before being re-booked out of automatic matchers."""
+    from hausbuch.rules.tax.deductions.decide import fact_current
+
+    pk = payee_key(current_line.payee, current_line.purpose)[:_PAYEE_KEY_MAX]
+    owner = current_line.owner_ids[0] if len(current_line.owner_ids) == 1 else None
+    owner_tag = str(owner) if owner is not None else "joint"
+    live_keys = {
+        r.candidate_key
+        for r in year.facts.stored.values()
+        if r.group_key is not None
+        and r.status in ("confirmed", "linked")
+        and fact_current(r, year.facts)
+        and (
+            r.group_key == f"{r.deduction_key}:{owner_tag}"
+            or (pk and r.group_key == f"payee:{pk}:{owner_tag}")
+        )
+    }
+    if not live_keys:
+        return False
+    a = allocation_table.c
+    prior = conn.execute(
+        select(a.id, a.amount, a.category, a.property_id, a.document_id).where(
+            a.transaction_id == transaction_id,
+            a.status == AllocationStatus.SUPERSEDED.value,
+            a.amount < 0,
+        )
+    ).all()
+    for row in prior:
+        probe = current_line.model_copy(
+            update={
+                "allocation_id": row.id,
+                "amount": row.amount,
+                "category": AllocationCategory(row.category),
+                "property_id": row.property_id,
+                "document_id": row.document_id,
+            }
+        )
+        if any(f.key in live_keys for f in find(year.tax_year, year.catalogue, [probe])):
+            return True
+    return False
 
 
 def _card_after(year: Year, key: UUID) -> CandidateCard:

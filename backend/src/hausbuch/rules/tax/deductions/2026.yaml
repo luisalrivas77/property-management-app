@@ -118,9 +118,9 @@ kinds:
       # Weak: a general shop's code; a line from its min_amount on is proposed by code, below
       # it the model may flag it (§6.1 step 5, §7).
       - {codes: [hh_electronics], strength: weak, min_amount: "100.00"}
-      - {codes: [hh_software], strength: weak, min_amount: "1.00"}
-      - {codes: [hh_cloud], strength: weak, min_amount: "1.00"}
-      - {payee_words: [google cloud, scaleway, hetzner, cloudflare, vercel, digitalocean, anthropic, claude, openai, namecheap, strato, ionos]}
+      - {codes: [hh_software], strength: weak, min_amount: "1.00", per_payee: true}
+      - {codes: [hh_cloud], strength: weak, min_amount: "1.00", per_payee: true}
+      - {payee_words: [google cloud, scaleway, hetzner, cloudflare, vercel, digitalocean, anthropic, claude, openai, namecheap, strato, ionos, vultr, helius, github, cursor, aws, amazon web services, fly.io, railway, render, supabase, neon], per_payee: true}
       - {codes: [hh_books_media], strength: weak, min_amount: "50.00"}
       - {codes: [hh_home], strength: weak, min_amount: "150.00"}
       - {codes: [hh_online_shopping], strength: weak, min_amount: "150.00"}
@@ -391,7 +391,7 @@ kinds:
     target: {table: tax_input, kind: private_cost}
     scope: property
     signals:
-      - {known_rental_payee: true}
+      - {known_rental_payee: true, per_payee: true}
       # Not hh_property_cost: a private line booked as a cost of the flat is D161's alone (its
       # card in Zu prüfen, with or without a bill; never_codes above), D679 (5).
     model_flag: true

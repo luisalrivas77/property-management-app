@@ -398,3 +398,392 @@ def test_manual_found_excludes_never_codes_and_owned_elsewhere():
         split_lines[0].model_copy(update={"category": AllocationCategory.HH_DONATION})
     ]
     assert manual_found(TAX_YEAR, catalogue, rebooked_donation, [], stored) == []
+
+
+def test_subscriptions_cloud_ai_and_rental_vendors_group_while_retail_stays_separate():
+    """Claude, Helius, Vultr, hh_software/hh_cloud, and known_rental_payee group and sum per
+    company, while general retail shops (hh_online_shopping, hh_electronics) stay per-line."""
+    from datetime import date
+
+    from hausbuch.rules.tax.deductions.matchers import FinderLine
+    from hausbuch.schemas.allocation import AllocationCategory as C
+    from hausbuch.schemas.enums import AccountPurpose
+
+    catalogue = registry.deductions(TAX_YEAR)
+    lines = [
+        # Two Claude payments (hh_software) + three Helius/Vultr payments (payee_words)
+        FinderLine(
+            allocation_id=ident("c1"),
+            transaction_id=ident("tx-c1"),
+            account_purpose=AccountPurpose.PRIVATE,
+            owner_ids=[ident("A")],
+            booking_date=date(TAX_YEAR, 1, 10),
+            amount=Decimal("-20.00"),
+            category=C.HH_SOFTWARE,
+            payee="Claude.AI Subscription",
+        ),
+        FinderLine(
+            allocation_id=ident("c2"),
+            transaction_id=ident("tx-c2"),
+            account_purpose=AccountPurpose.PRIVATE,
+            owner_ids=[ident("A")],
+            booking_date=date(TAX_YEAR, 2, 10),
+            amount=Decimal("-20.00"),
+            category=C.HH_SOFTWARE,
+            payee="Claude.AI Subscription",
+        ),
+        FinderLine(
+            allocation_id=ident("h1"),
+            transaction_id=ident("tx-h1"),
+            account_purpose=AccountPurpose.PRIVATE,
+            owner_ids=[ident("A")],
+            booking_date=date(TAX_YEAR, 1, 15),
+            amount=Decimal("-49.00"),
+            category=C.HH_OTHER,
+            payee="Helius Labs",
+        ),
+        FinderLine(
+            allocation_id=ident("h2"),
+            transaction_id=ident("tx-h2"),
+            account_purpose=AccountPurpose.PRIVATE,
+            owner_ids=[ident("A")],
+            booking_date=date(TAX_YEAR, 2, 15),
+            amount=Decimal("-49.00"),
+            category=C.HH_OTHER,
+            payee="Helius Labs",
+        ),
+        FinderLine(
+            allocation_id=ident("v1"),
+            transaction_id=ident("tx-v1"),
+            account_purpose=AccountPurpose.PRIVATE,
+            owner_ids=[ident("A")],
+            booking_date=date(TAX_YEAR, 1, 20),
+            amount=Decimal("-12.00"),
+            category=C.HH_CLOUD,
+            payee="Vultr Holdings",
+        ),
+        FinderLine(
+            allocation_id=ident("v2"),
+            transaction_id=ident("tx-v2"),
+            account_purpose=AccountPurpose.PRIVATE,
+            owner_ids=[ident("A")],
+            booking_date=date(TAX_YEAR, 2, 20),
+            amount=Decimal("-12.00"),
+            category=C.HH_CLOUD,
+            payee="Vultr Holdings",
+        ),
+        # General retail shops stay separate per transaction
+        FinderLine(
+            allocation_id=ident("amz1"),
+            transaction_id=ident("tx-amz1"),
+            account_purpose=AccountPurpose.PRIVATE,
+            owner_ids=[ident("A")],
+            booking_date=date(TAX_YEAR, 1, 25),
+            amount=Decimal("-160.00"),
+            category=C.HH_ONLINE_SHOPPING,
+            payee="Amazon EU",
+        ),
+        FinderLine(
+            allocation_id=ident("amz2"),
+            transaction_id=ident("tx-amz2"),
+            account_purpose=AccountPurpose.PRIVATE,
+            owner_ids=[ident("A")],
+            booking_date=date(TAX_YEAR, 2, 25),
+            amount=Decimal("-220.00"),
+            category=C.HH_ONLINE_SHOPPING,
+            payee="Amazon EU",
+        ),
+        # Known rental payee paid twice privately -> grouped rental_private_cost
+        FinderLine(
+            allocation_id=ident("rent-base"),
+            transaction_id=ident("tx-rent-base"),
+            account_purpose=AccountPurpose.RENTAL,
+            property_id=ident("P"),
+            owner_ids=[ident("A")],
+            booking_date=date(TAX_YEAR, 1, 5),
+            amount=Decimal("-80.00"),
+            category=C.REPAIRS,
+            payee="Handwerker Mietshaus",
+        ),
+        FinderLine(
+            allocation_id=ident("rp1"),
+            transaction_id=ident("tx-rp1"),
+            account_purpose=AccountPurpose.PRIVATE,
+            owner_ids=[ident("A")],
+            booking_date=date(TAX_YEAR, 2, 5),
+            amount=Decimal("-45.00"),
+            category=C.HH_OTHER,
+            payee="Handwerker Mietshaus",
+        ),
+        FinderLine(
+            allocation_id=ident("rp2"),
+            transaction_id=ident("tx-rp2"),
+            account_purpose=AccountPurpose.PRIVATE,
+            owner_ids=[ident("A")],
+            booking_date=date(TAX_YEAR, 3, 5),
+            amount=Decimal("-55.00"),
+            category=C.HH_OTHER,
+            payee="Handwerker Mietshaus",
+        ),
+    ]
+    found = find(TAX_YEAR, catalogue, lines)
+    summary = [
+        (f.deduction_key, f.payee, f.paid, f.group_key is not None, len(f.transaction_ids))
+        for f in found
+    ]
+    assert summary == [
+        ("work_equipment", "Claude.AI Subscription", Decimal("40.00"), True, 2),
+        ("work_equipment", "Helius Labs", Decimal("98.00"), True, 2),
+        ("work_equipment", "Vultr Holdings", Decimal("24.00"), True, 2),
+        ("work_equipment", "Amazon EU", Decimal("160.00"), False, 1),
+        ("rental_private_cost", "Handwerker Mietshaus", Decimal("100.00"), True, 2),
+        ("work_equipment", "Amazon EU", Decimal("220.00"), False, 1),
+    ]
+
+
+def test_sum_changed_works_for_grouped_work_equipment_and_private_cost():
+    """_sum_changed detects growth on ANY grouped candidate confirmed into return_input
+    (work_equipment gross) or tax_input (private_cost amount)."""
+    from datetime import UTC, date, datetime
+    from uuid import uuid4
+
+    from hausbuch.rules.tax.deductions.matchers import FinderLine
+    from hausbuch.schemas.allocation import AllocationCategory as C
+    from hausbuch.schemas.deductions import DeductionCandidate
+    from hausbuch.schemas.employment import ReturnInputFact
+    from hausbuch.schemas.enums import AccountPurpose
+    from hausbuch.schemas.tax import TaxInputFact
+
+    catalogue = registry.deductions(TAX_YEAR)
+    l1 = FinderLine(
+        allocation_id=ident("we-1"),
+        transaction_id=ident("tx-we-1"),
+        account_purpose=AccountPurpose.PRIVATE,
+        owner_ids=[ident("A")],
+        booking_date=date(TAX_YEAR, 1, 10),
+        amount=Decimal("-20.00"),
+        category=C.HH_SOFTWARE,
+        payee="Claude.AI",
+    )
+    l2 = FinderLine(
+        allocation_id=ident("we-2"),
+        transaction_id=ident("tx-we-2"),
+        account_purpose=AccountPurpose.PRIVATE,
+        owner_ids=[ident("A")],
+        booking_date=date(TAX_YEAR, 2, 10),
+        amount=Decimal("-20.00"),
+        category=C.HH_SOFTWARE,
+        payee="Claude.AI",
+    )
+    (taken_found,) = find(TAX_YEAR, catalogue, [l1])
+    ret_fact = ReturnInputFact(
+        id=uuid4(),
+        owner_id=ident("A"),
+        kind="work_equipment",
+        tax_year=TAX_YEAR,
+        value={
+            "label": "Claude.AI",
+            "item_class": "subscription",
+            "gross": "20.00",
+            "bought_on": "2026-01-10",
+            "professional_share": {"numerator": 1, "denominator": 1},
+        },
+    )
+    stored_ret = DeductionCandidate(
+        id=uuid4(),
+        workspace_id=ident("ws-1"),
+        candidate_key=taken_found.key,
+        tax_year=TAX_YEAR,
+        deduction_key="work_equipment",
+        group_key=taken_found.group_key,
+        found_by="rule",
+        catalogue_version=catalogue.version,
+        status="confirmed",
+        return_input_id=ret_fact.id,
+        recorded_at=datetime(TAX_YEAR, 1, 12, tzinfo=UTC),
+    )
+    (grown_found,) = find(TAX_YEAR, catalogue, [l1, l2])
+    ret_card = decide(
+        grown_found,
+        catalogue,
+        DecideFacts(
+            owner_facts=[
+                OwnerReturnFacts(owner_id=ident("A"), inputs=[ret_fact]),
+            ],
+            household_rows=[],
+            private_costs=[],
+            tariff=registry.tariff(TAX_YEAR),
+            rs=registry.anlage_n(TAX_YEAR),
+            rule_set=registry.rule_set_or_latest(TAX_YEAR),
+            stored={taken_found.key: stored_ret},
+        ),
+    )
+    assert (ret_card.state, ret_card.state_code) == ("needs_update", "deduction.sum_changed")
+    assert ret_card.state_params == {"taken": "20.00", "now": "40.00"}
+    assert ret_card.proposal["supersedes_id"] == str(ret_fact.id)
+    assert ret_card.proposal["value"]["gross"] == "40.00"
+    assert ret_card.proposal["value"]["item_class"] == "subscription"
+
+    # Now confirmed into tax_input (private_cost): growth emits target='tax_input'
+    tax_fact = TaxInputFact(
+        id=uuid4(),
+        property_id=ident("P"),
+        kind="private_cost",
+        tax_year=TAX_YEAR,
+        value={
+            "label": "Claude.AI",
+            "amount": "20.00",
+            "cost_class": "software",
+            "share": {"numerator": 1, "denominator": 1},
+        },
+    )
+    stored_tax = DeductionCandidate(
+        id=uuid4(),
+        workspace_id=ident("ws-1"),
+        candidate_key=taken_found.key,
+        tax_year=TAX_YEAR,
+        deduction_key="work_equipment",
+        group_key=taken_found.group_key,
+        found_by="rule",
+        catalogue_version=catalogue.version,
+        status="confirmed",
+        tax_input_id=tax_fact.id,
+        recorded_at=datetime(TAX_YEAR, 1, 12, tzinfo=UTC),
+    )
+    tax_card = decide(
+        grown_found,
+        catalogue,
+        DecideFacts(
+            owner_facts=[OwnerReturnFacts(owner_id=ident("A"), inputs=[])],
+            household_rows=[],
+            private_costs=[tax_fact],
+            tariff=registry.tariff(TAX_YEAR),
+            rs=registry.anlage_n(TAX_YEAR),
+            rule_set=registry.rule_set_or_latest(TAX_YEAR),
+            stored={taken_found.key: stored_tax},
+        ),
+    )
+    assert (tax_card.state, tax_card.target, tax_card.state_code) == (
+        "needs_update",
+        "tax_input",
+        "deduction.sum_changed",
+    )
+    assert tax_card.state_params == {"taken": "20.00", "now": "40.00"}
+    assert tax_card.proposal["property_id"] == str(ident("P"))
+    assert tax_card.proposal["supersedes_id"] == str(tax_fact.id)
+    assert tax_card.proposal["value"]["amount"] == "40.00"
+
+
+def test_manual_found_and_merge_grouped_combine_company_payments():
+    """manual_found groups non-retail payees while keeping retail shops separate, and
+    merge_grouped combines code, model and manual lines of the same company."""
+    from datetime import UTC, date, datetime
+
+    from hausbuch.rules.tax.deductions.flag import manual_found, merge_grouped, model_found
+    from hausbuch.rules.tax.deductions.matchers import FinderLine, candidate_key
+    from hausbuch.schemas.allocation import AllocationCategory as C
+    from hausbuch.schemas.deductions import DeductionCandidate
+    from hausbuch.schemas.enums import AccountPurpose
+
+    catalogue = registry.deductions(TAX_YEAR)
+    tx_code = FinderLine(
+        allocation_id=ident("a-code"),
+        transaction_id=ident("t-code"),
+        account_purpose=AccountPurpose.PRIVATE,
+        owner_ids=[ident("A")],
+        booking_date=date(TAX_YEAR, 1, 5),
+        amount=Decimal("-20.00"),
+        category=C.HH_SOFTWARE,
+        payee="DevCloud AG",
+    )
+    tx_model = FinderLine(
+        allocation_id=ident("a-model"),
+        transaction_id=ident("t-model"),
+        account_purpose=AccountPurpose.PRIVATE,
+        owner_ids=[ident("A")],
+        booking_date=date(TAX_YEAR, 2, 5),
+        amount=Decimal("-20.00"),
+        category=C.HH_OTHER,
+        payee="DevCloud AG",
+    )
+    tx_manual = FinderLine(
+        allocation_id=ident("a-man"),
+        transaction_id=ident("t-man"),
+        account_purpose=AccountPurpose.PRIVATE,
+        owner_ids=[ident("A")],
+        booking_date=date(TAX_YEAR, 3, 5),
+        amount=Decimal("-20.00"),
+        category=C.HH_OTHER,
+        payee="DevCloud AG",
+    )
+    tx_amz1 = FinderLine(
+        allocation_id=ident("a-amz1"),
+        transaction_id=ident("t-amz1"),
+        account_purpose=AccountPurpose.PRIVATE,
+        owner_ids=[ident("A")],
+        booking_date=date(TAX_YEAR, 4, 1),
+        amount=Decimal("-25.00"),
+        category=C.HH_ONLINE_SHOPPING,
+        payee="Amazon EU",
+    )
+    tx_amz2 = FinderLine(
+        allocation_id=ident("a-amz2"),
+        transaction_id=ident("t-amz2"),
+        account_purpose=AccountPurpose.PRIVATE,
+        owner_ids=[ident("A")],
+        booking_date=date(TAX_YEAR, 4, 2),
+        amount=Decimal("-35.00"),
+        category=C.HH_ONLINE_SHOPPING,
+        payee="Amazon EU",
+    )
+    stored = {
+        candidate_key(
+            TAX_YEAR, "work_equipment", f"tx:{tx_model.transaction_id}"
+        ): DeductionCandidate(
+            id=ident("s-model"),
+            workspace_id=ident("ws-1"),
+            candidate_key=candidate_key(
+                TAX_YEAR, "work_equipment", f"tx:{tx_model.transaction_id}"
+            ),
+            tax_year=TAX_YEAR,
+            deduction_key="work_equipment",
+            transaction_id=tx_model.transaction_id,
+            allocation_id=tx_model.allocation_id,
+            found_by="model",
+            catalogue_version=catalogue.version,
+            reason={"text": "Cloud", "cited_text": "DevCloud", "confidence": "0.9"},
+            status="open",
+            recorded_at=datetime(TAX_YEAR, 2, 6, tzinfo=UTC),
+        ),
+        **{
+            candidate_key(
+                TAX_YEAR, "work_equipment", f"tx:{line.transaction_id}"
+            ): DeductionCandidate(
+                id=ident(f"s-{line.transaction_id}"),
+                workspace_id=ident("ws-1"),
+                candidate_key=candidate_key(
+                    TAX_YEAR, "work_equipment", f"tx:{line.transaction_id}"
+                ),
+                tax_year=TAX_YEAR,
+                deduction_key="work_equipment",
+                transaction_id=line.transaction_id,
+                allocation_id=line.allocation_id,
+                found_by="rule",
+                catalogue_version=catalogue.version,
+                reason={"code": "deduction.manual"},
+                status="open",
+                recorded_at=datetime(TAX_YEAR, 4, 3, tzinfo=UTC),
+            )
+            for line in (tx_manual, tx_amz1, tx_amz2)
+        },
+    }
+    lines = [tx_code, tx_model, tx_manual, tx_amz1, tx_amz2]
+    found = find(TAX_YEAR, catalogue, lines)
+    found += model_found(TAX_YEAR, catalogue, lines, found, stored, frozenset())
+    found += manual_found(TAX_YEAR, catalogue, lines, found, stored, frozenset())
+    merged = merge_grouped(TAX_YEAR, catalogue, lines, found)
+    assert [(f.payee, f.paid, f.group_key is not None, len(f.transaction_ids)) for f in merged] == [
+        ("DevCloud AG", Decimal("60.00"), True, 3),
+        ("Amazon EU", Decimal("25.00"), False, 1),
+        ("Amazon EU", Decimal("35.00"), False, 1),
+    ]

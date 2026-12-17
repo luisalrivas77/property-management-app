@@ -110,10 +110,10 @@ class DecideFacts:
         if self.history is None or self.values is None:
             rows = [r for f in self.owner_facts for r in f.inputs]
             rows += list(self.household_rows)
+            every = [*rows, *self.private_costs]
             if self.values is None:
-                self.values = {r.id: r.value.model_dump(mode="json") for r in rows}
+                self.values = {r.id: r.value.model_dump(mode="json") for r in every}
             if self.history is None:
-                every = [*rows, *self.private_costs]
                 self.history = {r.id: (r.supersedes_id, r.withdrawn) for r in every}
         if self._successor is None:
             self._successor = {
@@ -268,69 +268,148 @@ def fact_current(stored: DeductionCandidate, facts: DecideFacts) -> bool:
     return fact is not None and facts.fact_alive(fact)
 
 
+_SUM_AMOUNT_FIELDS: dict[K, str] = {
+    K.TELECOM: "bills_year",
+    K.WORK_EQUIPMENT: "gross",
+    K.TRAINING: "amount",
+    K.PROFESSIONAL_ASSOCIATION: "amount",
+    K.OTHER_EXPENSE: "amount",
+    K.SPECIAL_EXPENSE: "amount",
+    K.CHILDCARE_COST: "amount",
+}
+
+
 def _sum_changed(found: Found, stored: DeductionCandidate, facts: DecideFacts) -> dict | None:
-    """D679 (7): a summed candidate (a telecom year, an insurer's premiums) taken over while
-    its sum was smaller or larger than now: an open to-do „Summe aktualisieren“ whose body
-    appends a new version of the fact with today's sum (an insurer's item replaces its own
-    item in the owner's row, a telecom row is superseded). None when nothing changed."""
+    """D679 (7): a summed candidate (telecom, an insurer's premiums, or any grouped company)
+    taken over while its sum was smaller or larger than now: an open to-do „Summe
+    aktualisieren“ whose body appends a new version of the fact with today's sum (an insurer's
+    item replaces its own item in the owner's row, every other fact is superseded). None when
+    nothing changed."""
     if stored.status != "confirmed" or found.group_key is None or found.value is None:
         return None
-    if stored.return_input_id is None:
-        return None
-    if found.deduction_key not in ("telecom", "other_insurance"):
+    if stored.tax_input_id is None and stored.return_input_id is None:
         return None
 
-    def figure(fact_id: UUID) -> Decimal | None:
-        value = facts.fact_value(fact_id)
-        if value is None:
-            return None
-        if found.deduction_key == "telecom":
-            return Decimal(str(value.get("bills_year", "0")))
-        items = [i for i in value.get("items") or [] if i.get("candidate_id") == str(found.key)]
-        return Decimal(str(items[0]["amount"])) if items else None
-
-    # The sum at take-over and the fact's current sum: a person who corrected the fact to
-    # today's sum by hand has no to-do; one who corrected it otherwise gets it only when the
-    # bank's sum moves away from the take-over's.
-    taken = figure(stored.return_input_id)
-    if found.deduction_key == "telecom":
-        current = figure(facts.fact_head(stored.return_input_id))
-    else:
-        row = insurance_item_current(facts, found.key, found.tax_year)
-        current = None if row is None else figure(row.id)
-    if taken is None:
-        return None
-    if any(x is not None and abs(found.paid - x) <= SAME_AMOUNT for x in (taken, current)):
-        return None
     body: dict = {"tax_year": found.tax_year, "from_candidate": str(found.key)}
-    if found.deduction_key == "telecom":
+    if stored.tax_input_id is not None:
+
+        def tax_figure(fact_id: UUID) -> Decimal | None:
+            value = facts.fact_value(fact_id)
+            if value is None or value.get("amount") is None:
+                return None
+            return Decimal(str(value["amount"]))
+
+        taken = tax_figure(stored.tax_input_id)
+        head = facts.fact_head(stored.tax_input_id)
+        current_val = tax_figure(head)
+        expected = found.paid
+        if taken is None or any(
+            x is not None and abs(expected - x) <= SAME_AMOUNT for x in (taken, current_val)
+        ):
+            return None
+        tax_row = next(
+            (r for r in in_force(facts.private_costs, TaxInputKind.PRIVATE_COST) if r.id == head),
+            None,
+        )
+        if tax_row is None:
+            return None
+        body |= {
+            "property_id": str(tax_row.property_id),
+            "kind": "private_cost",
+            "value": tax_row.value.model_dump(mode="json") | {"amount": str(expected)},
+            "supersedes_id": str(head),
+        }
+        doc_id = tax_row.document_id or (found.document_ids[0] if found.document_ids else None)
+        if doc_id is not None:
+            body["document_id"] = str(doc_id)
+        return {
+            "target": "tax_input",
+            "proposal": body,
+            "state": "needs_update",
+            "state_code": "deduction.sum_changed",
+            "state_params": {"taken": str(taken), "now": str(expected)},
+            "key": found.key,
+            "deduction_key": found.deduction_key,
+        }
+
+    assert stored.return_input_id is not None
+    if found.deduction_key == "other_insurance":
+
+        def ins_figure(fact_id: UUID) -> Decimal | None:
+            value = facts.fact_value(fact_id)
+            if value is None:
+                return None
+            items = [i for i in value.get("items") or [] if i.get("candidate_id") == str(found.key)]
+            return Decimal(str(items[0]["amount"])) if items else None
+
+        taken = ins_figure(stored.return_input_id)
+        ins_row = insurance_item_current(facts, found.key, found.tax_year)
+        current_val = None if ins_row is None else ins_figure(ins_row.id)
+        expected = found.paid
+        if taken is None or any(
+            x is not None and abs(expected - x) <= SAME_AMOUNT for x in (taken, current_val)
+        ):
+            return None
+        if ins_row is None:
+            return None
+        assert isinstance(ins_row.value, OtherInsuranceFact)
+        item = next(i for i in ins_row.value.items or [] if i.candidate_id == found.key)
+        new_item = item.model_copy(update={"amount": expected}).model_dump(mode="json")
+        body |= {
+            "owner_id": str(ins_row.owner_id),
+            "kind": "other_insurance",
+            "value": {"amount": str(expected), "items": [new_item]},
+        }
+    else:
         head = facts.fact_head(stored.return_input_id)
         row = next((r for r in facts.return_rows() if r.id == head), None)
         if row is None:
             return None
+        field_name = _SUM_AMOUNT_FIELDS.get(row.kind)
+        if field_name is None:
+            return None
+
+        def ret_figure(fact_id: UUID) -> Decimal | None:
+            value = facts.fact_value(fact_id)
+            if value is None or value.get(field_name) is None:
+                return None
+            return Decimal(str(value[field_name]))
+
+        taken = ret_figure(stored.return_input_id)
+        current_val = ret_figure(head)
+        raw_expected = found.value.get(field_name)
+        expected = found.paid if raw_expected is None else Decimal(str(raw_expected))
+        if taken is None or any(
+            x is not None and abs(expected - x) <= SAME_AMOUNT for x in (taken, current_val)
+        ):
+            return None
+        if row.kind is K.TELECOM:
+            new_value = row.value.model_dump(mode="json") | dict(found.value)
+        else:
+            new_value = row.value.model_dump(mode="json") | {field_name: str(expected)}
+            if (
+                row.kind is K.WORK_EQUIPMENT
+                and getattr(row.value, "net", None) is not None
+                and row.value.net > expected
+            ):
+                new_value.pop("net", None)
         body |= {
-            "owner_id": str(row.owner_id),
-            "kind": "telecom",
-            "value": row.value.model_dump(mode="json") | dict(found.value),
+            "owner_id": None
+            if row.kind in HOUSEHOLD_KINDS or row.owner_id is None
+            else str(row.owner_id),
+            "kind": row.kind.value,
+            "value": new_value,
             "supersedes_id": str(head),
         }
-    else:
-        row = insurance_item_current(facts, found.key, found.tax_year)
-        if row is None:
-            return None
-        assert isinstance(row.value, OtherInsuranceFact)
-        item = next(i for i in row.value.items or [] if i.candidate_id == found.key)
-        new_item = item.model_copy(update={"amount": found.paid}).model_dump(mode="json")
-        body |= {
-            "owner_id": str(row.owner_id),
-            "kind": "other_insurance",
-            "value": {"amount": str(found.paid), "items": [new_item]},
-        }
+        doc_id = row.document_id or (found.document_ids[0] if found.document_ids else None)
+        if doc_id is not None:
+            body["document_id"] = str(doc_id)
+
     return {
         "proposal": body,
         "state": "needs_update",
         "state_code": "deduction.sum_changed",
-        "state_params": {"taken": str(taken), "now": str(found.paid)},
+        "state_params": {"taken": str(taken), "now": str(expected)},
         "key": found.key,
         "deduction_key": found.deduction_key,
     }

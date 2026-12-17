@@ -305,3 +305,51 @@ def test_a_line_with_a_failed_attempt_goes_alone():
         [ident("tx:4")],
     ]
     assert [len(b) for b in batches(lines, set(), size=2)] == [2, 2, 1]
+
+
+def test_model_found_groups_recurring_companies_and_preserves_decided_and_retail():
+    """Open model-flagged lines for non-retail companies group by (kind, payee_key, owner),
+    while retail categories, nameless payees, and already-decided tx: lines stay per-line."""
+    lines = [
+        _line(
+            "h1", "-49.00", category=C.HH_OTHER, payee="Helius RPC", booking_date=date(2026, 1, 10)
+        ),
+        _line(
+            "h2", "-49.00", category=C.HH_OTHER, payee="Helius RPC", booking_date=date(2026, 2, 10)
+        ),
+        _line(
+            "h3", "-49.00", category=C.HH_OTHER, payee="Helius RPC", booking_date=date(2026, 3, 10)
+        ),
+        # Retail category stays per-transaction even for the same payee
+        _line("a1", "-34.90", category=C.HH_ONLINE_SHOPPING, payee="Amazon EU"),
+        _line("a2", "-44.90", category=C.HH_ONLINE_SHOPPING, payee="Amazon EU"),
+        # Nameless payee stays per-transaction
+        _line("n1", "-19.00", category=C.HH_OTHER, payee=None, purpose="Software Abo"),
+        # One individually decided line + one open line for Vultr
+        _line(
+            "v1", "-12.00", category=C.HH_OTHER, payee="Custom Host", booking_date=date(2026, 1, 5)
+        ),
+        _line(
+            "v2", "-12.00", category=C.HH_OTHER, payee="Custom Host", booking_date=date(2026, 2, 5)
+        ),
+    ]
+    reason = {"text": "Beruflich.", "cited_text": "Fachbuch", "confidence": "0.9"}
+    stored = {}
+    for line in lines:
+        dline = DueLine(line.transaction_id, (line,))
+        row = _stored(dline, "work_equipment", reason)
+        if line.allocation_id == ident("v1"):
+            row = row.model_copy(update={"status": "dismissed", "dismiss_reason": "private"})
+        stored[row.candidate_key] = row
+
+    decided = frozenset({ident("tx:v1")})
+    out = model_found(TAX_YEAR, CATALOGUE, lines, [], stored, decided)
+    summary = [(f.payee, f.paid, f.group_key is not None, len(f.transaction_ids)) for f in out]
+    assert summary == [
+        ("Custom Host", Decimal("12.00"), False, 1),  # v1 individually decided
+        ("Helius RPC", Decimal("147.00"), True, 3),  # h1+h2+h3 grouped
+        ("Custom Host", Decimal("12.00"), True, 1),  # v2 grouped without double-counting v1
+        ("Amazon EU", Decimal("34.90"), False, 1),
+        ("Amazon EU", Decimal("44.90"), False, 1),
+        (None, Decimal("19.00"), False, 1),
+    ]

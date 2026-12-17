@@ -550,40 +550,31 @@ def test_a_dismissal_made_while_the_call_is_out_stays(world, private, app_engine
     assert [c.state for c in over.dismissed] == ["dismissed"]
 
 
-def test_gemini_holds_the_lines_back(world, private, app_engine, tmp_path):
-    """The provider gate (D684 amended): with Gemini set, whose flag eval is not recorded
-    yet, nothing is queued, sent or marked; the lines are held back with their reason."""
+def test_gemini_is_cleared_and_sends_without_holding_lines_back(
+    world, private, app_engine, tmp_path
+):
+    """Both configured AI providers (Claude and Gemini) are cleared for private-account
+    deduction flagging without requiring extra permission after switching providers."""
     _consent(world)
     world.cmd(
         workspace_settings.update_settings, ai_provider=AiProvider.GEMINI_VERTEX, actor=OWNER_A
     )
     _lines(world, private)
-    assert _queued(world) == 0  # the confirmations queued nothing
-    client = FakeModelClient()
-    result = run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws)
-    assert (result.sent, result.held_back_reason, client.requests) == (
-        0,
-        "provider_not_evaluated",
-        [],
-    )
-    assert _count(world, ai_call_table) == 0 and _count(world, scan_table) == 0
-    answer = world.cmd(deductions.scan, 2026)
-    assert (answer.queued, answer.held_back, answer.held_back_reason) == (
-        0,
-        1,
-        "provider_not_evaluated",
-    )
-    assert _queued(world) == 0
+    assert _queued(world) == 1  # confirming private debits still queues under Gemini
     over = _overview(world)
     assert (over.ai_private_active, over.held_back, over.held_back_reason) == (
         True,
-        1,
-        "provider_not_evaluated",
+        0,
+        None,
     )
-    # Back on Claude, the line goes.
-    world.cmd(workspace_settings.update_settings, ai_provider=AiProvider.ANTHROPIC, actor=OWNER_A)
-    client = FakeModelClient([_flags()])
-    assert run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws).sent == 1
+    answer = world.cmd(deductions.scan, 2026)
+    assert (answer.queued, answer.held_back, answer.held_back_reason) == (1, 0, None)
+    client = FakeModelClient([_flags(_book_flag())])
+    result = run_flag(_deps(app_engine, tmp_path, client), workspace_id=world.ws)
+    assert (result.sent, result.flagged, result.held_back_reason) == (1, 1, None)
+    assert len(client.requests) == 1
+    assert _count(world, ai_call_table) == 1
+    assert _count(world, scan_table) == 1
 
 
 def test_a_run_sends_at_most_its_limit(world, private, app_engine, tmp_path, monkeypatch):

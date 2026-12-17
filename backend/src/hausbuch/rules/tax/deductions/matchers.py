@@ -335,7 +335,8 @@ def find(
         elif hit.signal.sum_per_year:
             subject = f"{kind.key}:{owner or 'joint'}"
         elif hit.signal.per_payee:
-            subject = f"payee:{payee_key(line.payee, line.purpose)[:200]}:{owner or 'joint'}"
+            pk = payee_key(line.payee, line.purpose)[:200]
+            subject = f"payee:{pk}:{owner or 'joint'}" if pk else f"tx:{line.transaction_id}"
         else:
             subject = f"tx:{line.transaction_id}"
         entry = groups.setdefault(f"{kind.key}|{subject}", (hit, []))
