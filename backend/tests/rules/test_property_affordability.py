@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 
+from hausbuch.rules.loan_schedule import build_schedule
 from hausbuch.rules.mortgage_rates import (
     BUNDESBANK_SERIES,
     load_fallback_rates,
@@ -62,6 +63,10 @@ def test_parse_bundesbank_csv_rejects_malformed_and_empty() -> None:
         parse_bundesbank_csv("2026-09;-1,00;\n", "5_10y")
     with pytest.raises(ValueError):
         parse_bundesbank_csv("2026-09;3,50;\n", "invalid_key")
+    with pytest.raises(ValueError, match="malformed mortgage rate CSV"):
+        parse_bundesbank_csv("2026-09;3,50;\x00\n", "5_10y")
+    with pytest.raises(ValueError, match="malformed mortgage rate CSV"):
+        parse_bundesbank_csv("a" * 200_000, "5_10y")
 
 
 def test_load_fallback_rates_has_all_three_series_with_24_points() -> None:
@@ -220,8 +225,8 @@ def test_loan_refinancing_and_sondertilgung_with_and_without_depot_rate() -> Non
     assert res.new_monthly_payment > res.monthly_payment
     assert res.monthly_delta == res.new_monthly_payment - res.monthly_payment
     assert res.applied_extra == Decimal("10000.00")
-    # 10000 * ((1 + 0.015/12)^54 - 1) = 697.85
-    assert res.interest_saved == Decimal("697.85")
+    # Exact monthly simulation over 54 remaining months at 1.50% p.a. (rounded half-up to cents)
+    assert res.interest_saved == Decimal("697.88")
     # 10000 * (1.07^(54/12) - 1) = 3558.98
     assert res.depot_growth_comparison == Decimal("3558.98")
 
@@ -241,3 +246,72 @@ def test_loan_refinancing_and_sondertilgung_with_and_without_depot_rate() -> Non
     assert res_no_depot.applied_extra == res_no_depot.current_balance
     assert res_no_depot.interest_saved == Decimal("0.00")
     assert res_no_depot.depot_growth_comparison is None
+
+
+def test_loan_refinancing_full_payoff_and_early_payoff_bound_interest_saved() -> None:
+    # (a) applied_extra == current_balance with months_until_fixed_end > 0
+    terms_std = LoanTerms(
+        disbursed_on=date(2024, 1, 1),
+        principal=Decimal("100000.00"),
+        nominal_rate=Decimal("0.030000"),
+        monthly_payment=Decimal("1200.00"),
+        first_payment_on=date(2024, 2, 1),
+        fixed_until=date(2028, 1, 31),
+    )
+    today = date(2026, 6, 15)
+    scheduled_until_fixed = sum(
+        (
+            entry.interest
+            for entry in build_schedule(terms_std).entries
+            if today < entry.due_on <= date(2028, 1, 31)
+        ),
+        Decimal("0.00"),
+    )
+    res_full = compute_loan_refinancing(
+        loan_terms=terms_std,
+        property_label="ETW Mitte",
+        property_id=uuid4(),
+        loan_id=uuid4(),
+        lender="DKB",
+        today=today,
+        market_rate=Decimal("0.040300"),
+        extra_repayment=Decimal("500000.00"),
+        depot_return_rate=None,
+    )
+    assert res_full.months_until_fixed_end == 19
+    assert res_full.applied_extra == res_full.current_balance
+    assert Decimal("0.00") < res_full.interest_saved <= scheduled_until_fixed
+    assert res_full.interest_saved == scheduled_until_fixed
+
+    # (b) Fast-amortizing loan paying off before fixed_until (~18 months left vs 79 months fixed)
+    fast_terms = LoanTerms(
+        disbursed_on=date(2024, 1, 1),
+        principal=Decimal("50000.00"),
+        nominal_rate=Decimal("0.040000"),
+        monthly_payment=Decimal("1800.00"),
+        first_payment_on=date(2024, 2, 1),
+        fixed_until=date(2033, 1, 31),
+    )
+    fast_today = date(2025, 6, 15)
+    fast_scheduled = sum(
+        (
+            entry.interest
+            for entry in build_schedule(fast_terms).entries
+            if fast_today < entry.due_on <= date(2033, 1, 31)
+        ),
+        Decimal("0.00"),
+    )
+    res_fast = compute_loan_refinancing(
+        loan_terms=fast_terms,
+        property_label="Garagenhof",
+        property_id=uuid4(),
+        loan_id=uuid4(),
+        lender="ING",
+        today=fast_today,
+        market_rate=Decimal("0.040300"),
+        extra_repayment=Decimal("15000.00"),
+        depot_return_rate=None,
+    )
+    assert res_fast.months_until_fixed_end == 91
+    assert res_fast.remaining_at_fixed == Decimal("0.00")
+    assert Decimal("0.00") < res_fast.interest_saved <= fast_scheduled

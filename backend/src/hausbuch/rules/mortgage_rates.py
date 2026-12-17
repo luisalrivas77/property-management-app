@@ -99,31 +99,36 @@ def parse_bundesbank_csv(csv_text: str, series_key: str) -> ParsedBundesbankSeri
     spec = BUNDESBANK_SERIES.get(series_key)
     if spec is None:
         raise ValueError(f"unknown mortgage rate series: {series_key}")
+    if "\x00" in csv_text:
+        raise ValueError("malformed mortgage rate CSV")
 
     cleaned = csv_text.lstrip("\ufeff")
     reader = csv.reader(io.StringIO(cleaned), delimiter=";")
     source_updated_at: str | None = None
     by_period: dict[str, ParsedRatePoint] = {}
 
-    for row in reader:
-        if not row or all(not cell.strip() for cell in row):
-            continue
-        first = row[0].strip()
-        if first.lower() == "stand vom":
-            if len(row) >= 2 and row[1].strip():
-                source_updated_at = row[1].strip()
-            continue
-        if not _PERIOD_RE.fullmatch(first):
-            continue
-        if len(row) < 2:
-            continue
-        value_cell = row[1].strip()
-        if value_cell in _MISSING_MARKERS:
-            continue
-        rate = _parse_german_percent(value_cell)
-        flag = row[2].strip() if len(row) >= 3 else ""
-        provisional = "vorläufig" in flag.lower()
-        by_period[first] = ParsedRatePoint(period=first, rate=rate, provisional=provisional)
+    try:
+        for row in reader:
+            if not row or all(not cell.strip() for cell in row):
+                continue
+            first = row[0].strip()
+            if first.lower() == "stand vom":
+                if len(row) >= 2 and row[1].strip():
+                    source_updated_at = row[1].strip()
+                continue
+            if not _PERIOD_RE.fullmatch(first):
+                continue
+            if len(row) < 2:
+                continue
+            value_cell = row[1].strip()
+            if value_cell in _MISSING_MARKERS:
+                continue
+            rate = _parse_german_percent(value_cell)
+            flag = row[2].strip() if len(row) >= 3 else ""
+            provisional = "vorläufig" in flag.lower()
+            by_period[first] = ParsedRatePoint(period=first, rate=rate, provisional=provisional)
+    except csv.Error as exc:
+        raise ValueError("malformed mortgage rate CSV") from exc
 
     if not by_period:
         raise ValueError(f"no mortgage rate observations found for series {series_key}")

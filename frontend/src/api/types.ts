@@ -3729,7 +3729,7 @@ export interface paths {
         put?: never;
         /**
          * Household Purchase Rates Refresh
-         * @description Fetch fresh Deutsche Bundesbank MFI mortgage-rate CSVs and persist them per workspace.
+         * @description Fetch fresh Bundesbank MFI CSVs outside the DB transaction and persist per workspace.
          */
         post: operations["household_purchase_rates_refresh_api_household_purchase_rates_refresh_post"];
         delete?: never;

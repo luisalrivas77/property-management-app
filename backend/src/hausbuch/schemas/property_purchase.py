@@ -24,9 +24,19 @@ from .common import (
 from .enums import StateCode
 from .health import YearMonth
 
-# Non-negative ratio (LTV or gross yield) that may reach >= 1.0 if closing costs are financed.
+# Non-negative ratio (LTV or gross yield) that may reach >= 1.0 if closing costs are financed
+# or when a small/mid-typing purchase price yields a large gross yield ratio.
 NonNegativeRatio = Annotated[
-    Decimal, Field(ge=0, max_digits=9, decimal_places=6), _STRING_ONLY, _string_schema(6)
+    Decimal, Field(ge=0, max_digits=16, decimal_places=6), _STRING_ONLY, _string_schema(6)
+]
+
+# Interactive purchase/rent/budget inputs capped at 100M EUR so derived ratios and totals stay
+# within response Decimal bounds.
+CappedNonNegativeMoney = Annotated[
+    Decimal,
+    Field(ge=0, le=Decimal("100000000.00"), max_digits=11, decimal_places=2),
+    _STRING_ONLY,
+    _string_schema(2),
 ]
 
 # Signed rate change (e.g. month-over-month Bundesbank delta: "-0.000500" or "0.001200").
@@ -188,13 +198,13 @@ class HouseholdPurchaseSimulateRequest(Schema):
     initial_repayment_rate: Rate = Decimal("0.020000")
     include_broker: bool = True
     include_current_rent: bool = True
-    equity_override: NonNegativeMoney | None = None
-    monthly_budget_override: NonNegativeMoney | None = None
-    home_purchase_price_override: NonNegativeMoney | None = None
-    rental_purchase_price: NonNegativeMoney = Decimal("300000.00")
-    rental_monthly_cold_rent: NonNegativeMoney = Decimal("1150.00")
-    rental_equity_override: NonNegativeMoney | None = None
-    extra_repayment: NonNegativeMoney = Decimal("10000.00")
+    equity_override: CappedNonNegativeMoney | None = None
+    monthly_budget_override: CappedNonNegativeMoney | None = None
+    home_purchase_price_override: CappedNonNegativeMoney | None = None
+    rental_purchase_price: CappedNonNegativeMoney = Decimal("300000.00")
+    rental_monthly_cold_rent: CappedNonNegativeMoney = Decimal("1150.00")
+    rental_equity_override: CappedNonNegativeMoney | None = None
+    extra_repayment: CappedNonNegativeMoney = Decimal("10000.00")
     refinancing_market_rate: Rate | None = None
 
 

@@ -53,6 +53,8 @@ const de = {
   coldRentLabel: "Kaltmiete (€ / Monat)",
   brokerToggle: (pct: string) => `Makler (${pct})`,
   currentRentToggle: (rent: string) => `Kaltmiete frei (+${rent})`,
+  rateRangeError: "Zinssatz muss unter 100 % liegen.",
+  maxMoneyError: "Höchstens 100.000.000,00 € möglich.",
 
   // Card 2: Bundesbank tracker
   ratesTitle: "Bauzinsen in Deutschland",
@@ -134,6 +136,8 @@ const en: Messages = {
   coldRentLabel: "Cold rent (€ / month)",
   brokerToggle: (pct) => `Broker (${pct})`,
   currentRentToggle: (rent) => `Freed rent (+${rent})`,
+  rateRangeError: "Interest rate must be below 100%.",
+  maxMoneyError: "At most €100,000,000.00.",
 
   ratesTitle: "Mortgage rates in Germany",
   ratesSubtitle: (asOf, fallback) =>

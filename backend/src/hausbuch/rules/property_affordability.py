@@ -369,6 +369,27 @@ def compute_rental_property(
         )
 
 
+def _simulate_interest_over_months(
+    opening_balance: Decimal,
+    monthly_payment: Decimal,
+    nominal_rate: Decimal,
+    months: int,
+) -> Decimal:
+    """Exact monthly interest simulation over `months`, stopping once the balance reaches zero."""
+    bal = opening_balance
+    total_interest = ZERO
+    for _ in range(months):
+        if bal <= ZERO:
+            break
+        interest = _cent(bal * nominal_rate / _TWELVE)
+        total_interest += interest
+        if bal + interest <= monthly_payment:
+            bal = ZERO
+            break
+        bal = bal + interest - monthly_payment
+    return _cent(total_interest)
+
+
 def compute_loan_refinancing(
     loan_terms: LoanTerms,
     property_label: str,
@@ -420,10 +441,19 @@ def compute_loan_refinancing(
         applied_extra = _cent(min(clean_extra, current_balance))
 
         if months_until_fixed_end > 0 and applied_extra > ZERO:
-            monthly_nominal = loan_terms.nominal_rate / _TWELVE
-            interest_saved = _cent(
-                applied_extra * ((_ONE + monthly_nominal) ** months_until_fixed_end - _ONE)
+            baseline_interest = _simulate_interest_over_months(
+                current_balance,
+                loan_terms.monthly_payment,
+                loan_terms.nominal_rate,
+                months_until_fixed_end,
             )
+            accelerated_interest = _simulate_interest_over_months(
+                max(ZERO, _cent(current_balance - applied_extra)),
+                loan_terms.monthly_payment,
+                loan_terms.nominal_rate,
+                months_until_fixed_end,
+            )
+            interest_saved = max(ZERO, _cent(baseline_interest - accelerated_interest))
             if depot_return_rate is not None and _ONE + depot_return_rate > Decimal("0"):
                 years = Decimal(months_until_fixed_end) / _TWELVE
                 depot_growth_comparison = _cent(

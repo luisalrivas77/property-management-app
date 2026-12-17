@@ -466,6 +466,8 @@ def _compute_all(
             )
         except RuleError:
             continue
+        if refi_raw.current_balance <= ZERO:
+            continue
         refinancing.append(LoanRefinancingResult(**asdict(refi_raw)))
 
     return (

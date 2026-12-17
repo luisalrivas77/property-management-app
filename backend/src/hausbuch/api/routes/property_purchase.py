@@ -1,7 +1,9 @@
 """Haushalt › Hauskauf endpoints: baseline view, interactive simulation, Bundesbank refresh."""
 
+from collections.abc import Mapping
 from datetime import date, datetime
 
+from hausbuch.rules.mortgage_rates import ParsedBundesbankSeries
 from hausbuch.schemas.api import ErrorKind
 from hausbuch.schemas.property_purchase import (
     HouseholdPurchaseSimulateRequest,
@@ -13,9 +15,11 @@ from hausbuch.services.context import CommandContext
 from hausbuch.services.documents import LOCAL_TIME_ZONE
 from hausbuch.services.prices.http import SourceError
 from hausbuch.services.property_purchase import (
+    download_mortgage_rates,
     get_household_purchase,
-    refresh_mortgage_rates,
+    load_mortgage_rates,
     simulate_household_purchase,
+    store_mortgage_rates,
 )
 
 from ..deps import Cmd, domain_router
@@ -29,8 +33,11 @@ def _today() -> date:
     return datetime.now(LOCAL_TIME_ZONE).date()
 
 
-def _refresh_cmd(ctx: CommandContext) -> MortgageRatesBundle:
-    return refresh_mortgage_rates(ctx.conn, now=ctx.now, workspace_id=ctx.workspace_id)
+def _store_and_load_rates_cmd(
+    ctx: CommandContext, parsed: Mapping[str, ParsedBundesbankSeries]
+) -> MortgageRatesBundle:
+    store_mortgage_rates(ctx.conn, ctx.workspace_id, parsed, now=ctx.now)
+    return load_mortgage_rates(ctx.conn)
 
 
 @router.get("/household-purchase")
@@ -49,9 +56,9 @@ def household_purchase_simulate(
 
 @router.post("/household-purchase/rates/refresh")
 def household_purchase_rates_refresh(cmd: Cmd) -> MortgageRatesBundle:
-    """Fetch fresh Deutsche Bundesbank MFI mortgage-rate CSVs and persist them per workspace."""
+    """Fetch fresh Bundesbank MFI CSVs outside the DB transaction and persist per workspace."""
     try:
-        return cmd.run(_refresh_cmd)
+        parsed = download_mortgage_rates()
     except SourceError as exc:
         raise ApiError(
             502,
@@ -60,3 +67,4 @@ def household_purchase_rates_refresh(cmd: Cmd) -> MortgageRatesBundle:
             code=MORTGAGE_RATES_FETCH_FAILED,
             codes=[MORTGAGE_RATES_FETCH_FAILED],
         ) from exc
+    return cmd.run(_store_and_load_rates_cmd, parsed)

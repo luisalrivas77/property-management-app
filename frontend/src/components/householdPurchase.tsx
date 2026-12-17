@@ -23,7 +23,7 @@ import { purchaseText } from "@/i18n/householdPurchase";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 
 import { shiftDecimal } from "./format";
-import { decimalInput, percentInput, toMoneyString, toRate } from "./input";
+import { decimalInput, percentInput, toMoneyString, toRate, type Parsed } from "./input";
 import { Button, Card, CardHead, Chip, Dot, SegSwitch, Toggle } from "./kit";
 import { Loading } from "./ui";
 import { useLoad } from "./useLoad";
@@ -78,6 +78,48 @@ function rateForSeries(bundle: MortgageRatesBundle, key: MortgageSeriesKey): str
   return bundle.series.find((s) => s.series_key === key)?.latest_rate ?? bundle.series[0]?.latest_rate ?? "0.040000";
 }
 
+function parseCappedMoney(raw: string, maxMsg: string): Parsed<string> {
+  const parsed = toMoneyString(raw);
+  if (!parsed.ok) return parsed;
+  const [intPart = "0", fracPart = "00"] = parsed.value.split(".");
+  if (
+    intPart.length > 9 ||
+    (intPart.length === 9 && (intPart > "100000000" || (intPart === "100000000" && fracPart !== "00")))
+  ) {
+    return { ok: false, message: maxMsg };
+  }
+  return parsed;
+}
+
+function parseOptionalCappedMoney(raw: string, maxMsg: string): Parsed<string | null> {
+  const trimmed = raw.trim();
+  if (trimmed === "") return { ok: true, value: null };
+  return parseCappedMoney(trimmed, maxMsg);
+}
+
+function parseInterestRate(raw: string, rangeMsg: string): Parsed<string> {
+  const parsed = toRate(raw, 6);
+  if (!parsed.ok) return parsed;
+  if (!/^0(\.|$)/.test(parsed.value)) {
+    return { ok: false, message: rangeMsg };
+  }
+  return parsed;
+}
+
+function fieldError<T>(parsed: Parsed<T>): string | null {
+  return parsed.ok ? null : parsed.message;
+}
+
+type LastValidValues = {
+  interestRate: string;
+  equity: string;
+  budgetOverride: string | null;
+  rentalPrice: string;
+  rentalRent: string;
+  rentalEquity: string;
+  extraRepayment: string;
+};
+
 export function HouseholdPurchaseTab() {
   const load = useCallback(() => loadPurchaseView(), []);
   const state = useLoad(load);
@@ -90,6 +132,7 @@ export function HouseholdPurchaseTab() {
 
 function PurchaseWorkspace({ initial }: { initial: HouseholdPurchaseView }) {
   const f = useFormat();
+  const t = useT(purchaseText);
   const ids = useId();
 
   const [rates, setRates] = useState<MortgageRatesBundle>(initial.rates);
@@ -115,6 +158,18 @@ function PurchaseWorkspace({ initial }: { initial: HouseholdPurchaseView }) {
     decimalInput(initial.refinancing[0]?.extra_repayment ?? "10000.00"),
   );
 
+  // Last-valid values isolate simulation so an empty/invalid input in Card 3 or an inactive
+  // mode shows an inline error on that field without blocking valid updates elsewhere.
+  const [lastValid, setLastValid] = useState<LastValidValues>(() => ({
+    interestRate: rateForSeries(initial.rates, initial.selected_series),
+    equity: initial.home.equity,
+    budgetOverride: null,
+    rentalPrice: initial.rental.purchase_price,
+    rentalRent: initial.rental.monthly_cold_rent,
+    rentalEquity: initial.rental.equity,
+    extraRepayment: initial.refinancing[0]?.extra_repayment ?? "10000.00",
+  }));
+
   const [simResult, setSimResult] = useState<HouseholdPurchaseSimulateResponse>({
     home: initial.home,
     rental: initial.rental,
@@ -125,88 +180,105 @@ function PurchaseWorkspace({ initial }: { initial: HouseholdPurchaseView }) {
 
   const dirtyRef = useRef(false);
   const requestSeqRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const selectedSeriesRef = useRef<MortgageSeriesKey>(initial.selected_series);
+  const rateMatchesSeriesRef = useRef<boolean>(true);
 
-  const parsedInterest = useMemo(() => toRate(interestRaw, 6), [interestRaw]);
-  const parsedEquity = useMemo(() => toMoneyString(equityRaw), [equityRaw]);
-  const parsedBudgetOverride = useMemo(() => {
-    const trimmed = budgetOverrideRaw.trim();
-    if (trimmed === "") return { ok: true as const, value: null };
-    return toMoneyString(trimmed);
-  }, [budgetOverrideRaw]);
-  const parsedRentalPrice = useMemo(() => toMoneyString(rentalPriceRaw), [rentalPriceRaw]);
-  const parsedRentalRent = useMemo(() => toMoneyString(rentalRentRaw), [rentalRentRaw]);
-  const parsedRentalEquity = useMemo(() => toMoneyString(rentalEquityRaw), [rentalEquityRaw]);
-  const parsedExtra = useMemo(() => toMoneyString(extraRepaymentRaw), [extraRepaymentRaw]);
+  const parsedInterest = useMemo(() => parseInterestRate(interestRaw, t.rateRangeError), [interestRaw, t.rateRangeError]);
+  const parsedEquity = useMemo(() => parseCappedMoney(equityRaw, t.maxMoneyError), [equityRaw, t.maxMoneyError]);
+  const parsedBudgetOverride = useMemo(
+    () => parseOptionalCappedMoney(budgetOverrideRaw, t.maxMoneyError),
+    [budgetOverrideRaw, t.maxMoneyError],
+  );
+  const parsedRentalPrice = useMemo(
+    () => parseCappedMoney(rentalPriceRaw, t.maxMoneyError),
+    [rentalPriceRaw, t.maxMoneyError],
+  );
+  const parsedRentalRent = useMemo(
+    () => parseCappedMoney(rentalRentRaw, t.maxMoneyError),
+    [rentalRentRaw, t.maxMoneyError],
+  );
+  const parsedRentalEquity = useMemo(
+    () => parseCappedMoney(rentalEquityRaw, t.maxMoneyError),
+    [rentalEquityRaw, t.maxMoneyError],
+  );
+  const parsedExtra = useMemo(
+    () => parseCappedMoney(extraRepaymentRaw, t.maxMoneyError),
+    [extraRepaymentRaw, t.maxMoneyError],
+  );
 
-  const simulatePayload = useMemo<HouseholdPurchaseSimulateRequest | null>(() => {
-    if (
-      !parsedInterest.ok ||
-      !parsedEquity.ok ||
-      !parsedBudgetOverride.ok ||
-      !parsedRentalPrice.ok ||
-      !parsedRentalRent.ok ||
-      !parsedRentalEquity.ok ||
-      !parsedExtra.ok
-    ) {
-      return null;
-    }
-    return {
+  const simulatePayload = useMemo<HouseholdPurchaseSimulateRequest>(
+    () => ({
       state_code: stateCode,
       selected_series: selectedSeries,
-      interest_rate: parsedInterest.value,
+      interest_rate: lastValid.interestRate,
       initial_repayment_rate: repaymentRate,
       include_broker: includeBroker,
       include_current_rent: includeCurrentRent,
-      equity_override: parsedEquity.value,
-      monthly_budget_override: parsedBudgetOverride.value,
-      rental_purchase_price: parsedRentalPrice.value,
-      rental_monthly_cold_rent: parsedRentalRent.value,
-      rental_equity_override: parsedRentalEquity.value,
-      extra_repayment: parsedExtra.value,
-      refinancing_market_rate: parsedInterest.value,
-    };
-  }, [
-    stateCode,
-    selectedSeries,
-    parsedInterest,
-    repaymentRate,
-    includeBroker,
-    includeCurrentRent,
-    parsedEquity,
-    parsedBudgetOverride,
-    parsedRentalPrice,
-    parsedRentalRent,
-    parsedRentalEquity,
-    parsedExtra,
-  ]);
+      equity_override: lastValid.equity,
+      monthly_budget_override: lastValid.budgetOverride,
+      rental_purchase_price: lastValid.rentalPrice,
+      rental_monthly_cold_rent: lastValid.rentalRent,
+      rental_equity_override: lastValid.rentalEquity,
+      extra_repayment: lastValid.extraRepayment,
+      refinancing_market_rate: lastValid.interestRate,
+    }),
+    [stateCode, selectedSeries, repaymentRate, includeBroker, includeCurrentRent, lastValid],
+  );
 
-  const runSimulation = useCallback(async (body: HouseholdPurchaseSimulateRequest) => {
-    const seq = ++requestSeqRef.current;
-    setSimPending(true);
-    setSimError(null);
-    try {
-      const next = await ok(api.POST("/api/household-purchase/simulate", { body }));
-      if (seq === requestSeqRef.current) {
-        setSimResult(next);
-      }
-    } catch (err) {
-      if (seq === requestSeqRef.current) {
-        setSimError(err);
-      }
-    } finally {
-      if (seq === requestSeqRef.current) {
-        setSimPending(false);
-      }
+  const cancelInFlight = useCallback(() => {
+    requestSeqRef.current += 1;
+    if (abortRef.current) {
+      abortRef.current.abort();
+      abortRef.current = null;
     }
   }, []);
 
+  const runSimulation = useCallback(
+    async (body: HouseholdPurchaseSimulateRequest) => {
+      cancelInFlight();
+      const seq = requestSeqRef.current;
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setSimPending(true);
+      setSimError(null);
+      try {
+        const next = await ok(
+          api.POST("/api/household-purchase/simulate", {
+            body,
+            signal: controller.signal,
+          }),
+        );
+        if (seq === requestSeqRef.current && !controller.signal.aborted) {
+          setSimResult(next);
+        }
+      } catch (err) {
+        const aborted = controller.signal.aborted || (err instanceof Error && err.name === "AbortError");
+        if (!aborted && seq === requestSeqRef.current) {
+          setSimError(err);
+        }
+      } finally {
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+        }
+        if (seq === requestSeqRef.current || abortRef.current === null) {
+          setSimPending(false);
+        }
+      }
+    },
+    [cancelInFlight],
+  );
+
   useEffect(() => {
-    if (!dirtyRef.current || simulatePayload === null) return;
+    if (!dirtyRef.current) return;
+    cancelInFlight();
     const handle = window.setTimeout(() => {
       void runSimulation(simulatePayload);
     }, DEBOUNCE_MS);
     return () => window.clearTimeout(handle);
-  }, [simulatePayload, runSimulation]);
+  }, [simulatePayload, cancelInFlight, runSimulation]);
+
+  useEffect(() => () => cancelInFlight(), [cancelInFlight]);
 
   const markDirty = () => {
     dirtyRef.current = true;
@@ -214,9 +286,14 @@ function PurchaseWorkspace({ initial }: { initial: HouseholdPurchaseView }) {
 
   const handleSelectSeries = (series: MortgageRateSeriesView) => {
     markDirty();
+    selectedSeriesRef.current = series.series_key;
+    rateMatchesSeriesRef.current = true;
     setSelectedSeries(series.series_key);
     setInterestRaw(percentInput(series.latest_rate));
     setRateMatchesSeries(true);
+    setLastValid((prev) =>
+      prev.interestRate === series.latest_rate ? prev : { ...prev, interestRate: series.latest_rate },
+    );
   };
 
   const handleRefreshRates = async () => {
@@ -225,9 +302,10 @@ function PurchaseWorkspace({ initial }: { initial: HouseholdPurchaseView }) {
     try {
       const fresh = await ok(api.POST("/api/household-purchase/rates/refresh"));
       setRates(fresh);
-      if (rateMatchesSeries) {
-        const nextRate = rateForSeries(fresh, selectedSeries);
+      if (rateMatchesSeriesRef.current) {
+        const nextRate = rateForSeries(fresh, selectedSeriesRef.current);
         setInterestRaw(percentInput(nextRate));
+        setLastValid((prev) => (prev.interestRate === nextRate ? prev : { ...prev, interestRate: nextRate }));
         markDirty();
       }
     } catch (err) {
@@ -257,10 +335,18 @@ function PurchaseWorkspace({ initial }: { initial: HouseholdPurchaseView }) {
           setStateCode(v);
         }}
         interestRaw={interestRaw}
+        interestError={fieldError(parsedInterest)}
         setInterestRaw={(v) => {
           markDirty();
+          rateMatchesSeriesRef.current = false;
           setRateMatchesSeries(false);
           setInterestRaw(v);
+          const parsed = parseInterestRate(v, t.rateRangeError);
+          if (parsed.ok) {
+            setLastValid((prev) =>
+              prev.interestRate === parsed.value ? prev : { ...prev, interestRate: parsed.value },
+            );
+          }
         }}
         rateMatchesSeries={rateMatchesSeries}
         repaymentRate={repaymentRate}
@@ -279,29 +365,62 @@ function PurchaseWorkspace({ initial }: { initial: HouseholdPurchaseView }) {
           setIncludeCurrentRent(v);
         }}
         equityRaw={equityRaw}
+        equityError={fieldError(parsedEquity)}
         setEquityRaw={(v) => {
           markDirty();
           setEquityRaw(v);
+          const parsed = parseCappedMoney(v, t.maxMoneyError);
+          if (parsed.ok) {
+            setLastValid((prev) => (prev.equity === parsed.value ? prev : { ...prev, equity: parsed.value }));
+          }
         }}
         budgetOverrideRaw={budgetOverrideRaw}
+        budgetOverrideError={fieldError(parsedBudgetOverride)}
         setBudgetOverrideRaw={(v) => {
           markDirty();
           setBudgetOverrideRaw(v);
+          const parsed = parseOptionalCappedMoney(v, t.maxMoneyError);
+          if (parsed.ok) {
+            setLastValid((prev) =>
+              prev.budgetOverride === parsed.value ? prev : { ...prev, budgetOverride: parsed.value },
+            );
+          }
         }}
         rentalPriceRaw={rentalPriceRaw}
+        rentalPriceError={fieldError(parsedRentalPrice)}
         setRentalPriceRaw={(v) => {
           markDirty();
           setRentalPriceRaw(v);
+          const parsed = parseCappedMoney(v, t.maxMoneyError);
+          if (parsed.ok) {
+            setLastValid((prev) =>
+              prev.rentalPrice === parsed.value ? prev : { ...prev, rentalPrice: parsed.value },
+            );
+          }
         }}
         rentalRentRaw={rentalRentRaw}
+        rentalRentError={fieldError(parsedRentalRent)}
         setRentalRentRaw={(v) => {
           markDirty();
           setRentalRentRaw(v);
+          const parsed = parseCappedMoney(v, t.maxMoneyError);
+          if (parsed.ok) {
+            setLastValid((prev) =>
+              prev.rentalRent === parsed.value ? prev : { ...prev, rentalRent: parsed.value },
+            );
+          }
         }}
         rentalEquityRaw={rentalEquityRaw}
+        rentalEquityError={fieldError(parsedRentalEquity)}
         setRentalEquityRaw={(v) => {
           markDirty();
           setRentalEquityRaw(v);
+          const parsed = parseCappedMoney(v, t.maxMoneyError);
+          if (parsed.ok) {
+            setLastValid((prev) =>
+              prev.rentalEquity === parsed.value ? prev : { ...prev, rentalEquity: parsed.value },
+            );
+          }
         }}
         hasEnoughMonths={baseline.has_enough_months}
         reserveTarget={baseline.reserve_target}
@@ -324,12 +443,59 @@ function PurchaseWorkspace({ initial }: { initial: HouseholdPurchaseView }) {
           ids={`${ids}-${loan.loan_id}`}
           loan={loan}
           extraRepaymentRaw={extraRepaymentRaw}
+          extraError={fieldError(parsedExtra)}
           onChangeExtra={(v) => {
             markDirty();
             setExtraRepaymentRaw(v);
+            const parsed = parseCappedMoney(v, t.maxMoneyError);
+            if (parsed.ok) {
+              setLastValid((prev) =>
+                prev.extraRepayment === parsed.value ? prev : { ...prev, extraRepayment: parsed.value },
+              );
+            }
           }}
         />
       ))}
+    </div>
+  );
+}
+
+function PurchaseNumberField({
+  id,
+  label,
+  value,
+  onChange,
+  error,
+  placeholder,
+  testId,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  error: string | null;
+  placeholder?: string;
+  testId?: string;
+}) {
+  const errorId = `${id}-error`;
+  return (
+    <div className="purchase-field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        inputMode="decimal"
+        placeholder={placeholder}
+        value={value}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        data-testid={testId}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {error ? (
+        <ul className="field-errors" id={errorId} role="alert">
+          <li>{error}</li>
+        </ul>
+      ) : null}
     </div>
   );
 }
@@ -346,6 +512,7 @@ function CalculatorCard({
   stateCode,
   setStateCode,
   interestRaw,
+  interestError,
   setInterestRaw,
   rateMatchesSeries,
   repaymentRate,
@@ -355,14 +522,19 @@ function CalculatorCard({
   includeCurrentRent,
   setIncludeCurrentRent,
   equityRaw,
+  equityError,
   setEquityRaw,
   budgetOverrideRaw,
+  budgetOverrideError,
   setBudgetOverrideRaw,
   rentalPriceRaw,
+  rentalPriceError,
   setRentalPriceRaw,
   rentalRentRaw,
+  rentalRentError,
   setRentalRentRaw,
   rentalEquityRaw,
+  rentalEquityError,
   setRentalEquityRaw,
   hasEnoughMonths,
   reserveTarget,
@@ -380,6 +552,7 @@ function CalculatorCard({
   stateCode: StateCode;
   setStateCode: (v: StateCode) => void;
   interestRaw: string;
+  interestError: string | null;
   setInterestRaw: (v: string) => void;
   rateMatchesSeries: boolean;
   repaymentRate: string;
@@ -389,14 +562,19 @@ function CalculatorCard({
   includeCurrentRent: boolean;
   setIncludeCurrentRent: (v: boolean) => void;
   equityRaw: string;
+  equityError: string | null;
   setEquityRaw: (v: string) => void;
   budgetOverrideRaw: string;
+  budgetOverrideError: string | null;
   setBudgetOverrideRaw: (v: string) => void;
   rentalPriceRaw: string;
+  rentalPriceError: string | null;
   setRentalPriceRaw: (v: string) => void;
   rentalRentRaw: string;
+  rentalRentError: string | null;
   setRentalRentRaw: (v: string) => void;
   rentalEquityRaw: string;
+  rentalEquityError: string | null;
   setRentalEquityRaw: (v: string) => void;
   hasEnoughMonths: boolean;
   reserveTarget: string;
@@ -554,55 +732,45 @@ function CalculatorCard({
       <div className="purchase-controls">
         {mode === "rental" ? (
           <>
-            <div className="purchase-field">
-              <label htmlFor={`${ids}-rental-price`}>{t.purchasePriceLabel}</label>
-              <input
-                id={`${ids}-rental-price`}
-                inputMode="decimal"
-                value={rentalPriceRaw}
-                onChange={(e) => setRentalPriceRaw(e.target.value)}
-              />
-            </div>
-            <div className="purchase-field">
-              <label htmlFor={`${ids}-rental-rent`}>{t.coldRentLabel}</label>
-              <input
-                id={`${ids}-rental-rent`}
-                inputMode="decimal"
-                value={rentalRentRaw}
-                onChange={(e) => setRentalRentRaw(e.target.value)}
-              />
-            </div>
-            <div className="purchase-field">
-              <label htmlFor={`${ids}-rental-equity`}>{t.equityLabel}</label>
-              <input
-                id={`${ids}-rental-equity`}
-                inputMode="decimal"
-                value={rentalEquityRaw}
-                onChange={(e) => setRentalEquityRaw(e.target.value)}
-              />
-            </div>
+            <PurchaseNumberField
+              id={`${ids}-rental-price`}
+              label={t.purchasePriceLabel}
+              value={rentalPriceRaw}
+              error={rentalPriceError}
+              onChange={setRentalPriceRaw}
+            />
+            <PurchaseNumberField
+              id={`${ids}-rental-rent`}
+              label={t.coldRentLabel}
+              value={rentalRentRaw}
+              error={rentalRentError}
+              onChange={setRentalRentRaw}
+            />
+            <PurchaseNumberField
+              id={`${ids}-rental-equity`}
+              label={t.equityLabel}
+              value={rentalEquityRaw}
+              error={rentalEquityError}
+              onChange={setRentalEquityRaw}
+            />
           </>
         ) : (
           <>
-            <div className="purchase-field">
-              <label htmlFor={`${ids}-home-equity`}>{t.equityLabel}</label>
-              <input
-                id={`${ids}-home-equity`}
-                inputMode="decimal"
-                value={equityRaw}
-                onChange={(e) => setEquityRaw(e.target.value)}
-              />
-            </div>
-            <div className="purchase-field">
-              <label htmlFor={`${ids}-home-budget`}>{t.budgetOverrideLabel}</label>
-              <input
-                id={`${ids}-home-budget`}
-                inputMode="decimal"
-                placeholder={t.budgetAutoPlaceholder}
-                value={budgetOverrideRaw}
-                onChange={(e) => setBudgetOverrideRaw(e.target.value)}
-              />
-            </div>
+            <PurchaseNumberField
+              id={`${ids}-home-equity`}
+              label={t.equityLabel}
+              value={equityRaw}
+              error={equityError}
+              onChange={setEquityRaw}
+            />
+            <PurchaseNumberField
+              id={`${ids}-home-budget`}
+              label={t.budgetOverrideLabel}
+              placeholder={t.budgetAutoPlaceholder}
+              value={budgetOverrideRaw}
+              error={budgetOverrideError}
+              onChange={setBudgetOverrideRaw}
+            />
           </>
         )}
 
@@ -621,15 +789,13 @@ function CalculatorCard({
           </select>
         </div>
 
-        <div className="purchase-field">
-          <label htmlFor={`${ids}-interest`}>{t.interestLabel}</label>
-          <input
-            id={`${ids}-interest`}
-            inputMode="decimal"
-            value={interestRaw}
-            onChange={(e) => setInterestRaw(e.target.value)}
-          />
-        </div>
+        <PurchaseNumberField
+          id={`${ids}-interest`}
+          label={t.interestLabel}
+          value={interestRaw}
+          error={interestError}
+          onChange={setInterestRaw}
+        />
 
         <div className="purchase-field">
           <label htmlFor={`${ids}-repayment`}>{t.repaymentLabel}</label>
@@ -886,11 +1052,13 @@ function RefinancingCard({
   ids,
   loan,
   extraRepaymentRaw,
+  extraError,
   onChangeExtra,
 }: {
   ids: string;
   loan: LoanRefinancingResult;
   extraRepaymentRaw: string;
+  extraError: string | null;
   onChangeExtra: (v: string) => void;
 }) {
   const t = useT(purchaseText);
@@ -927,15 +1095,13 @@ function RefinancingCard({
 
         <div className="purchase-tile">
           <span className="purchase-tile-label">{t.refiSondertilgungTitle}</span>
-          <div className="purchase-field">
-            <label htmlFor={`${ids}-extra`}>{t.refiExtraLabel}</label>
-            <input
-              id={`${ids}-extra`}
-              inputMode="decimal"
-              value={extraRepaymentRaw}
-              onChange={(e) => onChangeExtra(e.target.value)}
-            />
-          </div>
+          <PurchaseNumberField
+            id={`${ids}-extra`}
+            label={t.refiExtraLabel}
+            value={extraRepaymentRaw}
+            error={extraError}
+            onChange={onChangeExtra}
+          />
           <div className="purchase-refi-compare">
             <span>
               <strong>{t.refiInterestSaved}:</strong>{" "}

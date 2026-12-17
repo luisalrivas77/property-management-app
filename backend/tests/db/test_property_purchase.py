@@ -158,6 +158,39 @@ def test_simulate_recalculates_eigenheim_and_kapitalanlage(purchase_clients):
     assert sim["rental"]["closing_costs_covered"] is True
 
 
+def test_simulate_handles_mid_typing_small_price_and_large_valid_budget_and_enforces_cap(
+    purchase_clients,
+):
+    _ws_a, _ws_b, client_a, _client_b = purchase_clients
+    sim = ok(
+        client_a.post(
+            "/api/household-purchase/simulate",
+            json={
+                "state_code": "NW",
+                "selected_series": "5_10y",
+                "interest_rate": "0.040300",
+                "initial_repayment_rate": "0.020000",
+                "equity_override": "10000.00",
+                "monthly_budget_override": "100000000.00",
+                "rental_purchase_price": "1.00",
+                "rental_monthly_cold_rent": "1150.00",
+                "rental_equity_override": "0.00",
+            },
+        )
+    )
+    assert sim["rental"]["purchase_price"] == "1.00"
+    assert sim["rental"]["gross_yield"] == "13800.000000"
+    assert isinstance(sim["rental"]["gross_yield"], str)
+    assert sim["home"]["monthly_budget_cap"] == "100000000.00"
+    assert Decimal(sim["home"]["purchase_price"]) > Decimal("0.00")
+
+    over_cap = client_a.post(
+        "/api/household-purchase/simulate",
+        json={"monthly_budget_override": "100000000.01"},
+    )
+    assert over_cap.status_code == 422
+
+
 def test_refresh_persists_rls_isolated_and_maps_source_error_to_502(purchase_clients, monkeypatch):
     _ws_a, _ws_b, client_a, client_b = purchase_clients
     fake = FakeBundesbankFetch()
@@ -178,15 +211,24 @@ def test_refresh_persists_rls_isolated_and_maps_source_error_to_502(purchase_cli
     assert view_a["rates"]["is_fallback"] is False
     assert view_b["rates"]["is_fallback"] is True
 
-    # SourceError -> HTTP 502 with error code mortgage_rates.fetch_failed.
+    # SourceError (HTTP 503) -> HTTP 502 with error code mortgage_rates.fetch_failed.
     failing = FakeBundesbankFetch(
         {spec.url: (503, b"service unavailable") for spec in BUNDESBANK_SERIES.values()}
     )
     monkeypatch.setattr(service, "urllib_fetch", failing)
     res = client_a.post("/api/household-purchase/rates/refresh")
     assert res.status_code == 502
-    err = res.json()
-    assert err["code"] == "mortgage_rates.fetch_failed"
+    assert res.json()["code"] == "mortgage_rates.fetch_failed"
+
+    # Malformed CSV payloads (NUL byte / oversized line -> csv.Error -> SourceError) -> HTTP 502.
+    for bad_csv in (b"2026-09;3,50;\x00\n", b"a" * 200_000):
+        malformed = FakeBundesbankFetch(
+            {spec.url: (200, bad_csv) for spec in BUNDESBANK_SERIES.values()}
+        )
+        monkeypatch.setattr(service, "urllib_fetch", malformed)
+        bad_res = client_a.post("/api/household-purchase/rates/refresh")
+        assert bad_res.status_code == 502
+        assert bad_res.json()["code"] == "mortgage_rates.fetch_failed"
 
 
 def test_due_check_and_daily_fetch_job(app_engine, blob_store, fresh_workspaces):
@@ -228,6 +270,22 @@ def test_due_check_and_daily_fetch_job(app_engine, blob_store, fresh_workspaces)
         assert service.mortgage_rates_due(conn, later.date(), now=now + timedelta(days=30)) is False
 
 
+def test_daily_fetch_job_records_parse_error_without_crashing(
+    app_engine, blob_store, fresh_workspaces
+):
+    ws_a, _ws_b = fresh_workspaces
+    now = datetime(2026, 12, 17, 6, 20, tzinfo=UTC)
+    deps = dataclasses.replace(_deps(app_engine, blob_store), clock=lambda: now)
+    for bad_csv in (b"2026-09;3,50;\x00\n", b"a" * 200_000):
+        malformed = FakeBundesbankFetch(
+            {spec.url: (200, bad_csv) for spec in BUNDESBANK_SERIES.values()}
+        )
+        result = run_fetch_mortgage_rates(deps, fetch=malformed, workspace_ids=[ws_a])
+        assert result.due == 1
+        assert result.stored == 0
+        assert result.error == "parse"
+
+
 def test_refinancing_and_sondertilgung_for_active_property_loan(app_engine, purchase_clients):
     ws_a, _ws_b, client_a, _client_b = purchase_clients
     prop = new_property(client_a, label="Stadtwohnung Köln")
@@ -235,15 +293,31 @@ def test_refinancing_and_sondertilgung_for_active_property_loan(app_engine, purc
     with workspace_transaction(app_engine, ws_a) as conn:
         conn.execute(
             insert(loan_table).values(
-                workspace_id=ws_a,
-                property_id=prop["id"],
-                lender="ING-DiBa",
-                principal=Decimal("240000.00"),
-                nominal_rate=Decimal("0.014500"),
-                monthly_payment=Decimal("790.00"),
-                disbursed_on=date(2021, 5, 1),
-                first_payment_on=date(2021, 6, 1),
-                fixed_until=date(2031, 5, 31),
+                [
+                    {
+                        "workspace_id": ws_a,
+                        "property_id": prop["id"],
+                        "lender": "ING-DiBa",
+                        "principal": Decimal("240000.00"),
+                        "nominal_rate": Decimal("0.014500"),
+                        "monthly_payment": Decimal("790.00"),
+                        "disbursed_on": date(2021, 5, 1),
+                        "first_payment_on": date(2021, 6, 1),
+                        "fixed_until": date(2031, 5, 31),
+                    },
+                    {
+                        # Already paid off before today (2026+) -> must be skipped from refinancing.
+                        "workspace_id": ws_a,
+                        "property_id": prop["id"],
+                        "lender": "KfW-Alt",
+                        "principal": Decimal("10000.00"),
+                        "nominal_rate": Decimal("0.010000"),
+                        "monthly_payment": Decimal("1000.00"),
+                        "disbursed_on": date(2020, 1, 1),
+                        "first_payment_on": date(2020, 2, 1),
+                        "fixed_until": date(2030, 1, 31),
+                    },
+                ]
             )
         )
         conn.execute(

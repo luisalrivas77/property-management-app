@@ -113,7 +113,7 @@
   gap: 10px 12px;
   padding-top: 8px;
   border-top: 1px solid var(--kit-border);
-  align-items: end;
+  align-items: start;
 }
 
 .purchase-field {
@@ -142,6 +142,18 @@
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.purchase-field input[aria-invalid="true"] {
+  border-color: var(--kit-down);
+}
+
+.purchase-field .field-errors {
+  margin: 2px 0 0;
+  padding-left: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--kit-down);
 }
 
 .purchase-toggles {
