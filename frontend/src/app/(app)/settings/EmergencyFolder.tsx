@@ -6,13 +6,12 @@
 import { useState, type FormEvent } from "react";
 
 import { api, ok } from "@/api/client";
-import { ApiError, readErrorBody } from "@/api/errors";
 import type { EmergencyFolderSummary } from "@/api/schemas";
 import { Field, FormBanner, useFormErrors, type FieldMessages } from "@/components/form";
 import { Button, Buttons, Chip, PanelBody, PanelHead } from "@/components/kit";
 import { Loading, Notice } from "@/components/ui";
 import type { Loaded } from "@/components/useLoad";
-import { getLocale, useFormat, useT } from "@/i18n";
+import { useFormat, useT } from "@/i18n";
 import { emergencyFolder as messages } from "@/i18n/emergencyFolder";
 
 import { PlainCard } from "./parts";
@@ -108,21 +107,10 @@ export function EmergencyFolderPanel({
       if (dirty) {
         latest = await saveNotes(contacts, notes);
       }
-      const response = await fetch("/api/emergency-folder/pdf", {
-        credentials: "include",
-        headers: {
-          "X-Request-Id": crypto.randomUUID(),
-          "Accept-Language": getLocale(),
-        },
+      const { data, response } = await api.GET("/api/emergency-folder/pdf", {
+        parseAs: "blob",
       });
-      if (!response.ok) {
-        throw new ApiError(
-          response.status,
-          await readErrorBody(response),
-          response.headers.get("X-Request-Id"),
-        );
-      }
-      const blob = await response.blob();
+      const blob = data instanceof Blob ? data : new Blob([data as BlobPart], { type: "application/pdf" });
       const filename = parseFilename(
         response.headers.get("Content-Disposition"),
         `Notfallordner_${latest.generated_on}.pdf`,
