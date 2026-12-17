@@ -235,6 +235,46 @@ const de = {
   autoAgainShort: "Wieder automatisch erkennen",
   regularDone: (category: string) =>
     `Die Zahlung zählt wieder normal und steht unter ${category}. Für diesen Empfänger markiert die App nichts mehr automatisch.`,
+
+  // Running-month „Frei zum Anlegen“ from M-1 + early credit-card unlock
+  investBudgetChip: (prevShort: string, amount: string) => `${prevShort}-Budget ${amount}`,
+  overBudgetChip: (amount: string) => `+${amount} über Budget`,
+  allInvestedChip: "✓ Alles angelegt",
+  cardOpenChip: (card: string) => `${card}-Abrechnung offen`,
+  prevIncompleteChip: (prevShort: string) => `${prevShort}. noch nicht vollständig`,
+  cardSettledCallout: (card: string, amount: string, day: string) =>
+    `${card}-Abbuchung (${amount}, ${day}) vorläufig abgezogen — Abrechnung noch offen.`,
+  uploadStatementLink: "Abrechnung hochladen ›",
+  investedInMonth: (short: string) => `Im ${short} schon angelegt`,
+  remainingFree: "Noch frei zum Anlegen",
+  overBudgetSub: (amount: string) => `${amount} über Budget angelegt`,
+  investedNoneSub: "Noch nichts angelegt",
+  depotShort: (amount: string) => `Depot ${amount}`,
+  cryptoShort: (amount: string) => `Krypto ${amount}`,
+  otherShort: (amount: string) => `Sonstiges ${amount}`,
+  basisStepTitle: (prevMonthYear: string) => `1 · Basis ${prevMonthYear}`,
+  investedStepTitle: (short: string) => `2 · Im ${short} schon angelegt`,
+  outlookStepTitle: (nextMonth: string) => `3 · Ausblick für ${nextMonth}`,
+  salariesLine: (prevShort: string) => `Gehalt im ${prevShort}.`,
+  otherSpendingLine: (prevShort: string) => `Sonstige Ausgaben im ${prevShort}.`,
+  cardSettlementLine: (card: string, booked: string) => `${card} (${booked})`,
+  cardAlreadyInSpending: "im Monat schon gebucht",
+  cardPartialDeduction: (payment: string) => `Abbuchung ${payment}, abzüglich gebuchter Umsätze`,
+  rentalShortfallLine: (prevShort: string) => `Unterdeckung Vermietung im ${prevShort}.`,
+  surplusLine: (prevShort: string) => `Überschuss im ${prevShort}.`,
+  bufferLine: (pct: string) => `Sicherheitspuffer (${pct})`,
+  investableInMonth: (short: string) => `Anlegbar im ${short}.`,
+  availableToInvest: (short: string) => `Verfügbar im ${short}.`,
+  overBudgetLine: "Über Budget angelegt",
+  investExclusionsNote:
+    "Überweisungen aufs Gemeinschaftskonto, auf Reserve-/Tagesgeldkonten, Reserve-Depots sowie Kreditkartenabrechnungen zählen hier nicht als Anlage.",
+  outlookExpectedFree: "Voraussichtlich verfügbar",
+  outlookForecastNote: (monthLong: string) =>
+    `Vorschau auf das erwartete Budget aus den Zahlen von ${monthLong} nach Monatsende.`,
+  investBudgetHeroSub: (prevMonthYear: string, total: string, remaining: string, over: string) =>
+    over
+      ? `Basis ${prevMonthYear} · ${total} angelegt (${over} über Budget)`
+      : `Basis ${prevMonthYear} · ${total} angelegt · ${remaining} noch frei`,
 };
 
 const en: Translation<typeof de> = {
@@ -461,6 +501,45 @@ const en: Translation<typeof de> = {
   autoAgainShort: "Recognise automatically again",
   regularDone: (category) =>
     `The payment counts normally again, under ${category}. The app no longer marks anything from this payee automatically.`,
+
+  investBudgetChip: (prevShort, amount) => `${prevShort} budget ${amount}`,
+  overBudgetChip: (amount) => `+${amount} over budget`,
+  allInvestedChip: "✓ All invested",
+  cardOpenChip: (card) => `${card} statement open`,
+  prevIncompleteChip: (prevShort) => `${prevShort} incomplete`,
+  cardSettledCallout: (card, amount, day) =>
+    `${card} charge (${amount}, ${day}) provisionally deducted — statement not uploaded yet.`,
+  uploadStatementLink: "Upload statement ›",
+  investedInMonth: (short) => `Invested in ${short}`,
+  remainingFree: "Still free to invest",
+  overBudgetSub: (amount) => `${amount} invested over budget`,
+  investedNoneSub: "Nothing invested yet",
+  depotShort: (amount) => `Depot ${amount}`,
+  cryptoShort: (amount) => `Crypto ${amount}`,
+  otherShort: (amount) => `Other ${amount}`,
+  basisStepTitle: (prevMonthYear) => `1 · Basis ${prevMonthYear}`,
+  investedStepTitle: (short) => `2 · Invested in ${short}`,
+  outlookStepTitle: (nextMonth) => `3 · Outlook for ${nextMonth}`,
+  salariesLine: (prevShort) => `Salary in ${prevShort}`,
+  otherSpendingLine: (prevShort) => `Other spending in ${prevShort}`,
+  cardSettlementLine: (card, booked) => `${card} (${booked})`,
+  cardAlreadyInSpending: "already booked in month",
+  cardPartialDeduction: (payment) => `Charge ${payment}, less booked card spending`,
+  rentalShortfallLine: (prevShort) => `Rental shortfall in ${prevShort}`,
+  surplusLine: (prevShort) => `Surplus in ${prevShort}`,
+  bufferLine: (pct) => `Safety buffer (${pct})`,
+  investableInMonth: (short) => `Investable in ${short}`,
+  availableToInvest: (short) => `Available in ${short}`,
+  overBudgetLine: "Invested over budget",
+  investExclusionsNote:
+    "Transfers to joint checking accounts, savings/reserve accounts, reserve depots, and credit card payoffs are excluded here.",
+  outlookExpectedFree: "Likely free",
+  outlookForecastNote: (monthLong) =>
+    `Preview of the expected investable budget from ${monthLong} once the month ends.`,
+  investBudgetHeroSub: (prevMonthYear, total, remaining, over) =>
+    over
+      ? `Basis ${prevMonthYear} · ${total} invested (${over} over budget)`
+      : `Basis ${prevMonthYear} · ${total} invested · ${remaining} still free`,
 };
 
 export const monthText = defineMessages({ de, en });

@@ -8,6 +8,7 @@
 // days left in the month are display arithmetic only.
 "use client";
 
+import Link from "next/link";
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
@@ -16,6 +17,7 @@ import { toCents } from "@/components/cashflow";
 import { type DetailLinkProps } from "@/components/DetailPanel";
 import {
   Badge,
+  Bar,
   BigFigure,
   BudgetBar,
   BudgetBars,
@@ -59,6 +61,7 @@ import { collapsedItems, COLLAPSED_SHOWN, offersOneOffMark } from "@/components/
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { usePlanFormat } from "@/components/planFormat";
+import { barFill } from "@/components/reserveView";
 import { useFormat, useT } from "@/i18n";
 import { household } from "@/i18n/household";
 import { monthText } from "@/i18n/householdMonth";
@@ -69,6 +72,7 @@ import { ErrorNotice } from "@/lib/ErrorNotice";
 type AllocationCategory = components["schemas"]["AllocationCategory"];
 type HouseholdGroup = components["schemas"]["HouseholdGroup"];
 type HealthMonthView = components["schemas"]["HealthMonthView"];
+type InvestBudget = components["schemas"]["InvestBudget"];
 type MoneyMove = components["schemas"]["MoneyMove"];
 type CategoryDifferences = components["schemas"]["CategoryDifferences"];
 type CategoryDifference = components["schemas"]["CategoryDifference"];
@@ -805,6 +809,122 @@ function ratio(value: string | null | undefined, top: number): number {
   return Math.max(0, Number(value)) / top;
 }
 
+function nextMonth(month: string): string {
+  const year = Number(month.slice(0, 4));
+  const number = Number(month.slice(5, 7));
+  return number === 12 ? `${year + 1}-01` : `${year}-${String(number + 1).padStart(2, "0")}`;
+}
+
+type MonthMessages = typeof monthText.de;
+
+function investBudgetBreakdown(ib: InvestBudget, kf: ReturnType<typeof useKitFormat>, m: MonthMessages): string {
+  const parts: string[] = [];
+  if (nonZero(ib.invested_depot)) parts.push(m.depotShort(kf.euro(ib.invested_depot)));
+  if (nonZero(ib.invested_crypto)) parts.push(m.cryptoShort(kf.euro(ib.invested_crypto)));
+  if (nonZero(ib.invested_other)) parts.push(m.otherShort(kf.euro(ib.invested_other)));
+  return parts.length > 0 ? parts.join(" · ") : m.investedNoneSub;
+}
+
+function investBudgetChips(
+  ib: InvestBudget,
+  prevShort: string,
+  plan: string | null | undefined,
+  kf: ReturnType<typeof useKitFormat>,
+  m: MonthMessages,
+  inPanel = false,
+): ReactNode[] {
+  const chips: ReactNode[] = [];
+  const hasOver = nonZero(ib.over_budget);
+  const allInvested = !nonZero(ib.remaining) && nonZero(ib.investable);
+  if (hasOver) {
+    chips.push(
+      <Chip key="over" tone="warn" nb={inPanel}>
+        {m.overBudgetChip(kf.euro(ib.over_budget))}
+      </Chip>,
+    );
+    chips.push(
+      <Chip key="budget" tone="up" nb={inPanel}>
+        {m.investBudgetChip(prevShort, kf.euro(ib.investable))}
+      </Chip>,
+    );
+    return chips;
+  }
+  if (allInvested) {
+    chips.push(
+      <Chip key="all" tone="up" nb={inPanel}>
+        {m.allInvestedChip}
+      </Chip>,
+    );
+    chips.push(
+      <Chip key="budget" tone="up" nb={inPanel}>
+        {m.investBudgetChip(prevShort, kf.euro(ib.investable))}
+      </Chip>,
+    );
+    return chips;
+  }
+  chips.push(
+    <Chip key="budget" tone="up" nb={inPanel}>
+      {m.investBudgetChip(prevShort, kf.euro(ib.investable))}
+    </Chip>,
+  );
+  if (ib.status === "card_settled" && (ib.card_settlements ?? []).length > 0) {
+    const first = ib.card_settlements![0]!;
+    chips.push(
+      <Chip key="card" tone="warn" nb={inPanel}>
+        {m.cardOpenChip(first.account_label)}
+      </Chip>,
+    );
+  } else if (ib.status === "preliminary") {
+    chips.push(
+      <Chip key="prelim" tone="warn" nb={inPanel}>
+        {m.prevIncompleteChip(prevShort)}
+      </Chip>,
+    );
+  } else if (plan != null) {
+    chips.push(
+      <Chip key="plan" tone="up" nb>
+        {m.planChip(kf.euro(plan))}
+      </Chip>,
+    );
+  }
+  return chips;
+}
+
+function investBudgetCallout(
+  ib: InvestBudget,
+  kf: ReturnType<typeof useKitFormat>,
+  m: MonthMessages,
+  className?: string,
+): ReactNode {
+  if (ib.status === "card_settled" && (ib.card_settlements ?? []).length > 0) {
+    const first = ib.card_settlements![0]!;
+    return (
+      <div className={cx("household-month-callout", className)}>
+        <span>{m.cardSettledCallout(first.account_label, kf.euro(first.payment_amount), kf.shortDay(first.booked_on))}</span>
+        <Link href={first.upload_href} className="household-month-callout-link">
+          {m.uploadStatementLink}
+        </Link>
+      </div>
+    );
+  }
+  if (ib.status === "preliminary" && (ib.missing_todos ?? []).length > 0) {
+    const first = ib.missing_todos![0]!;
+    return (
+      <div className={cx("household-month-callout", className)}>
+        <span>{first.text}</span>
+        <Link href={first.href} className="household-month-callout-link">
+          {`${first.action} ›`}
+        </Link>
+      </div>
+    );
+  }
+  return null;
+}
+
+function cx(...parts: (string | false | null | undefined)[]): string {
+  return parts.filter(Boolean).join(" ");
+}
+
 /**
  * What is free to invest (33a v12): „↗“ and the figure in green. The running month (frame 2) is
  * the estimate with „Schätzung“ and the plan as chips; a closed month (frame 7) its figure against
@@ -867,6 +987,41 @@ export function MonthFreeCard({
   let title: string;
   let number: string;
   const plan = state.running ? (b?.plan ?? v.plan) : v.plan;
+  if (state.running && v.invest_budget != null) {
+    const ib = v.invest_budget;
+    const prevShort = kf.shortMonth(ib.basis_month);
+    const hasOver = nonZero(ib.over_budget);
+    const isPrelim = ib.status === "preliminary";
+    const statusChips = investBudgetChips(ib, prevShort, plan, kf, m);
+    const callout = investBudgetCallout(ib, kf, m);
+    const showBar = toCents(ib.investable) > 0n;
+    const investSub = investBudgetBreakdown(ib, kf, m);
+    return (
+      <Card variant="top" tone="up" label={m.free} className={className}>
+        <CardHead icon="↗" link={link}>
+          {m.free}
+        </CardHead>
+        <BigFigure pos>{isPrelim ? `≈ ${kf.euro(ib.remaining)}` : kf.euro(ib.remaining)}</BigFigure>
+        {statusChips.length > 0 ? <span className="k-chips">{statusChips}</span> : null}
+        {callout}
+        {showBar ? (
+          <div className="household-month-free-bar">
+            <Bar tone={hasOver ? "warn" : "up"} over={hasOver} fill={barFill(ib.invested_total, ib.investable)} />
+          </div>
+        ) : null}
+        <div>
+          <CategoryRow icon="A" tone="up" label={m.investedInMonth(short)} sub={investSub} figure={kf.euro(ib.invested_total)} link={investLink} />
+          <CategoryRow
+            icon="F"
+            tone={hasOver ? "warn" : "up"}
+            label={m.remainingFree}
+            sub={hasOver ? m.overBudgetSub(kf.euro(ib.over_budget)) : undefined}
+            figure={<span className={hasOver ? "household-month-over" : "k-fig-up"}>{kf.euro(ib.remaining)}</span>}
+          />
+        </div>
+      </Card>
+    );
+  }
   // The running month's forecast (D319) stands in for the estimate when the server sent one.
   const forecast = state.running ? (b?.forecast ?? null) : null;
   const likely = forecast ? forecast.free : state.running ? (b?.estimate ?? null) : null;
@@ -1012,6 +1167,7 @@ const FREE_INVESTED_STEP = "frei-angelegt";
 
 export function FreePanel({ state, focus }: { state: MonthState; focus?: "invested" }) {
   const m = useT(monthText);
+  const f = useT(forecastText);
   const p = usePlanFormat();
   const { kf, short, longShort } = useMonthWords(state);
   const v = state.view;
@@ -1073,6 +1229,94 @@ export function FreePanel({ state, focus }: { state: MonthState; focus?: "invest
         />
       </PanelStep>
     ) : null;
+
+  if (state.running && v.invest_budget != null) {
+    const ib = v.invest_budget;
+    const prevShort = kf.shortMonth(ib.basis_month);
+    const prevLongShort = `${prevShort} ${ib.basis_month.slice(0, 4)}`;
+    const plan = b?.plan ?? v.plan;
+    const hasOver = nonZero(ib.over_budget);
+    const isPrelim = ib.status === "preliminary";
+    const statusChips = investBudgetChips(ib, prevShort, plan, kf, m, true);
+    const callout = investBudgetCallout(ib, kf, m, "household-panel-callout");
+    const basisLines: CalcLine[] = [
+      { op: "", label: m.salariesLine(prevShort), value: kf.euro(ib.salaries) },
+      { op: "−", label: m.otherSpendingLine(prevShort), value: kf.euro(ib.spending_other) },
+      ...(ib.card_settlements ?? []).map((s, idx): CalcLine => ({
+        op: "−",
+        key: `card-${s.account_id}-${idx}`,
+        label: s.already_in_spending
+          ? `${m.cardSettlementLine(s.account_label, kf.shortDay(s.booked_on))} (${m.cardAlreadyInSpending})`
+          : s.payment_amount !== s.added_spending
+            ? `${m.cardSettlementLine(s.account_label, kf.shortDay(s.booked_on))} (${m.cardPartialDeduction(kf.euro(s.payment_amount))})`
+            : m.cardSettlementLine(s.account_label, kf.shortDay(s.booked_on)),
+        value: kf.euro(s.added_spending),
+      })),
+    ];
+    if (nonZero(ib.rental_shortfall)) {
+      basisLines.push({ op: "−", label: m.rentalShortfallLine(prevShort), value: kf.euro(ib.rental_shortfall) });
+    }
+    basisLines.push(
+      { op: "=", label: m.surplusLine(prevShort), value: kf.euro(ib.surplus), result: false },
+      { op: "−", label: m.bufferLine(p.percentValue(ib.buffer_percent)), value: kf.euro(ib.buffer_amount) },
+      { op: "=", label: m.investableInMonth(short), value: kf.euro(ib.investable) },
+    );
+
+    const investedLines: CalcLine[] = [
+      { op: "carry", label: m.availableToInvest(short), value: kf.euro(ib.investable) },
+      ...(ib.invested_items ?? []).map((item, idx): CalcLine => ({
+        op: "−",
+        key: `${item.account_id ?? item.category ?? "inv"}-${idx}`,
+        label: `${item.label} (${kf.numDay(item.booked_on)})`,
+        value: kf.euro(item.amount),
+      })),
+      { op: "=", label: m.remainingFree, value: kf.euro(ib.remaining) },
+    ];
+
+    const forecast = b?.forecast ?? null;
+    const estimate = b?.estimate ?? null;
+    const nextMonthName = kf.monthName(nextMonth(state.month));
+    const currentMonthName = kf.monthName(state.month);
+    const outlookLines: CalcLine[] = forecast
+      ? [
+          { op: "", label: f.incomeLine, value: `≈ ${kf.euro(forecast.income)}` },
+          { op: "−", label: f.spendingLine, value: `≈ ${kf.euro(forecast.spending)}` },
+          ...(nonZero(forecast.principal) ? [{ op: "−", label: m.principal, value: kf.euro(forecast.principal) } satisfies CalcLine] : []),
+          { op: "=", label: m.outlookExpectedFree, value: `≈ ${kf.euro(forecast.free)}` },
+        ]
+      : estimate != null
+        ? [{ op: "=", label: m.outlookExpectedFree, value: `≈ ${kf.euro(estimate)}` }]
+        : [];
+
+    return (
+      <>
+        <PanelHead
+          eyebrow={m.eyebrow(longShort)}
+          number={isPrelim ? `≈ ${kf.euro(ib.remaining)}` : kf.euro(ib.remaining)}
+          tone={hasOver ? "warn" : "up"}
+          chips={statusChips.length > 0 ? statusChips : undefined}
+          sub={m.investBudgetHeroSub(prevLongShort, kf.euro(ib.invested_total), kf.euro(ib.remaining), hasOver ? kf.euro(ib.over_budget) : "")}
+        />
+        <PanelBody>
+          <PanelStep title={m.basisStepTitle(prevLongShort)}>
+            <Calc label={m.basisStepTitle(prevLongShort)} lines={basisLines} />
+            {callout}
+          </PanelStep>
+          <PanelStep title={m.investedStepTitle(short)} id={FREE_INVESTED_STEP}>
+            <Calc label={m.investedStepTitle(short)} lines={investedLines} />
+            {hasOver ? <PanelNote>{m.overBudgetSub(kf.euro(ib.over_budget))}</PanelNote> : null}
+            <Footnotes notes={[{ text: m.investExclusionsNote }]} />
+          </PanelStep>
+          {outlookLines.length > 0 ? (
+            <PanelStep title={m.outlookStepTitle(nextMonthName)}>
+              <Calc label={m.outlookStepTitle(nextMonthName)} lines={outlookLines} />
+              <Footnotes notes={[{ text: m.outlookForecastNote(currentMonthName) }]} />
+            </PanelStep>
+          ) : null}
+        </PanelBody>
+      </>
+    );
+  }
 
   if (state.running) {
     // Frame 18.

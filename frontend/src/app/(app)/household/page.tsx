@@ -690,13 +690,14 @@ function HouseholdMonth({
       </DetailPanel>
     );
   } else if ((freeDetail.id === month.month || freeDetail.id === `${month.month}${FREE_INVEST_SUFFIX}`) && view?.free != null) {
+    const showForecastPanel = Boolean(forecast && !view.invest_budget);
     panel = (
       <DetailPanel
-        title={running ? m.estimateLine : m.free}
+        title={running && showForecastPanel ? m.estimateLine : m.free}
         backLabel={t.title}
         onClose={freeDetail.close}
       >
-        {forecast ? (
+        {showForecastPanel && forecast ? (
           <ForecastFreePanel state={state} forecast={forecast} />
         ) : (
           <FreePanel state={state} focus={freeDetail.id === month.month ? undefined : "invested"} />

@@ -7,6 +7,7 @@ no.
 """
 
 from datetime import date
+from decimal import Decimal
 from typing import Literal, Self
 
 from pydantic import Field, model_validator
@@ -281,6 +282,41 @@ class GoalPlanFrom(Schema):
     monthly: Money
 
 
+class GoalMonthProgress(Schema):
+    """Live running-month progress on Haushalt › Ziel's PlanCard: monthly plan targets,
+    monthly above-reserve slice, live reserve status, and running-month wants spending."""
+
+    month: YearMonth
+    depot_target: NonNegativeMoney | None = None
+    depot_invested: NonNegativeMoney = Decimal("0.00")
+    depot_remaining: NonNegativeMoney = Decimal("0.00")
+    depot_done: bool = False
+    crypto_target: NonNegativeMoney | None = None
+    crypto_invested: NonNegativeMoney = Decimal("0.00")
+    crypto_remaining: NonNegativeMoney = Decimal("0.00")
+    crypto_done: bool = False
+    total_target: NonNegativeMoney
+    total_invested: NonNegativeMoney = Decimal("0.00")
+    total_remaining: NonNegativeMoney = Decimal("0.00")
+    total_done: bool = False
+    reserve_slice_target: NonNegativeMoney | None = None
+    reserve_slice_invested: NonNegativeMoney = Decimal("0.00")
+    reserve_slice_remaining: NonNegativeMoney = Decimal("0.00")
+    reserve_slice_done: bool = False
+    reserve_above_total: NonNegativeMoney | None = None
+    reserve_spread_months: int | None = Field(default=None, ge=1)
+    reserve_current: Money | None = None
+    reserve_target: NonNegativeMoney | None = None
+    reserve_missing: NonNegativeMoney = Decimal("0.00")
+    reserve_done: bool = False
+    wants_spent: Money | None = None
+    wants_budget: NonNegativeMoney | None = None
+    wants_over: NonNegativeMoney = Decimal("0.00")
+    wants_done: bool = False
+    done_count: int = Field(ge=0)
+    total_count: int = Field(ge=0)
+
+
 class GoalDetails(Schema):
     """Every field None (or empty) when the goal answer has no figure it is read from."""
 
@@ -328,3 +364,5 @@ class GoalDetails(Schema):
     cuts_bridge: GoalCutsBridge | None = None
     # §7.18 (c) 4, D331: with a keep, what is still missing a month and the two ways out
     kept_plan: GoalKeptPlan | None = None
+    # Running-month live progress for Haushalt › Ziel's PlanCard
+    month_progress: GoalMonthProgress | None = None

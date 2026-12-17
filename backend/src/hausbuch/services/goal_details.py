@@ -9,9 +9,12 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
 
-from sqlalchemy import Connection
+from sqlalchemy import Connection, select
 
+from hausbuch.db.tables import account as account_table
+from hausbuch.rules import investment_split as X
 from hausbuch.rules.budget import fixed_budget as FB
+from hausbuch.rules.budget.invest_budget import compute_goal_month_progress
 from hausbuch.rules.goal import GoalInputs, current_month
 from hausbuch.rules.goal import history as H
 from hausbuch.rules.goal.goal import (
@@ -24,13 +27,18 @@ from hausbuch.rules.goal.goal import (
     walked_path,
     without_one_offs,
 )
+from hausbuch.rules.plan import savings_plans as S
+from hausbuch.rules.plan import spending as SP
 from hausbuch.rules.plan.levers import add_months
 from hausbuch.rules.plan.projection import walk
+from hausbuch.schemas.allocation import TransferLegSource
 from hausbuch.schemas.budget import FixedBudgetView
-from hausbuch.schemas.goal import GoalInvestment, HouseholdGoal
+from hausbuch.schemas.enums import AccountKind, AccountPurpose
+from hausbuch.schemas.goal import GoalInvestment, GoalPathActionKind, HouseholdGoal
 from hausbuch.schemas.goal_details import (
     GoalDetails,
     GoalKeptPlan,
+    GoalMonthProgress,
     GoalNetWorthParts,
     GoalPathGap,
     GoalPlanFrom,
@@ -46,14 +54,17 @@ from hausbuch.schemas.goal_details import (
 )
 from hausbuch.schemas.household import BudgetClass, NetWorthClass
 from hausbuch.schemas.net_worth import NetWorth
-from hausbuch.schemas.plan import GoalKind, HouseholdLevers, SurplusKey
+from hausbuch.schemas.plan import GoalKind, HouseholdLevers, PlanClass, SurplusKey
 
-from .fixed_budget import bridges, reads_and_view
+from .fixed_budget import BudgetReads, bridges, reads_and_view
 from .goal import GoalReads, goal_inputs, goal_of, with_path
 from .goal_tracking import goal_tracking
 from .health import _window, key_figures, levers_one_off_codes
-from .plan import _balances, _scenario
+from .household import month_bounds
+from .household_events import _above as _events_above
+from .plan import LINK_MARGIN, _balances, _scenario, plan_lines
 from .plan_inputs import PlanInputs
+from .transfers import list_links
 
 ZERO = Decimal("0.00")
 RATE_PLACES = Decimal("0.001")
@@ -97,7 +108,182 @@ def goal_details(conn: Connection, today: date) -> GoalDetails:
     out["reserve_need"] = reserve_need(built)
     out |= walks_in_parts(built.goal, answer)
     out["without_one_offs"] = _without(built, answer, reads, today)
+    if path is not None:
+        out["month_progress"] = _month_progress(conn, today, answer, built, view, r, levers, inputs)
     return GoalDetails(**out)
+
+
+def _month_progress(
+    conn: Connection,
+    today: date,
+    answer: HouseholdGoal,
+    built: GoalReads,
+    view: FixedBudgetView,
+    r: BudgetReads,
+    levers: HouseholdLevers,
+    inputs: PlanInputs,
+) -> GoalMonthProgress | None:
+    path = answer.goal_path
+    if path is None or path.monthly is None:
+        return None
+    month = current_month(today)
+    start, end = month_bounds(month)
+
+    adopted = path.adopted
+    followed = answer.choice is not None and answer.choice.investment == GoalInvestment.PATH
+    current = adopted is not None and followed and not adopted.moved
+    save = next((a for a in path.actions if a.kind is GoalPathActionKind.SAVE_MONTHLY), None)
+    keep = next((a for a in path.actions if a.kind is GoalPathActionKind.KEEP_RESERVE), None)
+
+    if save is not None and save.amount_depot is not None and save.amount_crypto is not None:
+        depot_target: Decimal | None = save.amount_depot
+        crypto_target: Decimal | None = save.amount_crypto
+        total_target = depot_target + crypto_target
+    else:
+        depot_target = None
+        crypto_target = None
+        if current and adopted is not None and adopted.monthly is not None:
+            total_target = adopted.monthly
+        elif save is not None and save.amount is not None:
+            total_target = save.amount
+        else:
+            total_target = path.monthly
+
+    reserve_accounts = built.parts.reserve.accounts
+    reserve_depots = {
+        a.account_id for a in reserve_accounts if a.kind is AccountKind.DEPOT and a.counted
+    }
+    reserve_savings = {
+        a.account_id for a in reserve_accounts if a.kind is AccountKind.BANK_SAVINGS and a.counted
+    }
+
+    acc = account_table.c
+    acct_info = {
+        row.id: (AccountKind(row.kind), AccountPurpose(row.purpose))
+        for row in conn.execute(select(acc.id, acc.kind, acc.purpose))
+    }
+
+    lines = list(plan_lines(conn, [month]))
+    direct_depot = ZERO
+    direct_crypto = ZERO
+    for link in list_links(conn, start=start - LINK_MARGIN, end=end + LINK_MARGIN):
+        out_leg, in_leg = link.out_leg, link.in_leg
+        if (
+            out_leg.source is not TransferLegSource.TRANSACTION
+            or out_leg.amount is None
+            or out_leg.amount >= 0
+            or not start <= out_leg.booked_on <= end
+        ):
+            continue
+        out_meta = acct_info.get(out_leg.account_id)
+        in_meta = acct_info.get(in_leg.account_id)
+        out_kind = out_leg.account_kind or (out_meta[0] if out_meta else None)
+        out_purpose = out_meta[1] if out_meta else None
+        into_kind = in_leg.account_kind or (in_meta[0] if in_meta else None)
+        if in_leg.account_id in reserve_depots or into_kind is None:
+            continue
+        if out_leg.account_id in reserve_savings and into_kind in X.PURCHASE_KINDS:
+            if X.PURCHASE_KINDS[into_kind] is PlanClass.DEPOT:
+                direct_depot += -out_leg.amount
+            else:
+                direct_crypto += -out_leg.amount
+        elif (
+            out_purpose is AccountPurpose.PRIVATE
+            and out_kind
+            not in (
+                AccountKind.BANK_SAVINGS,
+                AccountKind.DEPOT,
+                AccountKind.EXCHANGE,
+                AccountKind.WALLET,
+            )
+            and into_kind is AccountKind.WALLET
+        ):
+            lines.append(
+                S.PlanLine(out_leg.booked_on, out_leg.amount, in_leg.account_id, into_kind)
+            )
+
+    buys = X.bought(lines, [month], reserve_depots)
+
+    prepared = built.parts.prepared
+    set_aside_now = sum(
+        (p.from_above for p in (prepared.events if prepared is not None else ())), ZERO
+    )
+    above = _events_above(built.plan, built.parts, levers, set_aside_now)
+    if above.to_invest > 0 and above.per_month > 0:
+        reserve_slice_target: Decimal | None = above.per_month
+        reserve_above_total: Decimal | None = above.to_invest
+        reserve_spread_months: int | None = above.months
+    else:
+        reserve_slice_target = None
+        reserve_above_total = None
+        reserve_spread_months = None
+
+    if keep is not None:
+        reserve_current: Decimal | None = built.parts.reserve.amount
+        reserve_target: Decimal | None = built.parts.reserve.target
+    else:
+        reserve_current = None
+        reserve_target = None
+
+    pw = plan_wants(view, answer)
+    if pw is not None:
+        wants_budget: Decimal | None = pw.planned
+    else:
+        view_wants = (
+            adopted.wants_budget_total
+            if current and adopted is not None
+            else path.wants_budget_total
+        )
+        cut = next((a for a in path.actions if a.kind is GoalPathActionKind.WANTS_CUT), None)
+        wants_none = next(
+            (a for a in path.actions if a.kind is GoalPathActionKind.WANTS_NONE), None
+        )
+        wants_budget = (
+            view_wants
+            if cut is not None
+            else (
+                wants_none.amount
+                if wants_none is not None and wants_none.amount is not None
+                else view_wants
+            )
+        )
+
+    if wants_budget is not None:
+        if view.judgement is not None:
+            wants_spent: Decimal | None = sum(
+                (j.spent for j in view.judgement if j.budget_class is BudgetClass.WANT), ZERO
+            )
+        else:
+            now_read = inputs.reads([month], r.codes)[month]
+            codes = SP.month_spending(
+                now_read.private.cashflow,
+                now_read.private.lines,
+                now_read.one_off_ids,
+                now_read.one_off_codes,
+            )
+            wants_spent = sum(
+                (v for c, v in codes.items() if built.goal.classes.get(c) is BudgetClass.WANT), ZERO
+            )
+    else:
+        wants_spent = None
+
+    return compute_goal_month_progress(
+        month=month,
+        depot_target=depot_target,
+        crypto_target=crypto_target,
+        total_target=total_target,
+        non_reserve_buys_depot=buys.get(PlanClass.DEPOT, ZERO),
+        non_reserve_buys_crypto=buys.get(PlanClass.CRYPTO, ZERO),
+        direct_savings_reserve_depot=direct_depot,
+        direct_savings_reserve_crypto=direct_crypto,
+        reserve_slice_target=reserve_slice_target,
+        reserve_above_total=reserve_above_total,
+        reserve_spread_months=reserve_spread_months,
+        reserve_current=reserve_current,
+        reserve_target=reserve_target,
+        wants_spent=wants_spent,
+        wants_budget=wants_budget,
+    )
 
 
 def net_worth_parts(now: NetWorth) -> GoalNetWorthParts:

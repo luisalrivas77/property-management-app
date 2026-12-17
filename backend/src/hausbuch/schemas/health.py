@@ -13,13 +13,13 @@ import calendar
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import Field, model_validator
 
 from .allocation import AllocationCategory
-from .common import _STRING_ONLY, Money, Schema, _string_schema
+from .common import _STRING_ONLY, Money, NonNegativeMoney, Schema, _string_schema
 from .common import Fraction as ExactShare
 from .enums import AccountKind
 from .household import HouseholdGroup, NetWorthClass
@@ -1272,6 +1272,100 @@ class LateBooking(Schema):
     amount: Money
 
 
+InvestBudgetAssetClass = Literal["depot", "crypto", "other"]
+
+# Mirror schemas/plan.py BufferPercent (0..50, 1 decimal place) without importing plan.py.
+InvestBufferPercent = Annotated[
+    Decimal,
+    Field(ge=0, le=50, max_digits=3, decimal_places=1),
+    _STRING_ONLY,
+    _string_schema(1),
+]
+
+
+class InvestBudgetStatus(StrEnum):
+    """Readiness of running-month „Frei zum Anlegen“ from the prior calendar month."""
+
+    READY = "ready"
+    CARD_SETTLED = "card_settled"
+    PRELIMINARY = "preliminary"
+
+
+class CardSettlement(Schema):
+    """Detected credit-card payoff settling an uncovered card's prior month before PDF import."""
+
+    account_id: UUID
+    account_label: str
+    booked_on: date
+    payment_amount: NonNegativeMoney
+    added_spending: NonNegativeMoney
+    already_in_spending: bool
+    upload_href: str
+
+
+class InvestBudgetMove(Schema):
+    """One real investment made in the running month."""
+
+    account_id: UUID | None = None
+    category: AllocationCategory | None = None
+    label: str
+    booked_on: date
+    asset_class: InvestBudgetAssetClass
+    amount: NonNegativeMoney
+
+    @model_validator(mode="after")
+    def _one_target(self) -> Self:
+        if (self.account_id is None) == (self.category is None):
+            raise ValueError("an investment move names an account or a category, not both")
+        return self
+
+
+class InvestBudget(Schema):
+    """Running-month „Frei zum Anlegen“ derived from the prior month's salary surplus and real
+    investments made in the running month (rules/budget/invest_budget.py)."""
+
+    basis_month: YearMonth
+    status: InvestBudgetStatus
+    salaries: Money
+    private_spending: Money
+    spending_other: Money
+    card_settlements: list[CardSettlement] = Field(default_factory=list)
+    rental_shortfall: NonNegativeMoney
+    surplus: Money
+    buffer_percent: InvestBufferPercent
+    buffer_amount: NonNegativeMoney
+    investable: NonNegativeMoney
+    invested_depot: NonNegativeMoney
+    invested_crypto: NonNegativeMoney
+    invested_other: NonNegativeMoney
+    invested_total: NonNegativeMoney
+    invested_items: list[InvestBudgetMove] = Field(default_factory=list)
+    remaining: NonNegativeMoney
+    over_budget: NonNegativeMoney
+    missing_todos: list[HealthTodo] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _balances(self) -> Self:
+        added = sum((s.added_spending for s in self.card_settlements), Decimal("0.00"))
+        if self.spending_other != self.private_spending:
+            raise ValueError("spending_other = private_spending")
+        if self.surplus != self.salaries - self.spending_other - added - self.rental_shortfall:
+            raise ValueError(
+                "surplus = salaries − spending_other − added_spending − rental_shortfall"
+            )
+        if self.investable != max(Decimal("0.00"), self.surplus - self.buffer_amount):
+            raise ValueError("investable = max(0, surplus − buffer_amount)")
+        if self.invested_total != self.invested_depot + self.invested_crypto + self.invested_other:
+            raise ValueError("invested_total = invested_depot + invested_crypto + invested_other")
+        if sum((m.amount for m in self.invested_items), Decimal("0.00")) != self.invested_total:
+            raise ValueError("invested_items sum to invested_total")
+        if self.remaining != max(Decimal("0.00"), self.investable - self.invested_total):
+            raise ValueError("remaining = max(0, investable − invested_total)")
+        if self.over_budget != max(Decimal("0.00"), self.invested_total - self.investable):
+            raise ValueError("over_budget = max(0, invested_total − investable)")
+        return self
+
+
 class HealthMonthView(Schema):
     """GET /health/months: one calendar month on read (D232, D242). `household` with its
     sources; `closed` with its reasons and to-dos. `snapshot_id` names the newest stored row
@@ -1314,6 +1408,7 @@ class HealthMonthView(Schema):
     invested_to: list[MoneyMove] | None = None
     withdrawn_from: list[MoneyMove] | None = None
     late_bookings: list[LateBooking] | None = None
+    invest_budget: InvestBudget | None = None
 
     @model_validator(mode="after")
     def _same_month(self) -> Self:

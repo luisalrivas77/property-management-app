@@ -364,6 +364,19 @@ const de = {
   oneOffsTotal: "Zusammen",
   oneOffsNote: "Geplant in Durchspielen; der Plan rechnet es mit.",
   oneOffsPlay: "In Durchspielen ändern",
+  reserveSliceDoneChip: (slice: string) => `✓ ${slice} aus Reserve erledigt`,
+  reserveSliceChip: (slice: string, month: string) => `+ ${slice} aus Reserve (${month})`,
+  inMonth: (month: string) => `Im ${month}`,
+  doneOfTotal: (done: number, total: number) => `${done} von ${total} erledigt`,
+  investProgress: (invested: string, target: string, open: string) =>
+    open ? `${invested} von ${target} angelegt · ${open} offen` : `${invested} von ${target} angelegt · Ziel erreicht`,
+  reserveSliceSub: (months: number, total: string, done: boolean) =>
+    done ? `über ${months} Monate · noch ${total} über Reserve · Rate erledigt` : `über ${months} Monate · noch ${total} über Reserve`,
+  reserveSlicePerMonthSub: (months: number) => `über ${months} Monate verteilt`,
+  reserveLiveDone: (current: string) => `aktuell ${current} · Ziel erreicht`,
+  reserveLiveOpen: (current: string, missing: string) => `aktuell ${current} · noch ${missing} bis Ziel`,
+  wantsInFrame: (spent: string, budget: string) => `bisher ${spent} von ${budget} · im Rahmen`,
+  wantsOver: (spent: string, budget: string, over: string) => `bisher ${spent} von ${budget} · ${over} drüber`,
 };
 
 const en: Translation<typeof de> = {
@@ -698,6 +711,19 @@ const en: Translation<typeof de> = {
   oneOffsTotal: "Together",
   oneOffsNote: "Planned in Durchspielen; the plan counts it.",
   oneOffsPlay: "Change in Durchspielen",
+  reserveSliceDoneChip: (slice) => `✓ ${slice} from reserve done`,
+  reserveSliceChip: (slice, month) => `+ ${slice} from reserve (${month})`,
+  inMonth: (month) => `In ${month}`,
+  doneOfTotal: (done, total) => `${done} of ${total} done`,
+  investProgress: (invested, target, open) =>
+    open ? `${invested} of ${target} invested · ${open} left` : `${invested} of ${target} invested · target reached`,
+  reserveSliceSub: (months, total, done) =>
+    done ? `over ${months} months · ${total} above reserve · slice done` : `over ${months} months · ${total} above reserve`,
+  reserveSlicePerMonthSub: (months) => `spread over ${months} months`,
+  reserveLiveDone: (current) => `currently ${current} · target reached`,
+  reserveLiveOpen: (current, missing) => `currently ${current} · ${missing} below target`,
+  wantsInFrame: (spent, budget) => `${spent} of ${budget} so far · within budget`,
+  wantsOver: (spent, budget, over) => `${spent} of ${budget} so far · ${over} over`,
 };
 
 export const goalScreenText = defineMessages({ de, en });

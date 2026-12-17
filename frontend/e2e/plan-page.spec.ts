@@ -17,6 +17,7 @@ function monthsAhead(ahead: number): string {
   return berlinMonth(ahead);
 }
 const TODAY = berlinToday();
+const RUNNING_MONTH = monthsAhead(0);
 
 const SPENDING_CHANGES = [
   { code: "hh_restaurant" as const, monthly: "250.00", percent: null, from_month: monthsAhead(1), to_month: monthsAhead(60) },
@@ -209,27 +210,82 @@ test("a refused adopt on Ziel (the path moved) shows the server's reason, and no
   await expect(summary.getByRole("button", { name: "Diesen Plan übernehmen" })).toBeEnabled();
 });
 
-test("„Aus der Reserve anlegen“ on Ziel's plan card: the money above the reserve target, none without it", async ({ page, signedIn }) => {
+test("„Aus der Reserve anlegen“ on Ziel's plan card: monthly reserve slice in checklist, none without reserve above target", async ({ page, signedIn }) => {
   void signedIn;
-  // The server's figures: 12.340 € above the reserve target, as goal_path.actions sends it.
   const actions: GoalPath["actions"] = [
     { kind: "save_monthly", amount: "1350.00", amount_depot: "810.00", amount_crypto: "540.00" },
-    { kind: "invest_now", amount: "12340.00", amount_depot: "7404.00", amount_crypto: "4936.00" },
-    { kind: "keep_reserve", amount: "18000.00", within_target: true },
+    { kind: "invest_now", amount: "12000.00", amount_depot: "7200.00", amount_crypto: "4800.00" },
+    { kind: "keep_reserve", amount: "16000.00", within_target: true },
   ];
-  const above = { above_target: "12340.00", above_target_depot: "7404.00", above_target_crypto: "4936.00" };
+  const above = { above_target: "12000.00", above_target_depot: "7200.00", above_target_crypto: "4800.00" };
   const state = { goal: withPath({ ...stepOne(), ...above, actions }), tracking: tracking([]) };
+  let monthProgress: components["schemas"]["GoalDetails"]["month_progress"] = {
+    month: RUNNING_MONTH,
+    depot_target: "810.00",
+    depot_invested: "500.00",
+    depot_remaining: "310.00",
+    depot_done: false,
+    crypto_target: "540.00",
+    crypto_invested: "540.00",
+    crypto_remaining: "0.00",
+    crypto_done: true,
+    total_target: "1350.00",
+    total_invested: "1040.00",
+    total_remaining: "310.00",
+    total_done: false,
+    reserve_slice_target: "1000.00",
+    reserve_slice_invested: "0.00",
+    reserve_slice_remaining: "1000.00",
+    reserve_slice_done: false,
+    reserve_above_total: "12000.00",
+    reserve_spread_months: 12,
+    reserve_current: "28000.00",
+    reserve_target: "16000.00",
+    reserve_missing: "0.00",
+    reserve_done: true,
+    wants_spent: "420.00",
+    wants_budget: "850.00",
+    wants_over: "0.00",
+    wants_done: true,
+    done_count: 3,
+    total_count: 5,
+  };
   await pathApi(page, state, () => ({ status: 201, json: {} }));
+  await page.route(
+    (url) => url.pathname === "/api/household-goal/details",
+    (route: Route) => route.fulfill({ json: { month_progress: monthProgress } }),
+  );
   await page.goto("/household?tab=ziel");
   const summary = page.getByTestId("goal-path-summary");
-  await expect(summary.getByTestId("path-invest-now")).toContainText(/Aus der Reserve anlegen\s*12\.340\s€/);
+  // Reserve slice chip and checklist row (never the old lump-sum „Heute einmal“ row, no standalone AboveReserveCard).
+  await expect(summary).toContainText(/\+\s*1\.000\s€ aus Reserve/);
+  await expect(summary).toContainText(/3 von 5 erledigt/);
+  await expect(summary.getByTestId("path-invest-now")).toContainText(/Aus der Reserve anlegen/);
+  await expect(summary.getByTestId("path-invest-now")).toContainText(/1\.000\s€/);
+  await expect(summary.getByTestId("path-invest-now")).toContainText(/über 12 Monate · noch 12\.000\s€ über Reserve/);
+  await expect(summary).not.toContainText("Heute einmal");
+  await expect(page.locator(".reserve-above")).toHaveCount(0);
 
-  // The reserve below its target: nothing to invest from it today.
+  // When nothing lies above reserve target, neither reserve slice chip nor checklist row appears.
   const kept: GoalPath["actions"] = [
     { kind: "save_monthly", amount: "1350.00", amount_depot: null, amount_crypto: null },
-    { kind: "keep_reserve", amount: "18000.00", within_target: false },
+    { kind: "keep_reserve", amount: "16000.00", within_target: false },
   ];
   state.goal = withPath({ ...stepOne(), above_target: "0.00", above_target_depot: null, above_target_crypto: null, actions: kept });
+  monthProgress = {
+    ...monthProgress!,
+    reserve_slice_target: null,
+    reserve_slice_invested: "0.00",
+    reserve_slice_remaining: "0.00",
+    reserve_slice_done: false,
+    reserve_above_total: null,
+    reserve_spread_months: null,
+    reserve_current: "14000.00",
+    reserve_missing: "2000.00",
+    reserve_done: false,
+    done_count: 2,
+    total_count: 4,
+  };
   await page.reload();
   await expect(summary).toBeVisible();
   await expect(summary.getByTestId("path-invest-now")).toHaveCount(0);

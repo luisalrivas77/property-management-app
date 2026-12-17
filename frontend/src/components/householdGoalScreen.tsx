@@ -169,7 +169,7 @@ export function GoalScreen(props: GoalScreenProps) {
           ) : (
             <NoPathCard goal={goal} />
           )}
-          {props.extras.events ? <AboveReserveCard view={props.extras.events} link={props.detail.linkProps(ZIEL_IDS.above)} /> : null}
+          {!plan && props.extras.events ? <AboveReserveCard view={props.extras.events} link={props.detail.linkProps(ZIEL_IDS.above)} /> : null}
           {followed && view ? (
             <div className="zgoal-o-path">
               <PathVsCard {...props} view={view} />
@@ -270,13 +270,63 @@ function GoalMainCard({ goal, detail, events }: { goal: HouseholdGoal; detail: D
   );
 }
 
-/** A checklist row of the plan card: a box (ticked once the month did it), the step, its amount. */
-function CheckRow({ label, value, done }: { label: ReactNode; value: ReactNode; done?: boolean }) {
-  return (
-    <li className="zgoal-ck" data-done={done ? "true" : undefined}>
-      <i aria-hidden="true">{done ? "✓" : ""}</i>
-      <span>{label}</span>
+type CheckState = "done" | "partial" | "open" | "warn";
+
+/** A checklist row of the plan card: status box, step label, optional progress sub/bar, amount. */
+function CheckRow({
+  label,
+  value,
+  done,
+  state,
+  sub,
+  progress,
+  link,
+  testId,
+}: {
+  label: ReactNode;
+  value: ReactNode;
+  done?: boolean;
+  state?: CheckState;
+  sub?: ReactNode;
+  progress?: number;
+  link?: ReturnType<Detail["linkProps"]>;
+  testId?: string;
+}) {
+  const resolved: CheckState = state ?? (done === true ? "done" : "open");
+  const inner = (
+    <>
+      <i aria-hidden="true">{resolved === "done" ? "✓" : resolved === "warn" ? "!" : ""}</i>
+      <span className="zgoal-ck-body">
+        <span className="zgoal-ck-title">{label}</span>
+        {sub ? <span className={resolved === "warn" ? "k-sub zgoal-ck-warn" : "k-sub"}>{sub}</span> : null}
+        {resolved === "partial" && progress != null ? (
+          <span className="zgoal-ck-bar">
+            <Bar tone="up" fill={progress} />
+          </span>
+        ) : null}
+      </span>
       <b>{value}</b>
+      {link ? (
+        <span className="zgoal-ck-ar" aria-hidden="true">
+          ›
+        </span>
+      ) : null}
+    </>
+  );
+  return (
+    <li
+      className="zgoal-ck"
+      data-done={resolved === "done" ? "true" : undefined}
+      data-state={resolved}
+      data-testid={testId}
+    >
+      {link ? (
+        <a {...link} className="zgoal-ck-link">
+          {inner}
+        </a>
+      ) : (
+        inner
+      )}
     </li>
   );
 }
@@ -326,6 +376,35 @@ function PlanCard({ goal, extras, detail, view, adopt, adopting, adoptError }: G
   // 33c frame 5: where the plan asks for more saving, the wants of the plan's budget against the
   // usual month's (GET /household-goal/details, the fixed budget's proposal)
   const planWants = extras.details?.plan_wants ?? null;
+  const mp = extras.details?.month_progress ?? null;
+  const aboveFallback =
+    extras.events?.above && isPositive(extras.events.above.to_invest) && isPositive(extras.events.above.per_month)
+      ? extras.events.above
+      : null;
+  const reserveChip: ReactNode =
+    mp?.reserve_slice_target != null ? (
+      <a
+        {...detail.linkProps(ZIEL_IDS.above)}
+        className={mp.reserve_slice_done ? "k-chip k-tone-up zgoal-chip-link" : "k-chip k-tone-accent zgoal-chip-link"}
+      >
+        {mp.reserve_slice_done
+          ? t.reserveSliceDoneChip(p.euro(mp.reserve_slice_target))
+          : t.reserveSliceChip(p.euro(mp.reserve_slice_target), kf.shortMonth(mp.month))}
+      </a>
+    ) : !mp && aboveFallback != null && aboveFallback.first_month ? (
+      <a {...detail.linkProps(ZIEL_IDS.above)} className="k-chip k-tone-accent zgoal-chip-link">
+        {t.reserveSliceChip(p.euro(aboveFallback.per_month), kf.shortMonth(aboveFallback.first_month))}
+      </a>
+    ) : null;
+
+  const checkState = (isDone: boolean, invested: string): CheckState =>
+    isDone ? "done" : isPositive(invested) ? "partial" : "open";
+  const wantsLabel = planWants
+    ? t.wantsInstead(p.euro(planWants.usual))
+    : cut && usualWants != null
+      ? t.wantsInstead(p.euro(usualWants))
+      : t.wantsMost;
+
   return (
     <Card variant="top" tone={moved ? "warn" : "go"} className="zgoal-plan">
       <div data-testid="goal-path-summary" data-state={view.state} className="zgoal-plan-in">
@@ -336,8 +415,13 @@ function PlanCard({ goal, extras, detail, view, adopt, adopting, adoptError }: G
           {p.euro(view.monthly)}
         </span>
         {line ? <OneLine>{line}</OneLine> : null}
-        {chip ? <span className="k-chips zgoal-chips">{chip}</span> : null}
-        {hasGap(nowAmount) ? (
+        {chip || reserveChip ? (
+          <span className="k-chips zgoal-chips">
+            {chip}
+            {reserveChip}
+          </span>
+        ) : null}
+        {mp == null && aboveFallback == null && hasGap(nowAmount) ? (
           <>
             <a {...detail.linkProps(ZIEL_IDS.todo)} className="zgoal-ckh">
               <span>{t.todayOnce}</span>
@@ -348,30 +432,129 @@ function PlanCard({ goal, extras, detail, view, adopt, adopting, adoptError }: G
             </ul>
           </>
         ) : null}
-        <a {...detail.linkProps(ZIEL_IDS.todo)} className="zgoal-ckh">
-          <span>{head}</span>
-          <span aria-hidden="true">›</span>
-        </a>
-        <ul className="zgoal-cks" aria-label={t.stepsList}>
-          {save?.amount_depot != null && save.amount_crypto != null ? (
-            <>
-              <CheckRow label={t.intoFunds} value={p.euro(save.amount_depot)} done={investDone} />
-              <CheckRow label={t.intoCrypto} value={p.euro(save.amount_crypto)} done={investDone} />
-            </>
-          ) : (
-            <CheckRow label={t.invest} value={p.euro(save?.amount ?? view.monthly)} done={investDone} />
-          )}
-          {keep?.amount != null ? (
-            <CheckRow label={keep.within_target === false ? t.fillReserve : t.keepReserve} value={p.euro(keep.amount)} done={reserveDone} />
-          ) : null}
-          {wantsValue != null ? (
-            <CheckRow
-              label={planWants ? t.wantsInstead(p.euro(planWants.usual)) : cut && usualWants != null ? t.wantsInstead(p.euro(usualWants)) : t.wantsMost}
-              value={p.euro(planWants ? planWants.planned : wantsValue)}
-              done={wantsDone}
-            />
-          ) : null}
-        </ul>
+        {mp ? (
+          <>
+            <a {...detail.linkProps(ZIEL_IDS.todo)} className="zgoal-ckh">
+              <span>{t.inMonth(kf.monthName(mp.month))}</span>
+              <span>{`${t.doneOfTotal(mp.done_count, mp.total_count)} ›`}</span>
+            </a>
+            <ul className="zgoal-cks" aria-label={t.stepsList}>
+              {mp.depot_target != null && mp.crypto_target != null ? (
+                <>
+                  <CheckRow
+                    label={t.intoFunds}
+                    value={p.euro(mp.depot_target)}
+                    state={checkState(mp.depot_done, mp.depot_invested)}
+                    progress={barFill(mp.depot_invested, mp.depot_target)}
+                    sub={t.investProgress(
+                      p.euro(mp.depot_invested),
+                      p.euro(mp.depot_target),
+                      mp.depot_done ? "" : p.euro(mp.depot_remaining),
+                    )}
+                  />
+                  <CheckRow
+                    label={t.intoCrypto}
+                    value={p.euro(mp.crypto_target)}
+                    state={checkState(mp.crypto_done, mp.crypto_invested)}
+                    progress={barFill(mp.crypto_invested, mp.crypto_target)}
+                    sub={t.investProgress(
+                      p.euro(mp.crypto_invested),
+                      p.euro(mp.crypto_target),
+                      mp.crypto_done ? "" : p.euro(mp.crypto_remaining),
+                    )}
+                  />
+                </>
+              ) : (
+                <CheckRow
+                  label={t.invest}
+                  value={p.euro(mp.total_target)}
+                  state={checkState(mp.total_done, mp.total_invested)}
+                  progress={barFill(mp.total_invested, mp.total_target)}
+                  sub={t.investProgress(
+                    p.euro(mp.total_invested),
+                    p.euro(mp.total_target),
+                    mp.total_done ? "" : p.euro(mp.total_remaining),
+                  )}
+                />
+              )}
+              {mp.reserve_slice_target != null ? (
+                <CheckRow
+                  testId="path-invest-now"
+                  label={t.fromReserve}
+                  value={p.euro(mp.reserve_slice_target)}
+                  state={checkState(mp.reserve_slice_done, mp.reserve_slice_invested)}
+                  progress={barFill(mp.reserve_slice_invested, mp.reserve_slice_target)}
+                  sub={
+                    mp.reserve_spread_months != null && mp.reserve_above_total != null
+                      ? t.reserveSliceSub(mp.reserve_spread_months, p.euro(mp.reserve_above_total), mp.reserve_slice_done)
+                      : undefined
+                  }
+                  link={detail.linkProps(ZIEL_IDS.above)}
+                />
+              ) : null}
+              {mp.reserve_target != null && mp.reserve_current != null ? (
+                <CheckRow
+                  label={keep?.within_target === false || !mp.reserve_done ? t.fillReserve : t.keepReserve}
+                  value={p.euro(mp.reserve_target)}
+                  state={mp.reserve_done ? "done" : "open"}
+                  sub={
+                    mp.reserve_done
+                      ? t.reserveLiveDone(p.euro(mp.reserve_current))
+                      : t.reserveLiveOpen(p.euro(mp.reserve_current), p.euro(mp.reserve_missing))
+                  }
+                />
+              ) : null}
+              {mp.wants_budget != null && mp.wants_spent != null ? (
+                <CheckRow
+                  label={wantsLabel}
+                  value={p.euro(mp.wants_budget)}
+                  state={mp.wants_done ? "done" : "warn"}
+                  sub={
+                    mp.wants_done
+                      ? t.wantsInFrame(p.euro(mp.wants_spent), p.euro(mp.wants_budget))
+                      : t.wantsOver(p.euro(mp.wants_spent), p.euro(mp.wants_budget), p.euro(mp.wants_over))
+                  }
+                />
+              ) : null}
+            </ul>
+          </>
+        ) : (
+          <>
+            <a {...detail.linkProps(ZIEL_IDS.todo)} className="zgoal-ckh">
+              <span>{head}</span>
+              <span aria-hidden="true">›</span>
+            </a>
+            <ul className="zgoal-cks" aria-label={t.stepsList}>
+              {save?.amount_depot != null && save.amount_crypto != null ? (
+                <>
+                  <CheckRow label={t.intoFunds} value={p.euro(save.amount_depot)} done={investDone} />
+                  <CheckRow label={t.intoCrypto} value={p.euro(save.amount_crypto)} done={investDone} />
+                </>
+              ) : (
+                <CheckRow label={t.invest} value={p.euro(save?.amount ?? view.monthly)} done={investDone} />
+              )}
+              {aboveFallback != null ? (
+                <CheckRow
+                  testId="path-invest-now"
+                  label={t.fromReserve}
+                  value={p.euro(aboveFallback.per_month)}
+                  sub={t.reserveSliceSub(aboveFallback.months, p.euro(aboveFallback.to_invest), false)}
+                  link={detail.linkProps(ZIEL_IDS.above)}
+                />
+              ) : null}
+              {keep?.amount != null ? (
+                <CheckRow label={keep.within_target === false ? t.fillReserve : t.keepReserve} value={p.euro(keep.amount)} done={reserveDone} />
+              ) : null}
+              {wantsValue != null ? (
+                <CheckRow
+                  label={wantsLabel}
+                  value={p.euro(planWants ? planWants.planned : wantsValue)}
+                  done={wantsDone}
+                />
+              ) : null}
+            </ul>
+          </>
+        )}
         {moved && adopted ? <ReasonLine reasons={adopted.reasons ?? []} more={detail.linkProps(ZIEL_IDS.reasons)} /> : null}
         {path.adoptable && !view.current ? (
           <div className="zgoal-btn">
