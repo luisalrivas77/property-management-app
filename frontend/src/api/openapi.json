@@ -34933,6 +34933,16 @@
                 "type": "null"
               }
             ]
+          },
+          "live_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalLiveProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -35081,6 +35091,81 @@
           "no_coin"
         ],
         "title": "GoalLeftOutReason"
+      },
+      "GoalLiveProgress": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "milestone_month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "title": "Milestone Month"
+          },
+          "actual_net_worth": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Actual Net Worth"
+          },
+          "target_net_worth": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Target Net Worth"
+          },
+          "gap": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Gap"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,1})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "is_first_month": {
+            "type": "boolean",
+            "title": "Is First Month"
+          },
+          "closed_months": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Closed Months"
+          },
+          "tracked_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracked From"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "as_of",
+          "milestone_month",
+          "actual_net_worth",
+          "target_net_worth",
+          "gap",
+          "is_first_month",
+          "closed_months"
+        ],
+        "title": "GoalLiveProgress",
+        "description": "Confirmed net-worth goal's live progress against the adopted plan's milestone: last closed\nmonth-end when closed months exist, or running month against its milestone in month 1."
       },
       "GoalMonthProgress": {
         "properties": {

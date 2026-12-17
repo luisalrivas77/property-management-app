@@ -23,8 +23,9 @@ import { type Resolutions } from "./budgetCollision";
 import { type Detail } from "./DetailPanel";
 import { negative, unsigned } from "./householdMonthCards";
 import { hasGap, type PathView, usePathWord } from "./goalPathWord";
+import { type GoalLiveProgressLike, markerPercent, progressTone, resolveLiveProgress } from "./goalProgressView";
 import { actionOf, hasPlan, largestDelay, monthOf, monthsBetween, wordTone } from "./goalView";
-import { Bar, Button, Card, CardHead, Chip, FigureRow, FigureTiles, OneLine, RowList, type Tone, useKitFormat } from "./kit";
+import { Bar, Button, Card, CardHead, Chip, cx, FigureRow, FigureTiles, OneLine, RowList, type Tone, useKitFormat } from "./kit";
 import type { HouseholdEvents } from "./householdEvents";
 import { AboveReserveCard, EVENT_ZIEL_IDS, EventsTimeline } from "./householdEventsViews";
 import { usePlanFormat } from "./planFormat";
@@ -151,11 +152,23 @@ export function GoalScreen(props: GoalScreenProps) {
   const view = word?.view ?? null;
   const plan = view && hasPlan(view.state);
   const followed = view?.adopted != null && view.followed && lastRow(props.extras)?.path_net_worth != null;
+  const liveProgress = resolveLiveProgress({
+    goalKind: goal.goal.kind,
+    adopted: view?.adopted,
+    followed: view?.followed ?? false,
+    detailsLiveProgress: props.extras.details?.live_progress,
+    trackingRows: props.extras.tracking?.rows,
+    pathGaps: props.extras.details?.path_gaps,
+  });
   return (
     <section className="zgoal" aria-label={t.goalTitle}>
       <div className="zgoal-cols">
         <div className="zgoal-col">
-          <GoalMainCard goal={goal} detail={props.detail} events={props.extras.events} />
+          {liveProgress && view ? (
+            <GoalProgressMainCard goal={goal} lp={liveProgress} view={view} extras={props.extras} detail={props.detail} />
+          ) : (
+            <GoalMainCard goal={goal} view={view} detail={props.detail} events={props.extras.events} />
+          )}
           {goal.issue != null ? (
             <Card variant="top" tone="warn" className="zgoal-issue">
               {props.issue}
@@ -170,7 +183,7 @@ export function GoalScreen(props: GoalScreenProps) {
             <NoPathCard goal={goal} />
           )}
           {!plan && props.extras.events ? <AboveReserveCard view={props.extras.events} link={props.detail.linkProps(ZIEL_IDS.above)} /> : null}
-          {followed && view ? (
+          {followed && view && !liveProgress ? (
             <div className="zgoal-o-path">
               <PathVsCard {...props} view={view} />
             </div>
@@ -220,7 +233,17 @@ function NoGoalCard({ detail }: { detail: Detail }) {
 
 /** Z, „Euer Ziel · 2031“ (frames 1, 5–9): the target, its word, how far the net worth is. „ändern ›“
  * opens the form; the rest of the card the goal's panel (frame 13). */
-function GoalMainCard({ goal, detail, events }: { goal: HouseholdGoal; detail: Detail; events?: HouseholdEvents | null }) {
+function GoalMainCard({
+  goal,
+  view,
+  detail,
+  events,
+}: {
+  goal: HouseholdGoal;
+  view: PathView | null;
+  detail: Detail;
+  events?: HouseholdEvents | null;
+}) {
   const t = useT(goalScreenText);
   const g = useT(goalText);
   const p = usePlanFormat();
@@ -228,6 +251,7 @@ function GoalMainCard({ goal, detail, events }: { goal: HouseholdGoal; detail: D
   const { word, text } = useWordText(goal);
   const tone = wordTone(goal.issue != null ? null : word);
   const target = set.kind === "reserve_months" ? g.headMonths(p.short(set.target)) : p.euro(goal.target ?? set.target);
+  const draft = view?.adopted == null && view?.path.adoptable === true;
   return (
     <Card variant="top" tone={tone} className="k-maincard zgoal-main">
       <span className="k-head">
@@ -250,6 +274,7 @@ function GoalMainCard({ goal, detail, events }: { goal: HouseholdGoal; detail: D
         </span>
         <span className="k-chips k-main-chips">
           <Chip tone={tone}>{text}</Chip>
+          {draft ? <Chip>{t.draftChip}</Chip> : null}
         </span>
         {goal.value_today != null && goal.target != null ? (
           <>
@@ -265,6 +290,125 @@ function GoalMainCard({ goal, detail, events }: { goal: HouseholdGoal; detail: D
       </a>
       {events && (events.events ?? []).length > 0 ? (
         <EventsTimeline view={events} until={goal.reached ?? set.due_month} link={detail.linkProps(ZIEL_IDS.prepare)} />
+      ) : null}
+    </Card>
+  );
+}
+
+/** ↗, „Ziel-Fortschritt · 500.000 € bis 2030“: live progress against the adopted plan's milestone,
+ * replacing both GoalMainCard and the duplicate PathVsCard when confirmed. */
+function GoalProgressMainCard({
+  goal,
+  lp,
+  view,
+  extras,
+  detail,
+}: {
+  goal: HouseholdGoal;
+  lp: GoalLiveProgressLike;
+  view: PathView;
+  extras: GoalExtras;
+  detail: Detail;
+}) {
+  const t = useT(goalScreenText);
+  const p = usePlanFormat();
+  const kf = useKitFormat();
+  const set = goal.goal!;
+  const year = set.due_month.slice(0, 4);
+  const target = p.euro(goal.target ?? set.target);
+  const behind = negative(lp.gap);
+  const ahead = isPositive(lp.gap);
+  const tone = progressTone(lp);
+  const heroColorClass = !behind ? "zgoal-xl-up" : lp.is_first_month ? "" : "zgoal-xl-warn";
+  const gapText = ahead ? `+${p.euro(lp.gap)}` : behind ? `−${p.euro(unsigned(lp.gap))}` : t.onPlan;
+  const hasHistory = lastRow(extras)?.path_net_worth != null;
+  const bodyLinkId = hasHistory ? ZIEL_IDS.path : ZIEL_IDS.words;
+  const markerPct = goal.target != null ? markerPercent(lp.target_net_worth, goal.target) : null;
+  const actualFill = goal.target != null ? barFill(lp.actual_net_worth, goal.target) : 0;
+  const displayPercent = lp.percent ?? (lp.is_first_month ? goal.percent : null);
+  const secondChip = lp.is_first_month
+    ? lp.tracked_from
+      ? t.trackedFromChip(kf.shortDay(lp.tracked_from))
+      : view.adopted?.adopted_on
+        ? t.adoptedSinceChip(kf.shortDay(view.adopted.adopted_on))
+        : null
+    : kf.asOf(kf.shortDay(lp.as_of));
+
+  return (
+    <Card variant="top" tone={tone} className="k-maincard zgoal-main zgoal-progress" data-testid="goal-progress-card">
+      <span className="k-head">
+        <span className="k-title">
+          <span className="k-ic" aria-hidden="true">
+            ↗
+          </span>
+          <span>
+            {t.progressTitle}
+            <span className="k-suffix">
+              {" · "}
+              <span data-testid="goal-target">{target}</span> {t.untilYear(year)}
+            </span>
+          </span>
+        </span>
+        <a {...detail.linkProps(ZIEL_IDS.form)} className="k-more zgoal-change" aria-label={t.changeAria}>
+          {t.change} <span aria-hidden="true">›</span>
+        </a>
+      </span>
+      <a {...detail.linkProps(bodyLinkId)} className="zgoal-main-body">
+        <span className={cx("k-xl zgoal-xl", heroColorClass)} data-testid="goal-progress-gap">
+          {gapText}
+        </span>
+        <span className="k-chips k-main-chips">
+          <Chip tone={tone}>{lp.is_first_month ? t.firstMonthChip : behind ? t.behindPlanChip : t.onTrackChip}</Chip>
+          {secondChip ? <Chip>{secondChip}</Chip> : null}
+        </span>
+        {goal.target != null ? (
+          <>
+            <span className="zgoal-prog-bar">
+              {markerPct != null ? (
+                <span
+                  className="zgoal-prog-marker-label"
+                  style={{ left: `${markerPct}%`, transform: `translateX(-${markerPct}%)` }}
+                >
+                  {t.planMilestone(kf.shortMonth(lp.milestone_month))}
+                </span>
+              ) : null}
+              <span className="zgoal-prog-track">
+                <Bar tone={tone} fill={actualFill} />
+                {markerPct != null ? (
+                  <i
+                    className="zgoal-prog-marker"
+                    style={{ left: `clamp(2px, ${markerPct}%, calc(100% - 2px))` }}
+                    aria-hidden="true"
+                  />
+                ) : null}
+              </span>
+            </span>
+            <span className="k-foot">
+              <span>{t.ofTarget(p.euro(lp.actual_net_worth), p.euro(goal.target))}</span>
+              <span>{displayPercent != null ? p.percentValue(displayPercent) : ""}</span>
+            </span>
+          </>
+        ) : null}
+        <span className="zgoal-prog-tiles">
+          <span className="zgoal-prog-tile">
+            <b>{p.euro(lp.actual_net_worth)}</b>
+            <span>{lp.is_first_month ? t.netWorthToday : t.netWorth}</span>
+          </span>
+          <span className="zgoal-prog-tile">
+            <b>{p.euro(lp.target_net_worth)}</b>
+            <span>{t.targetPathMonth(kf.shortMonth(lp.milestone_month))}</span>
+          </span>
+        </span>
+      </a>
+      {!lp.is_first_month && hasHistory ? (
+        <span className="zgoal-prog-foot">
+          <a {...detail.linkProps(ZIEL_IDS.path)} className="zgoal-prog-history">
+            {t.historyLink} <span aria-hidden="true">›</span>
+          </a>
+        </span>
+      ) : null}
+      {extras.events && (extras.events.events ?? []).length > 0 ? (
+        <EventsTimeline view={extras.events} until={goal.reached ?? set.due_month} link={detail.linkProps(ZIEL_IDS.prepare)} />
       ) : null}
     </Card>
   );

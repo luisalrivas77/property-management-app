@@ -22,6 +22,7 @@ from hausbuch.rules.goal.goal import (
     need_walk,
     path_months,
     path_walk,
+    percent,
     reached_in,
     real_months,
     room_ways_out,
@@ -35,7 +36,13 @@ from hausbuch.rules.plan.projection import walk
 from hausbuch.schemas.allocation import TransferLegSource
 from hausbuch.schemas.budget import FixedBudgetView
 from hausbuch.schemas.enums import AccountKind, AccountPurpose
-from hausbuch.schemas.goal import GoalInvestment, GoalPathActionKind, HouseholdGoal
+from hausbuch.schemas.goal import (
+    GoalInvestment,
+    GoalLiveProgress,
+    GoalPathActionKind,
+    GoalTracking,
+    HouseholdGoal,
+)
 from hausbuch.schemas.goal_details import (
     GoalDetails,
     GoalKeptPlan,
@@ -105,12 +112,14 @@ def goal_details(conn: Connection, today: date) -> GoalDetails:
     if path is not None and out.get("plan_from") is not None:
         out |= _bridges(r, answer, out["plan_from"], built)
         out["kept_plan"] = _kept_plan(r, answer, built)
-    out |= _tracked(conn, today, levers, reads, inputs)
+    tracked = goal_tracking(conn, today)
+    out |= _tracked(conn, today, levers, reads, inputs, tracked)
     out["reserve_need"] = reserve_need(built)
     out |= walks_in_parts(built.goal, answer)
     out["without_one_offs"] = _without(built, answer, reads, today)
     if path is not None:
         out["month_progress"] = _month_progress(conn, today, answer, built, view, r, levers, inputs)
+    out["live_progress"] = _live_progress(today, answer, levers, tracked)
     return GoalDetails(**out)
 
 
@@ -487,11 +496,16 @@ def _spent(view: FixedBudgetView) -> dict:
 
 
 def _tracked(
-    conn: Connection, today: date, levers: HouseholdLevers, reads: dict, inputs: PlanInputs
+    conn: Connection,
+    today: date,
+    levers: HouseholdLevers,
+    reads: dict,
+    inputs: PlanInputs,
+    tracked: GoalTracking,
 ) -> dict:
     """Frames 8, 22: the signed gap to the path per tracked month-end; frame 8: the reserve at
     the newest of them, from that month-end's stored run."""
-    rows = goal_tracking(conn, today).rows
+    rows = tracked.rows
     gaps = [
         GoalPathGap(month_end=r.month_end, gap=r.net_worth - r.path_net_worth)
         for r in rows
@@ -522,6 +536,65 @@ def _tracked(
             full=reserve.amount >= reserve.target,
         )
     return out
+
+
+def _live_progress(
+    today: date,
+    answer: HouseholdGoal,
+    levers: HouseholdLevers,
+    tracked: GoalTracking,
+) -> GoalLiveProgress | None:
+    """Live goal progress for an adopted, followed net-worth plan against its next or last
+    closed milestone."""
+    if (
+        answer.goal is None
+        or answer.goal.kind is not GoalKind.NET_WORTH
+        or answer.goal_path is None
+        or answer.goal_path.adopted is None
+        or answer.choice is None
+        or answer.choice.investment != GoalInvestment.PATH
+        or levers.goal_path is None
+    ):
+        return None
+    closed_rows = [r for r in tracked.rows if r.path_net_worth is not None]
+    if closed_rows:
+        last = closed_rows[-1]
+        assert last.path_net_worth is not None
+        actual_nw = last.net_worth
+        target_nw = last.path_net_worth
+        return GoalLiveProgress(
+            as_of=last.month_end,
+            milestone_month=last.month_end.strftime("%Y-%m"),
+            actual_net_worth=actual_nw,
+            target_net_worth=target_nw,
+            gap=actual_nw - target_nw,
+            percent=percent(actual_nw, answer.target) if answer.target is not None else None,
+            is_first_month=False,
+            closed_months=len(closed_rows),
+            tracked_from=None,
+        )
+    months = levers.goal_path.months
+    if not months or answer.value_today is None:
+        return None
+    curr_m = current_month(today)
+    match = next((p for p in months if p.month == curr_m), None)
+    if match is None:
+        match = next((p for p in months if p.month >= curr_m), None)
+    if match is None:
+        match = months[-1]
+    actual_nw = answer.value_today
+    target_nw = match.net_worth
+    return GoalLiveProgress(
+        as_of=today,
+        milestone_month=match.month,
+        actual_net_worth=actual_nw,
+        target_net_worth=target_nw,
+        gap=actual_nw - target_nw,
+        percent=percent(actual_nw, answer.target) if answer.target is not None else None,
+        is_first_month=True,
+        closed_months=0,
+        tracked_from=tracked.tracked_from,
+    )
 
 
 __all__ = ["goal_details", "net_worth_parts"]

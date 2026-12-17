@@ -33,6 +33,98 @@
   margin-top: 6px;
 }
 
+/* Confirmed live-progress main card: signed gap hero, milestone marker bar, 2 comparison tiles. */
+.zgoal-progress .k-head .k-title > span:last-child {
+  min-width: 0;
+}
+.zgoal-progress .zgoal-xl.zgoal-xl-up {
+  color: var(--kit-up);
+}
+.zgoal-progress .zgoal-xl.zgoal-xl-warn {
+  color: var(--kit-warn);
+}
+.zgoal-prog-bar {
+  position: relative;
+  display: block;
+  margin-top: 6px;
+  padding-top: 19px;
+}
+.zgoal-prog-track {
+  position: relative;
+  display: block;
+}
+.zgoal-prog-marker {
+  position: absolute;
+  top: -3px;
+  width: 2.5px;
+  height: 15px;
+  border-radius: 2px;
+  background: var(--kit-text);
+  box-shadow: 0 0 0 1px var(--kit-surf);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.zgoal-prog-marker-label {
+  position: absolute;
+  top: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--kit-muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.zgoal-prog-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.zgoal-prog-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--kit-border);
+  border-radius: 11px;
+  background: var(--kit-surf2);
+}
+.zgoal-prog-tile b {
+  font-size: clamp(14px, 4.3vw, 16px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--kit-text);
+}
+.zgoal-prog-tile span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--kit-muted);
+  overflow-wrap: anywhere;
+}
+.zgoal-prog-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--kit-border);
+}
+.zgoal-prog-history {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--kit-accent);
+  text-decoration: none;
+}
+.zgoal-prog-history:hover {
+  text-decoration: underline;
+}
+
 .zgoal-plan-in {
   display: flex;
   flex-direction: column;
