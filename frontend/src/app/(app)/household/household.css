@@ -123,7 +123,8 @@ button.household-code-row {
   border: 1px solid var(--kit-border);
   border-radius: 12px;
   background: var(--kit-surf);
-  overflow: visible;
+  overflow-x: auto;
+  max-width: 100%;
 }
 
 .planning-chips.household-tabs a {
