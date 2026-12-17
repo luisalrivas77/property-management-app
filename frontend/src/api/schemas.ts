@@ -299,3 +299,7 @@ export type WalletWaiting = Schemas["WalletWaiting"];
 export type AssetPatch = Schemas["AssetPatch"];
 export type AssetPriceRow = Schemas["AssetPriceRow"];
 export type TypedPriceBody = Schemas["TypedPriceBody"];
+
+// emergency folder (Notfallordner)
+export type EmergencyFolderSummary = Schemas["EmergencyFolderSummary"];
+export type EmergencyFolderNotesPatch = Schemas["EmergencyFolderNotesPatch"];

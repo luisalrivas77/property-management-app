@@ -13251,6 +13251,99 @@
         }
       }
     },
+    "/api/emergency-folder": {
+      "get": {
+        "summary": "Emergency Folder Get",
+        "description": "Read the workspace's Emergency Folder summary (masked identifiers only).",
+        "operationId": "emergency_folder_get_api_emergency_folder_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmergencyFolderSummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/emergency-folder/notes": {
+      "patch": {
+        "summary": "Emergency Folder Notes Patch",
+        "description": "Update optional emergency contacts and storage-location notes; appends one audit event\nnaming changed fields only when something actually changed.",
+        "operationId": "emergency_folder_notes_patch_api_emergency_folder_notes_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmergencyFolderNotesPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmergencyFolderSummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/emergency-folder/pdf": {
+      "get": {
+        "summary": "Emergency Folder Pdf",
+        "description": "Render and download the German A4 Notfallordner PDF.",
+        "operationId": "emergency_folder_pdf_api_emergency_folder_pdf_get",
+        "responses": {
+          "200": {
+            "description": "Emergency folder PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/ai/health": {
       "get": {
         "summary": "Ai Health Get",
@@ -30148,6 +30241,291 @@
         ],
         "title": "ElsterWaiveBody"
       },
+      "EmergencyAccountItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "bank": {
+            "type": "string",
+            "title": "Bank"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/AccountPurpose"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "identifier_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identifier Masked"
+          },
+          "extra_ibans_masked": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Extra Ibans Masked"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "bank",
+          "kind",
+          "purpose"
+        ],
+        "title": "EmergencyAccountItem",
+        "description": "One household bank, depot, exchange, card or wallet account with masked identifiers only."
+      },
+      "EmergencyContractItem": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "monthly": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "category",
+          "label",
+          "monthly"
+        ],
+        "title": "EmergencyContractItem",
+        "description": "One active non-cancelled recurring fixed payment from the household's saved budget."
+      },
+      "EmergencyFolderNotesPatch": {
+        "properties": {
+          "emergency_contacts": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emergency Contacts"
+          },
+          "emergency_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emergency Notes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "EmergencyFolderNotesPatch",
+        "description": "PATCH /emergency-folder/notes body: stripped free text, empty string clears to NULL."
+      },
+      "EmergencyFolderSummary": {
+        "properties": {
+          "generated_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Generated On"
+          },
+          "workspace_name": {
+            "type": "string",
+            "title": "Workspace Name"
+          },
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/EmergencyAccountItem"
+            },
+            "type": "array",
+            "title": "Accounts"
+          },
+          "wallets": {
+            "items": {
+              "$ref": "#/components/schemas/EmergencyWalletItem"
+            },
+            "type": "array",
+            "title": "Wallets"
+          },
+          "properties": {
+            "items": {
+              "$ref": "#/components/schemas/EmergencyPropertyItem"
+            },
+            "type": "array",
+            "title": "Properties"
+          },
+          "contracts": {
+            "items": {
+              "$ref": "#/components/schemas/EmergencyContractItem"
+            },
+            "type": "array",
+            "title": "Contracts"
+          },
+          "emergency_contacts": {
+            "type": "string",
+            "title": "Emergency Contacts"
+          },
+          "emergency_notes": {
+            "type": "string",
+            "title": "Emergency Notes"
+          },
+          "bank_accounts_count": {
+            "type": "integer",
+            "title": "Bank Accounts Count"
+          },
+          "depots_count": {
+            "type": "integer",
+            "title": "Depots Count"
+          },
+          "crypto_accounts_count": {
+            "type": "integer",
+            "title": "Crypto Accounts Count"
+          },
+          "properties_count": {
+            "type": "integer",
+            "title": "Properties Count"
+          },
+          "loans_count": {
+            "type": "integer",
+            "title": "Loans Count"
+          },
+          "contracts_count": {
+            "type": "integer",
+            "title": "Contracts Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "generated_on",
+          "workspace_name",
+          "accounts",
+          "wallets",
+          "properties",
+          "contracts",
+          "emergency_contacts",
+          "emergency_notes",
+          "bank_accounts_count",
+          "depots_count",
+          "crypto_accounts_count",
+          "properties_count",
+          "loans_count",
+          "contracts_count"
+        ],
+        "title": "EmergencyFolderSummary",
+        "description": "GET /emergency-folder and PATCH /emergency-folder/notes response."
+      },
+      "EmergencyLoanItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "lender": {
+            "type": "string",
+            "title": "Lender"
+          },
+          "contract_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Number"
+          },
+          "principal": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Principal"
+          },
+          "nominal_rate": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,6})?$",
+            "title": "Nominal Rate"
+          },
+          "monthly_payment": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Monthly Payment"
+          },
+          "fixed_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Until"
+          },
+          "account_iban_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Iban Masked"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "lender",
+          "principal",
+          "nominal_rate",
+          "monthly_payment"
+        ],
+        "title": "EmergencyLoanItem",
+        "description": "One property loan with masked account IBAN."
+      },
       "EmergencyMonth": {
         "properties": {
           "month": {
@@ -30175,6 +30553,143 @@
         ],
         "title": "EmergencyMonth",
         "description": "Phase 10 §7.19 (c), D339: a walk month in „Notfallmodus“ (its income does not cover the\nbudget and the savings plans) and what was paused that month."
+      },
+      "EmergencyPropertyItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "units": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Units"
+          },
+          "active_tenants": {
+            "items": {
+              "$ref": "#/components/schemas/EmergencyTenantContact"
+            },
+            "type": "array",
+            "title": "Active Tenants"
+          },
+          "loans": {
+            "items": {
+              "$ref": "#/components/schemas/EmergencyLoanItem"
+            },
+            "type": "array",
+            "title": "Loans"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "address"
+        ],
+        "title": "EmergencyPropertyItem",
+        "description": "One active property with its unit labels, active tenants and loans."
+      },
+      "EmergencyTenantContact": {
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "full_name"
+        ],
+        "title": "EmergencyTenantContact",
+        "description": "One non-erased tenant of an active tenancy."
+      },
+      "EmergencyWalletItem": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "account_label": {
+            "type": "string",
+            "title": "Account Label"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "chain": {
+            "type": "string",
+            "title": "Chain"
+          },
+          "address_masked": {
+            "type": "string",
+            "title": "Address Masked"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "account_label",
+          "chain",
+          "address_masked"
+        ],
+        "title": "EmergencyWalletItem",
+        "description": "One active wallet address, masked only (plaintext address never leaves wallet_address)."
       },
       "EndTenancyBody": {
         "properties": {
@@ -32004,7 +32519,8 @@
           "workspace.elster_sender_changed",
           "elster.identity_recorded",
           "elster.permissions_listed",
-          "elster.beleg_decided"
+          "elster.beleg_decided",
+          "workspace.emergency_folder_updated"
         ],
         "title": "EventType"
       },
@@ -67835,6 +68351,28 @@
               }
             ],
             "title": "Elster Sender Owner Id"
+          },
+          "emergency_contacts": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emergency Contacts"
+          },
+          "emergency_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emergency Notes"
           }
         },
         "additionalProperties": false,

@@ -101,6 +101,9 @@ workspace = Table(
     Column("elster_live", Boolean, nullable=False, server_default=text("false")),
     # 0081 (phase 12 Q-O433 (a)): Person A, the owner who sends; NULL: not chosen yet
     _uuid("elster_sender_owner_id", nullable=True),
+    # 0084 (Notfallordner): optional emergency contacts and storage-location notes
+    _text("emergency_contacts", nullable=True),
+    _text("emergency_notes", nullable=True),
 )
 
 app_user = Table(

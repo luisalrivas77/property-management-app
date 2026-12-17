@@ -33,6 +33,9 @@ class Workspace(Schema):
     # Phase 12 Q-O433 (a) (migration 0081): Person A of the joint return, the owner who sends;
     # None: not chosen (the owner whose certificate is stored, else the first by name).
     elster_sender_owner_id: UUID | None = None
+    # Notfallordner (migration 0084): optional emergency contacts and storage-location notes.
+    emergency_contacts: str | None = None
+    emergency_notes: str | None = None
 
 
 class AppUser(Record):

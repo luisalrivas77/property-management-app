@@ -73,6 +73,7 @@ from .elster import (
     ElsterTransmitted,
 )
 from .elster_belege import ElsterBelegDecided
+from .emergency_folder import EmergencyFolderUpdated
 from .enums import (
     AccountKind,
     AccountPurpose,
@@ -1864,6 +1865,7 @@ class EventType(StrEnum):
     ELSTER_IDENTITY_RECORDED = "elster.identity_recorded"  # D692, step 3
     ELSTER_PERMISSIONS_LISTED = "elster.permissions_listed"  # §11, step 4 (0082)
     ELSTER_BELEG_DECIDED = "elster.beleg_decided"  # §11, step 4 (0082)
+    WORKSPACE_EMERGENCY_FOLDER_UPDATED = "workspace.emergency_folder_updated"  # Notfallordner, 0084
 
 
 E = EventType
@@ -2279,6 +2281,11 @@ EVENT_CATALOG: dict[EventType, EventSpec] = {
         ElsterBelegDecided,
         "forbidden",
         "A fetched certificate taken over, kept against or taken into the identity",
+    ),
+    E.WORKSPACE_EMERGENCY_FOLDER_UPDATED: EventSpec(
+        EmergencyFolderUpdated,
+        "forbidden",
+        "Emergency folder contacts or notes updated",
     ),
 }
 del E

@@ -5196,6 +5196,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/emergency-folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Emergency Folder Get
+         * @description Read the workspace's Emergency Folder summary (masked identifiers only).
+         */
+        get: operations["emergency_folder_get_api_emergency_folder_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/emergency-folder/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Emergency Folder Notes Patch
+         * @description Update optional emergency contacts and storage-location notes; appends one audit event
+         *     naming changed fields only when something actually changed.
+         */
+        patch: operations["emergency_folder_notes_patch_api_emergency_folder_notes_patch"];
+        trace?: never;
+    };
+    "/api/emergency-folder/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Emergency Folder Pdf
+         * @description Render and download the German A4 Notfallordner PDF.
+         */
+        get: operations["emergency_folder_pdf_api_emergency_folder_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ai/health": {
         parameters: {
             query?: never;
@@ -11828,6 +11889,113 @@ export interface components {
             key: ("extraordinary" | "riester" | "maintenance" | "job_move") | string;
         };
         /**
+         * EmergencyAccountItem
+         * @description One household bank, depot, exchange, card or wallet account with masked identifiers only.
+         */
+        EmergencyAccountItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Bank */
+            bank: string;
+            kind: components["schemas"]["AccountKind"];
+            purpose: components["schemas"]["AccountPurpose"];
+            /** Provider */
+            provider?: string | null;
+            /** Identifier Masked */
+            identifier_masked?: string | null;
+            /** Extra Ibans Masked */
+            extra_ibans_masked?: string[];
+        };
+        /**
+         * EmergencyContractItem
+         * @description One active non-cancelled recurring fixed payment from the household's saved budget.
+         */
+        EmergencyContractItem: {
+            /** Category */
+            category: string;
+            /** Label */
+            label: string;
+            /** Monthly */
+            monthly: string;
+        };
+        /**
+         * EmergencyFolderNotesPatch
+         * @description PATCH /emergency-folder/notes body: stripped free text, empty string clears to NULL.
+         */
+        EmergencyFolderNotesPatch: {
+            /** Emergency Contacts */
+            emergency_contacts?: string | null;
+            /** Emergency Notes */
+            emergency_notes?: string | null;
+        };
+        /**
+         * EmergencyFolderSummary
+         * @description GET /emergency-folder and PATCH /emergency-folder/notes response.
+         */
+        EmergencyFolderSummary: {
+            /**
+             * Generated On
+             * Format: date
+             */
+            generated_on: string;
+            /** Workspace Name */
+            workspace_name: string;
+            /** Accounts */
+            accounts: components["schemas"]["EmergencyAccountItem"][];
+            /** Wallets */
+            wallets: components["schemas"]["EmergencyWalletItem"][];
+            /** Properties */
+            properties: components["schemas"]["EmergencyPropertyItem"][];
+            /** Contracts */
+            contracts: components["schemas"]["EmergencyContractItem"][];
+            /** Emergency Contacts */
+            emergency_contacts: string;
+            /** Emergency Notes */
+            emergency_notes: string;
+            /** Bank Accounts Count */
+            bank_accounts_count: number;
+            /** Depots Count */
+            depots_count: number;
+            /** Crypto Accounts Count */
+            crypto_accounts_count: number;
+            /** Properties Count */
+            properties_count: number;
+            /** Loans Count */
+            loans_count: number;
+            /** Contracts Count */
+            contracts_count: number;
+        };
+        /**
+         * EmergencyLoanItem
+         * @description One property loan with masked account IBAN.
+         */
+        EmergencyLoanItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lender */
+            lender: string;
+            /** Contract Number */
+            contract_number?: string | null;
+            /** Principal */
+            principal: string;
+            /** Nominal Rate */
+            nominal_rate: string;
+            /** Monthly Payment */
+            monthly_payment: string;
+            /** Fixed Until */
+            fixed_until?: string | null;
+            /** Account Iban Masked */
+            account_iban_masked?: string | null;
+        };
+        /**
          * EmergencyMonth
          * @description Phase 10 §7.19 (c), D339: a walk month in „Notfallmodus“ (its income does not cover the
          *     budget and the savings plans) and what was paused that month.
@@ -11839,6 +12007,60 @@ export interface components {
             paused_plans: string;
             /** Paused Wants */
             paused_wants: string;
+        };
+        /**
+         * EmergencyPropertyItem
+         * @description One active property with its unit labels, active tenants and loans.
+         */
+        EmergencyPropertyItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Address */
+            address: string;
+            /** Units */
+            units?: string[];
+            /** Active Tenants */
+            active_tenants?: components["schemas"]["EmergencyTenantContact"][];
+            /** Loans */
+            loans?: components["schemas"]["EmergencyLoanItem"][];
+        };
+        /**
+         * EmergencyTenantContact
+         * @description One non-erased tenant of an active tenancy.
+         */
+        EmergencyTenantContact: {
+            /** Full Name */
+            full_name: string;
+            /** Email */
+            email?: string | null;
+            /** Phone */
+            phone?: string | null;
+        };
+        /**
+         * EmergencyWalletItem
+         * @description One active wallet address, masked only (plaintext address never leaves wallet_address).
+         */
+        EmergencyWalletItem: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Label */
+            account_label: string;
+            /** Provider */
+            provider?: string | null;
+            /** Chain */
+            chain: string;
+            /** Address Masked */
+            address_masked: string;
+            /** Label */
+            label?: string | null;
         };
         /** EndTenancyBody */
         EndTenancyBody: {
@@ -12423,7 +12645,7 @@ export interface components {
          * EventType
          * @enum {string}
          */
-        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "workspace.ai_provider_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.iban_learned" | "account.iban_forgotten" | "account.iban_added" | "account.iban_removed" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_chosen" | "asset.price_source_failed" | "asset.sell_ready" | "asset.sell_unready" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "movement.answer_undone" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "transaction.portfolio_chosen" | "rule.created" | "rule.disabled" | "rule.enabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged" | "household.budget_keep_recorded" | "household.payee_named" | "deduction.found" | "deduction.confirmed" | "deduction.linked" | "deduction.dismissed" | "deduction.reopened" | "elster.certificate_stored" | "elster.certificate_removed" | "elster.validated" | "elster.test_sent" | "elster.sent" | "elster.send_unknown" | "elster.send_resolved" | "elster.permission_requested" | "elster.permission_unlocked" | "elster.belege_fetched" | "elster.confirmed" | "elster.waived" | "workspace.elster_notices_seen" | "workspace.elster_live_changed" | "workspace.elster_sender_changed" | "elster.identity_recorded" | "elster.permissions_listed" | "elster.beleg_decided";
+        EventType: "owner.created" | "owner.updated" | "owner.income_input_recorded" | "owner.return_input_recorded" | "owner.anlage_n_exported" | "property.created" | "property.updated" | "property.purchase_notarized" | "property.possession_transferred" | "property.ownership_set" | "property.acquisition_cost_recorded" | "property.acquisition_cost_updated" | "property.acquisition_cost_removed" | "property.price_split_recorded" | "property.price_split_selected" | "property.tax_input_recorded" | "property.anlage_v_exported" | "property.scenario_recorded" | "unit.created" | "unit.updated" | "tenant.created" | "tenant.updated" | "tenant.erased" | "tenancy.created" | "tenancy.updated" | "tenancy.parties_set" | "tenancy.started" | "tenancy.rent_scheduled" | "tenancy.deposit_received" | "tenancy.notice_given" | "tenancy.ended" | "loan.created" | "loan.updated" | "loan.disbursed" | "document.uploaded" | "document.typed" | "document.linked" | "document.unlinked" | "document.deleted" | "document.classified" | "document.extracted" | "document.read_failed" | "document.received_by_email" | "workspace.settings_changed" | "workspace.income_input_recorded" | "workspace.return_input_recorded" | "workspace.questionnaire_answered" | "workspace.reminder_acknowledged" | "workspace.notification_sent" | "workspace.inbox_poll_failed" | "workspace.inbox_poll_recovered" | "workspace.ai_consent_recorded" | "workspace.prices_fetched" | "workspace.valuation_snapshot_written" | "workspace.crypto_refreshed" | "workspace.bank_pin_set" | "workspace.bank_pin_deleted" | "workspace.app_secret_set" | "workspace.app_secret_deleted" | "workspace.advice_mode_changed" | "workspace.ai_provider_changed" | "proposal.created" | "proposal.superseded" | "proposal.rejected" | "proposal.applied" | "user.signed_in" | "user.signed_out" | "user.sessions_revoked" | "user.passkey_enrolled" | "user.passkey_renamed" | "user.passkey_removed" | "user.invited" | "user.enrolled" | "account.created" | "account.updated" | "account.iban_learned" | "account.iban_forgotten" | "account.iban_added" | "account.iban_removed" | "account.connection_created" | "account.connection_updated" | "account.sync_started" | "account.sync_approval_needed" | "account.sync_completed" | "account.sync_failed" | "account.statement_fetched" | "account.statements_refused" | "account.statements_answered" | "account.bank_parameters_read" | "account.kind_set" | "account.ownership_set" | "account.movements_imported" | "account.movements_reconciled" | "account.movements_unreconciled" | "account.withdrawal_history_checked" | "account.balance_corrected" | "account.movement_times_corrected" | "account.holdings_confirmed" | "account.holdings_reconciled" | "account.holdings_mismatch" | "account.holding_corrected" | "account.holdings_exported" | "account.deposit_address_learned" | "account.deposit_address_forgotten" | "account.withdrawal_pair_learned" | "account.withdrawal_pair_forgotten" | "wallet.address_added" | "wallet.address_updated" | "wallet.address_revealed" | "asset.created" | "asset.updated" | "asset.price_recorded" | "asset.price_source_chosen" | "asset.price_source_failed" | "asset.sell_ready" | "asset.sell_unready" | "movement.proposed" | "movement.confirmed" | "movement.superseded" | "movement.answer_undone" | "wallet.sync_completed" | "wallet.sync_failed" | "wallet.payee_answered" | "wallet.deposit_looked_up" | "movement_group.proposed" | "movement_group.confirmed" | "movement_group.trade_recorded" | "transfer.linked" | "transfer.unlinked" | "statement.imported" | "statement.reconciled" | "statement.unreconciled" | "statement.duplicate_resolved" | "transaction.allocated" | "transaction.reallocated" | "transaction.resort_proposed" | "transaction.portfolio_chosen" | "rule.created" | "rule.disabled" | "rule.enabled" | "health.snapshot_stored" | "household_scenario.created" | "household_scenario.withdrawn" | "plan.explanation_stored" | "household.mark_recorded" | "household.spending_judged" | "household.budget_keep_recorded" | "household.payee_named" | "deduction.found" | "deduction.confirmed" | "deduction.linked" | "deduction.dismissed" | "deduction.reopened" | "elster.certificate_stored" | "elster.certificate_removed" | "elster.validated" | "elster.test_sent" | "elster.sent" | "elster.send_unknown" | "elster.send_resolved" | "elster.permission_requested" | "elster.permission_unlocked" | "elster.belege_fetched" | "elster.confirmed" | "elster.waived" | "workspace.elster_notices_seen" | "workspace.elster_live_changed" | "workspace.elster_sender_changed" | "elster.identity_recorded" | "elster.permissions_listed" | "elster.beleg_decided" | "workspace.emergency_folder_updated";
         /**
          * ExchangeAccountBody
          * @description POST /documents/{id}/exchange-account, „Konto anlegen und einlesen“ for an exchange's
@@ -26260,6 +26482,10 @@ export interface components {
             elster_live: boolean;
             /** Elster Sender Owner Id */
             elster_sender_owner_id?: string | null;
+            /** Emergency Contacts */
+            emergency_contacts?: string | null;
+            /** Emergency Notes */
+            emergency_notes?: string | null;
         };
         /**
          * WorkspaceSettings
@@ -36088,6 +36314,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceSettings"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    emergency_folder_get_api_emergency_folder_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyFolderSummary"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    emergency_folder_notes_patch_api_emergency_folder_notes_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmergencyFolderNotesPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyFolderSummary"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    emergency_folder_pdf_api_emergency_folder_pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Emergency folder PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
