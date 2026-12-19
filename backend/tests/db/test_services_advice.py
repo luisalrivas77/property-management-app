@@ -515,15 +515,15 @@ def _daily_deps(world: World) -> JobDeps:
     )
 
 
-def test_health_daily_queues_one_explanation_once(world, app_engine):
+def test_health_daily_does_not_queue_explanation(world, app_engine):
     _household(world)
     _consent(world)
     world.cmd(net_worth.capture_month_end, date(2027, 3, 31))
     first = run_health_daily(_daily_deps(world), workspace_ids=[world.ws])
-    assert first.stored > 0 and first.explanations_queued == 1
+    assert first.stored > 0 and first.explanations_queued == 0
     again = run_health_daily(_daily_deps(world), workspace_ids=[world.ws])
     assert (again.stored, again.explanations_queued) == (0, 0)
-    assert _queued(app_engine) == 1
+    assert _queued(app_engine) == 0
 
 
 def test_health_daily_queues_nothing_without_consent(world, app_engine):
