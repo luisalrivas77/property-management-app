@@ -317,3 +317,12 @@ export type LoanRefinancingResult = Schemas["LoanRefinancingResult"];
 export type HouseholdPurchaseView = Schemas["HouseholdPurchaseView"];
 export type HouseholdPurchaseSimulateRequest = Schemas["HouseholdPurchaseSimulateRequest"];
 export type HouseholdPurchaseSimulateResponse = Schemas["HouseholdPurchaseSimulateResponse"];
+
+// Native Web Push (Einstellungen › Handy-Push)
+export type PushCategory = Schemas["PushCategory"];
+export type PushSubscriptionCreate = Schemas["PushSubscriptionCreate"];
+export type PushSubscriptionView = Schemas["PushSubscriptionView"];
+export type PushPreferencesView = Schemas["PushPreferencesView"];
+export type PushPreferencesPatch = Schemas["PushPreferencesPatch"];
+export type PushConfigResponse = Schemas["PushConfigResponse"];
+export type PushTestResult = Schemas["PushTestResult"];

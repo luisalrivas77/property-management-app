@@ -128,6 +128,7 @@ def test_every_router_is_included_under_api(engine, tmp_path, monkeypatch):
         "history",
         "inbound_mail",
         "reminders",
+        "push",  # native Web Push: /push/…
         "workspace",
         "emergency_folder",
         "ai_health",  # phase 10 §7.59 4, D668: /ai/health

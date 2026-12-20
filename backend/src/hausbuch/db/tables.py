@@ -1658,3 +1658,52 @@ mortgage_rate_series = Table(
     _text("source_updated_at", nullable=True),
     _timestamp("fetched_at"),
 )
+
+# Migration 0086: Native Web Push notifications (RFC 8291/8292).
+push_subscription = Table(
+    "push_subscription",
+    metadata,
+    _id(),
+    _workspace_id(),
+    _uuid("user_id"),
+    _text("endpoint"),
+    _text("p256dh"),
+    _text("auth"),
+    _text("device_label", server_default=text("''")),
+    _timestamp("created_at"),
+    _timestamp("last_used_at", nullable=True, default=False),
+    _timestamp("revoked_at", nullable=True, default=False),
+)
+push_preference = Table(
+    "push_preference",
+    metadata,
+    _id(),
+    _workspace_id(),
+    _uuid("user_id"),
+    Column("show_amounts", Boolean, nullable=False, server_default=text("false")),
+    Column("quiet_hours_enabled", Boolean, nullable=False, server_default=text("true")),
+    Column("quiet_start_hour", SmallInteger, nullable=False, server_default=text("22")),
+    Column("quiet_end_hour", SmallInteger, nullable=False, server_default=text("7")),
+    Column("enabled_categories", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    _timestamp("updated_at"),
+)
+push_delivery = Table(
+    "push_delivery",
+    metadata,
+    _id(),
+    _workspace_id(),
+    _uuid("user_id"),
+    _text("category"),
+    _text("dedup_key"),
+    _text("title_private"),
+    _text("body_private"),
+    _text("title_amounts"),
+    _text("body_amounts"),
+    _text("url"),
+    _text("status"),
+    _timestamp("deliver_after", default=False),
+    Column("attempts", SmallInteger, nullable=False, server_default=text("0")),
+    _text("last_error", nullable=True),
+    _timestamp("created_at"),
+    _timestamp("sent_at", nullable=True, default=False),
+)

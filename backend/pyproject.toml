@@ -29,6 +29,8 @@ dependencies = [
     # Phase 10 §7.59 2 (D667): Gemini on Vertex AI, authenticated by the VM's own service
     # account (Application Default Credentials); requests is its token transport.
     "google-auth[requests]>=2.63.5,<3",
+    # Native Web Push encryption (RFC 8291 aes128gcm) and VAPID ES256 signing (RFC 8292).
+    "cryptography>=50.0.2,<51",
 ]
 
 [project.scripts]
@@ -39,9 +41,8 @@ dev = [
     "pytest>=8.3",
     "ruff>=0.7",
     "httpx2>=2.16.0,<3",  # FastAPI/Starlette TestClient (httpx is deprecated there)
-    # The software authenticator in tests/auth/ (both are also py_webauthn dependencies).
+    # The software authenticator in tests/auth/ (also a py_webauthn dependency).
     "cbor2>=6.2.0,<7",
-    "cryptography>=50.0.2,<51",
     "pytest-xdist>=3.8.0",
 ]
 

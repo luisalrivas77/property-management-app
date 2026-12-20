@@ -229,6 +229,10 @@ class Settings:
         default_factory=lambda: SecretStr(DEFAULT_HYPEREVM_RPC_URL), repr=False
     )
     solana_rpc_rps: int = DEFAULT_SOLANA_RPC_RPS
+    # Native Web Push (RFC 8291 / RFC 8292): all optional; off while public/private keys unset.
+    vapid_public_key: str | None = None
+    vapid_private_key: SecretStr | None = field(default=None, repr=False)
+    vapid_subject: str | None = None
 
     def __post_init__(self) -> None:
         if not self.database_url:
@@ -267,6 +271,48 @@ class Settings:
         self._check_ai()
         self._check_automation()
         self._check_chain_sources()
+        self._check_vapid()
+
+    def _check_vapid(self) -> None:
+        """Validate optional VAPID ES256 keys (RFC 8292): both set or neither, never logged."""
+        has_public = self.vapid_public_key is not None
+        has_private = self.vapid_private_key is not None
+        if has_public != has_private:
+            raise SettingsError(
+                "HAUSBUCH_VAPID_PUBLIC_KEY and HAUSBUCH_VAPID_PRIVATE_KEY must both be set"
+            )
+        if not has_public or not has_private:
+            return
+        from hausbuch.rules.web_push import (
+            decode_p256_private_key,
+            decode_p256_public_key_bytes,
+            export_p256_public_key_bytes,
+        )
+
+        assert self.vapid_public_key is not None and self.vapid_private_key is not None
+        try:
+            public_raw = decode_p256_public_key_bytes(self.vapid_public_key)
+        except ValueError:
+            raise SettingsError(
+                "HAUSBUCH_VAPID_PUBLIC_KEY must be an unpadded base64url 65-byte P-256 public key"
+            ) from None
+        try:
+            private_key = decode_p256_private_key(self.vapid_private_key.get_secret_value())
+        except ValueError:
+            raise SettingsError(
+                "HAUSBUCH_VAPID_PRIVATE_KEY must be an unpadded base64url 32-byte P-256 private key"
+            ) from None
+        if export_p256_public_key_bytes(private_key.public_key()) != public_raw:
+            raise SettingsError(
+                "HAUSBUCH_VAPID_PUBLIC_KEY does not match HAUSBUCH_VAPID_PRIVATE_KEY"
+            )
+        if self.vapid_subject is None:
+            object.__setattr__(self, "vapid_subject", f"https://{self.rp_id}")
+        else:
+            subject = self.vapid_subject.strip()
+            if not (subject.startswith("https://") or subject.startswith("mailto:")):
+                raise SettingsError("HAUSBUCH_VAPID_SUBJECT must start with https:// or mailto:")
+            object.__setattr__(self, "vapid_subject", subject)
 
     def _check_chain_sources(self) -> None:
         """Phase 7 (D181): every chain source URL is an http(s) URL with a host. The messages
@@ -496,6 +542,9 @@ def load_settings(environ: Mapping[str, str] = os.environ) -> Settings:
         hyperevm_rpc_url=_secret(environ, "HAUSBUCH_HYPEREVM_RPC_URL")
         or SecretStr(DEFAULT_HYPEREVM_RPC_URL),
         solana_rpc_rps=_int(environ, "HAUSBUCH_SOLANA_RPC_RPS", DEFAULT_SOLANA_RPC_RPS),
+        vapid_public_key=_optional(environ, "HAUSBUCH_VAPID_PUBLIC_KEY"),
+        vapid_private_key=_secret(environ, "HAUSBUCH_VAPID_PRIVATE_KEY"),
+        vapid_subject=_optional(environ, "HAUSBUCH_VAPID_SUBJECT"),
     )
 
 

@@ -62,6 +62,7 @@ from .routes import (
     properties,
     property_purchase,
     proposals,
+    push,
     questionnaire,
     reminders,
     return_inputs,
@@ -121,6 +122,7 @@ ROUTE_MODULES = (
     history,
     inbound_mail,
     reminders,
+    push,
     workspace,
     emergency_folder,
     ai_health,  # phase 10 §7.59 4, D668: /ai/health

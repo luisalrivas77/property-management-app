@@ -343,6 +343,16 @@ def openapi(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
     return EXIT_OK
 
 
+def generate_vapid_keys(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
+    """Print a fresh VAPID P-256 keypair for HAUSBUCH_VAPID_PUBLIC_KEY / PRIVATE_KEY."""
+    from hausbuch.rules.web_push import generate_vapid_keypair
+
+    public_key, private_key = generate_vapid_keypair()
+    print(f"HAUSBUCH_VAPID_PUBLIC_KEY={public_key}")
+    print(f"HAUSBUCH_VAPID_PRIVATE_KEY={private_key}")
+    return EXIT_OK
+
+
 def openapi_json() -> str:
     """The OpenAPI document of the real app, built with placeholder settings and an engine
     that never connects (create_app does not touch the database)."""
@@ -2791,6 +2801,12 @@ def _parser() -> argparse.ArgumentParser:
 
     api = commands.add_parser("openapi", help="print the API's OpenAPI document")
     api.set_defaults(command=openapi, command_name="openapi")
+
+    vapid = commands.add_parser(
+        "generate-vapid-keys",
+        help="generate a fresh VAPID P-256 keypair for native Web Push notifications",
+    )
+    vapid.set_defaults(command=generate_vapid_keys, command_name="generate-vapid-keys")
 
     evals = commands.add_parser("evals", help="pre-fill accuracy and real-document evals")
     evals_commands = evals.add_subparsers(required=True, metavar="evals-command")
