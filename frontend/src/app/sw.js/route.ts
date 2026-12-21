@@ -19,6 +19,14 @@ const SERVICE_WORKER_SOURCE = `function safeRelativeUrl(raw) {
   }
 }
 
+self.addEventListener("install", () => {
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
 self.addEventListener("push", (event) => {
   let payload = {};
   if (event.data) {
@@ -51,26 +59,56 @@ self.addEventListener("notificationclick", (event) => {
   const targetUrl = new URL(safePath, self.location.origin).href;
 
   event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
-      for (const client of windowClients) {
-        let sameOrigin = false;
-        try {
-          sameOrigin = new URL(client.url).origin === self.location.origin;
-        } catch {
-          sameOrigin = false;
-        }
-        if (sameOrigin && "focus" in client) {
-          if ("navigate" in client) {
-            return client.navigate(targetUrl).then((navigated) => (navigated || client).focus());
+    (async () => {
+      try {
+        const windowClients = await self.clients.matchAll({
+          type: "window",
+          includeUncontrolled: true,
+        });
+        let matched = null;
+        for (const client of windowClients) {
+          try {
+            if (new URL(client.url).origin === self.location.origin) {
+              matched = client;
+              if (client.focused) break;
+            }
+          } catch {
+            // Ignore malformed client URLs.
           }
-          return client.focus();
         }
+        if (matched) {
+          try {
+            // Focus FIRST while the notification-click user activation is fresh.
+            if (typeof matched.focus === "function") {
+              await matched.focus();
+            }
+            const needsNav = new URL(matched.url).href !== targetUrl;
+            if (needsNav) {
+              let navigated = false;
+              try {
+                if (typeof matched.navigate === "function") {
+                  const navigatedClient = await matched.navigate(targetUrl);
+                  navigated = Boolean(navigatedClient);
+                }
+              } catch {
+                navigated = false;
+              }
+              if (!navigated && typeof matched.postMessage === "function") {
+                matched.postMessage({ type: "hausbuch:navigate", url: safePath });
+              }
+            }
+            return;
+          } catch {
+            // focus() rejected (e.g. frozen tab) — fall through to openWindow.
+          }
+        }
+      } catch {
+        // matchAll() failed — fall through to openWindow.
       }
-      if (clients.openWindow) {
-        return clients.openWindow(targetUrl);
+      if (typeof self.clients.openWindow === "function") {
+        await self.clients.openWindow(targetUrl);
       }
-      return undefined;
-    })
+    })()
   );
 });
 `;
