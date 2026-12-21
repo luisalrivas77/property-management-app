@@ -5211,6 +5211,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/push/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Push Config Get
+         * @description Return VAPID availability, public key, user's active devices, and preferences.
+         */
+        get: operations["push_config_get_api_push_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/push/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Push Subscription Create
+         * @description Register or refresh the current user's Web Push subscription for this device.
+         */
+        post: operations["push_subscription_create_api_push_subscriptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/push/subscriptions/{subscription_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Push Subscription Delete
+         * @description Revoke one Web Push subscription owned by the current user (404 otherwise).
+         */
+        delete: operations["push_subscription_delete_api_push_subscriptions__subscription_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/push/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Push Preferences Patch
+         * @description Update privacy, quiet-hours, or event-category toggles for the current user.
+         */
+        patch: operations["push_preferences_patch_api_push_preferences_patch"];
+        trace?: never;
+    };
+    "/api/push/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Push Test Send
+         * @description Send an immediate test push outside any DB transaction (503 if VAPID is unset).
+         */
+        post: operations["push_test_send_api_push_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/settings": {
         parameters: {
             query?: never;
@@ -21489,6 +21589,134 @@ export interface components {
             /** Rule Refusal */
             rule_refusal?: string | null;
         };
+        /**
+         * PushCategory
+         * @enum {string}
+         */
+        PushCategory: "bank_sync_and_statements" | "salary_and_rent" | "inbox_items" | "invest_budget_ready" | "budget_crossed" | "goal_plan_moved" | "crypto_alerts" | "deductible_found" | "deadlines" | "flat_rate_shortfall" | "mortgage_rate_move";
+        /**
+         * PushConfigResponse
+         * @description GET /api/push/config response for Settings › Handy-Push.
+         */
+        PushConfigResponse: {
+            /** Configured */
+            configured: boolean;
+            /** Vapid Public Key */
+            vapid_public_key?: string | null;
+            /** Subscriptions */
+            subscriptions?: components["schemas"]["PushSubscriptionView"][];
+            preferences: components["schemas"]["PushPreferencesView"];
+        };
+        /**
+         * PushPreferencesPatch
+         * @description Partial update to per-user Web Push preferences.
+         */
+        PushPreferencesPatch: {
+            /** Show Amounts */
+            show_amounts?: boolean | null;
+            /** Quiet Hours Enabled */
+            quiet_hours_enabled?: boolean | null;
+            /** Quiet Start Hour */
+            quiet_start_hour?: number | null;
+            /** Quiet End Hour */
+            quiet_end_hour?: number | null;
+            /** Enabled Categories */
+            enabled_categories?: {
+                [key: string]: boolean;
+            } | null;
+        };
+        /**
+         * PushPreferencesView
+         * @description Per-user Web Push privacy, quiet-hours, and category settings.
+         */
+        PushPreferencesView: {
+            /**
+             * Show Amounts
+             * @default false
+             */
+            show_amounts: boolean;
+            /**
+             * Quiet Hours Enabled
+             * @default true
+             */
+            quiet_hours_enabled: boolean;
+            /**
+             * Quiet Start Hour
+             * @default 22
+             */
+            quiet_start_hour: number;
+            /**
+             * Quiet End Hour
+             * @default 7
+             */
+            quiet_end_hour: number;
+            /** Enabled Categories */
+            enabled_categories: {
+                [key: string]: boolean;
+            };
+        };
+        /**
+         * PushSubscriptionCreate
+         * @description Browser PushSubscription serialized for storage.
+         */
+        PushSubscriptionCreate: {
+            /** Endpoint */
+            endpoint: string;
+            /** P256Dh */
+            p256dh: string;
+            /** Auth */
+            auth: string;
+            /**
+             * Device Label
+             * @default
+             */
+            device_label: string;
+        };
+        /**
+         * PushSubscriptionView
+         * @description Safe view of a push subscription: never exposes p256dh, auth, or the full endpoint.
+         */
+        PushSubscriptionView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Device Label */
+            device_label: string;
+            /** Endpoint Host */
+            endpoint_host: string;
+            /** Endpoint Hash */
+            endpoint_hash: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Used At */
+            last_used_at?: string | null;
+        };
+        /**
+         * PushTestResult
+         * @description POST /api/push/test response with delivery counts only.
+         */
+        PushTestResult: {
+            /**
+             * Sent
+             * @default 0
+             */
+            sent: number;
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
+            /**
+             * Revoked
+             * @default 0
+             */
+            revoked: number;
+        };
         /** Question */
         Question: {
             /** Key */
@@ -36685,6 +36913,159 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReminderAck"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    push_config_get_api_push_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushConfigResponse"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    push_subscription_create_api_push_subscriptions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSubscriptionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSubscriptionView"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    push_subscription_delete_api_push_subscriptions__subscription_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subscription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    push_preferences_patch_api_push_preferences_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushPreferencesPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushPreferencesView"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    push_test_send_api_push_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushTestResult"];
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */

@@ -13253,6 +13253,176 @@
         }
       }
     },
+    "/api/push/config": {
+      "get": {
+        "summary": "Push Config Get",
+        "description": "Return VAPID availability, public key, user's active devices, and preferences.",
+        "operationId": "push_config_get_api_push_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushConfigResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/push/subscriptions": {
+      "post": {
+        "summary": "Push Subscription Create",
+        "description": "Register or refresh the current user's Web Push subscription for this device.",
+        "operationId": "push_subscription_create_api_push_subscriptions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushSubscriptionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushSubscriptionView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/push/subscriptions/{subscription_id}": {
+      "delete": {
+        "summary": "Push Subscription Delete",
+        "description": "Revoke one Web Push subscription owned by the current user (404 otherwise).",
+        "operationId": "push_subscription_delete_api_push_subscriptions__subscription_id__delete",
+        "parameters": [
+          {
+            "name": "subscription_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Subscription Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/push/preferences": {
+      "patch": {
+        "summary": "Push Preferences Patch",
+        "description": "Update privacy, quiet-hours, or event-category toggles for the current user.",
+        "operationId": "push_preferences_patch_api_push_preferences_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushPreferencesPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPreferencesView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/push/test": {
+      "post": {
+        "summary": "Push Test Send",
+        "description": "Send an immediate test push outside any DB transaction (503 if VAPID is unset).",
+        "operationId": "push_test_send_api_push_test_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushTestResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspace/settings": {
       "get": {
         "summary": "Workspace Settings Get",
@@ -55685,6 +55855,287 @@
         ],
         "title": "PurposeStarts",
         "description": "GET /transactions/{id}/purpose-starts?category= (phase 10 §7.46 (3), D630): the starts\nof the purpose offered to tick for another category than the line's current one (or for a\nline with no row yet), checked as the card's own `suggested_purpose_starts`, and the rule\ncard's refusal for that category (None while a rule is offered)."
+      },
+      "PushCategory": {
+        "type": "string",
+        "enum": [
+          "bank_sync_and_statements",
+          "salary_and_rent",
+          "inbox_items",
+          "invest_budget_ready",
+          "budget_crossed",
+          "goal_plan_moved",
+          "crypto_alerts",
+          "deductible_found",
+          "deadlines",
+          "flat_rate_shortfall",
+          "mortgage_rate_move"
+        ],
+        "title": "PushCategory"
+      },
+      "PushConfigResponse": {
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "title": "Configured"
+          },
+          "vapid_public_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vapid Public Key"
+          },
+          "subscriptions": {
+            "items": {
+              "$ref": "#/components/schemas/PushSubscriptionView"
+            },
+            "type": "array",
+            "title": "Subscriptions"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/PushPreferencesView"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "configured",
+          "preferences"
+        ],
+        "title": "PushConfigResponse",
+        "description": "GET /api/push/config response for Settings › Handy-Push."
+      },
+      "PushPreferencesPatch": {
+        "properties": {
+          "show_amounts": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Amounts"
+          },
+          "quiet_hours_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quiet Hours Enabled"
+          },
+          "quiet_start_hour": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 23.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quiet Start Hour"
+          },
+          "quiet_end_hour": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 23.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quiet End Hour"
+          },
+          "enabled_categories": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "propertyNames": {
+                  "$ref": "#/components/schemas/PushCategory"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled Categories"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PushPreferencesPatch",
+        "description": "Partial update to per-user Web Push preferences."
+      },
+      "PushPreferencesView": {
+        "properties": {
+          "show_amounts": {
+            "type": "boolean",
+            "title": "Show Amounts",
+            "default": false
+          },
+          "quiet_hours_enabled": {
+            "type": "boolean",
+            "title": "Quiet Hours Enabled",
+            "default": true
+          },
+          "quiet_start_hour": {
+            "type": "integer",
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Quiet Start Hour",
+            "default": 22
+          },
+          "quiet_end_hour": {
+            "type": "integer",
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Quiet End Hour",
+            "default": 7
+          },
+          "enabled_categories": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/PushCategory"
+            },
+            "type": "object",
+            "title": "Enabled Categories"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled_categories"
+        ],
+        "title": "PushPreferencesView",
+        "description": "Per-user Web Push privacy, quiet-hours, and category settings."
+      },
+      "PushSubscriptionCreate": {
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Endpoint"
+          },
+          "p256dh": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "P256Dh"
+          },
+          "auth": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Auth"
+          },
+          "device_label": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Device Label",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "endpoint",
+          "p256dh",
+          "auth"
+        ],
+        "title": "PushSubscriptionCreate",
+        "description": "Browser PushSubscription serialized for storage."
+      },
+      "PushSubscriptionView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "device_label": {
+            "type": "string",
+            "title": "Device Label"
+          },
+          "endpoint_host": {
+            "type": "string",
+            "title": "Endpoint Host"
+          },
+          "endpoint_hash": {
+            "type": "string",
+            "title": "Endpoint Hash"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "device_label",
+          "endpoint_host",
+          "endpoint_hash",
+          "created_at"
+        ],
+        "title": "PushSubscriptionView",
+        "description": "Safe view of a push subscription: never exposes p256dh, auth, or the full endpoint."
+      },
+      "PushTestResult": {
+        "properties": {
+          "sent": {
+            "type": "integer",
+            "title": "Sent",
+            "default": 0
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "default": 0
+          },
+          "revoked": {
+            "type": "integer",
+            "title": "Revoked",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PushTestResult",
+        "description": "POST /api/push/test response with delivery counts only."
       },
       "Question": {
         "properties": {

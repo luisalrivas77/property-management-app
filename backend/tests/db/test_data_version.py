@@ -54,6 +54,9 @@ EXCLUDED = {"auth_session", "auth_passkey"}
 EXCLUDED_SINCE = {
     "member_locale": "0058: a member's language, for the warm only; no kept answer reads it",
     "ai_health": "0073: moved by every model call, read by the bar only; no kept answer reads it",
+    "push_subscription": "0086: Web Push device tokens; no kept answer reads it",
+    "push_preference": "0086: Web Push user preferences; no kept answer reads it",
+    "push_delivery": "0086: periodic Web Push delivery queue; no kept answer reads it",
 }
 
 

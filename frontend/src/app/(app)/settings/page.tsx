@@ -16,7 +16,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
-import type { EmergencyFolderSummary, Invite, WorkspaceSettings } from "@/api/schemas";
+import type { EmergencyFolderSummary, Invite, PushConfigResponse, WorkspaceSettings } from "@/api/schemas";
 import { useAuth } from "@/auth/AuthGate";
 import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
 import { ElsterSettingsBody } from "@/components/elsterSettings";
@@ -26,6 +26,7 @@ import { useLoad, type Loaded } from "@/components/useLoad";
 import { useLocale, useT } from "@/i18n";
 import { elsterSettings } from "@/i18n/elster";
 import { emergencyFolder as emergencyMessages } from "@/i18n/emergencyFolder";
+import { pushSettingsMessages } from "@/i18n/pushSettings";
 import { settings as messages } from "@/i18n/settings";
 import { settingsForms } from "@/i18n/settingsForms";
 import { ErrorNotice } from "@/lib/ErrorNotice";
@@ -41,6 +42,7 @@ import { InboxAddress } from "./InboxAddress";
 import { InvitationPanel, MembersPanel } from "./Members";
 import { Panel, StateRow } from "./parts";
 import { PasskeysPanel } from "./Passkeys";
+import { activePushCategoryCount, PushSettings } from "./PushSettings";
 import { ReminderSettings } from "./ReminderSettings";
 
 const loadSettings = () => ok(api.GET("/api/workspace/settings"));
@@ -51,6 +53,7 @@ const loadSecrets = () => ok(api.GET("/api/app-secrets"));
 const loadInbox = () => ok(api.GET("/api/inbound-mail/address"));
 const loadBanks = () => ok(api.GET("/api/bank-connections"));
 const loadEmergencyFolder = () => ok(api.GET("/api/emergency-folder"));
+const loadPushConfig = () => ok(api.GET("/api/push/config"));
 
 type Group =
   | "theme"
@@ -60,6 +63,7 @@ type Group =
   | "invitation"
   | "ai"
   | "reminders"
+  | "push"
   | "inbox"
   | "banks"
   | "secrets"
@@ -73,6 +77,7 @@ const GROUPS: readonly Group[] = [
   "invitation",
   "ai",
   "reminders",
+  "push",
   "inbox",
   "banks",
   "secrets",
@@ -111,6 +116,7 @@ export default function SettingsPage() {
   const forms = useT(settingsForms);
   const e = useT(elsterSettings);
   const ef = useT(emergencyMessages);
+  const ps = useT(pushSettingsMessages);
   const { signOut } = useAuth();
   const theme = useTheme();
   const locale = useLocale();
@@ -135,6 +141,12 @@ export default function SettingsPage() {
     ...emergencyLoad,
     data: savedEmergency ?? emergencyLoad.data,
   };
+  const pushLoad = useLoad(loadPushConfig);
+  const [savedPush, setSavedPush] = useState<PushConfigResponse | null>(null);
+  const pushConfig: Loaded<PushConfigResponse> = {
+    ...pushLoad,
+    data: savedPush ?? pushLoad.data,
+  };
 
   const secretRows = secrets.data?.secrets;
   const selectedKey = detail.id?.startsWith(KEY_PREFIX) ? detail.id.slice(KEY_PREFIX.length) : null;
@@ -158,6 +170,12 @@ export default function SettingsPage() {
     emergencyFolder.data && emergencyAccounts !== null
       ? ef.rowState(emergencyAccounts, emergencyFolder.data.properties_count)
       : undefined;
+  const pushSubs = pushConfig.data?.subscriptions ?? [];
+  const pushState = pushConfig.data
+    ? pushSubs.length > 0
+      ? ps.rowState(pushSubs.length, activePushCategoryCount(pushConfig.data))
+      : ps.rowStateOff
+    : undefined;
 
   const titles: Record<Group, string> = {
     theme: t.appearanceGroup,
@@ -167,6 +185,7 @@ export default function SettingsPage() {
     invitation: forms.invitation,
     ai: t.aiSwitches,
     reminders: t.reminders,
+    push: ps.rowTitle,
     inbox: t.inbox,
     banks: t.banksTitle,
     secrets: t.secretsTitle,
@@ -226,6 +245,10 @@ export default function SettingsPage() {
     case "reminders":
       title = titles.reminders;
       body = <ReminderSettings settings={settings} secretsLink={child("secrets", titles.reminders)} onChanged={setSavedSettings} />;
+      break;
+    case "push":
+      title = titles.push;
+      body = <PushSettings config={pushConfig} onChanged={setSavedPush} />;
       break;
     case "inbox":
       title = titles.inbox;
@@ -330,6 +353,14 @@ export default function SettingsPage() {
                     title={t.reminders}
                     hint={t.remindersHint}
                     state={settings.data ? (settings.data.reminder_emails ? t.stateOn : t.stateOff) : undefined}
+                  />
+                  <StateRow
+                    link={link("push")}
+                    tone="ckl"
+                    letter="B"
+                    title={ps.rowTitle}
+                    hint={ps.rowHint}
+                    state={pushState}
                   />
                   <StateRow
                     link={link("inbox")}

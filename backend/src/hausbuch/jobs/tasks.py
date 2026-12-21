@@ -98,6 +98,12 @@ from .morning import (
 )
 from .notify import NOTIFY_CRON, NOTIFY_LOCK, NOTIFY_TASK, run_send_reminders
 from .payee_names import NAME_DAILY_CRON, NAME_DAILY_TASK, run_names, run_names_daily
+from .push_dispatch import (
+    PUSH_DISPATCH_CRON,
+    PUSH_DISPATCH_LOCK,
+    PUSH_DISPATCH_TASK,
+    run_push_dispatch,
+)
 from .refresh_crypto import REFRESH_CRYPTO_LOCK, REFRESH_CRYPTO_TASK, run_refresh_crypto
 from .scrub import SCRUB_CRON, SCRUB_TASK, run_scrub_proposals
 from .statement_periods import run_fill_statement_periods
@@ -452,6 +458,12 @@ def fetch_mortgage_rates(context: JobContext, *, timestamp: int) -> None:
     run_fetch_mortgage_rates(deps)
 
 
+def push_dispatch(context: JobContext, *, timestamp: int) -> None:
+    """Every 15 min: queue and send due native Web Push notifications (no-op without VAPID)."""
+    deps: JobDeps = context.additional_context[DEPS_KEY]
+    run_push_dispatch(deps)
+
+
 def register_tasks(app: procrastinate.App) -> procrastinate.App:
     """The queued tasks, plus scrub_proposals as a periodic task: the worker's periodic
     deferrer queues it at SCRUB_CRON. Procrastinate skips a schedule missed by more than
@@ -561,6 +573,11 @@ def register_tasks(app: procrastinate.App) -> procrastinate.App:
     app.periodic(cron=FETCH_MORTGAGE_RATES_CRON, periodic_id=FETCH_MORTGAGE_RATES_TASK)(
         mortgage_rates
     )
+    # Native Web Push dispatch every 15 min (no retry: next tick handles retries up to 3 attempts).
+    push_job = app.task(name=PUSH_DISPATCH_TASK, pass_context=True, lock=PUSH_DISPATCH_LOCK)(
+        push_dispatch
+    )
+    app.periodic(cron=PUSH_DISPATCH_CRON, periodic_id=PUSH_DISPATCH_TASK)(push_job)
     # The morning chain (jobs.morning). No retry for either: the clock's fallback runs are the
     # backstop. The retry shares the wallets' lock; the gates run one at a time.
     app.task(name=SYNC_WALLETS_RETRY_TASK, pass_context=True, lock=SYNC_WALLETS_LOCK)(

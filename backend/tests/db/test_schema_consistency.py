@@ -6,6 +6,7 @@ from enum import StrEnum
 import pytest
 from db.db_support import OWNER
 
+from hausbuch.rules.web_push import PushCategory
 from hausbuch.schemas import enums as E
 from hausbuch.schemas.advice import AdviceMode, ExplanationReason, ExplanationStatus
 from hausbuch.schemas.ai import AiJob
@@ -37,6 +38,7 @@ from hausbuch.schemas.household import (
 )
 from hausbuch.schemas.inbound_mail import InboundDecision
 from hausbuch.schemas.property_purchase import MortgageSeriesKey
+from hausbuch.schemas.push import PushDeliveryStatus
 from hausbuch.schemas.recurring import (
     RecurringInterval,
     SpendingJudgementKind,
@@ -148,6 +150,9 @@ COLUMNS: dict[tuple[str, str], type[StrEnum]] = {
     ("payee_name", "source"): NameSource,
     # Build 2 (0085)
     ("mortgage_rate_series", "series_key"): MortgageSeriesKey,
+    # Native Web Push (0086)
+    ("push_delivery", "category"): PushCategory,
+    ("push_delivery", "status"): PushDeliveryStatus,
 }
 
 
