@@ -69,22 +69,25 @@ export function usePdfPasswordPrompt(): {
 } {
   const [pending, setPending] = useState<PendingPrompt | null>(null);
   const pendingRef = useRef<PendingPrompt | null>(null);
+  const mountedRef = useRef(false);
   const nextId = useRef(0);
 
   useEffect(() => {
     pendingRef.current = pending;
   }, [pending]);
 
-  // If the uploader unmounts while waiting for input, resolve with null so no loop hangs.
-  useEffect(
-    () => () => {
+  // Set true on setup for React StrictMode double-mount; on unmount resolve with null so no loop hangs.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       pendingRef.current?.resolve(null);
       pendingRef.current = null;
-    },
-    [],
-  );
+    };
+  }, []);
 
   const prompt = useCallback<PdfPasswordPrompter>((request) => {
+    if (!mountedRef.current) return Promise.resolve(null);
     // Supersede any stale prompt cleanly before opening the next one.
     pendingRef.current?.resolve(null);
     return new Promise<PdfPasswordAnswer | null>((resolve) => {
@@ -163,6 +166,7 @@ function PasswordDialog({
         event.stopPropagation();
         onCancel();
       }}
+      onClose={onCancel}
       onClick={(event) => {
         // React events bubble through portals: never let clicks hit an enclosing form/sheet.
         event.stopPropagation();
@@ -200,6 +204,7 @@ function PasswordDialog({
               id={inputId}
               type={visible ? "text" : "password"}
               value={password}
+              maxLength={256}
               autoComplete="off"
               aria-invalid={wrong ? true : undefined}
               aria-describedby={wrong ? `${errorId} ${reassuranceId}` : reassuranceId}

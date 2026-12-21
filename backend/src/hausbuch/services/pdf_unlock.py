@@ -22,13 +22,16 @@ class PdfTooLargeError(Exception):
     """The unlocked PDF exceeds the configured upload size ceiling."""
 
 
-def _write_unlocked(reader: PdfReader, *, use_append: bool) -> bytes:
-    writer = PdfWriter()
-    if use_append:
-        writer.append(reader)
+def _write_unlocked(reader: PdfReader, mode: str) -> bytes:
+    if mode == "clone":
+        writer = PdfWriter(clone_from=reader)
     else:
-        for page in reader.pages:
-            writer.add_page(page)
+        writer = PdfWriter()
+        if mode == "append":
+            writer.append(reader)
+        else:
+            for page in reader.pages:
+                writer.add_page(page)
     out = io.BytesIO()
     writer.write(out)
     return out.getvalue()
@@ -87,25 +90,29 @@ def unlock_pdf_if_needed(
     if count > MAX_TOTAL_PAGES:
         raise RuleError(AI_TOO_MANY_PAGES, "the PDF has too many pages")
 
-    try:
-        unlocked = _write_unlocked(reader, use_append=True)
-    except Exception:
+    unlocked: bytes | None = None
+    for mode in ("clone", "append", "add_page"):
         try:
-            fresh = PdfReader(io.BytesIO(data))
-            if not fresh.decrypt(password):
-                raise RuleError(AI_UNREADABLE, "the encrypted PDF could not be rewritten")
-            unlocked = _write_unlocked(fresh, use_append=False)
+            current = reader
+            if mode != "clone":
+                current = PdfReader(io.BytesIO(data))
+                if not current.decrypt(password):
+                    raise RuleError(AI_UNREADABLE, "the encrypted PDF could not be rewritten")
+            unlocked = _write_unlocked(current, mode)
+            break
         except RuleError:
             raise
         except Exception:
-            raise RuleError(AI_UNREADABLE, "the encrypted PDF could not be rewritten") from None
+            continue
+    if unlocked is None:
+        raise RuleError(AI_UNREADABLE, "the encrypted PDF could not be rewritten")
 
     if len(unlocked) > max_bytes:
         raise PdfTooLargeError()
 
     try:
         check = PdfReader(io.BytesIO(unlocked))
-        if check.is_encrypted or len(check.pages) < 1:
+        if check.is_encrypted or "/Encrypt" in check.trailer or len(check.pages) < 1:
             raise RuleError(AI_UNREADABLE, "the unlocked PDF could not be verified")
     except RuleError:
         raise

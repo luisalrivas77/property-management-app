@@ -5,7 +5,7 @@
 // and the "linked documents" panel of an entity page (on a property or unit page it also lists
 // the documents of its units, tenancies and loans).
 import Link from "next/link";
-import { useCallback, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { api, ok } from "@/api/client";
 import { ApiError, ruleCodeText } from "@/api/errors";
@@ -293,6 +293,14 @@ export function UploadControl({
   const [autoRead, setAutoRead] = useState(true);
   const [containsTenantData, setContainsTenantData] = useState(false);
   const pdfPassword = usePdfPasswordPrompt();
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   async function upload(files: FileList | null) {
     if (!files || files.length === 0) return;
@@ -309,20 +317,24 @@ export function UploadControl({
     const batch = pdfPassword.createBatch();
     try {
       for (const [index, file] of list.entries()) {
+        if (!mountedRef.current) break;
         const outcome = await batch.upload({
           fileName: file.name,
           remainingCount: list.length - index - 1,
           isPdf: isPdfFile(file),
           run: (password) => uploadDocument(file, password ? { ...options, pdfPassword: password } : options),
         });
+        if (!mountedRef.current) break;
         if (!outcome.skipped) onUploaded(outcome.value);
       }
     } catch (caught) {
-      setError(caught);
+      if (mountedRef.current) setError(caught);
     } finally {
       batch.clear();
-      setBusy(false);
-      if (input.current) input.current.value = "";
+      if (mountedRef.current) {
+        setBusy(false);
+        if (input.current) input.current.value = "";
+      }
     }
   }
 

@@ -273,6 +273,9 @@ async def account_import(
     data = await file.read(settings.max_upload_bytes + 1)
     if len(data) > settings.max_upload_bytes:
         raise too_large()
+    # Check workspace account existence (404) before spending work unlocking a PDF;
+    # _import still re-reads the account with for_update=True inside cmd.run.
+    await run_in_threadpool(cmd.read, require, get_account, EntityType.ACCOUNT, account_id)
     password = pdf_password.get_secret_value() if pdf_password is not None else None
     try:
         data = await run_in_threadpool(

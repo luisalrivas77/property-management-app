@@ -2,6 +2,7 @@
 
 import io
 import logging
+from uuid import uuid4
 
 import pytest
 from api_support import create, ok
@@ -153,3 +154,40 @@ def test_account_import_checks_pdf_password_before_parsing(client_a, caplog):
     assert res_unlocked.status_code == 422
     assert res_unlocked.json()["code"] == "statement.unknown_format"
     assert secret not in res_unlocked.text
+
+
+def test_account_import_returns_404_before_pdf_unlock(client_a):
+    encrypted = _encrypted_pdf("Encrypted", "secret-pw")
+    res = _post_import(client_a, str(uuid4()), encrypted)
+    assert res.status_code == 404
+
+
+def test_pdf_password_validation_and_empty_string(client_a):
+    encrypted = _encrypted_pdf("Encrypted", "secret-pw")
+    too_long = "x" * 257
+
+    res_doc_long = _post_document(client_a, encrypted, password=too_long)
+    assert res_doc_long.status_code == 422
+    assert res_doc_long.json()["error"] == "validation"
+    assert too_long not in res_doc_long.text
+
+    res_doc_empty = _post_document(client_a, encrypted, password="")
+    assert res_doc_empty.status_code == 422
+    assert res_doc_empty.json()["error"] == "rule_violation"
+    assert res_doc_empty.json()["code"] == "document.password_required"
+
+    account = create(
+        client_a,
+        "/api/accounts",
+        {
+            "label": "Kreditkarte",
+            "bank": "DKB",
+            "iban": "DE50100000000000000001",
+            "opening_balance": "0.00",
+            "opening_balance_on": "2026-03-31",
+        },
+    )
+    res_imp_long = _post_import(client_a, account["id"], encrypted, password=too_long)
+    assert res_imp_long.status_code == 422
+    assert res_imp_long.json()["error"] == "validation"
+    assert too_long not in res_imp_long.text

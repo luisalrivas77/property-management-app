@@ -6,7 +6,7 @@
 // nothing is summed, subtracted or carried forward here, so there is no running balance and
 // an unreconciled import shows the bank's and the computed balance side by side.
 import Link from "next/link";
-import { useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import { ApiError, ruleCodes, ruleCodeText } from "@/api/errors";
@@ -110,6 +110,14 @@ export function StatementUpload({
   const [results, setResults] = useState<Imported[]>([]);
   const [stored, setStored] = useState<Uploaded[]>([]);
   const pdfPassword = usePdfPasswordPrompt();
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   async function upload(files: FileList | null) {
     if (!files || files.length === 0) return;
@@ -121,6 +129,7 @@ export function StatementUpload({
     const batch = pdfPassword.createBatch();
     try {
       for (const [index, file] of list.entries()) {
+        if (!mountedRef.current) break;
         const outcome = await batch.upload<{ kind: "import"; value: Imported } | { kind: "document"; value: Uploaded }>({
           fileName: file.name,
           remainingCount: list.length - index - 1,
@@ -135,6 +144,7 @@ export function StatementUpload({
             }
           },
         });
+        if (!mountedRef.current) break;
         if (outcome.skipped) continue;
         const result = outcome.value;
         if (result.kind === "import") {
@@ -144,12 +154,14 @@ export function StatementUpload({
         }
       }
     } catch (caught) {
-      setError(caught);
+      if (mountedRef.current) setError(caught);
     } finally {
       batch.clear();
-      setBusy(false);
-      if (input.current) input.current.value = "";
-      onImported();
+      if (mountedRef.current) {
+        setBusy(false);
+        if (input.current) input.current.value = "";
+        onImported();
+      }
     }
   }
 
