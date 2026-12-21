@@ -23,6 +23,7 @@ export function PushNavigationBridge() {
 
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    const sw = navigator.serviceWorker;
 
     function onMessage(event: MessageEvent) {
       const data = event.data as { type?: unknown; url?: unknown } | null;
@@ -33,14 +34,20 @@ export function PushNavigationBridge() {
       }
     }
 
-    navigator.serviceWorker.addEventListener("message", onMessage);
-    void navigator.serviceWorker
-      .getRegistration("/")
-      .then((reg) => reg?.update())
-      .catch(() => {});
+    if (typeof sw.addEventListener === "function") {
+      sw.addEventListener("message", onMessage);
+    }
+    if (typeof sw.getRegistration === "function") {
+      void sw
+        .getRegistration("/")
+        .then((reg) => (typeof reg?.update === "function" ? reg.update() : undefined))
+        .catch(() => {});
+    }
 
     return () => {
-      navigator.serviceWorker.removeEventListener("message", onMessage);
+      if (typeof sw.removeEventListener === "function") {
+        sw.removeEventListener("message", onMessage);
+      }
     };
   }, [router]);
 
