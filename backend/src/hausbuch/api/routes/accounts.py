@@ -12,7 +12,8 @@ from datetime import date, datetime
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import File, Query, Response, UploadFile
+from fastapi import File, Form, Query, Response, UploadFile
+from pydantic import SecretStr
 from sqlalchemy import Connection
 from starlette.concurrency import run_in_threadpool
 
@@ -55,6 +56,7 @@ from hausbuch.services.accounts import (
 )
 from hausbuch.services.context import CommandContext
 from hausbuch.services.documents import LOCAL_TIME_ZONE
+from hausbuch.services.pdf_unlock import PdfTooLargeError, unlock_pdf_if_needed
 from hausbuch.services.prices.overview import etf_today
 from hausbuch.services.statements import import_statement, list_imports, list_transactions
 from hausbuch.storage import BlobStore
@@ -257,16 +259,31 @@ async def account_import(
     store: StoreDep,
     settings: SettingsDep,
     response: Response,
+    pdf_password: Annotated[SecretStr | None, Form(max_length=256)] = None,
 ) -> StatementImport:
     """Import a camt.052/053 file, a ZIP of camt reports, a Sparkasse CSV-CAMT export, DKB's
     CSV export or, onto a credit card account, the card's PDF statement (phase 6 D176). The
     format is sniffed from the bytes. 201 with a new import, 200 with the existing one for
     the same bytes; 422 rule_violation with a statement.* code when the file cannot be
-    imported (nothing is stored then); 413 / 415 as for POST /documents."""
+    imported (nothing is stored then); 413 / 415 as for POST /documents.
+
+    `pdf_password`: optional one-time password to unlock a user-password-protected PDF in
+    memory before storing or parsing it; never stored, logged, or echoed."""
     media_type = upload_media_type(file.content_type, settings.upload_media_types)
     data = await file.read(settings.max_upload_bytes + 1)
     if len(data) > settings.max_upload_bytes:
         raise too_large()
+    password = pdf_password.get_secret_value() if pdf_password is not None else None
+    try:
+        data = await run_in_threadpool(
+            unlock_pdf_if_needed,
+            data,
+            media_type=media_type,
+            password=password,
+            max_bytes=settings.max_upload_bytes,
+        )
+    except PdfTooLargeError:
+        raise too_large() from None
     imported, created = await run_in_threadpool(
         cmd.run,
         _import,

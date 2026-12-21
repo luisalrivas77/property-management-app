@@ -1444,6 +1444,9 @@ export interface paths {
          *     linked to the bill and its property in the same transaction, and its reading skips the
          *     classifier. 404 for an unknown bill, 422 when the file is the bill itself or is stored
          *     as another kind of document.
+         *
+         *     `pdf_password`: optional one-time password to unlock a user-password-protected PDF in
+         *     memory before storing it; never stored, logged, or echoed.
          */
         post: operations["document_upload_api_documents_post"];
         delete?: never;
@@ -2249,6 +2252,9 @@ export interface paths {
          *     format is sniffed from the bytes. 201 with a new import, 200 with the existing one for
          *     the same bytes; 422 rule_violation with a statement.* code when the file cannot be
          *     imported (nothing is stored then); 413 / 415 as for POST /documents.
+         *
+         *     `pdf_password`: optional one-time password to unlock a user-password-protected PDF in
+         *     memory before storing or parsing it; never stored, logged, or echoed.
          */
         post: operations["account_import_api_accounts__account_id__imports_post"];
         delete?: never;
@@ -7938,6 +7944,8 @@ export interface components {
         Body_account_import_api_accounts__account_id__imports_post: {
             /** File */
             file: string;
+            /** Pdf Password */
+            pdf_password?: string | null;
         };
         /** Body_document_upload_api_documents_post */
         Body_document_upload_api_documents_post: {
@@ -7954,6 +7962,8 @@ export interface components {
             contains_tenant_data: boolean;
             /** Proof For */
             proof_for?: string | null;
+            /** Pdf Password */
+            pdf_password?: string | null;
         };
         /** Body_elster_certificate_put_api_elster_certificate_put */
         Body_elster_certificate_put_api_elster_certificate_put: {

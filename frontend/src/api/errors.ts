@@ -90,6 +90,8 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
     "Das ist ein Export einer Börse (BISON, Binance oder Kraken). Hausbuch liest ihn selbst, ohne KI, auf das Konto der Börse ein: mit „Auf Konto importieren“ auf der Seite dieses Dokuments oder unter Zu prüfen, direkt aus der gespeicherten Datei, ohne sie noch einmal hochzuladen. Gibt es das Konto noch nicht, legt „Konto anlegen und einlesen“ es an.",
   "document.extraction_stale": "Das Dokument wurde inzwischen neu ausgelesen. Bitte die Seite neu laden und die Felder prüfen.",
   "document.extraction_kind_mismatch": "Für diese Dokumentart gibt es eines der Felder von Hand nicht; es kann nicht gespeichert werden.",
+  "document.password_required": "Dieses PDF ist mit einem Passwort geschützt. Bitte das Passwort eingeben.",
+  "document.password_wrong": "Das Passwort hat nicht gestimmt. Bitte erneut versuchen.",
   // bank statements (phase-2.md §12 and the step 3 additions, rules/statements.py)
   "statement.unreconciled": "Der berechnete Endsaldo stimmt nicht mit dem Saldo der Bank überein.",
   "statement.opening_mismatch": "Der Anfangssaldo der Datei stimmt nicht mit dem berechneten Kontostand überein.",

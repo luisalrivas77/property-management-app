@@ -55,6 +55,10 @@ AI_ERROR_CODES = frozenset(
     }
 )
 
+# Upload-time PDF unlocking (no DB migration; password is never stored or logged).
+DOCUMENT_PASSWORD_REQUIRED = "document.password_required"
+DOCUMENT_PASSWORD_WRONG = "document.password_wrong"
+
 
 # --- Phase 3 codes (docs/phases/phase-3.md §10, §13) -----------------------------------
 
