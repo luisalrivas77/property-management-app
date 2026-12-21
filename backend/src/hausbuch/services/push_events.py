@@ -576,6 +576,18 @@ class _QueuedDelivery:
     subscriptions: list[tuple[UUID, str, str, str]]
 
 
+def _coalesced_body(category: str, count: int) -> str:
+    if category == PushCategory.DEDUCTIBLE_FOUND.value:
+        return f"{count} neue Steuer-Hinweise gefunden."
+    if category == PushCategory.CRYPTO_ALERTS.value:
+        return f"{count} Krypto-Hinweise warten in Anlagen › Krypto."
+    if category == PushCategory.BANK_SYNC_AND_STATEMENTS.value:
+        return f"{count} Konten oder Auszüge erfordern Aufmerksamkeit."
+    if category == PushCategory.SALARY_AND_RENT.value:
+        return f"{count} neue Gehalts- oder Miet-Ereignisse."
+    return f"{count} neue Hinweise warten in Hausbuch."
+
+
 def deliver_due_pushes(
     engine: Engine,
     settings: Settings,
@@ -672,19 +684,28 @@ def deliver_due_pushes(
             )
         result.skipped += 1
 
-    # Perform all HTTPS Web Push requests outside any database transaction.
+    # Coalesce multiple due rows of the same (workspace, user, category) into one push so a
+    # burst (e.g. multiple new deductible items or dipping coins) triggers a single notification
+    # while still marking every individual dedup row sent.
+    batches: dict[tuple[UUID, UUID, str], list[_QueuedDelivery]] = {}
     for item in queued:
+        batches.setdefault((item.workspace_id, item.user_id, item.category), []).append(item)
+
+    # Perform all HTTPS Web Push requests outside any database transaction.
+    for group in batches.values():
+        lead = group[0]
+        body = lead.body if len(group) == 1 else _coalesced_body(lead.category, len(group))
         payload = {
-            "title": item.title,
-            "body": item.body,
-            "url": item.url,
-            "tag": f"hausbuch-{item.category}",
+            "title": lead.title,
+            "body": body,
+            "url": lead.url,
+            "tag": f"hausbuch-{lead.category}",
         }
         any_sent = False
         last_error: str | None = None
         succeeded_sub_ids: list[UUID] = []
         revoked_sub_ids: list[UUID] = []
-        for sub_id, endpoint, p256dh, auth in item.subscriptions:
+        for sub_id, endpoint, p256dh, auth in lead.subscriptions:
             ok, _status, error = send_web_push(
                 endpoint, p256dh, auth, payload, settings, fetch=fetch
             )
@@ -697,8 +718,7 @@ def deliver_due_pushes(
             else:
                 last_error = error
 
-        next_attempts = item.attempts + 1
-        with workspace_transaction(engine, item.workspace_id) as conn:
+        with workspace_transaction(engine, lead.workspace_id) as conn:
             if succeeded_sub_ids:
                 conn.execute(
                     update(subscription_table)
@@ -711,37 +731,39 @@ def deliver_due_pushes(
                     .where(subscription_table.c.id.in_(revoked_sub_ids))
                     .values(revoked_at=ts)
                 )
-            if any_sent:
-                conn.execute(
-                    update(delivery_table)
-                    .where(delivery_table.c.id == item.delivery_id)
-                    .values(
-                        status=PushDeliveryStatus.SENT.value,
-                        attempts=next_attempts,
-                        last_error=None,
-                        sent_at=ts,
+            for item in group:
+                next_attempts = item.attempts + 1
+                if any_sent:
+                    conn.execute(
+                        update(delivery_table)
+                        .where(delivery_table.c.id == item.delivery_id)
+                        .values(
+                            status=PushDeliveryStatus.SENT.value,
+                            attempts=next_attempts,
+                            last_error=None,
+                            sent_at=ts,
+                        )
                     )
-                )
-            else:
-                final_status = (
-                    PushDeliveryStatus.FAILED.value
-                    if next_attempts >= MAX_DELIVERY_ATTEMPTS
-                    else PushDeliveryStatus.PENDING.value
-                )
-                conn.execute(
-                    update(delivery_table)
-                    .where(delivery_table.c.id == item.delivery_id)
-                    .values(
-                        status=final_status,
-                        attempts=next_attempts,
-                        last_error=last_error,
+                else:
+                    final_status = (
+                        PushDeliveryStatus.FAILED.value
+                        if next_attempts >= MAX_DELIVERY_ATTEMPTS
+                        else PushDeliveryStatus.PENDING.value
                     )
-                )
+                    conn.execute(
+                        update(delivery_table)
+                        .where(delivery_table.c.id == item.delivery_id)
+                        .values(
+                            status=final_status,
+                            attempts=next_attempts,
+                            last_error=last_error,
+                        )
+                    )
 
         if any_sent:
-            result.sent += 1
+            result.sent += len(group)
         else:
-            result.failed += 1
+            result.failed += len(group)
         result.revoked += len(revoked_sub_ids)
 
     return result
