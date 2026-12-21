@@ -152,7 +152,10 @@ export function PushSettings({
         setPermissionOverride(perm);
         if (perm !== "granted") return;
 
-        const registration = await navigator.serviceWorker.register("/sw.js");
+        const registration = await navigator.serviceWorker.register("/sw.js", {
+          scope: "/",
+          updateViaCache: "none",
+        });
         const existing = await registration.pushManager.getSubscription();
         const subscription =
           existing ??
