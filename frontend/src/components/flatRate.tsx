@@ -9,7 +9,7 @@
 // The letter is rendered by the backend and downloaded, never stored; the sender's address is
 // typed here and remembered only in this browser if the user wants (never in the database).
 import Link from "next/link";
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { api, ok } from "@/api/client";
 import type { FlatRateCheck, FlatRateLetterFigures, FlatRatePlan, RentChangeReason, TenancyFlatRate } from "@/api/schemas";
@@ -19,7 +19,8 @@ import { flatRateText } from "@/i18n/flatRate";
 import { formatter } from "@/i18n/format";
 
 import { collector, Field, FormBanner, Submit, useFormErrors } from "./form";
-import { Buttons, Card } from "./kit";
+import { buildFlatRateEmailDraft } from "./flatRateEmail";
+import { Button, Buttons, Card } from "./kit";
 import { todayIso } from "./format";
 import { decimalInput, toMoneyString } from "./input";
 import { ALLOCATION_CATEGORY } from "./labels";
@@ -368,6 +369,18 @@ const LETTER_KEYS = ["sent_on", "sender_name", "sender_address"] as const;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const loadOwners = () => ok(api.GET("/api/owners"));
 
+function canSharePdfFile(pdf: { blob: Blob; filename: string }): boolean {
+  if (typeof navigator === "undefined" || typeof navigator.share !== "function" || typeof navigator.canShare !== "function") {
+    return false;
+  }
+  try {
+    const file = new File([pdf.blob], pdf.filename, { type: "application/pdf" });
+    return navigator.canShare({ files: [file] });
+  } catch {
+    return false;
+  }
+}
+
 export function LetterForm({ tenancyId }: { tenancyId: string }) {
   const t = useT(flatRateText);
   const [sentOn, setSentOn] = useState(todayIso());
@@ -376,7 +389,16 @@ export function LetterForm({ tenancyId }: { tenancyId: string }) {
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const [createdPdf, setCreatedPdf] = useState<{ blob: Blob; filename: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
   const form = useFormErrors(LETTER_KEYS);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const owners = useLoad(loadOwners);
   const ownerNames = (owners.data ?? []).map((owner) => owner.full_name).join(" und ");
@@ -394,6 +416,55 @@ export function LetterForm({ tenancyId }: { tenancyId: string }) {
     [tenancyId, sentOn],
   );
   const figures = useLoad(loadFigures);
+  const letterFigures = figures.data;
+  const emailDraft =
+    letterFigures && (letterFigures.kind === "raise" || letterFigures.kind === "lower")
+      ? buildFlatRateEmailDraft({
+          kind: letterFigures.kind,
+          unitLabel: letterFigures.unit_label,
+          pauschale: letterFigures.pauschale,
+          newPauschale: letterFigures.new_pauschale,
+          newTotal: letterFigures.new_total,
+          startsOn: letterFigures.starts_on,
+          tenantNames: letterFigures.tenant_names ?? [],
+          tenantEmails: letterFigures.tenant_emails ?? [],
+          senderName: name,
+        })
+      : null;
+
+  async function shareCreatedPdf(): Promise<void> {
+    if (!createdPdf) return;
+    try {
+      const pdfFile = new File([createdPdf.blob], createdPdf.filename, { type: "application/pdf" });
+      await navigator.share({
+        files: [pdfFile],
+        title: emailDraft?.subject,
+        text: emailDraft?.body,
+      });
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+    }
+  }
+
+  async function copyRecipients(): Promise<void> {
+    if (!emailDraft || emailDraft.recipients.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(emailDraft.recipients.join(", "));
+      setCopied(true);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 2000);
+    } catch {
+      // Clipboard unavailable or denied: nothing breaks.
+    }
+  }
+
+  const canShare = createdPdf !== null && canSharePdfFile(createdPdf);
+  const canCopy = Boolean(
+    emailDraft && emailDraft.recipients.length > 0 && typeof navigator !== "undefined" && navigator.clipboard?.writeText,
+  );
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -410,6 +481,7 @@ export function LetterForm({ tenancyId }: { tenancyId: string }) {
     if (Object.keys(values.messages).length > 0) return form.invalid(values.messages);
     setBusy(true);
     setDone(null);
+    setCreatedPdf(null);
     form.clear();
     try {
       const { data, response } = await api.POST("/api/tenancies/{tenancy_id}/flat-rate-letter", {
@@ -419,7 +491,9 @@ export function LetterForm({ tenancyId }: { tenancyId: string }) {
       });
       rememberAddress(remember ? lines.join("\n") : null);
       const file = fileName(response.headers.get("Content-Disposition"));
-      download(data as Blob, file);
+      const blob = data as Blob;
+      download(blob, file);
+      setCreatedPdf({ blob, filename: file });
       setDone(file);
     } catch (error) {
       form.fail(error);
@@ -438,7 +512,16 @@ export function LetterForm({ tenancyId }: { tenancyId: string }) {
           description={t.sentOnDescription}
           errors={form.of("sent_on")}
         >
-          <input type="date" value={sentOn} onChange={(e) => setSentOn(e.target.value)} required />
+          <input
+            type="date"
+            value={sentOn}
+            onChange={(e) => {
+              setSentOn(e.target.value);
+              setCreatedPdf(null);
+              setDone(null);
+            }}
+            required
+          />
         </Field>
         <Field
           id="flat-rate-letter-name"
@@ -465,8 +548,28 @@ export function LetterForm({ tenancyId }: { tenancyId: string }) {
         <Submit busy={busy} busyLabel={t.creating}>
           {t.createPdf}
         </Submit>
+        {emailDraft ? (
+          <a href={emailDraft.mailtoHref} className="k-btn k-sec">
+            {t.openEmailDraft}
+          </a>
+        ) : null}
+        {canShare ? (
+          <Button secondary type="button" onClick={() => void shareCreatedPdf()}>
+            {t.sharePdf}
+          </Button>
+        ) : null}
+        {canCopy ? (
+          <Button secondary type="button" onClick={() => void copyRecipients()}>
+            {copied ? t.copiedEmail : t.copyEmail}
+          </Button>
+        ) : null}
       </Buttons>
       {done ? <p className="muted">{t.downloaded(done)}</p> : null}
+      {emailDraft ? (
+        <p className="muted">
+          {emailDraft.recipients.length > 0 ? t.emailHintWithRecipients(emailDraft.recipients.join(", ")) : t.emailHintNoRecipients}
+        </p>
+      ) : null}
       <FormBanner errors={form.errors} />
     </form>
   );

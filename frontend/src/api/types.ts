@@ -13591,6 +13591,10 @@ export interface components {
             cold_rent: string;
             /** New Total */
             new_total: string;
+            /** Tenant Names */
+            tenant_names?: string[];
+            /** Tenant Emails */
+            tenant_emails?: string[];
         };
         /**
          * FlatRateLetterRequest

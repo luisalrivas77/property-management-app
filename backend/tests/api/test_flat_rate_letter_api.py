@@ -70,6 +70,8 @@ def test_the_figures_and_the_pdf(client_a):
     )
     assert (got["sent_on"], got["starts_on"]) == ("2030-01-15", "2030-03-01")
     assert [r["category"] for r in got["reasons"]] == ["grundsteuer"]
+    assert got["tenant_names"] == ["Anna Beispiel"]
+    assert got["tenant_emails"] == []
 
     response = client_a.post(
         path,
@@ -166,3 +168,55 @@ def test_a_rise_from_a_decided_plan_names_the_plan_and_starts_with_it(
     assert "Wirtschaftsplan 2024 vom 10.11.2029" in text
     assert "ab dem 01.01.2030, dem Beginn des Wirtschaftsplans" in text
     assert "130,00 €" in text
+
+
+def test_tenant_names_and_emails_primary_first_and_deduped(client_a):
+    pid = new_property(client_a)["id"]
+    unit = new_unit(client_a, pid, label="Zimmer 2")
+    co1 = new_tenant(client_a, full_name="Erika Beispiel", email="max@example.com")
+    co2 = new_tenant(client_a, full_name="Carla Co", email="   ")
+    co3 = new_tenant(client_a, full_name="David Dritte", email="david@example.com")
+    primary = new_tenant(client_a, full_name="  Max Muster  ", email=" Max@Example.com ")
+    tenancy = create(
+        client_a,
+        "/api/tenancies",
+        {
+            "unit_id": unit["id"],
+            "parties": [
+                {"tenant_id": co1["id"], "role": "co_tenant"},
+                {"tenant_id": co2["id"], "role": "co_tenant"},
+                {"tenant_id": primary["id"], "role": "primary"},
+                {"tenant_id": co3["id"], "role": "co_tenant"},
+            ],
+            "start_date": "2024-07-01",
+            "rent_model": "fixed",
+            "operating_costs_terms": "flat_rate",
+        },
+    )
+    create(
+        client_a,
+        "/api/rent-schedule",
+        {
+            "tenancy_id": tenancy["id"],
+            "effective_from": "2024-07-01",
+            "cold_rent": "400.00",
+            "operating_costs_prepayment": "100.00",
+            "reason": "initial",
+        },
+    )
+    doc = ok(upload(client_a, b"%PDF-1.7 Grundsteuerbescheid", filename="gst.pdf"), 201)["id"]
+    path = f"/api/properties/{pid}/tax-inputs"
+    create(client_a, path, _schedule(pid, doc, 2024, "120"))
+    create(client_a, path, _schedule(pid, doc, 2025, "186"))
+
+    got = ok(
+        client_a.get(
+            f"/api/tenancies/{tenancy['id']}/flat-rate-letter",
+            params={"sent_on": "2030-01-15"},
+        )
+    )
+    expected_co_names = [
+        t["full_name"] for t in sorted([co1, co2, co3], key=lambda item: item["id"])
+    ]
+    assert got["tenant_names"] == ["Max Muster", *expected_co_names]
+    assert got["tenant_emails"] == ["Max@Example.com", "david@example.com"]
