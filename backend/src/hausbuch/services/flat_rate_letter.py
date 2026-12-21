@@ -154,10 +154,10 @@ class LetterContent:
 
 def _resolve(
     conn: Connection, tenancy_id: UUID, today: date, sent_on: date
-) -> tuple[FlatRateLetterFigures, DraftFacts, list[str]]:
-    """The figures, the property's facts and the tenants' names. NotFoundError for an unknown
-    tenancy (or one of another workspace); RuleError flat_rate.no_letter when there is no rise
-    above 10 € or fall to tell."""
+) -> tuple[FlatRateLetterFigures, DraftFacts, list[str], list[str]]:
+    """The figures, the property's facts, and the tenants' names and emails. NotFoundError for an
+    unknown tenancy (or one of another workspace); RuleError flat_rate.no_letter when there is no
+    rise above 10 € or fall to tell."""
     tenancy = get_tenancy(conn, tenancy_id)
     unit = None if tenancy is None else get_unit(conn, tenancy.unit_id)
     if tenancy is None or unit is None:
@@ -170,19 +170,29 @@ def _resolve(
             FLAT_RATE_NO_LETTER,
             "no rise above 10 € a month or fall of the Nebenkostenpauschale to tell",
         )
-    names = []
+    names: list[str] = []
+    emails: list[str] = []
+    seen_emails: set[str] = set()
     for party in sorted(tenancy.parties, key=lambda p: p.role != "primary"):
         tenant = get_tenant(conn, party.tenant_id)
-        if tenant is not None and tenant.full_name:
-            names.append(tenant.full_name)
-    return figures, facts, names
+        if tenant is None:
+            continue
+        if tenant.full_name and tenant.full_name.strip():
+            names.append(tenant.full_name.strip())
+        if tenant.email:
+            cleaned = tenant.email.strip()
+            if cleaned and cleaned.lower() not in seen_emails:
+                seen_emails.add(cleaned.lower())
+                emails.append(cleaned)
+    return figures, facts, names, emails
 
 
 def flat_rate_letter_figures(
     conn: Connection, tenancy_id: UUID, *, today: date, sent_on: date
 ) -> FlatRateLetterFigures:
     """GET /tenancies/{id}/flat-rate-letter: the figures the dialog shows before the PDF."""
-    return _resolve(conn, tenancy_id, today, sent_on)[0]
+    figures, _facts, names, emails = _resolve(conn, tenancy_id, today, sent_on)
+    return figures.model_copy(update={"tenant_names": names, "tenant_emails": emails})
 
 
 def _source_labels(
@@ -233,7 +243,7 @@ def flat_rate_letter_pdf(
     today: date,
 ) -> tuple[bytes, str]:
     """POST /tenancies/{id}/flat-rate-letter: the letter as PDF bytes and a file name."""
-    figures, facts, names = _resolve(conn, tenancy_id, today, request.sent_on)
+    figures, facts, names, _emails = _resolve(conn, tenancy_id, today, request.sent_on)
     refs = [s for r in figures.reasons for s in (*r.then_sources, *r.now_sources)]
     labels, enclosed = _source_labels(conn, facts, refs)
     content = LetterContent(

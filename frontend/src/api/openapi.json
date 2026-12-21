@@ -34725,6 +34725,20 @@
             "type": "string",
             "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
             "title": "New Total"
+          },
+          "tenant_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tenant Names"
+          },
+          "tenant_emails": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tenant Emails"
           }
         },
         "additionalProperties": false,

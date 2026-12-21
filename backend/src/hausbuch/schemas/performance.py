@@ -1173,6 +1173,8 @@ class FlatRateLetterFigures(Schema):
     new_pauschale: NonNegativeMoney
     cold_rent: NonNegativeMoney
     new_total: NonNegativeMoney
+    tenant_names: list[str] = Field(default_factory=list)
+    tenant_emails: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _figures(self) -> Self:

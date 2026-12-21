@@ -77,6 +77,14 @@ export const flatRateText = defineMessages({
     rememberAddress: "Anschrift in diesem Browser merken",
     creating: "Erstellt …",
     createPdf: "PDF erstellen",
+    openEmailDraft: "E-Mail-Entwurf öffnen",
+    sharePdf: "PDF teilen",
+    copyEmail: "E-Mail kopieren",
+    copiedEmail: "Kopiert",
+    emailHintWithRecipients: (emails: string) =>
+      `Empfänger: ${emails}. Der Browser kann das PDF nicht automatisch anhängen – bitte die heruntergeladene Datei in der E-Mail anhängen.`,
+    emailHintNoRecipients:
+      "Für diesen Mieter ist noch keine E-Mail-Adresse hinterlegt – der Entwurf öffnet sich ohne Empfänger.",
     downloaded: (file: string) => `„${file}“ heruntergeladen; Hausbuch speichert das Schreiben nicht.`,
     previewHeading: (raise: boolean, unit: string, from: string, to: string, start: string) =>
       `${raise ? "Erhöhung" : "Herabsetzung"} der Nebenkostenpauschale ${unit}: ${from} → ${to} pro Monat, ab dem ${start}.`,
@@ -160,6 +168,14 @@ export const flatRateText = defineMessages({
     rememberAddress: "Remember the address in this browser",
     creating: "Creating …",
     createPdf: "Create PDF",
+    openEmailDraft: "Open email draft",
+    sharePdf: "Share PDF",
+    copyEmail: "Copy email",
+    copiedEmail: "Copied",
+    emailHintWithRecipients: (emails: string) =>
+      `Recipients: ${emails}. Browsers cannot attach files automatically — please attach the downloaded PDF in your email app.`,
+    emailHintNoRecipients:
+      "No email address is stored for this tenant yet — the draft opens with an empty recipient field.",
     downloaded: (file: string) => `“${file}” downloaded; Hausbuch does not store the letter.`,
     previewHeading: (raise: boolean, unit: string, from: string, to: string, start: string) =>
       `${raise ? "Increase" : "Reduction"} of the Nebenkostenpauschale (flat-rate service charge) for ${unit}: ${from} → ${to} per month, from ${start}.`,
