@@ -14,6 +14,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import File, Form, Query, Response, UploadFile
+from pydantic import SecretStr
 from sqlalchemy import Connection
 from starlette.concurrency import run_in_threadpool
 
@@ -68,6 +69,7 @@ from hausbuch.services.exchange.stored import (
     exchange_offer,
     import_stored_export,
 )
+from hausbuch.services.pdf_unlock import PdfTooLargeError, unlock_pdf_if_needed
 from hausbuch.services.proposals import attach_stored_proof, proposal_for_upload
 from hausbuch.services.statements import (
     document_statement_imports,
@@ -175,6 +177,7 @@ async def document_upload(
     ai: Annotated[bool | None, Form()] = None,
     contains_tenant_data: Annotated[bool, Form()] = False,
     proof_for: Annotated[UUID | None, Form()] = None,
+    pdf_password: Annotated[SecretStr | None, Form(max_length=256)] = None,
 ) -> Document | DocumentUploadResult:
     """201 with a new document; 200 with the existing one when these bytes are already in
     the vault. 413 past HAUSBUCH_MAX_UPLOAD_BYTES, 415 outside the allow-list.
@@ -189,11 +192,25 @@ async def document_upload(
     this file proves was paid. The document is typed other / payment_proof by code and
     linked to the bill and its property in the same transaction, and its reading skips the
     classifier. 404 for an unknown bill, 422 when the file is the bill itself or is stored
-    as another kind of document."""
+    as another kind of document.
+
+    `pdf_password`: optional one-time password to unlock a user-password-protected PDF in
+    memory before storing it; never stored, logged, or echoed."""
     media_type = upload_media_type(file.content_type, settings.upload_media_types)
     data = await file.read(settings.max_upload_bytes + 1)
     if len(data) > settings.max_upload_bytes:
         raise too_large()
+    password = pdf_password.get_secret_value() if pdf_password is not None else None
+    try:
+        data = await run_in_threadpool(
+            unlock_pdf_if_needed,
+            data,
+            media_type=media_type,
+            password=password,
+            max_bytes=settings.max_upload_bytes,
+        )
+    except PdfTooLargeError:
+        raise too_large() from None
     use_ai = settings.ai_enabled if ai is None else ai
     # The upload route is async (it awaits the spooled file); the transaction and the blob
     # write block, so they run in the threadpool like every sync route.

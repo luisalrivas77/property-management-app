@@ -57,6 +57,8 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
     "This is an export from an exchange (BISON, Binance or Kraken). Hausbuch reads it itself, without AI, onto the exchange's account: with “Import to account” („Auf Konto importieren“) on this document's page or under To review, straight from the stored file, without uploading it again. If the account does not exist yet, “Create account and import” („Konto anlegen und einlesen“) creates it.",
   "document.extraction_stale": "The document has been read again in the meantime. Please reload the page and check the fields.",
   "document.extraction_kind_mismatch": "One of the hand-typed fields does not exist for this kind of document; it cannot be saved.",
+  "document.password_required": "This PDF is password-protected. Please enter its password.",
+  "document.password_wrong": "That password did not unlock the PDF. Please try again.",
   "statement.unreconciled": "The computed closing balance does not match the bank's balance.",
   "statement.opening_mismatch": "The file's opening balance does not match the computed account balance.",
   "statement.before_anchor":

@@ -5,7 +5,7 @@
 // and the "linked documents" panel of an entity page (on a property or unit page it also lists
 // the documents of its units, tenancies and loans).
 import Link from "next/link";
-import { useCallback, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { api, ok } from "@/api/client";
 import { ApiError, ruleCodeText } from "@/api/errors";
@@ -40,6 +40,7 @@ import { shortId } from "./format";
 import { Card, CardHead } from "./kit";
 import { ACCOUNT_KIND, ACCOUNT_PURPOSE, DOCUMENT_TYPE, LINK_TARGET } from "./labels";
 import { collectShares, initialShares, OwnerShareInputs } from "./ownershipShares";
+import { isPdfFile, usePdfPasswordPrompt } from "./PdfPasswordDialog";
 import { Loading, Notice } from "./ui";
 import { useLoad } from "./useLoad";
 import { OnTopLink } from "./RecordPanels";
@@ -110,6 +111,8 @@ export interface UploadOptions {
    * types it „Zahlungsnachweis“, links it to the bill and its property, and reads it without
    * the classifier. */
   proofFor?: string;
+  /** Optional one-time open password for a password-protected PDF. */
+  pdfPassword?: string;
 }
 
 const MANUAL_UPLOAD: UploadOptions = {
@@ -132,6 +135,7 @@ function uploadForm(file: File, options: UploadOptions): FormData {
   if (!options.autoRead) form.append("ai", "false");
   if (options.containsTenantData) form.append("contains_tenant_data", "true");
   if (options.proofFor) form.append("proof_for", options.proofFor);
+  if (options.pdfPassword) form.append("pdf_password", options.pdfPassword);
   return form;
 }
 
@@ -212,8 +216,12 @@ export function uploadDocumentWithProgress(
  * else to upload something if there's already an upload button"): a file the box's own reader
  * does not know is stored as an ordinary document and read by the AI, as „Dokumente hochladen“
  * does. The classifier's tenant gate applies as for any upload. */
-export function storeAsDocument(file: File): Promise<Uploaded> {
-  return uploadDocument(file, { autoRead: true, containsTenantData: false });
+export function storeAsDocument(file: File, pdfPassword?: string): Promise<Uploaded> {
+  return uploadDocument(file, {
+    autoRead: true,
+    containsTenantData: false,
+    ...(pdfPassword ? { pdfPassword } : {}),
+  });
 }
 
 /** The notice after storeAsDocument: where the document went and that the AI reads it. */
@@ -284,6 +292,15 @@ export function UploadControl({
   const [error, setError] = useState<unknown>(null);
   const [autoRead, setAutoRead] = useState(true);
   const [containsTenantData, setContainsTenantData] = useState(false);
+  const pdfPassword = usePdfPasswordPrompt();
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   async function upload(files: FileList | null) {
     if (!files || files.length === 0) return;
@@ -296,14 +313,28 @@ export function UploadControl({
           proofFor,
         }
       : { ...MANUAL_UPLOAD, proofFor };
+    const list = Array.from(files);
+    const batch = pdfPassword.createBatch();
     try {
-      for (const file of Array.from(files))
-        onUploaded(await uploadDocument(file, options));
+      for (const [index, file] of list.entries()) {
+        if (!mountedRef.current) break;
+        const outcome = await batch.upload({
+          fileName: file.name,
+          remainingCount: list.length - index - 1,
+          isPdf: isPdfFile(file),
+          run: (password) => uploadDocument(file, password ? { ...options, pdfPassword: password } : options),
+        });
+        if (!mountedRef.current) break;
+        if (!outcome.skipped) onUploaded(outcome.value);
+      }
     } catch (caught) {
-      setError(caught);
+      if (mountedRef.current) setError(caught);
     } finally {
-      setBusy(false);
-      if (input.current) input.current.value = "";
+      batch.clear();
+      if (mountedRef.current) {
+        setBusy(false);
+        if (input.current) input.current.value = "";
+      }
     }
   }
 
@@ -324,6 +355,7 @@ export function UploadControl({
           />
         </label>
         <ErrorNotice error={error} />
+        {pdfPassword.dialog}
       </>
     );
   }
@@ -331,63 +363,66 @@ export function UploadControl({
   if (card) {
     const title = label ?? t.upload;
     return (
-      <Card variant="top" tone="cs" className="upload-card">
-        <CardHead icon={<CardIcon name="upload" />}>{title}</CardHead>
-        <div className="stack">
-          <div
-            className={over ? "dropzone over" : "dropzone"}
-            onDragOver={(event) => {
-              event.preventDefault();
-              setOver(true);
-            }}
-            onDragLeave={() => setOver(false)}
-            onDrop={(event) => {
-              event.preventDefault();
-              setOver(false);
-              void upload(event.dataTransfer.files);
-            }}
-          >
-            <label htmlFor={inputId}>{busy ? t.uploading : t.dropHere}</label>
-            <span className="drop-sub">{t.formats}</span>
-            <input
-              ref={input}
-              id={inputId}
-              className="drop-input"
-              type="file"
-              aria-label={title}
-              accept={UPLOAD_ACCEPT}
-              multiple
-              disabled={busy}
-              onChange={(event: ChangeEvent<HTMLInputElement>) => void upload(event.target.files)}
-            />
-          </div>
-          {prefill ? (
-            <div className="stack upload-ticks">
-              <label className="inline" htmlFor={autoReadId}>
-                <input id={autoReadId} type="checkbox" checked={autoRead} disabled={busy} onChange={(e) => setAutoRead(e.target.checked)} />
-                <span>
-                  <strong>{t.autoRead}</strong>
-                  <span className="muted tick-hint">{t.autoReadHint}</span>
-                </span>
-              </label>
-              <label className="inline" htmlFor={tenantDataId}>
-                <input
-                  id={tenantDataId}
-                  type="checkbox"
-                  checked={containsTenantData}
-                  disabled={busy || !autoRead}
-                  onChange={(e) => setContainsTenantData(e.target.checked)}
-                />
-                <span>
-                  <strong>{t.tenantData}</strong>
-                  <span className="muted tick-hint">{t.tenantDataHint}</span>
-                </span>
-              </label>
+      <>
+        <Card variant="top" tone="cs" className="upload-card">
+          <CardHead icon={<CardIcon name="upload" />}>{title}</CardHead>
+          <div className="stack">
+            <div
+              className={over ? "dropzone over" : "dropzone"}
+              onDragOver={(event) => {
+                event.preventDefault();
+                setOver(true);
+              }}
+              onDragLeave={() => setOver(false)}
+              onDrop={(event) => {
+                event.preventDefault();
+                setOver(false);
+                void upload(event.dataTransfer.files);
+              }}
+            >
+              <label htmlFor={inputId}>{busy ? t.uploading : t.dropHere}</label>
+              <span className="drop-sub">{t.formats}</span>
+              <input
+                ref={input}
+                id={inputId}
+                className="drop-input"
+                type="file"
+                aria-label={title}
+                accept={UPLOAD_ACCEPT}
+                multiple
+                disabled={busy}
+                onChange={(event: ChangeEvent<HTMLInputElement>) => void upload(event.target.files)}
+              />
             </div>
-          ) : null}
-          <ErrorNotice error={error} />
-        </div>
-      </Card>
+            {prefill ? (
+              <div className="stack upload-ticks">
+                <label className="inline" htmlFor={autoReadId}>
+                  <input id={autoReadId} type="checkbox" checked={autoRead} disabled={busy} onChange={(e) => setAutoRead(e.target.checked)} />
+                  <span>
+                    <strong>{t.autoRead}</strong>
+                    <span className="muted tick-hint">{t.autoReadHint}</span>
+                  </span>
+                </label>
+                <label className="inline" htmlFor={tenantDataId}>
+                  <input
+                    id={tenantDataId}
+                    type="checkbox"
+                    checked={containsTenantData}
+                    disabled={busy || !autoRead}
+                    onChange={(e) => setContainsTenantData(e.target.checked)}
+                  />
+                  <span>
+                    <strong>{t.tenantData}</strong>
+                    <span className="muted tick-hint">{t.tenantDataHint}</span>
+                  </span>
+                </label>
+              </div>
+            ) : null}
+            <ErrorNotice error={error} />
+          </div>
+        </Card>
+        {pdfPassword.dialog}
+      </>
     );
   }
 
@@ -443,6 +478,7 @@ export function UploadControl({
         </div>
       ) : null}
       <ErrorNotice error={error} />
+      {pdfPassword.dialog}
     </div>
   );
 }

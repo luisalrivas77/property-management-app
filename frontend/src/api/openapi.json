@@ -3770,7 +3770,7 @@
     "/api/documents": {
       "post": {
         "summary": "Document Upload",
-        "description": "201 with a new document; 200 with the existing one when these bytes are already in\nthe vault. 413 past HAUSBUCH_MAX_UPLOAD_BYTES, 415 outside the allow-list.\n\n`ai` (default HAUSBUCH_AI_ENABLED) also queues a pre-fill proposal and answers with a\nDocumentUploadResult (the document plus the proposal to poll, §6.1); without it the\nanswer is the Document, as in phase 1. For bytes already in the vault the document's\nlatest proposal is returned instead of a new read. `contains_tenant_data` with the\nworkspace's ai_tenant_documents off stores the proposal blocked, unread (D16).\n\n`proof_for` (phase 3 D143, the to-do „Zahlungsnachweis hochladen“): the id of the bill\nthis file proves was paid. The document is typed other / payment_proof by code and\nlinked to the bill and its property in the same transaction, and its reading skips the\nclassifier. 404 for an unknown bill, 422 when the file is the bill itself or is stored\nas another kind of document.",
+        "description": "201 with a new document; 200 with the existing one when these bytes are already in\nthe vault. 413 past HAUSBUCH_MAX_UPLOAD_BYTES, 415 outside the allow-list.\n\n`ai` (default HAUSBUCH_AI_ENABLED) also queues a pre-fill proposal and answers with a\nDocumentUploadResult (the document plus the proposal to poll, §6.1); without it the\nanswer is the Document, as in phase 1. For bytes already in the vault the document's\nlatest proposal is returned instead of a new read. `contains_tenant_data` with the\nworkspace's ai_tenant_documents off stores the proposal blocked, unread (D16).\n\n`proof_for` (phase 3 D143, the to-do „Zahlungsnachweis hochladen“): the id of the bill\nthis file proves was paid. The document is typed other / payment_proof by code and\nlinked to the bill and its property in the same transaction, and its reading skips the\nclassifier. 404 for an unknown bill, 422 when the file is the bill itself or is stored\nas another kind of document.\n\n`pdf_password`: optional one-time password to unlock a user-password-protected PDF in\nmemory before storing it; never stored, logged, or echoed.",
         "operationId": "document_upload_api_documents_post",
         "requestBody": {
           "required": true,
@@ -5755,7 +5755,7 @@
     "/api/accounts/{account_id}/imports": {
       "post": {
         "summary": "Account Import",
-        "description": "Import a camt.052/053 file, a ZIP of camt reports, a Sparkasse CSV-CAMT export, DKB's\nCSV export or, onto a credit card account, the card's PDF statement (phase 6 D176). The\nformat is sniffed from the bytes. 201 with a new import, 200 with the existing one for\nthe same bytes; 422 rule_violation with a statement.* code when the file cannot be\nimported (nothing is stored then); 413 / 415 as for POST /documents.",
+        "description": "Import a camt.052/053 file, a ZIP of camt reports, a Sparkasse CSV-CAMT export, DKB's\nCSV export or, onto a credit card account, the card's PDF statement (phase 6 D176). The\nformat is sniffed from the bytes. 201 with a new import, 200 with the existing one for\nthe same bytes; 422 rule_violation with a statement.* code when the file cannot be\nimported (nothing is stored then); 413 / 415 as for POST /documents.\n\n`pdf_password`: optional one-time password to unlock a user-password-protected PDF in\nmemory before storing or parsing it; never stored, logged, or echoed.",
         "operationId": "account_import_api_accounts__account_id__imports_post",
         "parameters": [
           {
@@ -19944,6 +19944,20 @@
             "type": "string",
             "contentMediaType": "application/octet-stream",
             "title": "File"
+          },
+          "pdf_password": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Password"
           }
         },
         "type": "object",
@@ -19990,6 +20004,20 @@
               }
             ],
             "title": "Proof For"
+          },
+          "pdf_password": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Password"
           }
         },
         "type": "object",

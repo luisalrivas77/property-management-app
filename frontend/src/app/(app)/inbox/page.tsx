@@ -30,6 +30,7 @@ import { useDeductionsChanged } from "@/components/deductions";
 import { DetailLayout, DetailPanel, useDetail } from "@/components/DetailPanel";
 import { CameraIcon, PageStripCard, PhotoInput, usePageStrip } from "@/components/capture";
 import { documentLabel, storeAsDocument, UPLOAD_ACCEPT, type Uploaded } from "@/components/documents";
+import { isPdfFile, usePdfPasswordPrompt } from "@/components/PdfPasswordDialog";
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
 import {
@@ -405,17 +406,38 @@ function HeadUpload({ t, onUploaded }: { t: T; onUploaded: (note: UploadNote) =>
   const inputId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const pdfPassword = usePdfPasswordPrompt();
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   async function upload(files: File[]) {
     if (files.length === 0) return;
     setBusy(true);
     setError(null);
+    const batch = pdfPassword.createBatch();
     try {
-      for (const file of files) onUploaded(await storeAsDocument(file));
+      for (const [index, file] of files.entries()) {
+        if (!mountedRef.current) break;
+        const outcome = await batch.upload({
+          fileName: file.name,
+          remainingCount: files.length - index - 1,
+          isPdf: isPdfFile(file),
+          run: (password) => storeAsDocument(file, password),
+        });
+        if (!mountedRef.current) break;
+        if (!outcome.skipped) onUploaded(outcome.value);
+      }
     } catch (caught) {
-      setError(caught);
+      if (mountedRef.current) setError(caught);
     } finally {
-      setBusy(false);
+      batch.clear();
+      if (mountedRef.current) setBusy(false);
     }
   }
 
@@ -443,6 +465,7 @@ function HeadUpload({ t, onUploaded }: { t: T; onUploaded: (note: UploadNote) =>
           <ErrorNotice error={error} />
         </div>
       ) : null}
+      {pdfPassword.dialog}
     </>
   );
 }

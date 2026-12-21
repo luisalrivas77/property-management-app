@@ -6,7 +6,7 @@
 // the API's sums of the movements, nothing is added up here. No page shows a withdrawal's
 // address or transaction hash, and none is stored for the address (D178 (2)).
 import Link from "next/link";
-import { useCallback, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { api, ok } from "@/api/client";
 import { ruleCodeText } from "@/api/errors";
@@ -32,6 +32,7 @@ import { formatDecimal } from "./format";
 import { toDecimalString } from "./input";
 import { MOVEMENT_KIND } from "./labels";
 import { Button, Fold } from "./kit";
+import { isPdfFile, usePdfPasswordPrompt } from "./PdfPasswordDialog";
 import { ActionDialog } from "./ui";
 import { useLoad } from "./useLoad";
 
@@ -137,6 +138,15 @@ export function ExchangeExportUpload({
   const [error, setError] = useState<unknown>(null);
   const [results, setResults] = useState<Uploaded[]>([]);
   const [stored, setStored] = useState<StoredUpload[]>([]);
+  const pdfPassword = usePdfPasswordPrompt();
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   async function upload(files: FileList | null) {
     if (!files || files.length === 0) return;
@@ -144,25 +154,38 @@ export function ExchangeExportUpload({
     setError(null);
     setResults([]);
     setStored([]);
+    const list = Array.from(files);
+    const batch = pdfPassword.createBatch();
     try {
       // One at a time, in the order chosen: Binance's transaction history must come before its
       // withdrawal history (exchange.transactions_first).
-      for (const file of Array.from(files)) {
+      for (const [index, file] of list.entries()) {
+        if (!mountedRef.current) break;
         if (!isExportFile(file)) {
           // Not a CSV or ZIP export: any other document of the exchange is kept and read by the AI.
-          const result = await storeAsDocument(file);
-          setStored((previous) => [...previous, result]);
+          const outcome = await batch.upload({
+            fileName: file.name,
+            remainingCount: list.length - index - 1,
+            isPdf: isPdfFile(file),
+            run: (password) => storeAsDocument(file, password),
+          });
+          if (!mountedRef.current) break;
+          if (!outcome.skipped) setStored((previous) => [...previous, outcome.value]);
           continue;
         }
         const result = await uploadExport(accountId, file);
+        if (!mountedRef.current) break;
         setResults((previous) => [...previous, result]);
       }
     } catch (caught) {
-      setError(caught);
+      if (mountedRef.current) setError(caught);
     } finally {
-      setBusy(false);
-      if (input.current) input.current.value = "";
-      onImported();
+      batch.clear();
+      if (mountedRef.current) {
+        setBusy(false);
+        if (input.current) input.current.value = "";
+        onImported();
+      }
     }
   }
 
@@ -194,6 +217,7 @@ export function ExchangeExportUpload({
           <StoredAsDocument key={index} result={result} what={t.notAnExport} />
         ))}
         <ErrorNotice error={error} />
+        {pdfPassword.dialog}
       </div>
     );
   }
@@ -234,6 +258,7 @@ export function ExchangeExportUpload({
         <StoredAsDocument key={index} result={result} what={t.notAnExport} />
       ))}
       <ErrorNotice error={error} />
+      {pdfPassword.dialog}
     </div>
   );
 }

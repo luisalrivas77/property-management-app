@@ -37,6 +37,7 @@ import { Icon } from "@/lib/icons";
 import { documentKind, documentLabel, uploadDocumentWithProgress } from "./documents";
 import { Chip } from "./kit";
 import { categoryGroups, DOCUMENT_TYPE, PROPERTY_KIND } from "./labels";
+import { isPdfFile, usePdfPasswordPrompt } from "./PdfPasswordDialog";
 import { ZpIcon } from "./zuPruefenIcons";
 
 type AllocationCategory = components["schemas"]["AllocationCategory"];
@@ -732,6 +733,7 @@ export function ReceiptRow({
   const [fresh, setFresh] = useState<Fresh | null>(null);
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const pdfPassword = usePdfPasswordPrompt();
   const waiting = suggestions.filter((id) => id !== value);
 
   // The chosen receipt's name and reading: one read per chosen document.
@@ -749,26 +751,53 @@ export function ReceiptRow({
 
   // An upload still running when the panel closes is cancelled.
   const runningRef = useRef<Running | null>(null);
+  const uploadIdRef = useRef(0);
   useEffect(() => {
     runningRef.current = running;
   }, [running]);
-  useEffect(() => () => runningRef.current?.controller.abort(), []);
+  useEffect(
+    () => () => {
+      uploadIdRef.current += 1;
+      runningRef.current?.controller.abort();
+    },
+    [],
+  );
 
   function upload(file: File) {
     runningRef.current?.controller.abort();
-    const controller = new AbortController();
+    const uploadId = ++uploadIdRef.current;
     setError(null);
     setSheet(null);
-    setRunning({ name: file.name, size: file.size, percent: 0, controller });
-    uploadDocumentWithProgress(
-      file,
-      { autoRead: true, containsTenantData: false },
-      (percent) => setRunning((current) => (current?.controller === controller ? { ...current, percent } : current)),
-      controller.signal,
-    ).then(
-      (result) => {
-        if (controller.signal.aborted) return;
-        setRunning(null);
+    const batch = pdfPassword.createBatch();
+    void (async () => {
+      try {
+        const outcome = await batch.upload({
+          fileName: file.name,
+          remainingCount: 0,
+          isPdf: isPdfFile(file),
+          run: async (password) => {
+            if (uploadIdRef.current !== uploadId) {
+              throw new DOMException("The upload was cancelled.", "AbortError");
+            }
+            const controller = new AbortController();
+            const nextRunning: Running = { name: file.name, size: file.size, percent: 0, controller };
+            runningRef.current = nextRunning;
+            setRunning(nextRunning);
+            try {
+              return await uploadDocumentWithProgress(
+                file,
+                { autoRead: true, containsTenantData: false, ...(password ? { pdfPassword: password } : {}) },
+                (percent) => setRunning((current) => (current?.controller === controller ? { ...current, percent } : current)),
+                controller.signal,
+              );
+            } finally {
+              setRunning((current) => (current?.controller === controller ? null : current));
+              if (runningRef.current?.controller === controller) runningRef.current = null;
+            }
+          },
+        });
+        if (outcome.skipped || uploadIdRef.current !== uploadId) return;
+        const result = outcome.value;
         setFresh({
           id: result.document.id,
           name: file.name,
@@ -777,12 +806,12 @@ export function ReceiptRow({
           reading: result.proposalStatus === "queued" || result.proposalStatus === "running",
         });
         onChange(result.document.id);
-      },
-      (caught: unknown) => {
-        setRunning((current) => (current?.controller === controller ? null : current));
-        if (!isAbort(caught)) setError(caught);
-      },
-    );
+      } catch (caught) {
+        if (uploadIdRef.current === uploadId && !isAbort(caught)) setError(caught);
+      } finally {
+        batch.clear();
+      }
+    })();
   }
 
   const picker = useFilePicker(upload);
@@ -793,6 +822,7 @@ export function ReceiptRow({
   return (
     <>
       {picker.input}
+      {pdfPassword.dialog}
       {running ? (
         <div className="bl" role="group" aria-label={t.receipt}>
           <span className="bl-lab">{t.receipt}</span>

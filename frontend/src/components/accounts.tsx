@@ -6,7 +6,7 @@
 // nothing is summed, subtracted or carried forward here, so there is no running balance and
 // an unreconciled import shows the bank's and the computed balance side by side.
 import Link from "next/link";
-import { useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 
 import { api, ok } from "@/api/client";
 import { ApiError, ruleCodes, ruleCodeText } from "@/api/errors";
@@ -32,6 +32,7 @@ import { decimalInput, toSignedMoneyString } from "./input";
 import { ALLOCATION_CATEGORY, BALANCE_SOURCE, DUPLICATE_STATUS, IMPORT_STATUS, STATEMENT_FORMAT } from "./labels";
 import { CardIcon } from "./cardIcon";
 import { Card, CardHead, Fold } from "./kit";
+import { isPdfFile, usePdfPasswordPrompt } from "./PdfPasswordDialog";
 import { ActionDialog } from "./ui";
 
 // --- upload ---------------------------------------------------------------------------
@@ -69,9 +70,10 @@ export interface Imported {
 /** POST /accounts/{id}/imports as multipart, with the part's type set from the extension
  * (see statementMediaType). The FormData is passed under the generated body type, as
  * uploadDocument does. */
-export async function importStatement(accountId: string, file: File): Promise<Imported> {
+export async function importStatement(accountId: string, file: File, pdfPassword?: string): Promise<Imported> {
   const form = new FormData();
   form.append("file", new Blob([file], { type: statementMediaType(file) }), file.name);
+  if (pdfPassword) form.append("pdf_password", pdfPassword);
   const { data, response } = await api.POST("/api/accounts/{account_id}/imports", {
     params: { path: { account_id: accountId } },
     body: form as unknown as ImportBody,
@@ -107,6 +109,15 @@ export function StatementUpload({
   const [error, setError] = useState<unknown>(null);
   const [results, setResults] = useState<Imported[]>([]);
   const [stored, setStored] = useState<Uploaded[]>([]);
+  const pdfPassword = usePdfPasswordPrompt();
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   async function upload(files: FileList | null) {
     if (!files || files.length === 0) return;
@@ -114,24 +125,43 @@ export function StatementUpload({
     setError(null);
     setResults([]);
     setStored([]);
+    const list = Array.from(files);
+    const batch = pdfPassword.createBatch();
     try {
-      for (const file of Array.from(files)) {
-        try {
-          const result = await importStatement(accountId, file);
-          setResults((previous) => [...previous, result]);
-        } catch (caught) {
-          // Not a statement this account reads: any other document is kept and read by the AI.
-          if (!isUnknownFormat(caught)) throw caught;
-          const result = await storeAsDocument(file);
-          setStored((previous) => [...previous, result]);
+      for (const [index, file] of list.entries()) {
+        if (!mountedRef.current) break;
+        const outcome = await batch.upload<{ kind: "import"; value: Imported } | { kind: "document"; value: Uploaded }>({
+          fileName: file.name,
+          remainingCount: list.length - index - 1,
+          isPdf: isPdfFile(file),
+          run: async (password) => {
+            try {
+              return { kind: "import", value: await importStatement(accountId, file, password) };
+            } catch (caught) {
+              // Not a statement this account reads: any other document is kept and read by the AI.
+              if (!isUnknownFormat(caught)) throw caught;
+              return { kind: "document", value: await storeAsDocument(file, password) };
+            }
+          },
+        });
+        if (!mountedRef.current) break;
+        if (outcome.skipped) continue;
+        const result = outcome.value;
+        if (result.kind === "import") {
+          setResults((previous) => [...previous, result.value]);
+        } else {
+          setStored((previous) => [...previous, result.value]);
         }
       }
     } catch (caught) {
-      setError(caught);
+      if (mountedRef.current) setError(caught);
     } finally {
-      setBusy(false);
-      if (input.current) input.current.value = "";
-      onImported();
+      batch.clear();
+      if (mountedRef.current) {
+        setBusy(false);
+        if (input.current) input.current.value = "";
+        onImported();
+      }
     }
   }
 
@@ -188,6 +218,7 @@ export function StatementUpload({
           <ErrorNotice error={error} />
         </div>
       ) : null}
+      {pdfPassword.dialog}
     </>
   );
 }
