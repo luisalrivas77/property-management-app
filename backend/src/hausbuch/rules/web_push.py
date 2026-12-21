@@ -7,6 +7,7 @@ Nothing here performs I/O, reads the database, or logs secrets/endpoints.
 from __future__ import annotations
 
 import base64
+import hashlib
 import ipaddress
 import json
 import os
@@ -145,10 +146,15 @@ def generate_vapid_keypair() -> tuple[str, str]:
 
 def is_blocked_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     """True when an IP address must not be contacted by Web Push delivery."""
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        return is_blocked_ip(ip.ipv4_mapped)
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            return is_blocked_ip(ip.ipv4_mapped)
+        # RFC 6052 well-known NAT64 prefix 64:ff9b::/96 embeds an IPv4 address in the low 32 bits.
+        if ip in ipaddress.IPv6Network("64:ff9b::/96"):
+            return is_blocked_ip(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
     return (
-        ip.is_private
+        not ip.is_global
+        or ip.is_private
         or ip.is_loopback
         or ip.is_link_local
         or ip.is_multicast
@@ -158,7 +164,7 @@ def is_blocked_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
 
 
 def validate_push_endpoint(endpoint: str) -> str:
-    """Validate a Web Push subscription URL against scheme, length, creds, and SSRF targets."""
+    """Validate a Web Push URL against scheme, length, creds, port, and SSRF targets."""
     if not isinstance(endpoint, str):
         raise ValueError("push endpoint must be a string")
     value = endpoint.strip()
@@ -168,11 +174,13 @@ def validate_push_endpoint(endpoint: str) -> str:
         raise ValueError("push endpoint contains invalid characters")
     parts = urlsplit(value)
     try:
-        parts.port  # noqa: B018 - raises ValueError on malformed port
+        port = parts.port
     except ValueError as exc:
         raise ValueError("push endpoint has a malformed port") from exc
     if parts.scheme != "https":
         raise ValueError("push endpoint must use https")
+    if port not in (None, 443):
+        raise ValueError("push endpoint must use port 443")
     if parts.username is not None or parts.password is not None or "@" in parts.netloc:
         raise ValueError("push endpoint must not contain credentials")
     host = (parts.hostname or "").rstrip(".").lower()
@@ -192,6 +200,11 @@ def validate_push_endpoint(endpoint: str) -> str:
 def endpoint_host(endpoint: str) -> str:
     """Return only the host of a push endpoint for safe display (never the full secret path)."""
     return (urlsplit(endpoint).hostname or "").lower()
+
+
+def endpoint_hash(endpoint: str) -> str:
+    """Return the hex SHA-256 digest of a push endpoint so clients can match their own device."""
+    return hashlib.sha256(endpoint.encode("utf-8")).hexdigest()
 
 
 # --- HKDF (RFC 5869, SHA-256) --------------------------------------------------------------

@@ -56080,6 +56080,10 @@
             "type": "string",
             "title": "Endpoint Host"
           },
+          "endpoint_hash": {
+            "type": "string",
+            "title": "Endpoint Hash"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -56104,6 +56108,7 @@
           "id",
           "device_label",
           "endpoint_host",
+          "endpoint_hash",
           "created_at"
         ],
         "title": "PushSubscriptionView",

@@ -33,6 +33,7 @@ class PushSubscriptionView(Schema):
     id: UUID
     device_label: str
     endpoint_host: str
+    endpoint_hash: str
     created_at: datetime
     last_used_at: datetime | None = None
 

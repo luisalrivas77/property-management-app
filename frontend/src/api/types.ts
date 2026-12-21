@@ -21686,6 +21686,8 @@ export interface components {
             device_label: string;
             /** Endpoint Host */
             endpoint_host: string;
+            /** Endpoint Hash */
+            endpoint_hash: string;
             /**
              * Created At
              * Format: date-time

@@ -78,7 +78,15 @@ CREATE TABLE push_delivery (
     body_private   text NOT NULL,
     title_amounts  text NOT NULL,
     body_amounts   text NOT NULL,
-    url            text NOT NULL CHECK (url LIKE '/%' AND url NOT LIKE '//%'),
+    url            text NOT NULL CHECK (
+                       url = '/'
+                       OR (
+                           url LIKE '/%'
+                           AND url NOT LIKE '//%'
+                           AND position(chr(92) in url) = 0
+                           AND url !~ '[[:space:][:cntrl:]]'
+                       )
+                   ),
     status         text NOT NULL CHECK (status IN ('pending', 'sent', 'failed', 'skipped')),
     deliver_after  timestamptz NOT NULL,
     attempts       smallint NOT NULL DEFAULT 0 CHECK (attempts >= 0),

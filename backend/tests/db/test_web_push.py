@@ -21,7 +21,12 @@ from hausbuch.api.auth_context import SESSION_COOKIE, AuthContext
 from hausbuch.db.session import workspace_transaction
 from hausbuch.db.tables import push_delivery as delivery_table
 from hausbuch.db.tables import push_subscription as subscription_table
-from hausbuch.rules.web_push import PushCategory, b64url_encode, generate_vapid_keypair
+from hausbuch.rules.web_push import (
+    PushCategory,
+    b64url_encode,
+    endpoint_hash,
+    generate_vapid_keypair,
+)
 from hausbuch.schemas.push import PushPreferencesPatch, PushSubscriptionCreate
 from hausbuch.services import push as push_service
 from hausbuch.services.push_events import (
@@ -134,6 +139,7 @@ def test_subscription_lifecycle_privacy_and_cross_user_isolation(dbname, workspa
         assert reg.status_code == 201
         sub_data = reg.json()
         assert sub_data["endpoint_host"] == "fcm.googleapis.com"
+        assert sub_data["endpoint_hash"] == endpoint_hash(endpoint)
         assert sub_data["device_label"] == "iPhone von Alice"
         assert "p256dh" not in sub_data
         assert "auth" not in sub_data
@@ -418,5 +424,286 @@ def test_queue_dedup_quiet_hours_and_privacy_copy(dbname, fresh_workspaces, tmp_
             )
         finally:
             pe.send_web_push = orig_send
+    finally:
+        engine.dispose()
+
+
+def test_detectors_budget_want_visibility_dedup_and_url_check(
+    dbname, fresh_workspaces, monkeypatch
+):
+    from datetime import timedelta
+    from decimal import Decimal
+    from types import SimpleNamespace
+
+    from psycopg import errors as pg_errors
+
+    from hausbuch.schemas.allocation import AllocationCategory
+    from hausbuch.schemas.budget import BudgetJudgement, BudgetJudgementWord
+    from hausbuch.schemas.health import InvestBudgetStatus
+    from hausbuch.schemas.household import BudgetClass, HouseholdGroup
+    from hausbuch.schemas.performance import FlatRateVerdict
+    from hausbuch.schemas.reminders import Reminder, ReminderKind, ReminderScope
+    from hausbuch.services import push_events as pe
+
+    ws_a, _ = fresh_workspaces
+    user_a = _insert_user(dbname, ws_a, "detector-user")
+    today = date(2026, 12, 20)
+    now = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+    engine = make_engine(dbname, APP)
+    try:
+        # 1. DB CHECK constraint blocks backslash, whitespace, and control chars in url.
+        for bad_url in (
+            "/\\evil.com",
+            "/foo bar",
+            "/foo\nbar",
+            "//evil.com",
+            "https://evil.com",
+        ):
+            with pytest.raises(Exception) as exc_info, workspace_transaction(engine, ws_a) as conn:
+                conn.execute(
+                    text(
+                        "INSERT INTO push_delivery ("
+                        "workspace_id, user_id, category, dedup_key, "
+                        "title_private, body_private, title_amounts, body_amounts, "
+                        "url, status, deliver_after"
+                        ") VALUES ("
+                        ":w, :u, 'inbox_items', :k, 't', 'b', 't', 'b', :url, 'pending', :dt"
+                        ")"
+                    ),
+                    {"w": ws_a, "u": user_a, "k": f"bad:{uuid4()}", "url": bad_url, "dt": now},
+                )
+            assert isinstance(exc_info.value.orig, pg_errors.CheckViolation), bad_url
+
+        # 2. _detect_budget_crossed uses BudgetClass.WANT and emits privacy-safe copy.
+        fake_view = SimpleNamespace(
+            month="2026-12",
+            judgement=[
+                BudgetJudgement(
+                    key=AllocationCategory.HH_DINING,
+                    group=HouseholdGroup.GROCERIES,
+                    budget_class=BudgetClass.WANT,
+                    budget=Decimal("100.00"),
+                    spent=Decimal("145.50"),
+                    left=Decimal("-45.50"),
+                    word=BudgetJudgementWord.OVER,
+                    over=Decimal("45.50"),
+                )
+            ],
+        )
+        monkeypatch.setattr(pe.fixed_budget, "fixed_budget", lambda conn, d: fake_view)
+        with workspace_transaction(engine, ws_a) as conn:
+            budget_cands = pe._detect_budget_crossed(conn, today)
+        assert len(budget_cands) == 1
+        assert budget_cands[0].category is PushCategory.BUDGET_CROSSED
+        assert "€" not in budget_cands[0].body_private
+        assert "45,50 €" in budget_cands[0].body_amounts
+
+        # 3. _detect_invest_budget_ready triggers on CARD_SETTLED when remaining > 0.
+        fake_health_view = SimpleNamespace(
+            invest_budget=SimpleNamespace(
+                status=InvestBudgetStatus.CARD_SETTLED,
+                remaining=Decimal("300.00"),
+            )
+        )
+        monkeypatch.setattr(pe.health, "health_months", lambda conn, a, b, d: [fake_health_view])
+        with workspace_transaction(engine, ws_a) as conn:
+            invest_cands = pe._detect_invest_budget_ready(conn, today)
+        assert len(invest_cands) == 1
+        assert invest_cands[0].dedup_key == "invest_budget:2026-12"
+        assert "€" not in invest_cands[0].body_private
+        assert "300,00 €" in invest_cands[0].body_amounts
+
+        # 4. Future reminders (visible_from > today) emit 0 candidates.
+        rem_scope_id = uuid4()
+        future_due = today + timedelta(days=10)
+        future_reminder = Reminder(
+            id=f"{ReminderKind.SYNC_STALE.value}:{rem_scope_id}:{future_due.isoformat()}",
+            kind=ReminderKind.SYNC_STALE,
+            scope=ReminderScope.ACCOUNT,
+            scope_id=rem_scope_id,
+            due_on=future_due,
+            visible_from=today + timedelta(days=3),
+            severity="info",
+            cleared_by="auto",
+            label_code="sync.stale",
+        )
+        monkeypatch.setattr(pe.reminders, "list_reminders", lambda conn, d: [future_reminder])
+        monkeypatch.setattr(pe.review, "inbox", lambda conn, today, now: [])
+        monkeypatch.setattr(pe.health, "health_months", lambda conn, a, b, d: [])
+        monkeypatch.setattr(
+            pe.fixed_budget, "fixed_budget", lambda conn, d: SimpleNamespace(judgement=None)
+        )
+        monkeypatch.setattr(pe.goal, "goal", lambda conn, d: SimpleNamespace(goal_path=None))
+        monkeypatch.setattr(
+            pe.holdings, "crypto_holdings", lambda conn, on, today: SimpleNamespace(coins=[])
+        )
+        monkeypatch.setattr(
+            pe.deductions, "deduction_overview", lambda conn, yr, today: SimpleNamespace(groups=[])
+        )
+        monkeypatch.setattr(pe.properties, "list_properties", lambda conn: [])
+        with workspace_transaction(engine, ws_a) as conn:
+            assert pe.collect_workspace_push_candidates(conn, today, now) == []
+
+        # 5. flat_rate_shortfall ignores verdict=NONE even with rise=5.00, fires on RAISE.
+        prop_id = uuid4()
+        t_none = SimpleNamespace(
+            tenancy_id=uuid4(),
+            pauschale=Decimal("100.00"),
+            rise=Decimal("5.00"),
+            verdict=FlatRateVerdict.NONE,
+        )
+        t_raise = SimpleNamespace(
+            tenancy_id=uuid4(),
+            pauschale=Decimal("100.00"),
+            rise=Decimal("15.00"),
+            verdict=FlatRateVerdict.RAISE,
+        )
+        monkeypatch.setattr(
+            pe.properties, "list_properties", lambda conn: [SimpleNamespace(id=prop_id)]
+        )
+        monkeypatch.setattr(
+            pe.performance,
+            "property_flat_rate_check",
+            lambda conn, pid, today: SimpleNamespace(plans=[], tenancies=[t_none, t_raise]),
+        )
+        with workspace_transaction(engine, ws_a) as conn:
+            flat_cands = pe._detect_flat_rate_shortfall(conn, today)
+        assert len(flat_cands) == 1
+        assert flat_cands[0].dedup_key == f"flat_rate:{t_raise.tenancy_id}:100.00"
+
+        # 6. Persistent alert dedup keys emit per item (resolving 1 never re-pings the rest).
+        rem1_id = uuid4()
+        rem2_id = uuid4()
+        r1 = Reminder(
+            id=f"{ReminderKind.SYNC_STALE.value}:{rem1_id}:{today.isoformat()}",
+            kind=ReminderKind.SYNC_STALE,
+            scope=ReminderScope.ACCOUNT,
+            scope_id=rem1_id,
+            due_on=today,
+            visible_from=today,
+            severity="info",
+            cleared_by="auto",
+            label_code="sync.stale",
+        )
+        r2 = Reminder(
+            id=f"{ReminderKind.STATEMENT_DUE.value}:{rem2_id}:{today.isoformat()}",
+            kind=ReminderKind.STATEMENT_DUE,
+            scope=ReminderScope.ACCOUNT,
+            scope_id=rem2_id,
+            due_on=today,
+            visible_from=today,
+            severity="action",
+            cleared_by="auto",
+            label_code="statement.due",
+        )
+        assert [c.dedup_key for c in pe._detect_bank_sync_and_statements([r1, r2])] == [
+            f"bank:{r1.id}",
+            f"bank:{r2.id}",
+        ]
+        assert [c.dedup_key for c in pe._detect_bank_sync_and_statements([r2])] == [f"bank:{r2.id}"]
+
+        # 7. Per-tx salary dedup: aging out tx1 does not re-notify tx2.
+        owner_engine = make_engine(dbname, OWNER)
+        try:
+            with owner_engine.begin() as oconn:
+                oconn.execute(
+                    text("SELECT set_config('app.workspace_id', :w, true)"), {"w": str(ws_a)}
+                )
+                acc_id = oconn.execute(
+                    text(
+                        "INSERT INTO account ("
+                        "workspace_id, label, bank, iban_masked, iban_hmac, "
+                        "opening_balance, opening_balance_on, kind, purpose"
+                        ") VALUES ("
+                        ":w, 'Giro', 'DKB', 'DE89 **** 0130', :ih, "
+                        "0.00, '2026-01-01', 'bank_current', 'private'"
+                        ") RETURNING id"
+                    ),
+                    {"w": ws_a, "ih": b"\x99" * 32},
+                ).scalar_one()
+                doc_sha = b"\xaa" * 32
+                oconn.execute(
+                    text(
+                        "INSERT INTO document_file "
+                        "(workspace_id, sha256, size_bytes, media_type, storage_key) "
+                        "VALUES (:w, :s, 10, 'application/xml', :k)"
+                    ),
+                    {"w": ws_a, "s": doc_sha, "k": f"{ws_a}/sha256/{doc_sha.hex()}"},
+                )
+                doc_id = oconn.execute(
+                    text(
+                        "INSERT INTO document (workspace_id, file_sha256, source) "
+                        "VALUES (:w, :s, 'upload') RETURNING id"
+                    ),
+                    {"w": ws_a, "s": doc_sha},
+                ).scalar_one()
+                imp_id = oconn.execute(
+                    text(
+                        "INSERT INTO statement_import "
+                        "(workspace_id, account_id, document_id, format, status) "
+                        "VALUES (:w, :a, :doc, 'camt', 'imported') RETURNING id"
+                    ),
+                    {"w": ws_a, "a": acc_id, "doc": doc_id},
+                ).scalar_one()
+                tx1 = oconn.execute(
+                    text(
+                        "INSERT INTO transaction "
+                        "(workspace_id, account_id, import_id, line_hash, booking_date, amount) "
+                        "VALUES (:w, :a, :i, :h, :d, 3000.00) RETURNING id"
+                    ),
+                    {
+                        "w": ws_a,
+                        "a": acc_id,
+                        "i": imp_id,
+                        "h": b"\x01" * 32,
+                        "d": today - timedelta(days=2),
+                    },
+                ).scalar_one()
+                tx2 = oconn.execute(
+                    text(
+                        "INSERT INTO transaction "
+                        "(workspace_id, account_id, import_id, line_hash, booking_date, amount) "
+                        "VALUES (:w, :a, :i, :h, :d, 500.00) RETURNING id"
+                    ),
+                    {"w": ws_a, "a": acc_id, "i": imp_id, "h": b"\x02" * 32, "d": today},
+                ).scalar_one()
+                for tx_id, amt in ((tx1, "3000.00"), (tx2, "500.00")):
+                    oconn.execute(
+                        text(
+                            "INSERT INTO allocation "
+                            "(workspace_id, transaction_id, amount, category, "
+                            "method, confidence, status, confirmed_at, confirmed_by) "
+                            "VALUES (:w, :t, :amt, 'hh_salary', 'user', 1.000, 'confirmed', "
+                            ":dt, :u)"
+                        ),
+                        {"w": ws_a, "t": tx_id, "amt": amt, "dt": now, "u": user_a},
+                    )
+        finally:
+            owner_engine.dispose()
+
+        p256dh, auth = _subscriber_keys()
+        with workspace_transaction(engine, ws_a) as conn:
+            push_service.register_subscription(
+                conn,
+                ws_a,
+                user_a,
+                PushSubscriptionCreate(
+                    endpoint="https://fcm.googleapis.com/fcm/send/dedup-sub",
+                    p256dh=p256dh,
+                    auth=auth,
+                    device_label="D",
+                ),
+            )
+            day0 = pe._detect_salary_and_rent(conn, [], today)
+            assert {c.dedup_key for c in day0} == {f"salary:{tx1}", f"salary:{tx2}"}
+            assert pe.queue_candidates_for_workspace(conn, ws_a, today, now, candidates=day0) == 2
+            day1 = pe._detect_salary_and_rent(conn, [], today + timedelta(days=1))
+            assert [c.dedup_key for c in day1] == [f"salary:{tx2}"]
+            assert (
+                pe.queue_candidates_for_workspace(
+                    conn, ws_a, today + timedelta(days=1), now + timedelta(days=1), candidates=day1
+                )
+                == 0
+            )
     finally:
         engine.dispose()

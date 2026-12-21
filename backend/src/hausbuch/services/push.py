@@ -9,10 +9,12 @@ Security & privacy rules:
 
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import json
 import logging
 import socket
+import ssl
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
@@ -30,6 +32,7 @@ from hausbuch.rules.web_push import (
     decode_auth_secret,
     decode_p256_public_key_bytes,
     encrypt_web_push_payload,
+    endpoint_hash,
     endpoint_host,
     is_blocked_ip,
     resolve_enabled_categories,
@@ -63,6 +66,7 @@ def _to_subscription_view(row: Any) -> PushSubscriptionView:
         id=row.id,
         device_label=row.device_label,
         endpoint_host=endpoint_host(row.endpoint),
+        endpoint_hash=endpoint_hash(row.endpoint),
         created_at=row.created_at,
         last_used_at=row.last_used_at,
     )
@@ -281,8 +285,34 @@ def update_preferences(
     )
 
 
-def _check_resolved_host_public(endpoint: str) -> None:
-    """Block DNS names that resolve to private/loopback/link-local/reserved IPs."""
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """Connects strictly to a pre-validated IP while verifying TLS SNI/certs against `host`."""
+
+    def __init__(
+        self,
+        host: str,
+        pinned_ip: str,
+        *,
+        port: int = 443,
+        timeout: float = PUSH_TIMEOUT_S,
+        context: ssl.SSLContext | None = None,
+    ) -> None:
+        super().__init__(host=host, port=port, timeout=timeout, context=context)
+        self._pinned_ip = pinned_ip
+
+    def connect(self) -> None:
+        sock = socket.create_connection(
+            (self._pinned_ip, self.port), self.timeout, self.source_address
+        )
+        try:
+            self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+        except Exception:
+            sock.close()
+            raise
+
+
+def _resolve_and_validate_ips(endpoint: str) -> tuple[str, int, str, list[str]]:
+    """Resolve hostname once, reject if any IP is blocked, and return target request parts."""
     parts = urlsplit(endpoint)
     host = parts.hostname or ""
     port = parts.port or 443
@@ -292,12 +322,50 @@ def _check_resolved_host_public(endpoint: str) -> None:
         raise ValueError("push endpoint host resolution failed") from exc
     if not infos:
         raise ValueError("push endpoint host resolved to no addresses")
+    ips: list[str] = []
     for info in infos:
-        sockaddr = info[4]
-        addr_str = sockaddr[0]
+        addr_str = str(info[4][0])
         ip = ipaddress.ip_address(addr_str)
         if is_blocked_ip(ip):
             raise ValueError("push endpoint resolved to a blocked IP address")
+        if addr_str not in ips:
+            ips.append(addr_str)
+    path = parts.path or "/"
+    if parts.query:
+        path = f"{path}?{parts.query}"
+    return host, port, path, ips
+
+
+def _pinned_https_post(
+    endpoint: str,
+    headers: dict[str, str],
+    timeout: float,
+    max_bytes: int,
+    body: bytes,
+) -> tuple[int, bytes]:
+    """Send HTTPS POST pinned to a pre-validated IP (prevents DNS rebinding TOCTOU)."""
+    host, port, path, ips = _resolve_and_validate_ips(endpoint)
+    context = ssl.create_default_context()
+    req_headers = dict(headers)
+    req_headers["Host"] = host if port == 443 else f"{host}:{port}"
+    last_exc: Exception | None = None
+    for pinned_ip in ips:
+        conn = _PinnedHTTPSConnection(host, pinned_ip, port=port, timeout=timeout, context=context)
+        try:
+            conn.request("POST", path, body=body, headers=req_headers)
+            response = conn.getresponse()
+            answer = response.read(max_bytes + 1)
+            if len(answer) > max_bytes:
+                raise ResponseTooLarge
+            return int(response.status), answer
+        except ResponseTooLarge:
+            raise
+        except OSError as exc:
+            last_exc = exc
+        finally:
+            conn.close()
+    assert last_exc is not None
+    raise last_exc
 
 
 def send_web_push(
@@ -322,8 +390,6 @@ def send_web_push(
 
     try:
         clean_endpoint = validate_push_endpoint(endpoint)
-        if fetch is urllib_fetch:
-            _check_resolved_host_public(clean_endpoint)
         plaintext = json.dumps(payload_dict, ensure_ascii=False, separators=(",", ":")).encode(
             "utf-8"
         )
@@ -338,13 +404,24 @@ def send_web_push(
         return False, None, "invalid_subscription"
 
     try:
-        status, _body = fetch(
-            clean_endpoint,
-            headers,
-            PUSH_TIMEOUT_S,
-            PUSH_MAX_RESPONSE_BYTES,
-            encrypted,
-        )
+        if fetch is urllib_fetch:
+            status, _body = _pinned_https_post(
+                clean_endpoint,
+                headers,
+                PUSH_TIMEOUT_S,
+                PUSH_MAX_RESPONSE_BYTES,
+                encrypted,
+            )
+        else:
+            status, _body = fetch(
+                clean_endpoint,
+                headers,
+                PUSH_TIMEOUT_S,
+                PUSH_MAX_RESPONSE_BYTES,
+                encrypted,
+            )
+    except ValueError:
+        return False, None, "invalid_subscription"
     except ResponseTooLarge:
         return False, None, "response_too_large"
     except Exception as exc:  # noqa: BLE001 - isolate network errors per subscription

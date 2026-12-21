@@ -58,25 +58,23 @@ test("handy-push subscribes via mocked PushManager and sends a test push", async
 
   await page.addInitScript(
     ({ endpoint, p256dh, auth }) => {
-      let currentSub: null | {
-        endpoint: string;
-        toJSON: () => { endpoint: string; keys: { p256dh: string; auth: string } };
-        unsubscribe: () => Promise<boolean>;
-      } = null;
+      const KEY = "__e2e_push_sub";
+      const makeSub = () => ({
+        endpoint,
+        toJSON: () => ({ endpoint, keys: { p256dh, auth } }),
+        unsubscribe: async () => {
+          window.sessionStorage.removeItem(KEY);
+          return true;
+        },
+      });
 
       const registration = {
         pushManager: {
-          getSubscription: async () => currentSub,
+          getSubscription: async () =>
+            window.sessionStorage.getItem(KEY) === "1" ? makeSub() : null,
           subscribe: async () => {
-            currentSub = {
-              endpoint,
-              toJSON: () => ({ endpoint, keys: { p256dh, auth } }),
-              unsubscribe: async () => {
-                currentSub = null;
-                return true;
-              },
-            };
-            return currentSub;
+            window.sessionStorage.setItem(KEY, "1");
+            return makeSub();
           },
         },
       };
@@ -145,4 +143,32 @@ test("handy-push subscribes via mocked PushManager and sends a test push", async
   await expect(page.getByTestId("push-test-note")).toContainText(
     "Test-Benachrichtigung an 1 Gerät gesendet."
   );
+
+  // Register a second device on the server, reload, and verify removing THIS device keeps the other.
+  const otherSubResp = await page.request.post("/api/push/subscriptions", {
+    headers: { Origin: new URL(page.url()).origin },
+    data: {
+      endpoint: "https://web.push.apple.com/other-device",
+      p256dh: FAKE_P256DH,
+      auth: FAKE_AUTH,
+      device_label: "Andere Maschine",
+    },
+  });
+  expect(otherSubResp.status()).toBe(201);
+
+  await page.reload();
+  await expect(page.getByRole("switch", { name: "Push auf diesem Gerät" })).toBeChecked();
+  await expect(page.getByText("2 Geräte verbunden")).toBeVisible();
+
+  const deleteResp = page.waitForResponse(
+    (r) => r.url().includes("/api/push/subscriptions/") && r.request().method() === "DELETE"
+  );
+  await page.getByRole("switch", { name: "Push auf diesem Gerät" }).click();
+  expect((await deleteResp).status()).toBe(204);
+  await expect(page.getByRole("switch", { name: "Push auf diesem Gerät" })).not.toBeChecked();
+  await expect(page.getByText("1 Gerät verbunden")).toBeVisible();
+
+  // Open the devices fold and verify the other device survived.
+  await page.getByRole("button", { name: "Geräte (1)" }).click();
+  await expect(page.getByText("Andere Maschine")).toBeVisible();
 });

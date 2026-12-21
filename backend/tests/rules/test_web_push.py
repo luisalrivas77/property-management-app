@@ -180,6 +180,10 @@ def test_validate_push_endpoint_accepts_public_https(url):
         "https://10.0.0.1/push",
         "https://192.168.1.5/push",
         "https://172.16.0.10/push",
+        "https://100.64.0.1/push",
+        "https://[::ffff:100.64.0.1]/push",
+        "https://[64:ff9b::127.0.0.1]/push",
+        "https://fcm.googleapis.com:8443/fcm/send/abc",
         "https://user:pass@fcm.googleapis.com/push",
         "https://fcm.googleapis.com/" + "a" * 2048,
         "",
@@ -214,6 +218,42 @@ def test_compute_deliver_after_quiet_hours_berlin():
     assert next_morning_digest_at(early, hour=8, tz=BERLIN) == datetime(
         2026, 12, 21, 7, 0, tzinfo=UTC
     )
+
+
+def test_pinned_https_post_blocks_private_dns_without_connecting(monkeypatch):
+    import socket
+
+    from hausbuch.services import push as push_service
+
+    called = False
+
+    def fake_getaddrinfo(host, port, type=0):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("100.64.0.1", port))]
+
+    def fake_connect(*args, **kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("must not connect to blocked IP")
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+    monkeypatch.setattr(socket, "create_connection", fake_connect)
+
+    pub, priv = generate_vapid_keypair()
+    st = _base_settings(vapid_public_key=pub, vapid_private_key=SecretStr(priv))
+    p256dh = (
+        "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
+    )
+    ok, status, err = push_service.send_web_push(
+        "https://push.example.com/sub/1",
+        p256dh,
+        "BTBZMqHH6r4Tts7J_aSIgg",
+        {"title": "t", "body": "b", "url": "/"},
+        st,
+    )
+    assert ok is False
+    assert status is None
+    assert err == "invalid_subscription"
+    assert called is False
 
 
 def test_categories_default_and_resolve():

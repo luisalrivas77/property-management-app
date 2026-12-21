@@ -7,7 +7,6 @@ and amounts-enabled copy (`title_amounts`, `body_amounts`). Users with `show_amo
 
 from __future__ import annotations
 
-import hashlib
 import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -106,42 +105,31 @@ def _fmt_pct(value: Decimal) -> str:
     return f"{str(pct).replace('.', ',')} %"
 
 
-def _short_hash(items: list[str]) -> str:
-    joined = "|".join(sorted(items)).encode("utf-8")
-    return hashlib.sha256(joined).hexdigest()[:12]
-
-
 def _current_month(today: date) -> str:
     return f"{today.year:04d}-{today.month:02d}"
 
 
-def _detect_bank_sync_and_statements(
-    open_reminders: list[Reminder], today: date
-) -> list[PushCandidate]:
+def _detect_bank_sync_and_statements(open_reminders: list[Reminder]) -> list[PushCandidate]:
     hits = [r for r in open_reminders if r.kind in BANK_REMINDER_KINDS]
-    if not hits:
-        return []
-    count = len(hits)
-    digest = _short_hash([r.id for r in hits])
-    if count == 1:
+    candidates: list[PushCandidate] = []
+    for reminder in hits:
         body = (
             "Eine Bankverbindung sollte aktualisiert werden."
-            if hits[0].kind is ReminderKind.SYNC_STALE
+            if reminder.kind is ReminderKind.SYNC_STALE
             else "Ein neuer Kontoauszug steht aus."
         )
-    else:
-        body = f"{count} Konto-Hinweise warten unter Konten."
-    return [
-        PushCandidate(
-            category=PushCategory.BANK_SYNC_AND_STATEMENTS,
-            dedup_key=f"bank_sync:{today.isoformat()}:{digest}",
-            title_private="Konten & Auszüge",
-            body_private=body,
-            title_amounts="Konten & Auszüge",
-            body_amounts=body,
-            url="/accounts",
+        candidates.append(
+            PushCandidate(
+                category=PushCategory.BANK_SYNC_AND_STATEMENTS,
+                dedup_key=f"bank:{reminder.id}"[:256],
+                title_private="Konten & Auszüge",
+                body_private=body,
+                title_amounts="Konten & Auszüge",
+                body_amounts=body,
+                url="/accounts",
+            )
         )
-    ]
+    return candidates
 
 
 def _detect_salary_and_rent(
@@ -173,54 +161,51 @@ def _detect_salary_and_rent(
                 ~superseded,
             )
         )
+        .order_by(tx.c.booking_date, tx.c.id)
     ).all()
 
-    salary_rows = [r for r in rows if r.category in SALARY_CATEGORIES]
-    if salary_rows:
-        total = sum((Decimal(r.amount) for r in salary_rows), Decimal("0.00"))
-        latest_day = max(r.booking_date for r in salary_rows)
-        key = _short_hash([str(r.id) for r in salary_rows])
+    salary_by_tx: dict[UUID, Decimal] = {}
+    rent_by_tx: dict[UUID, Decimal] = {}
+    for r in rows:
+        if r.category in SALARY_CATEGORIES:
+            salary_by_tx[r.id] = salary_by_tx.get(r.id, Decimal("0.00")) + Decimal(r.amount)
+        elif r.category in RENT_CATEGORIES:
+            rent_by_tx[r.id] = rent_by_tx.get(r.id, Decimal("0.00")) + Decimal(r.amount)
+
+    for tx_id, amount in salary_by_tx.items():
         candidates.append(
             PushCandidate(
                 category=PushCategory.SALARY_AND_RENT,
-                dedup_key=f"salary:{latest_day.isoformat()}:{key}",
+                dedup_key=f"salary:{tx_id}",
                 title_private="Gehalt eingegangen",
                 body_private="Ein neuer Gehaltseingang wurde verbucht.",
                 title_amounts="Gehalt eingegangen",
-                body_amounts=f"Gehalt über {_fmt_eur(total)} verbucht.",
+                body_amounts=f"Gehalt über {_fmt_eur(amount)} verbucht.",
                 url="/household",
             )
         )
 
-    rent_rows = [r for r in rows if r.category in RENT_CATEGORIES]
-    if rent_rows:
-        total = sum((Decimal(r.amount) for r in rent_rows), Decimal("0.00"))
-        latest_day = max(r.booking_date for r in rent_rows)
-        key = _short_hash([str(r.id) for r in rent_rows])
+    for tx_id, amount in rent_by_tx.items():
         candidates.append(
             PushCandidate(
                 category=PushCategory.SALARY_AND_RENT,
-                dedup_key=f"rent_in:{latest_day.isoformat()}:{key}",
+                dedup_key=f"rent_in:{tx_id}",
                 title_private="Miete eingegangen",
                 body_private="Eine Mietzahlung wurde verbucht.",
                 title_amounts="Miete eingegangen",
-                body_amounts=f"Mietzahlung über {_fmt_eur(total)} verbucht.",
+                body_amounts=f"Mietzahlung über {_fmt_eur(amount)} verbucht.",
                 url="/properties",
             )
         )
 
-    missing = [r for r in open_reminders if r.kind is ReminderKind.RENT_MISSING]
-    if missing:
-        digest = _short_hash([r.id for r in missing])
-        body = (
-            "Eine erwartete Miete ist noch offen."
-            if len(missing) == 1
-            else f"{len(missing)} erwartete Mieten sind noch offen."
-        )
+    for reminder in open_reminders:
+        if reminder.kind is not ReminderKind.RENT_MISSING:
+            continue
+        body = "Eine erwartete Miete ist noch offen."
         candidates.append(
             PushCandidate(
                 category=PushCategory.SALARY_AND_RENT,
-                dedup_key=f"rent_missing:{today.isoformat()}:{digest}",
+                dedup_key=f"rent_missing:{reminder.id}"[:256],
                 title_private="Miete offen",
                 body_private=body,
                 title_amounts="Miete offen",
@@ -236,25 +221,13 @@ def _detect_inbox_items(conn: Connection, today: date, now: datetime) -> list[Pu
     if not items:
         return []
     count = len(items)
-    newest = items[0]
-    newest_id = (
-        newest.proposal_id
-        or newest.transaction_id
-        or newest.possible_duplicate_id
-        or newest.import_id
-        or newest.document_id
-        or newest.sync_id
-        or newest.account_id
-        or newest.created_at.isoformat()
-    )
-    newest_key = f"{newest.kind.value}-{newest_id}"
     body = (
         "1 Eintrag wartet in Zu prüfen." if count == 1 else f"{count} Einträge warten in Zu prüfen."
     )
     return [
         PushCandidate(
             category=PushCategory.INBOX_ITEMS,
-            dedup_key=f"inbox:{today.isoformat()}:{newest_key}"[:256],
+            dedup_key=f"inbox:{today.isoformat()}",
             title_private="Zu prüfen",
             body_private=body,
             title_amounts="Zu prüfen",
@@ -272,7 +245,10 @@ def _detect_invest_budget_ready(conn: Connection, today: date) -> list[PushCandi
     budget = views[0].invest_budget
     if budget is None:
         return []
-    if budget.status is not InvestBudgetStatus.READY or budget.remaining <= 0:
+    if (
+        budget.status not in (InvestBudgetStatus.READY, InvestBudgetStatus.CARD_SETTLED)
+        or budget.remaining <= 0
+    ):
         return []
     return [
         PushCandidate(
@@ -291,7 +267,7 @@ def _detect_budget_crossed(conn: Connection, today: date) -> list[PushCandidate]
     view = fixed_budget.fixed_budget(conn, today)
     if not view.judgement:
         return []
-    wants_rows = [row for row in view.judgement if row.budget_class is BudgetClass.WANTS]
+    wants_rows = [row for row in view.judgement if row.budget_class is BudgetClass.WANT]
     if not wants_rows:
         return []
     wants_budget = sum((Decimal(row.budget) for row in wants_rows), Decimal("0.00"))
@@ -335,18 +311,14 @@ def _detect_crypto_alerts(
     conn: Connection, open_reminders: list[Reminder], today: date
 ) -> list[PushCandidate]:
     candidates: list[PushCandidate] = []
-    sell_ready = [r for r in open_reminders if r.kind is ReminderKind.SELL_READY]
-    if sell_ready:
-        digest = _short_hash([r.id for r in sell_ready])
-        body = (
-            "1 Krypto-Position ist steuerfrei verkaufbar."
-            if len(sell_ready) == 1
-            else f"{len(sell_ready)} Krypto-Positionen sind steuerfrei verkaufbar."
-        )
+    for reminder in open_reminders:
+        if reminder.kind is not ReminderKind.SELL_READY:
+            continue
+        body = "1 Krypto-Position ist steuerfrei verkaufbar."
         candidates.append(
             PushCandidate(
                 category=PushCategory.CRYPTO_ALERTS,
-                dedup_key=f"crypto_sell_ready:{today.isoformat()}:{digest}",
+                dedup_key=f"crypto_sell:{reminder.id}"[:256],
                 title_private="Krypto-Hinweis",
                 body_private=body,
                 title_amounts="Krypto-Hinweis",
@@ -356,28 +328,24 @@ def _detect_crypto_alerts(
         )
 
     summary = holdings.crypto_holdings(conn, today, today=today)
-    below = [
-        coin
-        for coin in summary.coins
-        if coin.average is not None and coin.average.below and coin.units > 0
-    ]
-    if below:
-        symbols = sorted({(coin.symbol or coin.name or str(coin.asset_id)) for coin in below})
-        digest = _short_hash(symbols)
-        private_body = (
-            "1 gehaltener Coin liegt mehr als 10 % unter dem Ø Kaufpreis."
-            if len(symbols) == 1
-            else f"{len(symbols)} Coins liegen mehr als 10 % unter dem Ø Kaufpreis."
-        )
-        amounts_body = f"{', '.join(symbols[:3])} über 10 % unter Ø Kaufpreis."
+    month = _current_month(today)
+    seen_coins: set[str] = set()
+    for coin in summary.coins:
+        if coin.average is None or not coin.average.below or coin.units <= 0:
+            continue
+        coin_key = str(coin.coin_id or coin.asset_id)
+        if coin_key in seen_coins:
+            continue
+        seen_coins.add(coin_key)
+        symbol = coin.symbol or coin.name or coin_key
         candidates.append(
             PushCandidate(
                 category=PushCategory.CRYPTO_ALERTS,
-                dedup_key=f"crypto_below_avg:{today.isoformat()}:{digest}",
+                dedup_key=f"crypto_dip:{coin_key}:{month}"[:256],
                 title_private="Krypto unter Ø Kaufpreis",
-                body_private=private_body,
+                body_private="1 gehaltener Coin liegt mehr als 10 % unter dem Ø Kaufpreis.",
                 title_amounts="Krypto unter Ø Kaufpreis",
-                body_amounts=amounts_body,
+                body_amounts=f"{symbol} über 10 % unter Ø Kaufpreis.",
                 url="/assets?tab=krypto",
             )
         )
@@ -386,26 +354,22 @@ def _detect_crypto_alerts(
 
 def _detect_deductible_found(conn: Connection, today: date) -> list[PushCandidate]:
     overview = deductions.deduction_overview(conn, today.year, today=today)
-    open_keys = [str(card.key) for group in overview.groups for card in group.cards]
-    if not open_keys:
-        return []
-    count = len(open_keys)
-    body = (
-        f"1 neuer Steuer-Hinweis für {today.year} gefunden."
-        if count == 1
-        else f"{count} offene Steuer-Hinweise für {today.year}."
-    )
-    return [
-        PushCandidate(
-            category=PushCategory.DEDUCTIBLE_FOUND,
-            dedup_key=f"deductible:{today.year}:{_short_hash(open_keys)}",
-            title_private="Absetzbares gefunden",
-            body_private=body,
-            title_amounts="Absetzbares gefunden",
-            body_amounts=body,
-            url="/tax",
-        )
-    ]
+    candidates: list[PushCandidate] = []
+    for group in overview.groups:
+        for card in group.cards:
+            body = f"1 neuer Steuer-Hinweis für {today.year} gefunden."
+            candidates.append(
+                PushCandidate(
+                    category=PushCategory.DEDUCTIBLE_FOUND,
+                    dedup_key=f"deductible:{today.year}:{card.key}"[:256],
+                    title_private="Absetzbares gefunden",
+                    body_private=body,
+                    title_amounts="Absetzbares gefunden",
+                    body_amounts=body,
+                    url="/tax",
+                )
+            )
+    return candidates
 
 
 def _detect_deadlines(open_reminders: list[Reminder], today: date) -> list[PushCandidate]:
@@ -433,41 +397,31 @@ def _detect_deadlines(open_reminders: list[Reminder], today: date) -> list[PushC
 
 
 def _detect_flat_rate_shortfall(conn: Connection, today: date) -> list[PushCandidate]:
-    shortfalls: list[tuple[str, Decimal]] = []
+    candidates: list[PushCandidate] = []
     for prop in properties.list_properties(conn):
         check = performance.property_flat_rate_check(conn, prop.id, today=today)
+        latest_plan_key = str(check.plans[-1].document_id) if check.plans else None
         for tenancy in check.tenancies:
-            if tenancy.verdict is FlatRateVerdict.RAISE or (
-                tenancy.rise is not None and tenancy.rise > 0
-            ):
-                rise = Decimal(tenancy.rise or Decimal("0.00"))
-                shortfalls.append((str(tenancy.tenancy_id), rise))
-    if not shortfalls:
-        return []
-    digest = _short_hash([tid for tid, _ in shortfalls])
-    total_rise = sum((amt for _, amt in shortfalls), Decimal("0.00"))
-    count = len(shortfalls)
-    private_body = (
-        "Eine Nebenkosten-Pauschale liegt unter den aktuellen Kosten."
-        if count == 1
-        else f"{count} Nebenkosten-Pauschalen liegen unter den aktuellen Kosten."
-    )
-    amounts_body = (
-        f"Pauschale ca. {_fmt_eur(total_rise)}/Monat zu niedrig."
-        if total_rise > 0
-        else private_body
-    )
-    return [
-        PushCandidate(
-            category=PushCategory.FLAT_RATE_SHORTFALL,
-            dedup_key=f"flat_rate_shortfall:{today.isoformat()}:{digest}",
-            title_private="Pauschale prüfen",
-            body_private=private_body,
-            title_amounts="Pauschale prüfen",
-            body_amounts=amounts_body,
-            url="/properties",
-        )
-    ]
+            if tenancy.verdict is not FlatRateVerdict.RAISE:
+                continue
+            rate_key = latest_plan_key or str(tenancy.pauschale)
+            rise = Decimal(tenancy.rise or Decimal("0.00"))
+            private_body = "Eine Nebenkosten-Pauschale liegt unter den aktuellen Kosten."
+            amounts_body = (
+                f"Pauschale ca. {_fmt_eur(rise)}/Monat zu niedrig." if rise > 0 else private_body
+            )
+            candidates.append(
+                PushCandidate(
+                    category=PushCategory.FLAT_RATE_SHORTFALL,
+                    dedup_key=f"flat_rate:{tenancy.tenancy_id}:{rate_key}"[:256],
+                    title_private="Pauschale prüfen",
+                    body_private=private_body,
+                    title_amounts="Pauschale prüfen",
+                    body_amounts=amounts_body,
+                    url="/properties",
+                )
+            )
+    return candidates
 
 
 def _detect_mortgage_rate_move(conn: Connection) -> list[PushCandidate]:
@@ -507,15 +461,14 @@ def collect_workspace_push_candidates(
     candidates: list[PushCandidate] = []
     open_reminders: list[Reminder] = []
     try:
-        open_reminders = reminders.list_reminders(conn, today)
+        open_reminders = [
+            r for r in reminders.list_reminders(conn, today) if r.visible_from <= today
+        ]
     except Exception as exc:  # noqa: BLE001 - isolate reminder read failure
         logger.warning("push detector reminders failed (%s)", type(exc).__name__)
 
     detectors = (
-        (
-            "bank_sync_and_statements",
-            lambda: _detect_bank_sync_and_statements(open_reminders, today),
-        ),
+        ("bank_sync_and_statements", lambda: _detect_bank_sync_and_statements(open_reminders)),
         ("salary_and_rent", lambda: _detect_salary_and_rent(conn, open_reminders, today)),
         ("inbox_items", lambda: _detect_inbox_items(conn, today, now)),
         ("invest_budget_ready", lambda: _detect_invest_budget_ready(conn, today)),

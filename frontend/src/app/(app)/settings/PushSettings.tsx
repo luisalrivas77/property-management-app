@@ -68,6 +68,12 @@ function pushSupported(): boolean {
   );
 }
 
+async function hashEndpoint(endpoint: string): Promise<string> {
+  const encoded = new TextEncoder().encode(endpoint);
+  const digest = await crypto.subtle.digest("SHA-256", encoded);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 function noopSubscribe() {
   return () => {};
 }
@@ -93,8 +99,7 @@ export function PushSettings({
   const [testNote, setTestNote] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [devicesOpen, setDevicesOpen] = useState(false);
-  const [browserEndpoint, setBrowserEndpoint] = useState<string | null>(null);
-  const [deviceSubId, setDeviceSubId] = useState<string | null>(null);
+  const [browserEndpointHash, setBrowserEndpointHash] = useState<string | null>(null);
   const supported = useSyncExternalStore(noopSubscribe, pushSupported, () => true);
   const iosNeedsHomeScreen = useSyncExternalStore(noopSubscribe, isIosNonStandalone, () => false);
   const initialPermission = useSyncExternalStore(noopSubscribe, readNotificationPermission, () => "default");
@@ -107,11 +112,15 @@ export function PushSettings({
     void navigator.serviceWorker
       .getRegistration("/sw.js")
       .then((reg) => reg?.pushManager.getSubscription())
-      .then((sub) => {
-        if (!cancelled) setBrowserEndpoint(sub?.endpoint ?? null);
+      .then(async (sub) => {
+        if (!sub?.endpoint) return null;
+        return hashEndpoint(sub.endpoint);
+      })
+      .then((digest) => {
+        if (!cancelled) setBrowserEndpointHash(digest);
       })
       .catch(() => {
-        if (!cancelled) setBrowserEndpoint(null);
+        if (!cancelled) setBrowserEndpointHash(null);
       });
     return () => {
       cancelled = true;
@@ -164,8 +173,7 @@ export function PushSettings({
             },
           })
         );
-        setBrowserEndpoint(subscription.endpoint);
-        setDeviceSubId(created.id);
+        setBrowserEndpointHash(created.endpoint_hash);
         const subs = current.subscriptions ?? [];
         const existingIds = new Set(subs.map((s) => s.id));
         const subscriptions = existingIds.has(created.id)
@@ -173,24 +181,25 @@ export function PushSettings({
           : [created, ...subs];
         onChanged({ ...current, subscriptions });
       } else {
+        const subs = current.subscriptions ?? [];
+        const matched = browserEndpointHash
+          ? subs.find((s) => s.endpoint_hash === browserEndpointHash)
+          : undefined;
         const registration = await navigator.serviceWorker.getRegistration("/sw.js");
         const subscription = await registration?.pushManager.getSubscription();
         if (subscription) {
           await subscription.unsubscribe();
         }
-        setBrowserEndpoint(null);
-        const subs = current.subscriptions ?? [];
-        const targetId = deviceSubId ?? (subs.length === 1 ? subs[0]?.id : null);
-        setDeviceSubId(null);
-        if (targetId) {
+        setBrowserEndpointHash(null);
+        if (matched) {
           await ok(
             api.DELETE("/api/push/subscriptions/{subscription_id}", {
-              params: { path: { subscription_id: targetId } },
+              params: { path: { subscription_id: matched.id } },
             })
           );
           onChanged({
             ...current,
-            subscriptions: subs.filter((s) => s.id !== targetId),
+            subscriptions: subs.filter((s) => s.id !== matched.id),
           });
         }
       }
@@ -205,14 +214,28 @@ export function PushSettings({
     setBusy(true);
     setError(null);
     try {
+      const subs = current.subscriptions ?? [];
+      const matched = browserEndpointHash
+        ? subs.find((s) => s.endpoint_hash === browserEndpointHash)
+        : undefined;
       await ok(
         api.DELETE("/api/push/subscriptions/{subscription_id}", {
           params: { path: { subscription_id: id } },
         })
       );
+      if (matched?.id === id) {
+        if (pushSupported()) {
+          const registration = await navigator.serviceWorker.getRegistration("/sw.js");
+          const subscription = await registration?.pushManager.getSubscription();
+          if (subscription) {
+            await subscription.unsubscribe();
+          }
+        }
+        setBrowserEndpointHash(null);
+      }
       onChanged({
         ...current,
-        subscriptions: (current.subscriptions ?? []).filter((s) => s.id !== id),
+        subscriptions: subs.filter((s) => s.id !== id),
       });
     } catch (caught) {
       setError(caught);
@@ -250,7 +273,10 @@ export function PushSettings({
         const subs = current.subscriptions ?? [];
         const deviceCount = subs.length;
         const activeCount = activePushCategoryCount(current);
-        const deviceOn = Boolean(browserEndpoint) && deviceCount > 0;
+        const matchedSub = browserEndpointHash
+          ? subs.find((s) => s.endpoint_hash === browserEndpointHash)
+          : undefined;
+        const deviceOn = Boolean(matchedSub);
 
         return (
           <>
