@@ -20,7 +20,7 @@ The layout reuses the ELSTER field sheet's styles and formatting helpers
 
 import io
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -46,7 +46,7 @@ from hausbuch.rules.iban import mask_ibans_in_text
 from hausbuch.rules.performance.flat_rate import flat_rate_letter
 from hausbuch.rules.tax._common import add_months
 from hausbuch.schemas.allocation import AllocationCategory
-from hausbuch.schemas.enums import EntityType
+from hausbuch.schemas.enums import DocumentType, EntityType
 from hausbuch.schemas.performance import (
     FlatRateLetterFigures,
     FlatRateLetterRequest,
@@ -57,7 +57,7 @@ from hausbuch.schemas.property import Address
 from hausbuch.schemas.tax import DraftFacts, SourceRef
 from hausbuch.storage import BlobStore
 
-from .documents import document_media_type, get_document, read_original
+from .documents import document_file_sizes, document_media_type, get_document, read_original
 from .errors import NotFoundError
 from .flat_rate_plans import property_plans
 from .tax import draft_facts
@@ -267,7 +267,7 @@ def _resolve_enclosures(
         labels[key] = label
         if document is not None and document.typing is not None:
             enclosed.add(key)
-            if document.id not in seen_docs:
+            if document.typing.type is not DocumentType.STATEMENT and document.id not in seen_docs:
                 media_type = document_media_type(conn, document.id)
                 if media_type is not None:
                     seen_docs.add(document.id)
@@ -292,9 +292,21 @@ def _document_label(document, fallback: str) -> str:
     return title if when is None else f"{title} vom {_date(when)}"
 
 
+def _append_reader(writer: PdfWriter, reader: PdfReader) -> None:
+    """Append a PDF reader preserving AcroForm/outlines, falling back to per-page copies."""
+    before = len(writer.pages)
+    try:
+        writer.append(reader)
+    except (PdfReadError, Exception):
+        while len(writer.pages) > before:
+            writer.remove_page(len(writer.pages) - 1)
+        for page in reader.pages:
+            writer.add_page(page)
+
+
 def _merge_pdfs(
     letter_bytes: bytes,
-    enclosure_blobs: Sequence[bytes],
+    enclosure_blobs: Iterable[bytes],
     *,
     max_pages: int = MAX_MERGED_PAGES,
     max_bytes: int = MAX_MERGED_BYTES,
@@ -308,8 +320,9 @@ def _merge_pdfs(
             FLAT_RATE_ENCLOSURE_TOO_LARGE,
             f"combined PDF exceeds {max_pages} pages",
         )
-    for page in letter_reader.pages:
-        writer.add_page(page)
+    _append_reader(writer, letter_reader)
+    if letter_reader.metadata:
+        writer.add_metadata({k: str(v) for k, v in letter_reader.metadata.items() if v is not None})
     for blob in enclosure_blobs:
         try:
             reader = PdfReader(io.BytesIO(blob))
@@ -330,12 +343,14 @@ def _merge_pdfs(
             )
         total_pages += page_count
         try:
-            for page in reader.pages:
-                writer.add_page(page)
+            _append_reader(writer, reader)
         except (PdfReadError, Exception) as exc:
             raise RuleError(AI_UNREADABLE, "supporting PDF could not be read") from exc
     buffer = io.BytesIO()
-    writer.write(buffer)
+    try:
+        writer.write(buffer)
+    except Exception as exc:
+        raise RuleError(AI_UNREADABLE, "supporting PDF could not be merged") from exc
     merged = buffer.getvalue()
     if len(merged) > max_bytes:
         raise RuleError(
@@ -374,6 +389,12 @@ def flat_rate_letter_pdf(
                 )
         if store is None:
             raise ValueError("blob store is required to merge supporting PDFs")
+        sizes = document_file_sizes(conn, requested)
+        if sum(sizes.get(doc_id, 0) for doc_id in requested) > MAX_MERGED_BYTES:
+            raise RuleError(
+                FLAT_RATE_ENCLOSURE_TOO_LARGE,
+                f"combined PDF exceeds {MAX_MERGED_BYTES} bytes",
+            )
     content = LetterContent(
         figures=figures,
         request=request,
@@ -387,7 +408,7 @@ def flat_rate_letter_pdf(
     unit = "".join(ch if ch.isalnum() else "-" for ch in figures.unit_label).strip("-")
     if requested:
         assert store is not None
-        blobs = [read_original(conn, store, doc_id) for doc_id in requested]
+        blobs = (read_original(conn, store, doc_id) for doc_id in requested)
         pdf_bytes = _merge_pdfs(pdf_bytes, blobs)
         filename = (
             f"Nebenkostenpauschale-{kind}-{unit or 'Mietverhaeltnis'}"

@@ -391,3 +391,65 @@ def test_enclosure_rejects_non_pdf(client_a):
         },
     )
     assert (response.status_code, response.json()["code"]) == (422, "flat_rate.enclosure_not_pdf")
+
+
+def test_enclosures_exclude_bank_statement_documents(client_a):
+    pid = new_property(client_a)["id"]
+    unit = new_unit(client_a, pid, label="Zimmer 1")
+    tenant = new_tenant(client_a)
+    tenancy = new_tenancy(client_a, unit["id"], tenant["id"], operating_costs_terms="flat_rate")
+    create(
+        client_a,
+        "/api/rent-schedule",
+        {
+            "tenancy_id": tenancy["id"],
+            "effective_from": "2024-07-01",
+            "cold_rent": "400.00",
+            "operating_costs_prepayment": "100.00",
+            "reason": "initial",
+        },
+    )
+    stmt_doc = ok(
+        upload(client_a, _pdf_bytes("BANK_STATEMENT_PRIVATE"), filename="kontoauszug.pdf"),
+        201,
+    )["id"]
+    ok(
+        client_a.put(
+            f"/api/documents/{stmt_doc}/typing",
+            json={
+                "typing": {
+                    "type": "statement",
+                    "title": "Kontoauszug Januar 2025",
+                    "document_date": "2025-02-01",
+                }
+            },
+        )
+    )
+    tax_path = f"/api/properties/{pid}/tax-inputs"
+    create(client_a, tax_path, _schedule(pid, stmt_doc, 2024, "120"))
+    create(client_a, tax_path, _schedule(pid, stmt_doc, 2025, "186"))
+
+    path = f"/api/tenancies/{tenancy['id']}/flat-rate-letter"
+    got = ok(client_a.get(path, params={"sent_on": "2030-01-15"}))
+    assert got["enclosures"] == []
+
+    plain = client_a.post(
+        path,
+        json={"sent_on": "2030-01-15", "sender_name": "Eigentümer A", "sender_address": ["X 1"]},
+    )
+    assert plain.status_code == 200
+    text = " ".join(p.extract_text() for p in PdfReader(io.BytesIO(plain.content)).pages)
+    assert "Kontoauszug Januar 2025 vom 01.02.2025" in text
+
+    rejected = client_a.post(
+        path,
+        json={
+            "sent_on": "2030-01-15",
+            "sender_name": "Eigentümer A",
+            "attach_document_ids": [stmt_doc],
+        },
+    )
+    assert (rejected.status_code, rejected.json()["code"]) == (
+        422,
+        "flat_rate.enclosure_not_allowed",
+    )

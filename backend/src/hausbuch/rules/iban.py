@@ -64,7 +64,8 @@ def mask_iban(normalized: str) -> str:
     return f"{normalized[:4]} **** {normalized[-4:]}"
 
 
-_IBAN_LIKE = re.compile(r"[A-Za-z]{2}[0-9]{2}(?: ?[A-Za-z0-9]){11,32}")
+_IBAN_SEP = re.compile(r"[ \u00a0-]")
+_IBAN_LIKE = re.compile(r"[A-Za-z]{2}[0-9]{2}(?:[ \u00a0-]?[A-Za-z0-9]){11,32}")
 
 
 def _masked(text: str) -> str | None:
@@ -72,6 +73,19 @@ def _masked(text: str) -> str | None:
         return mask_iban(normalize_iban(text))
     except RuleError:
         return None
+
+
+def _masked_iban_match(candidate: str) -> str:
+    """Mask the whole candidate, else its longest separator-aligned IBAN prefix."""
+    masked = _masked(candidate.replace("-", ""))
+    if masked is not None:
+        return masked
+    for sep in reversed(list(_IBAN_SEP.finditer(candidate))):
+        prefix = candidate[: sep.start()]
+        masked = _masked(prefix.replace("-", ""))
+        if masked is not None:
+            return f"{masked}{candidate[sep.start() :]}"
+    return candidate
 
 
 def mask_ibans_in_text(text: str) -> str:
@@ -82,7 +96,7 @@ def mask_ibans_in_text(text: str) -> str:
     whole = _masked(text)
     if whole is not None:
         return whole
-    return _IBAN_LIKE.sub(lambda m: _masked(m.group(0)) or m.group(0), text)
+    return _IBAN_LIKE.sub(lambda m: _masked_iban_match(m.group(0)), text)
 
 
 def iban_hmac(normalized: str, key: bytes) -> bytes:

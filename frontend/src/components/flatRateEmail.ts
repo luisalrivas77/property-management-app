@@ -17,6 +17,7 @@ export interface FlatRateEmailDraftInput {
   senderName: string;
   enclosureLabels?: readonly string[];
   combinedPdf?: boolean;
+  separateEnclosureLabels?: readonly string[];
 }
 
 export interface FlatRateEmailDraft {
@@ -73,16 +74,72 @@ function makeMailtoHref(recipients: readonly string[], subject: string, body: st
   return `mailto:${recipients.join(",")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\r?\n/g, "\r\n"))}`;
 }
 
-function enclosureSentences(deList: string, enList: string, combinedPdf: boolean): { de: string; en: string } {
-  if (combinedPdf) {
+/** Pick the richest subset of created files the browser reports it can share. */
+export function selectShareableFiles(
+  files: readonly File[],
+  canShare: (candidate: File[]) => boolean,
+): File[] {
+  if (files.length === 0) return [];
+  const all = [...files];
+  if (canShare(all)) return all;
+  const pdfs = all.filter((file) => file.type === "application/pdf");
+  if (pdfs.length > 1 && pdfs.length < all.length && canShare(pdfs)) return pdfs;
+  const first = all[0];
+  if (first && canShare([first])) return [first];
+  return [];
+}
+
+function cleanLabels(labels: readonly string[] | undefined): string[] {
+  return (labels ?? []).map((label) => label.trim()).filter(Boolean);
+}
+
+function countLabelDe(count: number): string {
+  return count === 1 ? "1 Nachweis" : `${count} Nachweise`;
+}
+
+function countLabelEn(count: number): string {
+  return count === 1 ? "1 document" : `${count} documents`;
+}
+
+function formatSlice(items: readonly string[], keep: number, lang: "de" | "en"): string {
+  if (keep <= 0) return lang === "de" ? countLabelDe(items.length) : countLabelEn(items.length);
+  if (keep >= items.length) return items.join(", ");
+  const remaining = items.length - keep;
+  return `${items.slice(0, keep).join(", ")}, + ${remaining} ${lang === "de" ? "weitere" : "more"}`;
+}
+
+function enclosureSentences(
+  mainCount: number,
+  mainDe: string,
+  mainEn: string,
+  sepCount: number,
+  sepDe: string,
+  sepEn: string,
+  combinedPdf: boolean,
+): { de: string; en: string } {
+  if (combinedPdf && mainCount > 0 && sepCount > 0) {
+    const deMain = mainCount === 1 ? "den Nachweis" : "die Nachweise";
+    const deSep = sepCount === 1 ? "der weitere Nachweis" : "die weiteren Nachweise";
+    const deVerb = sepCount === 1 ? "liegt" : "liegen";
+    const enMain = mainCount === 1 ? "document" : "documents";
+    const enSep = sepCount === 1 ? "document is" : "documents are";
     return {
-      de: `Alle Einzelheiten sowie die Nachweise (${deList}) finden Sie im angehängten PDF.`,
-      en: `Please see the attached PDF for details and supporting documents (${enList}).`,
+      de: `Alle Einzelheiten sowie ${deMain} (${mainDe}) finden Sie im angehängten PDF; ${deSep} (${sepDe}) ${deVerb} separat bei.`,
+      en: `Please see the attached PDF for details and supporting ${enMain} (${mainEn}); the additional supporting ${enSep} attached separately (${sepEn}).`,
     };
   }
+  if (combinedPdf && mainCount > 0) {
+    return {
+      de: `Alle Einzelheiten sowie ${mainCount === 1 ? "den Nachweis" : "die Nachweise"} (${mainDe}) finden Sie im angehängten PDF.`,
+      en: `Please see the attached PDF for details and supporting ${mainCount === 1 ? "document" : "documents"} (${mainEn}).`,
+    };
+  }
+  const count = mainCount > 0 ? mainCount : sepCount;
+  const deList = mainCount > 0 ? mainDe : sepDe;
+  const enList = mainCount > 0 ? mainEn : sepEn;
   return {
-    de: `Alle Einzelheiten finden Sie im angehängten PDF-Schreiben sowie in den beigefügten Nachweisen (${deList}).`,
-    en: `Please see the attached PDF letter and supporting documents (${enList}) for details.`,
+    de: `Alle Einzelheiten finden Sie im angehängten PDF-Schreiben sowie ${count === 1 ? "im beigefügten Nachweis" : "in den beigefügten Nachweisen"} (${deList}).`,
+    en: `Please see the attached PDF letter and supporting ${count === 1 ? "document" : "documents"} (${enList}) for details.`,
   };
 }
 
@@ -108,8 +165,11 @@ export function buildFlatRateEmailDraft(input: FlatRateEmailDraftInput): FlatRat
 
   const deAction = isRaise ? "Erhöhung" : "Herabsetzung";
   const enAction = isRaise ? "increase" : "reduction";
-  const cleanedEnclosures = (input.enclosureLabels ?? []).map((label) => label.trim()).filter(Boolean);
+  const rawMain = cleanLabels(input.enclosureLabels);
+  const rawSeparate = cleanLabels(input.separateEnclosureLabels);
   const combinedPdf = Boolean(input.combinedPdf);
+  const mainEnclosures = combinedPdf ? rawMain : [...rawMain, ...rawSeparate];
+  const separateEnclosures = combinedPdf ? rawSeparate : [];
 
   const compose = (deSentence: string, enSentence: string): { body: string; mailtoHref: string } => {
     const body = [
@@ -128,7 +188,7 @@ export function buildFlatRateEmailDraft(input: FlatRateEmailDraftInput): FlatRat
     return { body, mailtoHref: makeMailtoHref(recipients, subject, body) };
   };
 
-  if (cleanedEnclosures.length === 0) {
+  if (mainEnclosures.length === 0 && separateEnclosures.length === 0) {
     const { body, mailtoHref } = compose(
       "Alle Einzelheiten und Belege finden Sie im angehängten PDF-Schreiben.",
       "Please see the attached PDF for details.",
@@ -136,33 +196,29 @@ export function buildFlatRateEmailDraft(input: FlatRateEmailDraftInput): FlatRat
     return { recipients, subject, body, mailtoHref };
   }
 
-  let candidate = compose(
-    ...(() => {
-      const joined = cleanedEnclosures.join(", ");
-      const s = enclosureSentences(joined, joined, combinedPdf);
-      return [s.de, s.en] as const;
-    })(),
-  );
-  if (candidate.mailtoHref.length <= MAX_MAILTO_LENGTH) {
-    return { recipients, subject, ...candidate };
-  }
+  let keepMain = mainEnclosures.length;
+  let keepSep = separateEnclosures.length;
+  const render = (km: number, ks: number) => {
+    const s = enclosureSentences(
+      mainEnclosures.length,
+      formatSlice(mainEnclosures, km, "de"),
+      formatSlice(mainEnclosures, km, "en"),
+      separateEnclosures.length,
+      formatSlice(separateEnclosures, ks, "de"),
+      formatSlice(separateEnclosures, ks, "en"),
+      combinedPdf,
+    );
+    return compose(s.de, s.en);
+  };
 
-  for (let keep = cleanedEnclosures.length - 1; keep >= 1; keep -= 1) {
-    const remaining = cleanedEnclosures.length - keep;
-    const prefix = cleanedEnclosures.slice(0, keep).join(", ");
-    const s = enclosureSentences(`${prefix}, + ${remaining} weitere`, `${prefix}, + ${remaining} more`, combinedPdf);
-    candidate = compose(s.de, s.en);
-    if (candidate.mailtoHref.length <= MAX_MAILTO_LENGTH) {
-      return { recipients, subject, ...candidate };
-    }
+  let candidate = render(keepMain, keepSep);
+  while (candidate.mailtoHref.length > MAX_MAILTO_LENGTH && (keepMain > 1 || keepSep > 1)) {
+    if (keepMain >= keepSep && keepMain > 1) keepMain -= 1;
+    else if (keepSep > 1) keepSep -= 1;
+    candidate = render(keepMain, keepSep);
   }
-
-  const count = cleanedEnclosures.length;
-  const fallback = enclosureSentences(
-    count === 1 ? "1 Nachweis" : `${count} Nachweise`,
-    count === 1 ? "1 document" : `${count} documents`,
-    combinedPdf,
-  );
-  candidate = compose(fallback.de, fallback.en);
+  if (candidate.mailtoHref.length > MAX_MAILTO_LENGTH) {
+    candidate = render(0, 0);
+  }
   return { recipients, subject, ...candidate };
 }
