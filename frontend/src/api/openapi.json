@@ -12732,7 +12732,7 @@
       },
       "post": {
         "summary": "Tenancy Flat Rate Letter Pdf",
-        "description": "The letter as a PDF to download (D155 (7)), from the same figures as the GET; nothing is\nstored, the sender's name and address are printed only. The same errors as the GET.",
+        "description": "The letter as a PDF to download (D155 (7)), from the same figures as the GET; nothing is\nstored, the sender's name and address are printed only. The same errors as the GET, plus\nflat_rate.enclosure_not_allowed, flat_rate.enclosure_not_pdf, flat_rate.enclosure_too_large,\nand ai.unreadable when attach_document_ids are given.",
         "operationId": "tenancy_flat_rate_letter_pdf_api_tenancies__tenancy_id__flat_rate_letter_post",
         "parameters": [
           {
@@ -34739,6 +34739,13 @@
             },
             "type": "array",
             "title": "Tenant Emails"
+          },
+          "enclosures": {
+            "items": {
+              "$ref": "#/components/schemas/LetterEnclosure"
+            },
+            "type": "array",
+            "title": "Enclosures"
           }
         },
         "additionalProperties": false,
@@ -34786,6 +34793,15 @@
             "type": "array",
             "maxItems": 4,
             "title": "Sender Address"
+          },
+          "attach_document_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Attach Document Ids"
           }
         },
         "additionalProperties": false,
@@ -44925,6 +44941,37 @@
           "from_month"
         ],
         "title": "LegacyRow"
+      },
+      "LetterEnclosure": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "media_type": {
+            "type": "string",
+            "title": "Media Type"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "document_id",
+          "label",
+          "media_type",
+          "filename"
+        ],
+        "title": "LetterEnclosure",
+        "description": "One supporting document behind a flat-rate letter's reasons (e.g. a Wirtschaftsplan or\nGrundsteuerbescheid), in the order the letter names it."
       },
       "LetterReason": {
         "properties": {

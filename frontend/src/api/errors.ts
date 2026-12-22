@@ -249,6 +249,11 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
   // a Wirtschaftsplan's passable part, typed by hand (phase-4.md D155 (g4))
   "flat_rate.passable_above_advance":
     "Der umlagefähige Anteil kann nicht höher sein als das Hausgeld ohne Rücklage. Bitte den Betrag pro Monat aus dem Wirtschaftsplan prüfen.",
+  // supporting-document enclosures on a flat-rate letter
+  "flat_rate.enclosure_not_allowed": "Einer der gewählten Nachweise gehört nicht zu diesem Schreiben.",
+  "flat_rate.enclosure_not_pdf": "Nur PDF-Nachweise lassen sich direkt ans Schreiben anhängen.",
+  "flat_rate.enclosure_too_large":
+    "Das kombinierte PDF ist zu groß; bitte Schreiben und Nachweise einzeln herunterladen.",
   // exports of the draft (phase-3.md §10, §12)
   // the FinTS sync (phase-5.md §4.4)
   "bank.not_configured":

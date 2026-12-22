@@ -19,6 +19,7 @@ The layout reuses the ELSTER field sheet's styles and formatting helpers
 """
 
 import io
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -26,12 +27,21 @@ from decimal import Decimal
 from uuid import UUID
 from xml.sax.saxutils import escape
 
+from pypdf import PdfReader, PdfWriter
+from pypdf.errors import PdfReadError
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table
 from sqlalchemy import Connection
 
-from hausbuch.rules.errors import FLAT_RATE_NO_LETTER, RuleError
+from hausbuch.rules.errors import (
+    AI_UNREADABLE,
+    FLAT_RATE_ENCLOSURE_NOT_ALLOWED,
+    FLAT_RATE_ENCLOSURE_NOT_PDF,
+    FLAT_RATE_ENCLOSURE_TOO_LARGE,
+    FLAT_RATE_NO_LETTER,
+    RuleError,
+)
 from hausbuch.rules.iban import mask_ibans_in_text
 from hausbuch.rules.performance.flat_rate import flat_rate_letter
 from hausbuch.rules.tax._common import add_months
@@ -41,11 +51,13 @@ from hausbuch.schemas.performance import (
     FlatRateLetterFigures,
     FlatRateLetterRequest,
     FlatRateVerdict,
+    LetterEnclosure,
 )
 from hausbuch.schemas.property import Address
 from hausbuch.schemas.tax import DraftFacts, SourceRef
+from hausbuch.storage import BlobStore
 
-from .documents import get_document
+from .documents import document_media_type, get_document, read_original
 from .errors import NotFoundError
 from .flat_rate_plans import property_plans
 from .tax import draft_facts
@@ -187,26 +199,57 @@ def _resolve(
     return figures, facts, names, emails
 
 
+MAX_MERGED_PAGES = 300
+MAX_MERGED_BYTES = 50 * 1024 * 1024
+_EXTENSION_BY_MEDIA_TYPE = {
+    "application/pdf": ".pdf",
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+_GERMAN_TRANSLITERATION = str.maketrans(
+    {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue"}
+)
+_NON_ALNUM = re.compile(r"[^A-Za-z0-9]+")
+
+
+def _safe_enclosure_filename(label: str, media_type: str) -> str:
+    """An ASCII-safe download filename derived solely from the letter's label and media type."""
+    ext = _EXTENSION_BY_MEDIA_TYPE.get(media_type, ".bin")
+    masked = mask_ibans_in_text(label).translate(_GERMAN_TRANSLITERATION)
+    stem_limit = max(1, 80 - len(ext))
+    slug = _NON_ALNUM.sub("-", masked).strip("-")[:stem_limit].strip("-")
+    return f"{slug or 'Nachweis'}{ext}"
+
+
 def flat_rate_letter_figures(
     conn: Connection, tenancy_id: UUID, *, today: date, sent_on: date
 ) -> FlatRateLetterFigures:
     """GET /tenancies/{id}/flat-rate-letter: the figures the dialog shows before the PDF."""
-    figures, _facts, names, emails = _resolve(conn, tenancy_id, today, sent_on)
-    return figures.model_copy(update={"tenant_names": names, "tenant_emails": emails})
+    figures, facts, names, emails = _resolve(conn, tenancy_id, today, sent_on)
+    _labels, _enclosed, enclosures = _resolve_enclosures(conn, facts, figures)
+    return figures.model_copy(
+        update={"tenant_names": names, "tenant_emails": emails, "enclosures": enclosures}
+    )
 
 
-def _source_labels(
-    conn: Connection, facts: DraftFacts, refs: Sequence[SourceRef]
-) -> tuple[dict[tuple[str, UUID], str], frozenset[tuple[str, UUID]]]:
-    """Each source's label, and the sources named by a document."""
+def _resolve_enclosures(
+    conn: Connection, facts: DraftFacts, figures: FlatRateLetterFigures
+) -> tuple[dict[tuple[str, UUID], str], frozenset[tuple[str, UUID]], list[LetterEnclosure]]:
+    """Each source's label, the sources named by a document, and the deduplicated supporting
+    documents in the order the letter names them."""
+    refs = [s for r in figures.reasons for s in (*r.then_sources, *r.now_sources)]
     allocations = {a.allocation_id: a for a in facts.allocations}
     tax_inputs = {t.id: t for t in facts.tax_inputs}
     labels: dict[tuple[str, UUID], str] = {}
     enclosed: set[tuple[str, UUID]] = set()
+    enclosures: list[LetterEnclosure] = []
+    seen_docs: set[UUID] = set()
     for ref in refs:
-        if (ref.kind, ref.id) in labels:
+        key = (ref.kind, ref.id)
+        if key in labels:
             continue
-        document_id = None
+        document_id: UUID | None = None
         fallback = "Beleg"
         if ref.kind == "allocation" and ref.id in allocations:
             a = allocations[ref.id]
@@ -220,10 +263,24 @@ def _source_labels(
             document_id = ref.id
             fallback = "Wirtschaftsplan"
         document = None if document_id is None else get_document(conn, document_id)
-        labels[(ref.kind, ref.id)] = _document_label(document, fallback)
+        label = _document_label(document, fallback)
+        labels[key] = label
         if document is not None and document.typing is not None:
-            enclosed.add((ref.kind, ref.id))
-    return labels, frozenset(enclosed)
+            enclosed.add(key)
+            if document.id not in seen_docs:
+                media_type = document_media_type(conn, document.id)
+                if media_type is not None:
+                    seen_docs.add(document.id)
+                    safe_label = mask_ibans_in_text(label)
+                    enclosures.append(
+                        LetterEnclosure(
+                            document_id=document.id,
+                            label=safe_label,
+                            media_type=media_type,
+                            filename=_safe_enclosure_filename(safe_label, media_type),
+                        )
+                    )
+    return labels, frozenset(enclosed), enclosures
 
 
 def _document_label(document, fallback: str) -> str:
@@ -235,17 +292,88 @@ def _document_label(document, fallback: str) -> str:
     return title if when is None else f"{title} vom {_date(when)}"
 
 
+def _merge_pdfs(
+    letter_bytes: bytes,
+    enclosure_blobs: Sequence[bytes],
+    *,
+    max_pages: int = MAX_MERGED_PAGES,
+    max_bytes: int = MAX_MERGED_BYTES,
+) -> bytes:
+    """Append each supporting PDF's pages after the rendered letter PDF."""
+    writer = PdfWriter()
+    letter_reader = PdfReader(io.BytesIO(letter_bytes))
+    total_pages = len(letter_reader.pages)
+    if total_pages > max_pages:
+        raise RuleError(
+            FLAT_RATE_ENCLOSURE_TOO_LARGE,
+            f"combined PDF exceeds {max_pages} pages",
+        )
+    for page in letter_reader.pages:
+        writer.add_page(page)
+    for blob in enclosure_blobs:
+        try:
+            reader = PdfReader(io.BytesIO(blob))
+            if reader.is_encrypted and not reader.decrypt(""):
+                raise RuleError(
+                    AI_UNREADABLE,
+                    "supporting PDF is password-protected or unreadable",
+                )
+            page_count = len(reader.pages)
+        except RuleError:
+            raise
+        except (PdfReadError, Exception) as exc:
+            raise RuleError(AI_UNREADABLE, "supporting PDF could not be read") from exc
+        if total_pages + page_count > max_pages:
+            raise RuleError(
+                FLAT_RATE_ENCLOSURE_TOO_LARGE,
+                f"combined PDF exceeds {max_pages} pages",
+            )
+        total_pages += page_count
+        try:
+            for page in reader.pages:
+                writer.add_page(page)
+        except (PdfReadError, Exception) as exc:
+            raise RuleError(AI_UNREADABLE, "supporting PDF could not be read") from exc
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    merged = buffer.getvalue()
+    if len(merged) > max_bytes:
+        raise RuleError(
+            FLAT_RATE_ENCLOSURE_TOO_LARGE,
+            f"combined PDF exceeds {max_bytes} bytes",
+        )
+    return merged
+
+
 def flat_rate_letter_pdf(
     conn: Connection,
     tenancy_id: UUID,
     request: FlatRateLetterRequest,
     *,
     today: date,
+    store: BlobStore | None = None,
 ) -> tuple[bytes, str]:
     """POST /tenancies/{id}/flat-rate-letter: the letter as PDF bytes and a file name."""
     figures, facts, names, _emails = _resolve(conn, tenancy_id, today, request.sent_on)
-    refs = [s for r in figures.reasons for s in (*r.then_sources, *r.now_sources)]
-    labels, enclosed = _source_labels(conn, facts, refs)
+    labels, enclosed, enclosures = _resolve_enclosures(conn, facts, figures)
+    requested: list[UUID] = []
+    if request.attach_document_ids:
+        requested = list(dict.fromkeys(request.attach_document_ids))
+        allowed = {e.document_id: e for e in enclosures}
+        for doc_id in requested:
+            if doc_id not in allowed:
+                raise RuleError(
+                    FLAT_RATE_ENCLOSURE_NOT_ALLOWED,
+                    "selected supporting document does not belong to this letter",
+                )
+        for doc_id in requested:
+            if allowed[doc_id].media_type != PDF_MEDIA_TYPE:
+                raise RuleError(
+                    FLAT_RATE_ENCLOSURE_NOT_PDF,
+                    "only PDF supporting documents can be merged into the letter",
+                )
+        if store is None:
+            raise ValueError("blob store is required to merge supporting PDFs")
     content = LetterContent(
         figures=figures,
         request=request,
@@ -254,10 +382,20 @@ def flat_rate_letter_pdf(
         source_labels=labels,
         enclosed=enclosed,
     )
+    pdf_bytes = render_flat_rate_letter(content)
     kind = "Erhoehung" if figures.kind is FlatRateVerdict.RAISE else "Herabsetzung"
     unit = "".join(ch if ch.isalnum() else "-" for ch in figures.unit_label).strip("-")
-    filename = f"Nebenkostenpauschale-{kind}-{unit or 'Mietverhaeltnis'}-{request.sent_on}.pdf"
-    return render_flat_rate_letter(content), filename
+    if requested:
+        assert store is not None
+        blobs = [read_original(conn, store, doc_id) for doc_id in requested]
+        pdf_bytes = _merge_pdfs(pdf_bytes, blobs)
+        filename = (
+            f"Nebenkostenpauschale-{kind}-{unit or 'Mietverhaeltnis'}"
+            f"-{request.sent_on}-mit-Nachweisen.pdf"
+        )
+    else:
+        filename = f"Nebenkostenpauschale-{kind}-{unit or 'Mietverhaeltnis'}-{request.sent_on}.pdf"
+    return pdf_bytes, filename
 
 
 # --- The PDF -------------------------------------------------------------------------------

@@ -86,6 +86,17 @@ export const flatRateText = defineMessages({
     emailHintNoRecipients:
       "Für diesen Mieter ist noch keine E-Mail-Adresse hinterlegt – der Entwurf öffnet sich ohne Empfänger.",
     downloaded: (file: string) => `„${file}“ heruntergeladen; Hausbuch speichert das Schreiben nicht.`,
+    downloadedCombined: (file: string, count: number) =>
+      `„${file}“ heruntergeladen (Schreiben + ${count} ${count === 1 ? "Nachweis" : "Nachweise"}); Hausbuch speichert das Schreiben nicht.`,
+    enclosuresTitle: "Nachweise (z. B. Wirtschaftsplan)",
+    enclosuresHint:
+      "Prüfen Sie die Belege kurz vor dem Versand, falls sie Angaben enthalten, die nicht für Mieter bestimmt sind.",
+    enclosurePreview: "Ansehen",
+    enclosureDownload: "Herunterladen",
+    combineIntoOnePdf: "Ausgewählte PDF-Nachweise direkt ans Schreiben anhängen (ein gemeinsames PDF)",
+    sharePdfs: (count: number) => (count > 1 ? `${count} PDFs teilen` : "PDF teilen"),
+    enclosureShareWarning:
+      "Einzelne Nachweise konnten nicht für das Teilen geladen werden – bitte separat herunterladen.",
     previewHeading: (raise: boolean, unit: string, from: string, to: string, start: string) =>
       `${raise ? "Erhöhung" : "Herabsetzung"} der Nebenkostenpauschale ${unit}: ${from} → ${to} pro Monat, ab dem ${start}.`,
     previewText: (total: string, cold: string, reasons: string, share: string) =>
@@ -177,6 +188,16 @@ export const flatRateText = defineMessages({
     emailHintNoRecipients:
       "No email address is stored for this tenant yet — the draft opens with an empty recipient field.",
     downloaded: (file: string) => `“${file}” downloaded; Hausbuch does not store the letter.`,
+    downloadedCombined: (file: string, count: number) =>
+      `“${file}” downloaded (letter + ${count} supporting ${count === 1 ? "document" : "documents"}); Hausbuch does not store the letter.`,
+    enclosuresTitle: "Supporting documents (e.g. Wirtschaftsplan)",
+    enclosuresHint: "Review the documents briefly before sending in case they include owner-only details.",
+    enclosurePreview: "Preview",
+    enclosureDownload: "Download",
+    combineIntoOnePdf: "Merge selected PDF documents into the letter (one combined PDF)",
+    sharePdfs: (count: number) => (count > 1 ? `Share ${count} PDFs` : "Share PDF"),
+    enclosureShareWarning:
+      "Some supporting documents could not be preloaded for sharing — please download them separately.",
     previewHeading: (raise: boolean, unit: string, from: string, to: string, start: string) =>
       `${raise ? "Increase" : "Reduction"} of the Nebenkostenpauschale (flat-rate service charge) for ${unit}: ${from} → ${to} per month, from ${start}.`,
     previewText: (total: string, cold: string, reasons: string, share: string) =>

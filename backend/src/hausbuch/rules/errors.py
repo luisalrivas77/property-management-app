@@ -123,6 +123,10 @@ PROJECTION_NO_RULE_SET = "projection.no_rule_set"  # no rule set file for the ye
 FLAT_RATE_NO_LETTER = "flat_rate.no_letter"
 # D155 (g4): a typed passable part of a Wirtschaftsplan above its advance (total − Rücklage).
 FLAT_RATE_PASSABLE_ABOVE_ADVANCE = "flat_rate.passable_above_advance"
+# Supporting-document enclosures on a flat-rate letter (optional combined PDF merge).
+FLAT_RATE_ENCLOSURE_NOT_ALLOWED = "flat_rate.enclosure_not_allowed"
+FLAT_RATE_ENCLOSURE_NOT_PDF = "flat_rate.enclosure_not_pdf"
+FLAT_RATE_ENCLOSURE_TOO_LARGE = "flat_rate.enclosure_too_large"
 
 
 # --- Phase 4b codes (docs/phases/phase-4b.md §9) ---------------------------------------

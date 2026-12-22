@@ -1140,6 +1140,16 @@ class LetterReason(Schema):
         return self
 
 
+class LetterEnclosure(Schema):
+    """One supporting document behind a flat-rate letter's reasons (e.g. a Wirtschaftsplan or
+    Grundsteuerbescheid), in the order the letter names it."""
+
+    document_id: UUID
+    label: str
+    media_type: str
+    filename: str
+
+
 class FlatRateLetterFigures(Schema):
     """GET /tenancies/{id}/flat-rate-letter (D155 (7)): the figures of the letter for one
     tenancy's rise or fall, from the FlatRateCheck of `as_of` (today); the dialog shows them
@@ -1175,6 +1185,7 @@ class FlatRateLetterFigures(Schema):
     new_total: NonNegativeMoney
     tenant_names: list[str] = Field(default_factory=list)
     tenant_emails: list[str] = Field(default_factory=list)
+    enclosures: list[LetterEnclosure] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _figures(self) -> Self:
@@ -1214,6 +1225,7 @@ class FlatRateLetterRequest(Schema):
     sent_on: date
     sender_name: LetterLine
     sender_address: list[LetterLine] = Field(default_factory=list, max_length=4)
+    attach_document_ids: list[UUID] = Field(default_factory=list, max_length=20)
 
 
 # --- Payback (Übersicht's property tile, Luis 21 Nov 2026: „Both“) ------------------------

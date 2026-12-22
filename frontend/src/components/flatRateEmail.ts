@@ -15,6 +15,8 @@ export interface FlatRateEmailDraftInput {
   tenantNames: readonly string[];
   tenantEmails: readonly string[];
   senderName: string;
+  enclosureLabels?: readonly string[];
+  combinedPdf?: boolean;
 }
 
 export interface FlatRateEmailDraft {
@@ -65,6 +67,25 @@ function joinDe(names: readonly string[]): string {
   return `${cleaned.slice(0, -1).join(", ")} und ${cleaned[cleaned.length - 1]}`;
 }
 
+const MAX_MAILTO_LENGTH = 1950;
+
+function makeMailtoHref(recipients: readonly string[], subject: string, body: string): string {
+  return `mailto:${recipients.join(",")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\r?\n/g, "\r\n"))}`;
+}
+
+function enclosureSentences(deList: string, enList: string, combinedPdf: boolean): { de: string; en: string } {
+  if (combinedPdf) {
+    return {
+      de: `Alle Einzelheiten sowie die Nachweise (${deList}) finden Sie im angehängten PDF.`,
+      en: `Please see the attached PDF for details and supporting documents (${enList}).`,
+    };
+  }
+  return {
+    de: `Alle Einzelheiten finden Sie im angehängten PDF-Schreiben sowie in den beigefügten Nachweisen (${deList}).`,
+    en: `Please see the attached PDF letter and supporting documents (${enList}) for details.`,
+  };
+}
+
 /** Build the bilingual German + English summary email draft and RFC 6068 mailto: URI. */
 export function buildFlatRateEmailDraft(input: FlatRateEmailDraftInput): FlatRateEmailDraft {
   const recipients = safeMailtoRecipients(input.tenantEmails);
@@ -87,22 +108,61 @@ export function buildFlatRateEmailDraft(input: FlatRateEmailDraftInput): FlatRat
 
   const deAction = isRaise ? "Erhöhung" : "Herabsetzung";
   const enAction = isRaise ? "increase" : "reduction";
+  const cleanedEnclosures = (input.enclosureLabels ?? []).map((label) => label.trim()).filter(Boolean);
+  const combinedPdf = Boolean(input.combinedPdf);
 
-  const body = [
-    greeting,
-    "",
-    `anbei erhalten Sie das Schreiben zur ${deAction} der Nebenkostenpauschale für ${unit}.`,
-    "",
-    `Ab dem ${startsOn} beträgt die monatliche Nebenkostenpauschale ${newPauschale} (bisher ${pauschale}). Die neue monatliche Gesamtmiete beträgt damit ${newTotal}. Alle Einzelheiten und Belege finden Sie im angehängten PDF-Schreiben.`,
-    "",
-    signOff,
-    "",
-    "---",
-    "English summary (for information):",
-    `Attached is the letter regarding the ${enAction} of the flat-rate service charge (Nebenkostenpauschale) for ${unit}. From ${startsOn}, the monthly flat rate will be ${newPauschale} (previously ${pauschale}), bringing the total monthly rent to ${newTotal}. Please see the attached PDF for details.`,
-  ].join("\n");
+  const compose = (deSentence: string, enSentence: string): { body: string; mailtoHref: string } => {
+    const body = [
+      greeting,
+      "",
+      `anbei erhalten Sie das Schreiben zur ${deAction} der Nebenkostenpauschale für ${unit}.`,
+      "",
+      `Ab dem ${startsOn} beträgt die monatliche Nebenkostenpauschale ${newPauschale} (bisher ${pauschale}). Die neue monatliche Gesamtmiete beträgt damit ${newTotal}. ${deSentence}`,
+      "",
+      signOff,
+      "",
+      "---",
+      "English summary (for information):",
+      `Attached is the letter regarding the ${enAction} of the flat-rate service charge (Nebenkostenpauschale) for ${unit}. From ${startsOn}, the monthly flat rate will be ${newPauschale} (previously ${pauschale}), bringing the total monthly rent to ${newTotal}. ${enSentence}`,
+    ].join("\n");
+    return { body, mailtoHref: makeMailtoHref(recipients, subject, body) };
+  };
 
-  const mailtoHref = `mailto:${recipients.join(",")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\r?\n/g, "\r\n"))}`;
+  if (cleanedEnclosures.length === 0) {
+    const { body, mailtoHref } = compose(
+      "Alle Einzelheiten und Belege finden Sie im angehängten PDF-Schreiben.",
+      "Please see the attached PDF for details.",
+    );
+    return { recipients, subject, body, mailtoHref };
+  }
 
-  return { recipients, subject, body, mailtoHref };
+  let candidate = compose(
+    ...(() => {
+      const joined = cleanedEnclosures.join(", ");
+      const s = enclosureSentences(joined, joined, combinedPdf);
+      return [s.de, s.en] as const;
+    })(),
+  );
+  if (candidate.mailtoHref.length <= MAX_MAILTO_LENGTH) {
+    return { recipients, subject, ...candidate };
+  }
+
+  for (let keep = cleanedEnclosures.length - 1; keep >= 1; keep -= 1) {
+    const remaining = cleanedEnclosures.length - keep;
+    const prefix = cleanedEnclosures.slice(0, keep).join(", ");
+    const s = enclosureSentences(`${prefix}, + ${remaining} weitere`, `${prefix}, + ${remaining} more`, combinedPdf);
+    candidate = compose(s.de, s.en);
+    if (candidate.mailtoHref.length <= MAX_MAILTO_LENGTH) {
+      return { recipients, subject, ...candidate };
+    }
+  }
+
+  const count = cleanedEnclosures.length;
+  const fallback = enclosureSentences(
+    count === 1 ? "1 Nachweis" : `${count} Nachweise`,
+    count === 1 ? "1 document" : `${count} documents`,
+    combinedPdf,
+  );
+  candidate = compose(fallback.de, fallback.en);
+  return { recipients, subject, ...candidate };
 }

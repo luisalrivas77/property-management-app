@@ -103,3 +103,57 @@ test("buildFlatRateEmailDraft handles lower, missing email, and blank senderName
   assert.match(draft.body, /Viele Grüße\n\n---/);
   assert.ok(draft.mailtoHref.length < 2000);
 });
+
+test("buildFlatRateEmailDraft handles enclosures for separate files, combined PDF, empty list, and long list", () => {
+  const base = {
+    kind: "raise" as const,
+    unitLabel: "Zimmer 1",
+    pauschale: "100.00",
+    newPauschale: "122.00",
+    newTotal: "522.00",
+    startsOn: "2030-03-01",
+    tenantNames: ["Anna Beispiel"],
+    tenantEmails: ["anna@example.com"],
+    senderName: "Eigentümer A",
+  };
+
+  const empty = buildFlatRateEmailDraft({ ...base, enclosureLabels: ["", "   "] });
+  assert.match(empty.body, /Alle Einzelheiten und Belege finden Sie im angehängten PDF-Schreiben\./);
+  assert.match(empty.body, /Please see the attached PDF for details\./);
+
+  const singleSeparate = buildFlatRateEmailDraft({
+    ...base,
+    enclosureLabels: [" Wirtschaftsplan 2026 vom 12.11.2025 "],
+    combinedPdf: false,
+  });
+  assert.match(
+    singleSeparate.body,
+    /Alle Einzelheiten finden Sie im angehängten PDF-Schreiben sowie in den beigefügten Nachweisen \(Wirtschaftsplan 2026 vom 12\.11\.2025\)\./,
+  );
+  assert.match(
+    singleSeparate.body,
+    /Please see the attached PDF letter and supporting documents \(Wirtschaftsplan 2026 vom 12\.11\.2025\) for details\./,
+  );
+  assert.ok(singleSeparate.mailtoHref.length < 2000);
+
+  const multiCombined = buildFlatRateEmailDraft({
+    ...base,
+    enclosureLabels: ["Wirtschaftsplan 2026 vom 12.11.2025", "Grundsteuerbescheid 2026"],
+    combinedPdf: true,
+  });
+  assert.match(
+    multiCombined.body,
+    /Alle Einzelheiten sowie die Nachweise \(Wirtschaftsplan 2026 vom 12\.11\.2025, Grundsteuerbescheid 2026\) finden Sie im angehängten PDF\./,
+  );
+  assert.match(
+    multiCombined.body,
+    /Please see the attached PDF for details and supporting documents \(Wirtschaftsplan 2026 vom 12\.11\.2025, Grundsteuerbescheid 2026\)\./,
+  );
+  assert.ok(multiCombined.mailtoHref.length < 2000);
+
+  const many = Array.from({ length: 20 }, (_, i) => `Wirtschaftsplan ${2020 + i} für Wohnung ${i + 1} vom 12.11.${2019 + i}`);
+  const longDraft = buildFlatRateEmailDraft({ ...base, enclosureLabels: many, combinedPdf: false });
+  assert.ok(longDraft.mailtoHref.length < 2000, `expected < 2000, got ${longDraft.mailtoHref.length}`);
+  assert.match(longDraft.body, /weiter|Nachweise/);
+  assert.match(longDraft.body, /more|documents/);
+});

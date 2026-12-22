@@ -369,13 +369,17 @@ const LETTER_KEYS = ["sent_on", "sender_name", "sender_address"] as const;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const loadOwners = () => ok(api.GET("/api/owners"));
 
-function canSharePdfFile(pdf: { blob: Blob; filename: string }): boolean {
-  if (typeof navigator === "undefined" || typeof navigator.share !== "function" || typeof navigator.canShare !== "function") {
+function canShareFiles(files: File[]): boolean {
+  if (
+    files.length === 0 ||
+    typeof navigator === "undefined" ||
+    typeof navigator.share !== "function" ||
+    typeof navigator.canShare !== "function"
+  ) {
     return false;
   }
   try {
-    const file = new File([pdf.blob], pdf.filename, { type: "application/pdf" });
-    return navigator.canShare({ files: [file] });
+    return navigator.canShare({ files });
   } catch {
     return false;
   }
@@ -387,12 +391,23 @@ export function LetterForm({ tenancyId }: { tenancyId: string }) {
   const [typedName, setTypedName] = useState<string | null>(null);
   const [address, setAddress] = useState(rememberedAddress);
   const [remember, setRemember] = useState(true);
+  const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
+  const [combinePdf, setCombinePdf] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
-  const [createdPdf, setCreatedPdf] = useState<{ blob: Blob; filename: string } | null>(null);
+  const [combinedCount, setCombinedCount] = useState(0);
+  const [createdFiles, setCreatedFiles] = useState<File[]>([]);
+  const [enclosureWarning, setEnclosureWarning] = useState(false);
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
   const form = useFormErrors(LETTER_KEYS);
+
+  function resetOutput() {
+    setCreatedFiles([]);
+    setDone(null);
+    setCombinedCount(0);
+    setEnclosureWarning(false);
+  }
 
   useEffect(() => {
     return () => {
@@ -417,6 +432,12 @@ export function LetterForm({ tenancyId }: { tenancyId: string }) {
   );
   const figures = useLoad(loadFigures);
   const letterFigures = figures.data;
+  const enclosures = letterFigures?.enclosures ?? [];
+  const selectedEnclosures = enclosures.filter((enc) => !excludedIds.has(enc.document_id));
+  const selectedPdfIds = selectedEnclosures
+    .filter((enc) => enc.media_type === "application/pdf")
+    .map((enc) => enc.document_id);
+  const isCombined = combinePdf && selectedPdfIds.length > 0;
   const emailDraft =
     letterFigures && (letterFigures.kind === "raise" || letterFigures.kind === "lower")
       ? buildFlatRateEmailDraft({
@@ -429,15 +450,16 @@ export function LetterForm({ tenancyId }: { tenancyId: string }) {
           tenantNames: letterFigures.tenant_names ?? [],
           tenantEmails: letterFigures.tenant_emails ?? [],
           senderName: name,
+          enclosureLabels: selectedEnclosures.map((enc) => enc.label),
+          combinedPdf: isCombined,
         })
       : null;
 
-  async function shareCreatedPdf(): Promise<void> {
-    if (!createdPdf) return;
+  async function shareCreatedFiles(): Promise<void> {
+    if (createdFiles.length === 0) return;
     try {
-      const pdfFile = new File([createdPdf.blob], createdPdf.filename, { type: "application/pdf" });
       await navigator.share({
-        files: [pdfFile],
+        files: createdFiles,
         title: emailDraft?.subject,
         text: emailDraft?.body,
       });
@@ -461,7 +483,7 @@ export function LetterForm({ tenancyId }: { tenancyId: string }) {
     }
   }
 
-  const canShare = createdPdf !== null && canSharePdfFile(createdPdf);
+  const canShare = canShareFiles(createdFiles);
   const canCopy = Boolean(
     emailDraft && emailDraft.recipients.length > 0 && typeof navigator !== "undefined" && navigator.clipboard?.writeText,
   );
@@ -479,21 +501,49 @@ export function LetterForm({ tenancyId }: { tenancyId: string }) {
     if (lines.length > MAX_ADDRESS_LINES) values.messages.sender_address = [t.maxLines(MAX_ADDRESS_LINES)];
     else if (lines.some((line) => line.length > MAX_LINE)) values.messages.sender_address = [t.maxCharsPerLine(MAX_LINE)];
     if (Object.keys(values.messages).length > 0) return form.invalid(values.messages);
+    const attachIds = isCombined ? selectedPdfIds : [];
     setBusy(true);
-    setDone(null);
-    setCreatedPdf(null);
+    resetOutput();
     form.clear();
     try {
       const { data, response } = await api.POST("/api/tenancies/{tenancy_id}/flat-rate-letter", {
         params: { path: { tenancy_id: tenancyId } },
-        body: { sent_on: sentOn, sender_name: name.trim(), sender_address: lines },
+        body: { sent_on: sentOn, sender_name: name.trim(), sender_address: lines, attach_document_ids: attachIds },
         parseAs: "blob",
       });
       rememberAddress(remember ? lines.join("\n") : null);
       const file = fileName(response.headers.get("Content-Disposition"));
       const blob = data as Blob;
       download(blob, file);
-      setCreatedPdf({ blob, filename: file });
+      const letterFile = new File([blob], file, { type: "application/pdf" });
+      const files: File[] = [letterFile];
+      let warning = false;
+      if (
+        !isCombined &&
+        selectedEnclosures.length > 0 &&
+        typeof navigator !== "undefined" &&
+        typeof navigator.share === "function" &&
+        typeof navigator.canShare === "function"
+      ) {
+        for (const enc of selectedEnclosures) {
+          try {
+            const { data: encData } = await api.GET("/api/documents/{document_id}/original", {
+              params: { path: { document_id: enc.document_id } },
+              parseAs: "blob",
+            });
+            files.push(
+              new File([encData as Blob], enc.filename, {
+                type: enc.media_type || "application/pdf",
+              }),
+            );
+          } catch {
+            warning = true;
+          }
+        }
+      }
+      setEnclosureWarning(warning);
+      setCreatedFiles(files);
+      setCombinedCount(isCombined ? selectedPdfIds.length : 0);
       setDone(file);
     } catch (error) {
       form.fail(error);
@@ -517,8 +567,7 @@ export function LetterForm({ tenancyId }: { tenancyId: string }) {
             value={sentOn}
             onChange={(e) => {
               setSentOn(e.target.value);
-              setCreatedPdf(null);
-              setDone(null);
+              resetOutput();
             }}
             required
           />
@@ -543,6 +592,58 @@ export function LetterForm({ tenancyId }: { tenancyId: string }) {
         <label className="inline">
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> {t.rememberAddress}
         </label>
+        {enclosures.length > 0 ? (
+          <fieldset className="stack">
+            <legend>{t.enclosuresTitle}</legend>
+            <p className="muted">{t.enclosuresHint}</p>
+            {enclosures.map((enc) => (
+              <div key={enc.document_id} className="inline">
+                <label className="inline">
+                  <input
+                    type="checkbox"
+                    checked={!excludedIds.has(enc.document_id)}
+                    onChange={(e) => {
+                      setExcludedIds((prev) => {
+                        const next = new Set(prev);
+                        if (e.target.checked) next.delete(enc.document_id);
+                        else next.add(enc.document_id);
+                        return next;
+                      });
+                      resetOutput();
+                    }}
+                  />{" "}
+                  {enc.label}
+                </label>{" "}
+                <a
+                  href={`/api/documents/${enc.document_id}/original?disposition=inline`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {t.enclosurePreview}
+                </a>{" "}
+                <a
+                  href={`/api/documents/${enc.document_id}/original?disposition=attachment`}
+                  download={enc.filename}
+                >
+                  {t.enclosureDownload}
+                </a>
+              </div>
+            ))}
+            {selectedPdfIds.length > 0 ? (
+              <label className="inline">
+                <input
+                  type="checkbox"
+                  checked={combinePdf}
+                  onChange={(e) => {
+                    setCombinePdf(e.target.checked);
+                    resetOutput();
+                  }}
+                />{" "}
+                {t.combineIntoOnePdf}
+              </label>
+            ) : null}
+          </fieldset>
+        ) : null}
       </Card>
       <Buttons>
         <Submit busy={busy} busyLabel={t.creating}>
@@ -554,8 +655,8 @@ export function LetterForm({ tenancyId }: { tenancyId: string }) {
           </a>
         ) : null}
         {canShare ? (
-          <Button secondary type="button" onClick={() => void shareCreatedPdf()}>
-            {t.sharePdf}
+          <Button secondary type="button" onClick={() => void shareCreatedFiles()}>
+            {t.sharePdfs(createdFiles.length)}
           </Button>
         ) : null}
         {canCopy ? (
@@ -564,7 +665,10 @@ export function LetterForm({ tenancyId }: { tenancyId: string }) {
           </Button>
         ) : null}
       </Buttons>
-      {done ? <p className="muted">{t.downloaded(done)}</p> : null}
+      {done ? (
+        <p className="muted">{combinedCount > 0 ? t.downloadedCombined(done, combinedCount) : t.downloaded(done)}</p>
+      ) : null}
+      {enclosureWarning ? <p className="muted">{t.enclosureShareWarning}</p> : null}
       {emailDraft ? (
         <p className="muted">
           {emailDraft.recipients.length > 0 ? t.emailHintWithRecipients(emailDraft.recipients.join(", ")) : t.emailHintNoRecipients}

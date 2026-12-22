@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 from api_support import create, new_property, new_tenancy, new_tenant, new_unit, ok, upload
 from pypdf import PdfReader
+from reportlab.pdfgen.canvas import Canvas
 from sqlalchemy import insert
 from test_tax_inputs import sessions as sessions  # noqa: F401 (users exist: recorded_by FK)
 
@@ -72,6 +73,7 @@ def test_the_figures_and_the_pdf(client_a):
     assert [r["category"] for r in got["reasons"]] == ["grundsteuer"]
     assert got["tenant_names"] == ["Anna Beispiel"]
     assert got["tenant_emails"] == []
+    assert got["enclosures"] == []  # untyped document is not enclosed
 
     response = client_a.post(
         path,
@@ -138,7 +140,7 @@ def test_a_rise_from_a_decided_plan_names_the_plan_and_starts_with_it(
     pid = ok(client_a.get(f"/api/units/{unit_id}"))["property_id"]
     base = {"hausgeld_total_monthly": "250.00", "hausgeld_ruecklage_monthly": "40.00"}
     ws = fresh_workspaces[0]
-    _plan(client_a, app_engine, ws, pid, "Wirtschaftsplan 2024", base | {
+    plan_2024 = _plan(client_a, app_engine, ws, pid, "Wirtschaftsplan 2024", base | {
         "valid_from": "2024-01-01", "hausgeld_umlagefaehig_monthly": "150.00"
     })  # fmt: skip
     decided = _plan(client_a, app_engine, ws, pid, "Wirtschaftsplan 2030", base | {
@@ -153,6 +155,11 @@ def test_a_rise_from_a_decided_plan_names_the_plan_and_starts_with_it(
 
     got = ok(client_a.get(path, params={"sent_on": "2029-10-15"}))
     assert (got["kind"], got["rise"], got["new_pauschale"]) == ("raise", "30.00", "130.00")
+    assert [e["document_id"] for e in got["enclosures"]] == [plan_2024, decided]
+    assert [e["filename"] for e in got["enclosures"]] == [
+        "Wirtschaftsplan-2024-vom-10-11-2029.pdf",
+        "Wirtschaftsplan-2030-vom-10-11-2029.pdf",
+    ]
     assert (got["cost_from"], got["starts_on"]) == ("2030-01-01", "2030-01-01")
     [reason] = got["reasons"]
     assert reason["category"] == "hausgeld_umlagefaehig"
@@ -220,3 +227,167 @@ def test_tenant_names_and_emails_primary_first_and_deduped(client_a):
     ]
     assert got["tenant_names"] == ["Max Muster", *expected_co_names]
     assert got["tenant_emails"] == ["Max@Example.com", "david@example.com"]
+
+
+def _pdf_bytes(text: str) -> bytes:
+    buf = io.BytesIO()
+    canvas = Canvas(buf)
+    canvas.drawString(72, 720, text)
+    canvas.showPage()
+    canvas.save()
+    return buf.getvalue()
+
+
+def test_enclosures_metadata_and_combined_pdf_merge(client_a):
+    pid = new_property(client_a)["id"]
+    unit = new_unit(client_a, pid, label="Zimmer 1")
+    tenant = new_tenant(client_a)
+    tenancy = new_tenancy(client_a, unit["id"], tenant["id"], operating_costs_terms="flat_rate")
+    create(
+        client_a,
+        "/api/rent-schedule",
+        {
+            "tenancy_id": tenancy["id"],
+            "effective_from": "2024-07-01",
+            "cold_rent": "400.00",
+            "operating_costs_prepayment": "100.00",
+            "reason": "initial",
+        },
+    )
+    doc = ok(
+        upload(
+            client_a,
+            _pdf_bytes("GRUNDSTEUER_SUPPORT_MARKER_2025"),
+            filename="secret_owner_scan_123.pdf",
+        ),
+        201,
+    )["id"]
+    ok(
+        client_a.put(
+            f"/api/documents/{doc}/typing",
+            json={
+                "typing": {
+                    "type": "bescheid",
+                    "title": "Grundsteuerbescheid 2025",
+                    "document_date": "2025-02-01",
+                }
+            },
+        )
+    )
+    tax_path = f"/api/properties/{pid}/tax-inputs"
+    create(client_a, tax_path, _schedule(pid, doc, 2024, "120"))
+    create(client_a, tax_path, _schedule(pid, doc, 2025, "186"))
+
+    path = f"/api/tenancies/{tenancy['id']}/flat-rate-letter"
+    got = ok(client_a.get(path, params={"sent_on": "2030-01-15"}))
+    assert got["enclosures"] == [
+        {
+            "document_id": doc,
+            "label": "Grundsteuerbescheid 2025 vom 01.02.2025",
+            "media_type": "application/pdf",
+            "filename": "Grundsteuerbescheid-2025-vom-01-02-2025.pdf",
+        }
+    ]
+    assert "secret_owner_scan" not in got["enclosures"][0]["filename"]
+
+    plain = client_a.post(
+        path,
+        json={"sent_on": "2030-01-15", "sender_name": "Eigentümer A", "sender_address": ["X 1"]},
+    )
+    assert plain.status_code == 200
+    plain_pages = len(PdfReader(io.BytesIO(plain.content)).pages)
+
+    combined = client_a.post(
+        path,
+        json={
+            "sent_on": "2030-01-15",
+            "sender_name": "Eigentümer A",
+            "sender_address": ["X 1"],
+            "attach_document_ids": [doc, doc],
+        },
+    )
+    assert combined.status_code == 200
+    assert "-mit-Nachweisen.pdf" in combined.headers["content-disposition"]
+    reader = PdfReader(io.BytesIO(combined.content))
+    assert len(reader.pages) == plain_pages + 1
+    text = " ".join(p.extract_text() for p in reader.pages)
+    assert "122,00 €" in text
+    assert "GRUNDSTEUER_SUPPORT_MARKER_2025" in text
+
+
+def test_enclosure_security_rejects_unrelated_and_other_workspace_docs(client_a, client_b):
+    tenancy_id = _flat_rate(client_a)
+    unrelated_a = ok(upload(client_a, _pdf_bytes("PAYSLIP_A"), filename="payslip.pdf"), 201)["id"]
+    other_ws_doc = ok(upload(client_b, _pdf_bytes("OTHER_WS"), filename="other.pdf"), 201)["id"]
+
+    path = f"/api/tenancies/{tenancy_id}/flat-rate-letter"
+    for bad_id in (unrelated_a, other_ws_doc):
+        response = client_a.post(
+            path,
+            json={
+                "sent_on": "2030-01-15",
+                "sender_name": "Eigentümer A",
+                "attach_document_ids": [bad_id],
+            },
+        )
+        assert (response.status_code, response.json()["code"]) == (
+            422,
+            "flat_rate.enclosure_not_allowed",
+        )
+
+
+def test_enclosure_rejects_non_pdf(client_a):
+    pid = new_property(client_a)["id"]
+    unit = new_unit(client_a, pid, label="Zimmer 1")
+    tenant = new_tenant(client_a)
+    tenancy = new_tenancy(client_a, unit["id"], tenant["id"], operating_costs_terms="flat_rate")
+    create(
+        client_a,
+        "/api/rent-schedule",
+        {
+            "tenancy_id": tenancy["id"],
+            "effective_from": "2024-07-01",
+            "cold_rent": "400.00",
+            "operating_costs_prepayment": "100.00",
+            "reason": "initial",
+        },
+    )
+    jpeg_doc = ok(
+        upload(
+            client_a,
+            b"\xff\xd8\xff\xe0\x00\x10JFIF",
+            media_type="image/jpeg",
+            filename="g.jpg",
+        ),
+        201,
+    )["id"]
+    ok(
+        client_a.put(
+            f"/api/documents/{jpeg_doc}/typing",
+            json={
+                "typing": {
+                    "type": "bescheid",
+                    "title": "Grundsteuerbescheid Foto",
+                    "document_date": "2025-02-01",
+                }
+            },
+        )
+    )
+    tax_path = f"/api/properties/{pid}/tax-inputs"
+    create(client_a, tax_path, _schedule(pid, jpeg_doc, 2024, "120"))
+    create(client_a, tax_path, _schedule(pid, jpeg_doc, 2025, "186"))
+
+    path = f"/api/tenancies/{tenancy['id']}/flat-rate-letter"
+    got = ok(client_a.get(path, params={"sent_on": "2030-01-15"}))
+    assert got["enclosures"][0]["media_type"] == "image/jpeg"
+    assert got["enclosures"][0]["filename"] == "Grundsteuerbescheid-Foto-vom-01-02-2025.jpg"
+
+    response = client_a.post(
+        path,
+        json={
+            "sent_on": "2030-01-15",
+            "sender_name": "Eigentümer A",
+            "attach_document_ids": [jpeg_doc],
+        },
+    )
+    assert (response.status_code, response.json()["code"]) == (422, "flat_rate.enclosure_not_pdf")
