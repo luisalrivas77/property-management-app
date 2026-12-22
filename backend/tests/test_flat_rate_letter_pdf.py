@@ -9,8 +9,11 @@ from uuid import UUID
 
 import pytest
 from fixture_models_phase4 import load
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import ArrayObject, DictionaryObject, NameObject
+from reportlab.pdfgen.canvas import Canvas
 
+from hausbuch.rules.errors import AI_UNREADABLE, FLAT_RATE_ENCLOSURE_TOO_LARGE, RuleError
 from hausbuch.rules.iban import _IBAN_LIKE
 from hausbuch.schemas.performance import (
     FlatRateLetterFigures,
@@ -21,6 +24,8 @@ from hausbuch.schemas.property import Address
 from hausbuch.services.flat_rate_letter import (
     LetterContent,
     _document_label,
+    _merge_pdfs,
+    _safe_enclosure_filename,
     render_flat_rate_letter,
 )
 from hausbuch.services.tax_export_files import _date, _money
@@ -187,3 +192,152 @@ def test_a_rise_from_a_decided_plan_starts_with_the_plan():
     text = _letter("rise_from_a_decided_plan_sent_in_december")
     assert "ab dem 01.02.2028. Nach § 560 Abs. 2 BGB" in text
     assert "Geht es Ihnen erst nach Ende Dezember 2027 zu" in text
+
+
+def _simple_pdf(text: str, *, pages: int = 1) -> bytes:
+    buf = io.BytesIO()
+    c = Canvas(buf)
+    for i in range(pages):
+        c.drawString(72, 720, f"{text} page {i + 1}")
+        c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def test_safe_enclosure_filename_transliterates_sanitizes_caps_and_masks_iban():
+    assert (
+        _safe_enclosure_filename("Wirtschaftsplan 2026 vom 12.11.2025", "application/pdf")
+        == "Wirtschaftsplan-2026-vom-12-11-2025.pdf"
+    )
+    assert (
+        _safe_enclosure_filename("Äpfel Öl Übung Straße / Test", "image/jpeg")
+        == "Aepfel-Oel-Uebung-Strasse-Test.jpg"
+    )
+    assert _safe_enclosure_filename("Beleg", "image/png") == "Beleg.png"
+    assert _safe_enclosure_filename("Beleg", "image/webp") == "Beleg.webp"
+    assert _safe_enclosure_filename("Beleg", "application/octet-stream") == "Beleg.bin"
+    assert _safe_enclosure_filename("---///...", "application/pdf") == "Nachweis.pdf"
+    long_name = _safe_enclosure_filename("A" * 120, "application/pdf")
+    assert long_name.endswith(".pdf") and len(long_name) == 80
+    iban_name = _safe_enclosure_filename(f"Plan {IBAN}", "application/pdf")
+    assert IBAN not in iban_name
+    assert (
+        _safe_enclosure_filename(f"Plan {IBAN} vom 01.02.2025", "application/pdf")
+        == "Plan-DE89-3000-vom-01-02-2025.pdf"
+    )
+    spaced_iban = "DE89 3704 0044 0532 0130 00"
+    assert (
+        _safe_enclosure_filename(
+            f"Grundsteuer {spaced_iban} 2025 vom 01.02.2025", "application/pdf"
+        )
+        == "Grundsteuer-DE89-3000-2025-vom-01-02-2025.pdf"
+    )
+    assert (
+        _safe_enclosure_filename(f"Plan {IBAN} 2025", "application/pdf")
+        == "Plan-DE89-3000-2025.pdf"
+    )
+
+
+def test_merge_pdfs_preserves_acroform_and_letter_metadata():
+    f = FlatRateLetterFigures.model_validate(CASES[0].expect.model_dump())
+    letter = render_flat_rate_letter(_content(f))
+    base = PdfWriter()
+    base.append(io.BytesIO(_simple_pdf("FILLABLE_FORM")))
+    base._root_object[NameObject("/AcroForm")] = DictionaryObject(
+        {NameObject("/Fields"): ArrayObject()}
+    )
+    form_buf = io.BytesIO()
+    base.write(form_buf)
+
+    merged = _merge_pdfs(letter, [form_buf.getvalue()])
+    reader = PdfReader(io.BytesIO(merged))
+    assert "/AcroForm" in reader.trailer["/Root"]
+    assert reader.metadata is not None and reader.metadata.get("/Author") == "Hausbuch"
+    assert "FILLABLE_FORM page 1" in _text(merged)
+
+
+def test_merge_pdfs_write_failure_maps_to_ai_unreadable(monkeypatch):
+    f = FlatRateLetterFigures.model_validate(CASES[0].expect.model_dump())
+    letter = render_flat_rate_letter(_content(f))
+    attachment = _simple_pdf("ENCLOSURE")
+
+    def boom(self, stream):
+        raise RuntimeError("write exploded")
+
+    monkeypatch.setattr(PdfWriter, "write", boom)
+    with pytest.raises(RuleError) as exc:
+        _merge_pdfs(letter, [attachment])
+    assert exc.value.code == AI_UNREADABLE
+
+
+def test_flat_rate_letter_pdf_prechecks_size_before_reading_blobs(monkeypatch):
+    from hausbuch.schemas.performance import LetterEnclosure
+    from hausbuch.services import flat_rate_letter as mod
+
+    f = FlatRateLetterFigures.model_validate(CASES[0].expect.model_dump())
+    doc_id = UUID(int=99)
+    enclosure = LetterEnclosure(
+        document_id=doc_id,
+        label="Großer Wirtschaftsplan",
+        media_type="application/pdf",
+        filename="Grosser-Wirtschaftsplan.pdf",
+    )
+
+    class FailStore:
+        def get(self, key: str) -> bytes:
+            raise AssertionError(f"store.get must not be called, got {key}")
+
+    fake_facts = type("F", (), {"property": type("P", (), {"address": ADDRESS})()})()
+    monkeypatch.setattr(mod, "_resolve", lambda *_args, **_kw: (f, fake_facts, ["Mieterin B"], []))
+    monkeypatch.setattr(
+        mod, "_resolve_enclosures", lambda *_args, **_kw: ({}, frozenset(), [enclosure])
+    )
+    monkeypatch.setattr(
+        mod, "document_file_sizes", lambda *_args, **_kw: {doc_id: mod.MAX_MERGED_BYTES + 1}
+    )
+
+    request = FlatRateLetterRequest(
+        sent_on=f.sent_on,
+        sender_name="Eigentümer A",
+        sender_address=["Musterallee 1"],
+        attach_document_ids=[doc_id],
+    )
+    with pytest.raises(RuleError) as exc:
+        mod.flat_rate_letter_pdf(object(), f.tenancy_id, request, today=f.as_of, store=FailStore())
+    assert exc.value.code == FLAT_RATE_ENCLOSURE_TOO_LARGE
+
+
+def test_merge_pdfs_appends_pages_and_enforces_limits_and_readability():
+    f = FlatRateLetterFigures.model_validate(CASES[0].expect.model_dump())
+    letter = render_flat_rate_letter(_content(f))
+    letter_pages = len(PdfReader(io.BytesIO(letter)).pages)
+    attachment = _simple_pdf("ENCLOSURE_MARKER", pages=2)
+
+    merged = _merge_pdfs(letter, [attachment])
+    reader = PdfReader(io.BytesIO(merged))
+    assert len(reader.pages) == letter_pages + 2
+    full_text = _text(merged)
+    assert "Mieterin B" in full_text
+    assert "ENCLOSURE_MARKER page 1" in full_text
+    assert "ENCLOSURE_MARKER page 2" in full_text
+
+    with pytest.raises(RuleError) as exc_pages:
+        _merge_pdfs(letter, [attachment], max_pages=letter_pages + 1)
+    assert exc_pages.value.code == FLAT_RATE_ENCLOSURE_TOO_LARGE
+
+    with pytest.raises(RuleError) as exc_bytes:
+        _merge_pdfs(letter, [attachment], max_bytes=len(letter))
+    assert exc_bytes.value.code == FLAT_RATE_ENCLOSURE_TOO_LARGE
+
+    writer = PdfWriter()
+    writer.append(io.BytesIO(attachment))
+    writer.encrypt("secret-pw")
+    enc_buf = io.BytesIO()
+    writer.write(enc_buf)
+    with pytest.raises(RuleError) as exc_enc:
+        _merge_pdfs(letter, [enc_buf.getvalue()])
+    assert exc_enc.value.code == AI_UNREADABLE
+
+    with pytest.raises(RuleError) as exc_corrupt:
+        _merge_pdfs(letter, [b"%PDF-1.7 not really a valid pdf"])
+    assert exc_corrupt.value.code == AI_UNREADABLE

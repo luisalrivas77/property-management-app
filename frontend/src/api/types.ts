@@ -5036,7 +5036,9 @@ export interface paths {
         /**
          * Tenancy Flat Rate Letter Pdf
          * @description The letter as a PDF to download (D155 (7)), from the same figures as the GET; nothing is
-         *     stored, the sender's name and address are printed only. The same errors as the GET.
+         *     stored, the sender's name and address are printed only. The same errors as the GET, plus
+         *     flat_rate.enclosure_not_allowed, flat_rate.enclosure_not_pdf, flat_rate.enclosure_too_large,
+         *     and ai.unreadable when attach_document_ids are given.
          */
         post: operations["tenancy_flat_rate_letter_pdf_api_tenancies__tenancy_id__flat_rate_letter_post"];
         delete?: never;
@@ -13595,6 +13597,8 @@ export interface components {
             tenant_names?: string[];
             /** Tenant Emails */
             tenant_emails?: string[];
+            /** Enclosures */
+            enclosures?: components["schemas"]["LetterEnclosure"][];
         };
         /**
          * FlatRateLetterRequest
@@ -13611,6 +13615,8 @@ export interface components {
             sender_name: string;
             /** Sender Address */
             sender_address?: string[];
+            /** Attach Document Ids */
+            attach_document_ids?: string[];
         };
         /**
          * FlatRatePlan
@@ -17241,6 +17247,24 @@ export interface components {
             monthly?: string | null;
             /** Amount */
             amount?: string | null;
+        };
+        /**
+         * LetterEnclosure
+         * @description One supporting document behind a flat-rate letter's reasons (e.g. a Wirtschaftsplan or
+         *     Grundsteuerbescheid), in the order the letter names it.
+         */
+        LetterEnclosure: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Label */
+            label: string;
+            /** Media Type */
+            media_type: string;
+            /** Filename */
+            filename: string;
         };
         /**
          * LetterReason

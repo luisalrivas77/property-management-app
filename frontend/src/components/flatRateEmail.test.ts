@@ -6,6 +6,7 @@ import {
   formatGermanDate,
   formatGermanMoney,
   safeMailtoRecipients,
+  selectShareableFiles,
 } from "./flatRateEmail.ts";
 
 test("safeMailtoRecipients trims, filters unsafe/invalid values, and deduplicates case-insensitively", () => {
@@ -102,4 +103,116 @@ test("buildFlatRateEmailDraft handles lower, missing email, and blank senderName
   assert.match(draft.body, /reduction of the flat-rate service charge \(Nebenkostenpauschale\) for WE 2\./);
   assert.match(draft.body, /Viele Grüße\n\n---/);
   assert.ok(draft.mailtoHref.length < 2000);
+});
+
+test("buildFlatRateEmailDraft handles enclosures for separate files, combined PDF, empty list, and long list", () => {
+  const base = {
+    kind: "raise" as const,
+    unitLabel: "Zimmer 1",
+    pauschale: "100.00",
+    newPauschale: "122.00",
+    newTotal: "522.00",
+    startsOn: "2030-03-01",
+    tenantNames: ["Anna Beispiel"],
+    tenantEmails: ["anna@example.com"],
+    senderName: "Eigentümer A",
+  };
+
+  const empty = buildFlatRateEmailDraft({ ...base, enclosureLabels: ["", "   "] });
+  assert.match(empty.body, /Alle Einzelheiten und Belege finden Sie im angehängten PDF-Schreiben\./);
+  assert.match(empty.body, /Please see the attached PDF for details\./);
+
+  const singleSeparate = buildFlatRateEmailDraft({
+    ...base,
+    enclosureLabels: [" Wirtschaftsplan 2026 vom 12.11.2025 "],
+    combinedPdf: false,
+  });
+  assert.match(
+    singleSeparate.body,
+    /Alle Einzelheiten finden Sie im angehängten PDF-Schreiben sowie im beigefügten Nachweis \(Wirtschaftsplan 2026 vom 12\.11\.2025\)\./,
+  );
+  assert.match(
+    singleSeparate.body,
+    /Please see the attached PDF letter and supporting document \(Wirtschaftsplan 2026 vom 12\.11\.2025\) for details\./,
+  );
+  assert.ok(singleSeparate.mailtoHref.length < 2000);
+
+  const multiSeparate = buildFlatRateEmailDraft({
+    ...base,
+    enclosureLabels: ["Wirtschaftsplan 2026 vom 12.11.2025", "Grundsteuerbescheid 2026"],
+    combinedPdf: false,
+  });
+  assert.match(
+    multiSeparate.body,
+    /Alle Einzelheiten finden Sie im angehängten PDF-Schreiben sowie in den beigefügten Nachweisen \(Wirtschaftsplan 2026 vom 12\.11\.2025, Grundsteuerbescheid 2026\)\./,
+  );
+
+  const singleCombined = buildFlatRateEmailDraft({
+    ...base,
+    enclosureLabels: ["Wirtschaftsplan 2026 vom 12.11.2025"],
+    combinedPdf: true,
+  });
+  assert.match(
+    singleCombined.body,
+    /Alle Einzelheiten sowie den Nachweis \(Wirtschaftsplan 2026 vom 12\.11\.2025\) finden Sie im angehängten PDF\./,
+  );
+  assert.match(
+    singleCombined.body,
+    /Please see the attached PDF for details and supporting document \(Wirtschaftsplan 2026 vom 12\.11\.2025\)\./,
+  );
+
+  const multiCombined = buildFlatRateEmailDraft({
+    ...base,
+    enclosureLabels: ["Wirtschaftsplan 2026 vom 12.11.2025", "Grundsteuerbescheid 2026"],
+    combinedPdf: true,
+  });
+  assert.match(
+    multiCombined.body,
+    /Alle Einzelheiten sowie die Nachweise \(Wirtschaftsplan 2026 vom 12\.11\.2025, Grundsteuerbescheid 2026\) finden Sie im angehängten PDF\./,
+  );
+  assert.match(
+    multiCombined.body,
+    /Please see the attached PDF for details and supporting documents \(Wirtschaftsplan 2026 vom 12\.11\.2025, Grundsteuerbescheid 2026\)\./,
+  );
+  assert.ok(multiCombined.mailtoHref.length < 2000);
+
+  const mixed = buildFlatRateEmailDraft({
+    ...base,
+    enclosureLabels: ["Wirtschaftsplan 2026 vom 12.11.2025"],
+    separateEnclosureLabels: ["Grundsteuerbescheid Foto"],
+    combinedPdf: true,
+  });
+  assert.match(
+    mixed.body,
+    /Alle Einzelheiten sowie den Nachweis \(Wirtschaftsplan 2026 vom 12\.11\.2025\) finden Sie im angehängten PDF; der weitere Nachweis \(Grundsteuerbescheid Foto\) liegt separat bei\./,
+  );
+  assert.match(
+    mixed.body,
+    /Please see the attached PDF for details and supporting document \(Wirtschaftsplan 2026 vom 12\.11\.2025\); the additional supporting document is attached separately \(Grundsteuerbescheid Foto\)\./,
+  );
+  assert.ok(mixed.mailtoHref.length < 2000);
+
+  const many = Array.from({ length: 20 }, (_, i) => `Wirtschaftsplan ${2020 + i} für Wohnung ${i + 1} vom 12.11.${2019 + i}`);
+  const longDraft = buildFlatRateEmailDraft({ ...base, enclosureLabels: many, combinedPdf: false });
+  assert.ok(longDraft.mailtoHref.length < 2000, `expected < 2000, got ${longDraft.mailtoHref.length}`);
+  assert.match(longDraft.body, /weitere|Nachweise/);
+  assert.match(longDraft.body, /more|documents/);
+});
+
+test("selectShareableFiles picks full set, then PDFs only, then letter only, else empty", () => {
+  const letter = new File(["L"], "letter.pdf", { type: "application/pdf" });
+  const pdf = new File(["P"], "plan.pdf", { type: "application/pdf" });
+  const jpg = new File(["J"], "photo.jpg", { type: "image/jpeg" });
+
+  assert.deepEqual(selectShareableFiles([], () => true), []);
+  assert.deepEqual(selectShareableFiles([letter, pdf, jpg], () => true), [letter, pdf, jpg]);
+  assert.deepEqual(
+    selectShareableFiles([letter, pdf, jpg], (files) => files.every((file) => file.type === "application/pdf")),
+    [letter, pdf],
+  );
+  assert.deepEqual(
+    selectShareableFiles([letter, pdf, jpg], (files) => files.length === 1),
+    [letter],
+  );
+  assert.deepEqual(selectShareableFiles([letter, jpg], () => false), []);
 });

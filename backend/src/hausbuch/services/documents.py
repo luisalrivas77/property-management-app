@@ -11,7 +11,7 @@ import hashlib
 import logging
 import mimetypes
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -1196,6 +1196,18 @@ def document_media_type(conn: Connection, document_id: UUID) -> str | None:
         .select_from(_document_with_file())
         .where(document_table.c.id == document_id)
     ).scalar_one_or_none()
+
+
+def document_file_sizes(conn: Connection, document_ids: Sequence[UUID]) -> dict[UUID, int]:
+    """The recorded byte sizes (document_file.size_bytes) of the visible documents."""
+    if not document_ids:
+        return {}
+    rows = conn.execute(
+        select(document_table.c.id, file_table.c.size_bytes)
+        .select_from(_document_with_file())
+        .where(document_table.c.id.in_(document_ids))
+    ).all()
+    return {row.id: row.size_bytes for row in rows}
 
 
 def read_original(conn: Connection, store: BlobStore, document_id: UUID) -> bytes:

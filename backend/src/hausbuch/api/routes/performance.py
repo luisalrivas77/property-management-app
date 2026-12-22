@@ -38,7 +38,7 @@ from hausbuch.services.performance import (
 )
 from hausbuch.services.scenarios import create_scenario, list_scenarios
 
-from ..deps import Cmd, domain_router
+from ..deps import Cmd, StoreDep, domain_router
 from .documents import content_disposition
 
 router = domain_router()
@@ -134,12 +134,14 @@ def tenancy_flat_rate_letter(
     responses={200: {"content": {PDF_MEDIA_TYPE: {}}, "description": "The letter as PDF"}},
 )
 def tenancy_flat_rate_letter_pdf(
-    tenancy_id: UUID, body: FlatRateLetterRequest, cmd: Cmd
+    tenancy_id: UUID, body: FlatRateLetterRequest, cmd: Cmd, store: StoreDep
 ) -> Response:
     """The letter as a PDF to download (D155 (7)), from the same figures as the GET; nothing is
-    stored, the sender's name and address are printed only. The same errors as the GET."""
+    stored, the sender's name and address are printed only. The same errors as the GET, plus
+    flat_rate.enclosure_not_allowed, flat_rate.enclosure_not_pdf, flat_rate.enclosure_too_large,
+    and ai.unreadable when attach_document_ids are given."""
     today = datetime.now(LOCAL_TIME_ZONE).date()
-    data, filename = cmd.read(flat_rate_letter_pdf, tenancy_id, body, today=today)
+    data, filename = cmd.read(flat_rate_letter_pdf, tenancy_id, body, today=today, store=store)
     return Response(
         content=data,
         headers={

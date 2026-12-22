@@ -89,6 +89,22 @@ def test_mask_and_hmac_refuse_non_normalized_input(fn):
         ),
         ("Rechnung 4711 Grundschuld", "Rechnung 4711 Grundschuld"),  # nothing to mask
         ("Ref DE00123456789012345678", "Ref DE00123456789012345678"),  # bad checksum: kept
+        (
+            "Plan DE89370400440532013000 vom 01.02.2025",
+            "Plan DE89 **** 3000 vom 01.02.2025",
+        ),
+        (
+            "Grundsteuer DE89 3704 0044 0532 0130 00 2025 vom 01.02.2025",
+            "Grundsteuer DE89 **** 3000 2025 vom 01.02.2025",
+        ),
+        (
+            "Plan DE89\u00a03704\u00a00044\u00a00532\u00a00130\u00a000\u00a0vom 01.02.2025",
+            "Plan DE89 **** 3000\u00a0vom 01.02.2025",
+        ),
+        (
+            "Plan DE89-3704-0044-0532-0130-00 Bescheid",
+            "Plan DE89 **** 3000 Bescheid",
+        ),
         ("", ""),
     ],
 )
