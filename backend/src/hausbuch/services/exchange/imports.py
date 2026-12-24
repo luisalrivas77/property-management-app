@@ -515,6 +515,20 @@ class _Leg:
     occurred_at: datetime
 
 
+def _lock_kraken_imports(conn: Connection, account_id: UUID) -> frozenset[UUID]:
+    """Lock the account's Kraken import rows in id order before the account row, preserving the
+    movement_import -> account lock order of book_correction and declare_holdings."""
+    i = import_table.c
+    return frozenset(
+        conn.execute(
+            select(i.id)
+            .where(i.account_id == account_id, i.format == MovementImportFormat.KRAKEN_CSV.value)
+            .order_by(i.id)
+            .with_for_update()
+        ).scalars()
+    )
+
+
 def import_export(
     ctx: CommandContext,
     store: BlobStore,
@@ -530,9 +544,11 @@ def import_export(
     exchange's file (exchange.account_mismatch), an export without rows, and a withdrawal
     history before any transaction history (exchange.transactions_first). The same file
     again returns its stored import and writes nothing."""
-    # Review C (D178 amended (4)): the account's Binance import rows before its row, the order
-    # book_correction and confirm_withdrawals take them in; only these imports are corrected.
+    # Review C (D178 amended (4)): lock Binance and Kraken import rows before the account row,
+    # matching the movement_import -> account order of book_correction and declare_holdings.
+    # Only Binance rows are passed to times.* repair; Kraken rows are guarded on re-upload.
     locked = times.lock_imports(ctx.conn, account_id)
+    locked_kraken = _lock_kraken_imports(ctx.conn, account_id)
     account = _require_exchange(ctx.conn, account_id, for_update=True)
     export = read_export(data)
     if account.provider != _PROVIDER[export.kind]:
@@ -591,8 +607,10 @@ def import_export(
                 select(*_IMPORT_COLUMNS).where(import_table.c.id == existing.id)
             ).one()
             _relink_after_import(ctx, account_id)
-        if kraken_rows is not None and existing.status == ImportStatus.IMPORTED.value:
-            existing = _try_auto_reconcile_kraken(ctx, account, existing, kraken_rows)
+        if kraken_rows is not None and existing.id in locked_kraken:
+            existing = _refetch(ctx.conn, existing.id)
+            if existing.status == ImportStatus.IMPORTED.value:
+                existing = _try_auto_reconcile_kraken(ctx, account, existing, kraken_rows)
         return ExchangeUpload(movement_import=_to_import(existing))
 
     m = movement_table.c
@@ -966,11 +984,32 @@ def _try_auto_reconcile_kraken(
 ) -> Row:
     """Auto-reconcile a Kraken import from Kraken's `balance` column when every asset held
     through the import agrees with the export's closing balances (or, for an untouched asset
-    from an earlier import, with its prior reconciled balance). If anything is missing,
-    multi-wallet, negative, or disagrees, leave the import as `imported`."""
+    absent from the CSV, with its latest prior reconciled balance or 0 when never declared).
+    Never overwrites a non-`imported` import, an import older than a newer one on the account,
+    an asset omitted from `kraken_closing_balances` despite appearing in the CSV, or an asset
+    whose latest prior exchange statement is unreconciled."""
+    if imported.status != ImportStatus.IMPORTED.value:
+        return imported
+    h, i = holding_table.c, import_table.c
+    later = ctx.conn.execute(
+        select(i.id)
+        .where(i.account_id == imported.account_id, i.last_at > imported.last_at)
+        .limit(1)
+    ).first()
+    if later is not None:
+        return imported
     reported = rules.kraken_closing_balances(kraken_rows)
     if not reported:
         return imported
+    seen_txids: set[str] = set()
+    seen_in_csv: set[str] = set()
+    for row in kraken_rows:
+        if row.txid in seen_txids:
+            continue
+        seen_txids.add(row.txid)
+        seen_in_csv.add(row.asset)
+        if row.fee > 0:
+            seen_in_csv.add(row.fee_asset)
     stored = _import_stored(ctx.conn, imported)
     held = _held_by_asset(stored, ctx.conn)
     if not held:
@@ -978,44 +1017,47 @@ def _try_auto_reconcile_kraken(
     legs = rules.rounded_eur_legs(stored, account.provider or "")
     names = _symbols(ctx.conn, held)
     candidates: dict[UUID, Decimal] = {}
-    h, i = holding_table.c, import_table.c
     for asset_id, held_units in held.items():
         symbol = names[asset_id].symbol or names[asset_id].name
         if symbol in reported:
             bal = reported[symbol]
-        elif held_units == 0:
-            bal = Decimal(0)
+        elif symbol in seen_in_csv:
+            return imported
         else:
             prev = ctx.conn.execute(
-                select(h.declared_units, i.last_at)
+                select(h.declared_units, h.reconciled, i.last_at)
                 .join(import_table, i.id == h.import_id)
                 .where(
                     h.account_id == imported.account_id,
                     h.asset_id == asset_id,
                     h.source.in_(_EXCHANGE_HOLDING_SOURCES),
-                    h.reconciled.is_(True),
                     h.superseded_by.is_(None),
                     i.last_at < imported.last_at,
                 )
                 .order_by(i.last_at.desc(), h.created_at.desc())
                 .limit(1)
             ).one_or_none()
-            if prev is None:
-                return imported
-            if any(
-                s.occurred_at > prev.last_at
-                and (
-                    s.asset_id == asset_id
-                    or (
-                        symbol == rules.EUR
-                        and s.kind in rules.TRADE_KINDS
-                        and s.eur_amount is not None
+            if prev is not None:
+                if prev.reconciled is not True:
+                    return imported
+                if any(
+                    s.occurred_at > prev.last_at
+                    and (
+                        s.asset_id == asset_id
+                        or (
+                            symbol == rules.EUR
+                            and s.kind in rules.TRADE_KINDS
+                            and s.eur_amount is not None
+                        )
                     )
-                )
-                for s in stored
-            ):
+                    for s in stored
+                ):
+                    return imported
+                bal = prev.declared_units
+            elif held_units == 0:
+                bal = Decimal(0)
+            else:
                 return imported
-            bal = prev.declared_units
         if bal < 0 or not rules.agrees(symbol, bal - held_units, legs):
             return imported
         candidates[asset_id] = bal
@@ -1773,10 +1815,10 @@ TEXTS = i18n.Texts(
             " exchange shows per coin is missing.",
         ),
         "pending.question": (
-            "Wie viel zeigt die Börse je Coin? Bitte unter „Bestand laut Börse eingeben“"
-            " eintragen.",
-            "How much does the exchange show per coin? Please enter it under “Enter balance per"
-            " exchange”.",
+            "Stimmt der vorgeschlagene Bestand mit der Börse überein? Bitte unter"
+            " „Bestand prüfen & übernehmen“ prüfen und übernehmen.",
+            "Does the proposed balance match the exchange? Please review and accept it under"
+            " “Review & accept balance”.",
         ),
         "wrong": (
             "{symbol}: laut Börse {typed}, gebucht {held}",

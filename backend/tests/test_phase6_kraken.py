@@ -322,3 +322,15 @@ def test_closing_balances_invalidates_third_asset_fee_until_strictly_later_row()
         "ETH": Decimal("0.1250"),
         "BTC": Decimal("0.00999"),
     }
+
+
+@pytest.mark.parametrize(
+    "raw_balance",
+    ["1e-8", "bad", "100.0000000000000000001", "100000000000000000000"],
+    ids=["sci_notation", "malformed", "too_many_frac_digits", "too_many_int_digits"],
+)
+def test_parse_treats_invalid_or_out_of_range_balance_as_none(raw_balance):
+    text = HEADER + _row(txid="L1", asset="BTC", amount="0.01", balance=raw_balance)
+    [row] = kraken_csv.parse_text(text)
+    assert row.balance is None
+    assert exchange.kraken_closing_balances([row]) is None

@@ -341,7 +341,7 @@ export function HoldingsForm({ statementImport: imp, onDone }: { statementImport
         collected.messages[balance.asset_id] = [t.enterHolding(balance.symbol)];
         continue;
       }
-      const units = collected.take(balance.asset_id, toDecimalString(raw, 10));
+      const units = collected.take(balance.asset_id, toDecimalString(raw, 18));
       if (units !== undefined) balances.push({ asset_id: balance.asset_id, units });
     }
     if (!collected.ok) return form.invalid(collected.messages);

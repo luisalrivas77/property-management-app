@@ -372,3 +372,185 @@ def test_declare_holdings_supersedes_export_rows_with_user_rows(
     by_sym = {p.symbol: p for p in read(ws, imports.exchange_overview, account.id).positions}
     assert by_sym["EUR"].typed_units == Decimal("49.40")
     assert by_sym["EUR"].difference_units == Decimal("0.01")
+
+
+@pytest.mark.parametrize(
+    "second_balance",
+    ["-0.0050000000", ""],
+    ids=["negative_balance", "missing_balance"],
+)
+def test_kraken_omitted_csv_asset_never_fabricates_zero(
+    second_balance, run, read, blob_store, fresh_workspaces
+):
+    ws, _ = fresh_workspaces
+    account = _exchange(run, ws, provider="Kraken")
+    csv_text = (
+        KRAKEN_HEADER + '"L1","F1","2026-03-01 10:00:00","deposit","","currency","fiat","EUR",'
+        '"spot / main","100.0000","0.0000","100.0000","","","",""\n'
+        + '"L2","F2","2026-03-01 10:01:00","deposit","","currency","crypto","BTC",'
+        '"spot / main","0.0100000000","0.0000000000","0.0100000000","","","",""\n'
+        + '"L3","F3","2026-03-01 10:02:00","withdrawal","","currency","crypto","BTC",'
+        f'"spot / main","-0.0100000000","0.0000000000","{second_balance}","","","",""\n'
+    )
+    uploaded = _upload(run, blob_store, ws, account.id, _zip(csv_text)).movement_import
+    assert uploaded.status is ImportStatus.IMPORTED
+    assert _holding_rows(read, ws, uploaded.id) == []
+
+
+def test_kraken_third_asset_fee_zeroing_held_stays_imported(
+    run, read, blob_store, fresh_workspaces
+):
+    ws, _ = fresh_workspaces
+    account = _exchange(run, ws, provider="Kraken")
+    csv_text = (
+        KRAKEN_HEADER + '"L1","F1","2026-03-01 10:00:00","deposit","","currency","fiat","EUR",'
+        '"spot / main","100.0000","0.0000","100.0000","","","",""\n'
+        + '"L2","F2","2026-03-01 10:01:00","deposit","","currency","crypto","BTC",'
+        '"spot / main","0.0001000000","0.0000000000","0.0001000000","","","",""\n'
+        + '"L3","T1","2026-03-01 10:05:00","trade","tradespot","currency","fiat","EUR",'
+        '"spot / main","-50.0000","0.0000","50.0000","","","",""\n'
+        + '"L4","T1","2026-03-01 10:05:00","trade","tradespot","currency","crypto","ETH",'
+        '"spot / main","0.0200000000","0.0001000000","0.0200000000","","","","BTC"\n'
+    )
+    uploaded = _upload(run, blob_store, ws, account.id, _zip(csv_text)).movement_import
+    assert uploaded.status is ImportStatus.IMPORTED
+    assert _holding_rows(read, ws, uploaded.id) == []
+
+
+def test_incremental_kraken_does_not_skip_newer_unreconciled_nonzero_holding(
+    run, read, blob_store, fresh_workspaces
+):
+    ws, _ = fresh_workspaces
+    account = _exchange(run, ws, provider="Kraken")
+    csv_1 = (
+        KRAKEN_HEADER + '"L1","F1","2026-03-01 10:00:00","deposit","","currency","fiat","EUR",'
+        '"spot / main","100.0000","0.0000","100.0000","","","",""\n'
+        + '"L2","F2","2026-03-01 10:01:00","deposit","","currency","crypto","BTC",'
+        '"spot / main","0.0500000000","0.0000000000","0.0500000000","","","",""\n'
+    )
+    imp1 = _upload(run, blob_store, ws, account.id, _zip(csv_1), n=1).movement_import
+    assert imp1.status is ImportStatus.RECONCILED
+
+    csv_2 = (
+        KRAKEN_HEADER + '"L3","F3","2026-03-02 10:00:00","deposit","","currency","fiat","EUR",'
+        '"spot / main","20.0000","0.0000","120.0000","","","",""\n'
+    )
+    imp2 = _upload(run, blob_store, ws, account.id, _zip(csv_2), n=2).movement_import
+    assert imp2.status is ImportStatus.RECONCILED
+    ids = {p.symbol: p.asset_id for p in read(ws, imports.exchange_overview, account.id).positions}
+    checked2 = run(
+        ws,
+        imports.declare_holdings,
+        imp2.id,
+        DeclareHoldingsBody(
+            balances=[
+                {"asset_id": ids["EUR"], "units": "120"},
+                {"asset_id": ids["BTC"], "units": "0.06"},
+            ]
+        ),
+        now=T0 + timedelta(minutes=5),
+    )
+    assert checked2.status is ImportStatus.UNRECONCILED
+
+    csv_3 = (
+        KRAKEN_HEADER + '"L4","T1","2026-03-03 10:00:00","trade","tradespot","currency","fiat",'
+        '"EUR","spot / main","-40.0000","0.0000","80.0000","","","",""\n'
+        + '"L5","T1","2026-03-03 10:00:00","trade","tradespot","currency","crypto","SOL",'
+        '"spot / main","0.2500000000","0.0000000000","0.2500000000","","","",""\n'
+    )
+    imp3 = _upload(run, blob_store, ws, account.id, _zip(csv_3), n=3).movement_import
+    assert imp3.status is ImportStatus.IMPORTED
+    assert _holding_rows(read, ws, imp3.id) == []
+
+
+def test_incremental_kraken_does_not_skip_newer_unreconciled_zero_held_holding(
+    run, read, blob_store, fresh_workspaces
+):
+    ws, _ = fresh_workspaces
+    account = _exchange(run, ws, provider="Kraken")
+    csv_1 = (
+        KRAKEN_HEADER + '"L1","F1","2026-03-01 10:00:00","deposit","","currency","fiat","EUR",'
+        '"spot / main","100.0000","0.0000","100.0000","","","",""\n'
+        + '"L2","F2","2026-03-01 10:01:00","deposit","","currency","crypto","BTC",'
+        '"spot / main","0.0100000000","0.0000000000","0.0100000000","","","",""\n'
+        + '"L3","F3","2026-03-01 10:02:00","withdrawal","","currency","crypto","BTC",'
+        '"spot / main","-0.0100000000","0.0000000000","0.0000000000","","","",""\n'
+    )
+    imp1 = _upload(run, blob_store, ws, account.id, _zip(csv_1), n=1).movement_import
+    assert imp1.status is ImportStatus.RECONCILED
+    ids = {p.symbol: p.asset_id for p in read(ws, imports.exchange_overview, account.id).positions}
+    checked1 = run(
+        ws,
+        imports.declare_holdings,
+        imp1.id,
+        DeclareHoldingsBody(
+            balances=[
+                {"asset_id": ids["EUR"], "units": "100"},
+                {"asset_id": ids["BTC"], "units": "0.02"},
+            ]
+        ),
+        now=T0 + timedelta(minutes=5),
+    )
+    assert checked1.status is ImportStatus.UNRECONCILED
+
+    csv_2 = (
+        KRAKEN_HEADER + '"L4","F4","2026-03-02 10:00:00","deposit","","currency","fiat","EUR",'
+        '"spot / main","50.0000","0.0000","150.0000","","","",""\n'
+    )
+    imp2 = _upload(run, blob_store, ws, account.id, _zip(csv_2), n=2).movement_import
+    assert imp2.status is ImportStatus.IMPORTED
+    assert _holding_rows(read, ws, imp2.id) == []
+
+
+def test_reupload_does_not_overwrite_unreconciled_user_holding(
+    run, read, blob_store, fresh_workspaces
+):
+    ws, _ = fresh_workspaces
+    account = _exchange(run, ws, provider="Kraken")
+    zip_data = _zip(_case("typed_balance_matches").ledgers)
+    imp = _upload(run, blob_store, ws, account.id, zip_data).movement_import
+    assert imp.status is ImportStatus.RECONCILED
+
+    ids = {p.symbol: p.asset_id for p in read(ws, imports.exchange_overview, account.id).positions}
+    checked = run(
+        ws,
+        imports.declare_holdings,
+        imp.id,
+        DeclareHoldingsBody(
+            balances=[
+                {"asset_id": ids["EUR"], "units": "49.39"},
+                {"asset_id": ids["ETH"], "units": "0.0598"},
+            ]
+        ),
+        now=T0 + timedelta(minutes=5),
+    )
+    assert checked.status is ImportStatus.UNRECONCILED
+    before = _holding_rows(read, ws, imp.id)
+
+    reup = _upload(run, blob_store, ws, account.id, zip_data).movement_import
+    assert reup.id == imp.id
+    assert reup.status is ImportStatus.UNRECONCILED
+    assert _holding_rows(read, ws, imp.id) == before
+
+
+def test_older_kraken_export_skips_auto_reconcile_when_newer_exists(
+    run, read, blob_store, fresh_workspaces
+):
+    ws, _ = fresh_workspaces
+    account = _exchange(run, ws, provider="Kraken")
+    newer_csv = (
+        KRAKEN_HEADER + '"L2","F2","2026-03-10 18:00:00","deposit","","currency","crypto","BTC",'
+        '"spot / main","0.0500000000","0.0000000000","0.0500000000","","","",""\n'
+    )
+    newer = _upload(run, blob_store, ws, account.id, _zip(newer_csv), n=1).movement_import
+    assert newer.status is ImportStatus.RECONCILED
+
+    older_csv = (
+        KRAKEN_HEADER + '"L1","F1","2026-03-10 10:00:00","deposit","","currency","crypto","BTC",'
+        '"spot / main","0.0100000000","0.0000000000","0.0100000000","","","",""\n'
+    )
+    older = _upload(run, blob_store, ws, account.id, _zip(older_csv), n=2).movement_import
+    assert older.status is ImportStatus.IMPORTED
+    assert _holding_rows(read, ws, older.id) == []
+    by_sym = {p.symbol: p for p in read(ws, imports.exchange_overview, account.id).positions}
+    assert by_sym["BTC"].typed_units == Decimal("0.05")

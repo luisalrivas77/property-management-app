@@ -32,6 +32,8 @@ from . import KRAKEN_COLUMNS, ExportKind, read_export
 
 _SIGNED = re.compile(r"^-?[0-9]+(\.[0-9]+)?$")
 _UNSIGNED = re.compile(r"^[0-9]+(\.[0-9]+)?$")
+_MAX_INT_DIGITS = 20  # numeric(38,18) -> 38 - 18
+_MAX_FRAC_DIGITS = 18
 _DATE = "%Y-%m-%d %H:%M:%S"
 # Kraken's legacy asset codes, still written by older exports.
 _LEGACY = {"XXBT": "BTC", "XBT": "BTC", "ZEUR": "EUR", "XETH": "ETH", "XXDG": "DOGE", "XDG": "DOGE"}
@@ -42,6 +44,23 @@ def _decimal(cell: str, pattern: re.Pattern[str], n: int) -> Decimal:
     if not pattern.match(cell):
         raise RuleError(E.EXCHANGE_UNREADABLE, f"row {n}: an amount is not readable")
     return Decimal(cell)
+
+
+def _optional_balance(cell: str) -> Decimal | None:
+    """Parse Kraken's optional `balance` cell leniently: empty, malformed, scientific notation,
+    or values outside `numeric(38,18)` (> 20 integer or > 18 fractional significant digits)
+    yield None so valid movements still import and fall back to manual balance review."""
+    text = cell.strip()
+    if not text or not _SIGNED.match(text):
+        return None
+    int_part, _, frac_part = text.lstrip("-").partition(".")
+    int_trimmed = int_part.lstrip("0")
+    frac_trimmed = frac_part.rstrip("0")
+    if len(int_trimmed) > _MAX_INT_DIGITS or len(frac_trimmed) > _MAX_FRAC_DIGITS:
+        return None
+    if not int_trimmed and not frac_trimmed:
+        return Decimal(0)
+    return Decimal(text)
 
 
 def _time(cell: str, n: int) -> datetime:
@@ -93,7 +112,7 @@ def parse_text(text: str) -> list[KrakenRow]:
                     amount=_decimal(row[col["amount"]], _SIGNED, n),
                     fee=_decimal(row[col["fee"]], _UNSIGNED, n),
                     fee_asset=_asset(fee_cell) if fee_cell else asset,
-                    balance=_decimal(balance_cell, _SIGNED, n) if balance_cell else None,
+                    balance=_optional_balance(balance_cell) if balance_cell else None,
                     wallet=wallet_cell or None,
                 )
             )

@@ -397,7 +397,7 @@ class KrakenRow(Schema):
     amount: Quantity
     fee: NonNegativeQuantity
     fee_asset: AssetSymbol
-    balance: Decimal | None = None
+    balance: Quantity | None = None
     wallet: str | None = None
 
 
