@@ -555,7 +555,7 @@ function HoldingsPanelBody({
     <PanelBody>
       <Card variant="top" tone="warn">
         <CardHead icon={<CardIcon name="pencil" />}>{c.holdingsPanelCard}</CardHead>
-        <HoldingsForm statementImport={statementImport} onDone={onDone} />
+        <HoldingsForm key={statementImport.id} statementImport={statementImport} onDone={onDone} />
       </Card>
       {latest
         ? wrong.map((balance) => (

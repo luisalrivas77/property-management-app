@@ -20,6 +20,7 @@ import type {
   MovementKind,
 } from "@/api/schemas";
 import { formatter, translate, useT } from "@/i18n";
+import { useLocale } from "@/i18n/locale";
 import { exchange as messages } from "@/i18n/exchange";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { notifyInboxChanged } from "@/lib/inboxCount";
@@ -27,6 +28,7 @@ import { notifyInboxChanged } from "@/lib/inboxCount";
 import { statementMediaType } from "./accounts";
 import { storeAsDocument, StoredAsDocument, UPLOAD_ACCEPT, type Uploaded as StoredUpload } from "./documents";
 import { collector, Field, FormBanner, Submit, useFormErrors } from "./form";
+import { editableUnits, initialHoldingValues, isUneditedProposal, plainDecimal } from "./exchangeHoldings";
 import { linkedLine } from "./exchangeLinked";
 import { formatDecimal } from "./format";
 import { toDecimalString } from "./input";
@@ -57,24 +59,7 @@ export function formatUnits(value: string | null | undefined): string {
   return formatDecimal(trimmed === "-0" ? "0" : trimmed);
 }
 
-/** A decimal string in plain notation: "0E-10" → "0.0000000000", "1E+2" → "100". The API
- * writes plain notation since 13 Nov 2026; this only guards against an exponent string, by
- * moving the decimal point in the text (never through a float). Anything else is returned as
- * it is. */
-export function plainDecimal(value: string): string {
-  const match = /^(-?)(\d*)(?:\.(\d*))?[eE]([+-]?\d+)$/.exec(value.trim());
-  if (!match) return value;
-  const [, sign = "", whole = "", fraction = "", exponent = "0"] = match;
-  const digits = whole + fraction;
-  const point = whole.length + Number(exponent);
-  let text: string;
-  if (point <= 0) text = `0.${"0".repeat(-point)}${digits}`;
-  else if (point >= digits.length) text = digits + "0".repeat(point - digits.length);
-  else text = `${digits.slice(0, point)}.${digits.slice(point)}`;
-  const [integer = "", rest] = text.split(".");
-  const cleaned = (integer.replace(/^0+(?=\d)/, "") || "0") + (rest !== undefined ? `.${rest}` : "");
-  return sign + cleaned;
-}
+export { editableUnits, plainDecimal };
 
 /** The UTC day of a timestamp the API sends ("2026-03-04T10:00:00Z" → "04.03.2026"), as the
  * API's own texts name it. */
@@ -334,19 +319,16 @@ export function openWithdrawals(imp: ExchangeImport, movements: ExchangeMovement
 const HOLDINGS_KEYS: readonly string[] = [];
 
 /** One field per coin the export holds or touched; POST /movement-imports/{id}/holdings. A
- * coin the export leaves at zero is pre-filled with 0; one typed before shows its value. */
+ * coin typed before shows its value; otherwise a non-negative balance from the export is
+ * pre-filled as a proposal (negative balances stay blank so missing buys are not submitted). */
 export function HoldingsForm({ statementImport: imp, onDone }: { statementImport: ExchangeImport; onDone: () => void }) {
   const t = useT(messages);
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
-      (imp.balances ?? []).map((balance) => [
-        balance.asset_id,
-        balance.typed != null ? formatUnits(balance.typed).replace(/\./g, "") : /^-?0*\.?0*$/.test(plainDecimal(balance.held)) ? "0" : "",
-      ]),
-    ),
-  );
+  const locale = useLocale();
+  const importBalances = imp.balances ?? [];
+  const [values, setValues] = useState<Record<string, string>>(() => initialHoldingValues(importBalances, locale));
   const [busy, setBusy] = useState(false);
   const form = useFormErrors(HOLDINGS_KEYS);
+  const accepting = isUneditedProposal(imp.status, importBalances, values, locale);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -359,7 +341,7 @@ export function HoldingsForm({ statementImport: imp, onDone }: { statementImport
         collected.messages[balance.asset_id] = [t.enterHolding(balance.symbol)];
         continue;
       }
-      const units = collected.take(balance.asset_id, toDecimalString(raw, 10));
+      const units = collected.take(balance.asset_id, toDecimalString(raw, 18));
       if (units !== undefined) balances.push({ asset_id: balance.asset_id, units });
     }
     if (!collected.ok) return form.invalid(collected.messages);
@@ -402,7 +384,7 @@ export function HoldingsForm({ statementImport: imp, onDone }: { statementImport
         </Field>
       ))}
       <Submit busy={busy} className="k-btn">
-        {t.reconcile}
+        {accepting ? t.acceptHoldings : t.reconcile}
       </Submit>
       <FormBanner errors={form.errors} />
     </form>

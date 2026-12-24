@@ -1848,7 +1848,7 @@ function EntryAction({
     case "property_cost_document":
       return item.document_id ? <OnTopLink href={`/documents/${item.document_id}`}>{t.openReceipt}</OnTopLink> : null;
     case "exchange_pending_balance":
-      return item.account_id ? <Link href={`/accounts/${item.account_id}`}>{t.enterHoldings}</Link> : null;
+      return item.account_id ? <Link href={`/accounts/${item.account_id}?bestand=1`}>{t.enterHoldings}</Link> : null;
     case "exchange_unreconciled":
       return item.account_id ? (
         <ExchangeUnreconciledActions accountId={item.account_id} importId={item.import_id} onDone={onChanged} />
