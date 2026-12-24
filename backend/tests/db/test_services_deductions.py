@@ -310,3 +310,61 @@ def test_an_insurer_linked_to_a_typed_total_stays_linked_after_another_joins(wor
     over = _overview(world)
     assert over.groups == []
     assert sorted(c.state for c in over.confirmed) == ["confirmed", "linked"]
+
+
+def test_abbreviated_insurer_payments_group_and_warn_cap_likely_full_from_salary(
+    world, private, owner
+):
+    from sqlalchemy import insert
+
+    from hausbuch.db.tables import account_ownership as ownership_table
+    from hausbuch.schemas.deductions import PreviewBody
+
+    with workspace_transaction(world.engine, world.ws) as conn:
+        conn.execute(
+            insert(ownership_table).values(
+                workspace_id=world.ws,
+                account_id=private.account_id,
+                owner_id=owner,
+                share_numerator=1,
+                share_denominator=1,
+                effective_from=date(2026, 1, 1),
+            )
+        )
+    for month in range(1, 13):
+        sal = private.line(date(2026, month, 28), "2500.00", name="Arbeitgeber GmbH")
+        _book(world, sal, "2500.00", "hh_salary")
+        ins_name = "Volkswagen Autovers. AG" if month <= 6 else "VOLKSWAGEN AUTOVERSICHERUNG AG"
+        ins = private.line(date(2026, month, 5), "-50.00", name=ins_name, iban=INSURER_IBAN)
+        _book(world, ins, "-50.00", "hh_ins_car")
+
+    (card,) = _open(world)
+    assert card.deduction_key == "other_insurance"
+    assert len(card.sources) == 12
+    assert card.paid == Decimal("600.00")
+    assert card.state == "needs_input"
+    assert card.effect_code == "deduction.cap_likely_full"
+    assert card.effect is None
+    assert card.room_left is None
+
+    preview = world.query(
+        deductions.preview_candidate,
+        2026,
+        card.key,
+        PreviewBody(
+            value={
+                "items": [
+                    {
+                        "amount": "600.00",
+                        "candidate_id": str(card.key),
+                        "insurance_type": "car_liability",
+                    }
+                ]
+            }
+        ),
+        today=TODAY,
+    )
+    assert preview.state == "ready"
+    assert preview.effect_code == "deduction.cap_likely_full"
+    assert preview.effect is None
+    assert preview.room_left is None

@@ -1319,3 +1319,278 @@ def test_company_grouping_preserves_live_stored_group_key_and_triggers_sum_updat
     assert len(merged) == 1
     assert merged[0].key == stored_cand_key
     assert merged[0].paid == Decimal("109.88")
+
+
+def test_abbreviated_and_non_shared_iban_payee_grouping() -> None:
+    """Abbreviated payee words (e.g. 'Volkswagen Autovers. AG' vs 'VOLKSWAGEN AUTOVERSICHERUNG
+    AG') merge with or without a shared IBAN, while distinct policies/products stay separate
+    even when they share the same IBAN."""
+    from datetime import date
+
+    from hausbuch.rules.tax.deductions.matchers import FinderLine
+    from hausbuch.schemas.allocation import AllocationCategory as C
+    from hausbuch.schemas.enums import AccountPurpose
+
+    catalogue = registry.deductions(TAX_YEAR)
+    owner = ident("A")
+    iban_vw = "a" * 64
+    iban_allianz = "b" * 64
+
+    def _ln(
+        tag: str,
+        month: int,
+        payee: str,
+        *,
+        cat: C = C.HH_INS_CAR,
+        amount: str = "-50.00",
+        iban_key: str | None = None,
+    ) -> FinderLine:
+        return FinderLine(
+            allocation_id=ident(f"a-ab-{tag}"),
+            transaction_id=ident(f"t-ab-{tag}"),
+            account_purpose=AccountPurpose.PRIVATE,
+            account_kind="bank_current",
+            owner_ids=[owner],
+            booking_date=date(TAX_YEAR, month, 1),
+            amount=Decimal(amount),
+            category=cat,
+            payee=payee,
+            purpose=payee,
+            iban_key=iban_key,
+        )
+
+    vw_with_iban = [
+        _ln(f"vw-i-{m}", m, "Volkswagen Autovers. AG", iban_key=iban_vw) for m in range(1, 7)
+    ] + [
+        _ln(f"vw-i-{m}", m, "VOLKSWAGEN AUTOVERSICHERUNG AG", iban_key=iban_vw)
+        for m in range(7, 13)
+    ]
+    found_with_iban = find(TAX_YEAR, catalogue, vw_with_iban)
+    assert len(found_with_iban) == 1
+    assert len(found_with_iban[0].transaction_ids) == 12
+    assert found_with_iban[0].paid == Decimal("600.00")
+
+    vw_no_iban = [
+        _ln(f"vw-n-{m}", m, "Volkswagen Autovers. AG", iban_key=None) for m in range(1, 7)
+    ] + [_ln(f"vw-n-{m}", m, "VOLKSWAGEN AUTOVERSICHERUNG AG", iban_key=None) for m in range(7, 13)]
+    found_no_iban = find(TAX_YEAR, catalogue, vw_no_iban)
+    assert len(found_no_iban) == 1
+    assert len(found_no_iban[0].transaction_ids) == 12
+    assert found_no_iban[0].paid == Decimal("600.00")
+
+    # Distinct sub-products stay separate even on the same IBAN.
+    allianz_distinct = [
+        _ln(
+            "al-1",
+            1,
+            "ALLIANZ HAFTPFLICHT",
+            cat=C.HH_INS_LIABILITY_CONTENTS,
+            iban_key=iban_allianz,
+        ),
+        _ln("al-2", 2, "ALLIANZ LEBENSVERSICHERUNG", cat=C.HH_INS_LIFE, iban_key=iban_allianz),
+    ]
+    assert len(find(TAX_YEAR, catalogue, allianz_distinct)) == 2
+
+    # Unrelated second words sharing a brand prefix stay separate without IBAN.
+    adler_distinct = [
+        _ln("ad-1", 1, "ADLER MODEMARKT", cat=C.HH_SOFTWARE, iban_key=None),
+        _ln("ad-2", 2, "ADLER APOTHEKE", cat=C.HH_SOFTWARE, iban_key=None),
+    ]
+    assert len(find(TAX_YEAR, catalogue, adler_distinct)) == 2
+
+    # Same-IBAN spelling variant with 3-letter prefix (VERS. / VERSICHERUNG) merges, while
+    # a distinct product on the same IBAN stays separate.
+    allianz_abbrev = [
+        _ln("av-1", 1, "ALLIANZ VERS. AG", cat=C.HH_INS_LIABILITY_CONTENTS, iban_key=iban_allianz),
+        _ln(
+            "av-2",
+            2,
+            "ALLIANZ VERSICHERUNG AG",
+            cat=C.HH_INS_LIABILITY_CONTENTS,
+            iban_key=iban_allianz,
+        ),
+        _ln(
+            "av-3", 3, "ALLIANZ HAFTPFLICHT", cat=C.HH_INS_LIABILITY_CONTENTS, iban_key=iban_allianz
+        ),
+    ]
+    found_allianz = find(TAX_YEAR, catalogue, allianz_abbrev)
+    assert sorted(f.paid for f in found_allianz) == [Decimal("50.00"), Decimal("100.00")]
+
+
+def test_other_insurance_cap_status_and_salary_hint() -> None:
+    """other_insurance surfaces deduction.cap_full (proven) or deduction.cap_likely_full
+    (source == 'none' with salary >= 25.000 €) in needs_input, maybe_covered, and ready states,
+    respects vorsorge_override, and handles joint accounts across all owners."""
+    from datetime import date
+
+    from hausbuch.rules.tax.deductions.decide import EMPLOYEE_SALARY_CAP_LIKELY_NET
+    from hausbuch.schemas.deductions import Found
+    from hausbuch.schemas.employment import ReturnInputFact
+    from hausbuch.schemas.enums import ReturnInputKind
+
+    catalogue = registry.deductions(TAX_YEAR)
+    tariff = registry.tariff(TAX_YEAR)
+    rs = registry.anlage_n(TAX_YEAR)
+    owner_a, owner_b = ident("A"), ident("B")
+
+    def _found(tag: str, owner_id, *, ins_type: str | None = None) -> Found:
+        item: dict = {"amount": "400.00", "candidate_id": str(ident(f"cand-{tag}"))}
+        if ins_type is not None:
+            item["insurance_type"] = ins_type
+        return Found(
+            key=ident(f"cand-{tag}"),
+            deduction_key="other_insurance",
+            tax_year=TAX_YEAR,
+            group_key=f"payee:TEST INS:{owner_id or 'joint'}",
+            owner_id=owner_id,
+            payee="Test Vers. AG",
+            paid=Decimal("400.00"),
+            first_date=date(TAX_YEAR, 1, 10),
+            reason={"code": "deduction.code", "params": {"category": "hh_ins_car"}},
+            value={"amount": "400.00", "items": [item]},
+        )
+
+    def _owner_facts(oid, *, expected: str | None = None, inputs=()) -> OwnerReturnFacts:
+        return OwnerReturnFacts(
+            owner_id=oid,
+            inputs=list(inputs),
+            expected_gross_pay=None
+            if expected is None
+            else IncomeInputFact(
+                id=ident(f"pay-{oid}"),
+                owner_id=oid,
+                kind=IncomeInputKind.EXPECTED_GROSS_PAY,
+                tax_year=TAX_YEAR,
+                value={"amount": expected},
+            ),
+        )
+
+    def _override(oid, basis: str) -> ReturnInputFact:
+        return ReturnInputFact(
+            id=ident(f"ov-{oid}"),
+            owner_id=oid,
+            kind=ReturnInputKind.VORSORGE_OVERRIDE,
+            tax_year=TAX_YEAR,
+            value={"pension": "0.00", "health_care_basis": basis, "other": "0.00"},
+        )
+
+    def _typed_ins(oid) -> ReturnInputFact:
+        return ReturnInputFact(
+            id=ident(f"ins-{oid}"),
+            owner_id=oid,
+            kind=ReturnInputKind.OTHER_INSURANCE,
+            tax_year=TAX_YEAR,
+            value={"amount": "250.00"},
+        )
+
+    # Proven cap_full via expected_gross_pay: needs_input and maybe_covered both warn with 0 €.
+    proven_facts = DecideFacts(
+        owner_facts=[_owner_facts(owner_a, expected="60000.00")],
+        household_rows=[],
+        private_costs=[],
+        tariff=tariff,
+        rs=rs,
+    )
+    card_ni = decide(_found("p-ni", owner_a), catalogue, proven_facts)
+    assert card_ni.state == "needs_input"
+    assert card_ni.effect_code == "deduction.cap_full"
+    assert card_ni.effect == Decimal("0.00")
+    assert card_ni.room_left is not None and card_ni.room_left.left == Decimal("0.00")
+
+    proven_mc_facts = DecideFacts(
+        owner_facts=[_owner_facts(owner_a, expected="60000.00", inputs=[_typed_ins(owner_a)])],
+        household_rows=[],
+        private_costs=[],
+        tariff=tariff,
+        rs=rs,
+    )
+    card_mc = decide(_found("p-mc", owner_a), catalogue, proven_mc_facts)
+    assert card_mc.state == "maybe_covered"
+    assert card_mc.effect_code == "deduction.cap_full"
+    assert card_mc.effect == Decimal("0.00")
+    assert card_mc.room_left is not None and card_mc.room_left.left == Decimal("0.00")
+
+    # Joint account: all proven -> cap_full; one has room -> None; proven + likely -> likely full.
+    joint_all_proven = DecideFacts(
+        owner_facts=[
+            _owner_facts(owner_a, expected="60000.00"),
+            _owner_facts(owner_b, expected="55000.00"),
+        ],
+        household_rows=[],
+        private_costs=[],
+        tariff=tariff,
+        rs=rs,
+    )
+    card_jp = decide(_found("jp", None), catalogue, joint_all_proven)
+    assert card_jp.effect_code == "deduction.cap_full"
+    assert card_jp.effect == Decimal("0.00")
+    assert card_jp.room_left is not None and card_jp.room_left.left == Decimal("0.00")
+
+    joint_one_room = DecideFacts(
+        owner_facts=[
+            _owner_facts(owner_a, expected="60000.00"),
+            _owner_facts(owner_b, inputs=[_override(owner_b, "500.00")]),
+        ],
+        household_rows=[],
+        private_costs=[],
+        tariff=tariff,
+        rs=rs,
+    )
+    card_jr = decide(_found("jr", None), catalogue, joint_one_room)
+    assert card_jr.effect_code is None
+    assert card_jr.effect is None
+    assert card_jr.room_left is None
+
+    joint_mixed = DecideFacts(
+        owner_facts=[
+            _owner_facts(owner_a, expected="60000.00"),
+            _owner_facts(owner_b),
+        ],
+        household_rows=[],
+        private_costs=[],
+        tariff=tariff,
+        rs=rs,
+        salary_by_owner={owner_b: EMPLOYEE_SALARY_CAP_LIKELY_NET},
+    )
+    card_jm = decide(_found("jm", None), catalogue, joint_mixed)
+    assert card_jm.effect_code == "deduction.cap_likely_full"
+    assert card_jm.effect is None
+    assert card_jm.room_left is None
+
+    # Likely full from salary when source == "none": needs_input, maybe_covered, and ready.
+    likely_facts = DecideFacts(
+        owner_facts=[_owner_facts(owner_a)],
+        household_rows=[],
+        private_costs=[],
+        tariff=tariff,
+        rs=rs,
+        salary_by_owner={owner_a: Decimal("25000.00")},
+    )
+    for tag, ins_type, state in (("l-ni", None, "needs_input"), ("l-rd", "car_liability", "ready")):
+        card = decide(_found(tag, owner_a, ins_type=ins_type), catalogue, likely_facts)
+        assert card.state == state
+        assert card.effect_code == "deduction.cap_likely_full"
+        assert card.effect is None
+        assert card.room_left is None
+
+    # Below salary threshold: no cap warning.
+    low_salary_facts = DecideFacts(
+        owner_facts=[_owner_facts(owner_a)],
+        household_rows=[],
+        private_costs=[],
+        tariff=tariff,
+        rs=rs,
+        salary_by_owner={owner_a: Decimal("24999.99")},
+    )
+    assert decide(_found("low", owner_a), catalogue, low_salary_facts).effect_code is None
+
+    # vorsorge_override with room suppresses salary-based likely-full warning.
+    override_facts = DecideFacts(
+        owner_facts=[_owner_facts(owner_a, inputs=[_override(owner_a, "500.00")])],
+        household_rows=[],
+        private_costs=[],
+        tariff=tariff,
+        rs=rs,
+        salary_by_owner={owner_a: Decimal("50000.00")},
+    )
+    assert decide(_found("ov", owner_a), catalogue, override_facts).effect_code is None

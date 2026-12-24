@@ -53,6 +53,7 @@ from hausbuch.schemas.deductions import (
     DeductionCandidate,
     DeductionCatalogue,
     DeductionKind,
+    EffectCode,
     Found,
     RoomLeft,
 )
@@ -78,6 +79,9 @@ NO_RULES_ITEM = "no_rules"  # documents.NO_RULES: a statement of a year without 
 _ANLAGE_N_KINDS = frozenset(
     {K.WORK_EQUIPMENT, K.TRAINING, K.PROFESSIONAL_ASSOCIATION, K.TELECOM, K.OTHER_EXPENSE}
 )
+# At 25.000 € net salary in Germany, gross > ~36.000 € and statutory employee health + care
+# basis > ~3.300 €, well above the 1.900 € employee other-insurance cap (§10 Abs. 4 EStG).
+EMPLOYEE_SALARY_CAP_LIKELY_NET = Decimal("25000.00")
 
 
 @dataclass
@@ -104,6 +108,7 @@ class DecideFacts:
     # candidate's sum at take-over is known (D679 (7)); None takes it from the rows given.
     values: dict[UUID, dict] | None = None
     group_decided: dict[UUID, DeductionCandidate] = field(default_factory=dict)
+    salary_by_owner: dict[UUID, Decimal] = field(default_factory=dict)
     _successor: dict[UUID, UUID] | None = field(default=None, repr=False)
     _by_line: dict[UUID, DeductionCandidate] | None = field(default=None, repr=False)
 
@@ -745,6 +750,40 @@ def _household(found, row, facts: DecideFacts, kind: DeductionKind) -> Figures:
     return out
 
 
+def _insurance_cap_status(
+    found: Found, facts: DecideFacts, owner_id: UUID | None
+) -> tuple[EffectCode | None, RoomLeft | None]:
+    """Whether the 1.900 € employee other-insurance cap is already proven full or likely full
+    from salary across the card's relevant owners (respecting vorsorge_override when an owner
+    has room)."""
+    if owner_id is not None:
+        owner = facts.owner(owner_id)
+        relevant = [owner] if owner is not None else []
+    else:
+        relevant = list(facts.owner_facts)
+    if not relevant:
+        return None, None
+    cap = facts.rs.other_vorsorge_cap_employee
+    all_proven = True
+    all_proven_or_likely = True
+    for o in relevant:
+        v = vorsorge(o, found.tax_year, facts.rs, facts.tariff)
+        proven_full = v.health_care_basis >= cap
+        likely_full = (
+            v.source == "none"
+            and facts.salary_by_owner.get(o.owner_id, ZERO) >= EMPLOYEE_SALARY_CAP_LIKELY_NET
+        )
+        if not proven_full:
+            all_proven = False
+        if not (proven_full or likely_full):
+            all_proven_or_likely = False
+    if all_proven:
+        return "deduction.cap_full", RoomLeft(cap=cap, left=ZERO, unit="deduction")
+    if all_proven_or_likely:
+        return "deduction.cap_likely_full", None
+    return None, None
+
+
 def _insurance(found, row, facts: DecideFacts, owner_id) -> Figures:
     owner = facts.owner(owner_id)
     out = Figures()
@@ -930,6 +969,15 @@ def decide(found: Found, catalogue: DeductionCatalogue, facts: DecideFacts) -> C
         "proposal": proposal,
         "state_params": state_params,
     }
+    cap_code: EffectCode | None = None
+    cap_room: RoomLeft | None = None
+    if target.kind == "other_insurance" and not found.ask_only and not not_deductible:
+        cap_code, cap_room = _insurance_cap_status(found, facts, owner_id)
+        if cap_code is not None:
+            update["effect_code"] = cap_code
+        if cap_code == "deduction.cap_full":
+            update["room_left"] = cap_room
+            update["effect"] = ZERO
     if covered_by:
         update |= {"state": "maybe_covered", "maybe_covered_by": covered_by}
         if target.kind == "other_insurance":
@@ -944,15 +992,16 @@ def decide(found: Found, catalogue: DeductionCatalogue, facts: DecideFacts) -> C
     if missing or row is None:
         return card.model_copy(update=update | {"state": "needs_input", "state_code": state_code})
     got = figures(found, kind, row, facts, owner_id)
+    effect_code = got.effect_code if got.effect_code is not None else cap_code
     update |= {
         "state": "ready",
         "amount": got.amount,
-        "room_left": got.room_left,
+        "room_left": None if effect_code == "deduction.cap_likely_full" else got.room_left,
         "line_key": got.line_key or kind.form.line_key,
-        "effect_code": got.effect_code,
+        "effect_code": effect_code,
         "effect_params": got.effect_params,
     }
-    if got.effect_code is not None:
+    if got.effect_code is not None or cap_code == "deduction.cap_full":
         update["effect"] = ZERO
     return card.model_copy(update=update)
 

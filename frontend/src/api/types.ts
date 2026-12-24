@@ -9081,7 +9081,7 @@ export interface components {
             /** Effect */
             effect?: string | null;
             /** Effect Code */
-            effect_code?: ("deduction.below_allowance" | "deduction.cap_full") | null;
+            effect_code?: ("deduction.below_allowance" | "deduction.cap_full" | "deduction.cap_likely_full") | null;
             /** Effect Params */
             effect_params?: {
                 [key: string]: string;

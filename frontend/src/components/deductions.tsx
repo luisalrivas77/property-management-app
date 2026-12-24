@@ -308,9 +308,18 @@ function rowLine(card: CandidateCard, t: T, en: boolean): string {
     }
     return stated || ((en ? card.question_en : card.question_de) ?? "");
   })();
+  const cap =
+    card.effect_code === "deduction.cap_full"
+      ? t.capFullShort
+      : card.effect_code === "deduction.cap_likely_full"
+        ? t.capLikelyFullShort
+        : "";
+  const parts: string[] = [];
   const count = card.sources?.length ?? 0;
-  if (count > 1) return base ? `${t.paymentsCount(count)} · ${base}` : t.paymentsCount(count);
-  return base;
+  if (count > 1) parts.push(t.paymentsCount(count));
+  if (cap) parts.push(cap);
+  if (base) parts.push(base);
+  return parts.join(" · ");
 }
 
 function cardTitle(card: CandidateCard, en: boolean): string {
@@ -1237,19 +1246,24 @@ function AmountCalc({ card, shown, target }: { card: CandidateCard; shown: Candi
 function Figures({ card, waiting }: { card: CandidateCard; waiting: boolean }) {
   const t = useT(messages);
   const f = useFormat();
-  if (card.state !== "ready") {
+  const isCapWarn = card.effect_code === "deduction.cap_full" || card.effect_code === "deduction.cap_likely_full";
+  const isCar = (card.reason as { params?: { category?: string } } | undefined)?.params?.category === "hh_ins_car";
+  if (card.state !== "ready" && !isCapWarn) {
     return waiting ? <p className="deductions-note">{t.effectWaits}</p> : null;
   }
   const room = card.room_left;
   const effect = card.effect;
   const params = card.effect_params ?? {};
+  const capNote = isCar ? t.carInsuranceNote : undefined;
   return (
     <>
-      {room ? <RoomCard room={room} /> : null}
+      {room && card.effect_code !== "deduction.cap_likely_full" ? <RoomCard room={room} /> : null}
       {card.effect_code === "deduction.below_allowance" ? (
         <EffectCard line={t.belowAllowance(f.money(params.allowance ?? null), f.money(params.itemised ?? null))} />
       ) : card.effect_code === "deduction.cap_full" ? (
-        <EffectCard line={t.capFull} />
+        <EffectCard tone="warn" line={t.capFull} note={capNote} />
+      ) : card.effect_code === "deduction.cap_likely_full" ? (
+        <EffectCard tone="warn" line={t.capLikelyFull} note={capNote} />
       ) : effect != null ? (
         <EffectCard
           figure={`≈ ${f.money(effect.replace(/^-/, ""))}`}
@@ -1282,14 +1296,15 @@ function RoomCard({ room }: { room: RoomLeft }) {
 
 /** The server's effect; with an effect code (below the allowance, the cap full) it sends no
  * figure, so none is shown, only its sentence. */
-function EffectCard({ figure, line }: { figure?: string; line: string }) {
+function EffectCard({ figure, line, note, tone = "up" }: { figure?: string; line: string; note?: string; tone?: Tone }) {
   const t = useT(messages);
   return (
-    <section className="k-card k-top k-tone-up" aria-label={t.effect} data-testid="deductions-effect">
+    <section className={`k-card k-top k-tone-${tone}`} aria-label={t.effect} data-testid="deductions-effect">
       <CardHead icon="W" aside={figure ? <b>{figure}</b> : undefined}>
         {t.effect}
       </CardHead>
       <p className="k-oneline">{line}</p>
+      {note ? <p className="deductions-note">{note}</p> : null}
     </section>
   );
 }
