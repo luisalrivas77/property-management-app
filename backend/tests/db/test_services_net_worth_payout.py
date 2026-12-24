@@ -320,3 +320,205 @@ def test_the_portfolio_answer_is_refused_for_a_depot_without_the_iban(run, read,
     )
     with pytest.raises(ConflictError):  # the IBAN is one depot's, nothing to choose
         run(ws, accounts.choose_portfolio, credit, PortfolioChosenBody(account_id=depot), now=NOW)
+
+
+def test_a_pending_payout_matches_across_anlagen_views_and_disappears_with_the_statement(
+    run, read, fresh_workspaces
+):
+    """Amends D644: a pending depot payout appears in depot_cash, etf_today (reducing total_eur
+    but excluded from cash_total_eur), assets_overview (matching net_worth depot total),
+    depot_cash_basis (payouts) and assets_performance (value_eur reduced, taken_out_eur and
+    PAID_OUT flow added, gain_eur unchanged), and drops cleanly once the statement covers it."""
+    from datetime import UTC, datetime
+
+    from db.test_services_net_worth import _asset, _price
+
+    from hausbuch.db.tables import asset_movement as movement_table
+    from hausbuch.schemas.portfolio import PortfolioFlowKind
+    from hausbuch.services.portfolio_performance import assets_performance
+    from hausbuch.services.prices.overview import assets_overview, etf_today
+
+    ws, _ = fresh_workspaces
+    current = _account(
+        run, ws, "Girokonto", AccountKind.BANK_CURRENT, iban=CURRENT_IBAN, opening="1000.00"
+    )
+    depot = _account(run, ws, "Depot", AccountKind.DEPOT, iban=DEPOT_IBAN)
+
+    def seed(ctx):
+        fund = _asset(ctx, kind="etf", isin="IE000PAYOUT1", name="Welt-ETF", currency="EUR")
+        ctx.conn.execute(
+            insert(movement_table).values(
+                workspace_id=ctx.workspace_id,
+                account_id=depot,
+                asset_id=fund,
+                kind="acquisition",
+                quantity=Decimal("10"),
+                eur_amount=Decimal("1000.00"),
+                occurred_at=datetime(2026, 6, 30, 9, 0, tzinfo=UTC),
+                source="user",
+                status="confirmed",
+                created_at=ctx.now,
+            )
+        )
+        _price(ctx, fund, date(2026, 6, 30), "100.00", "user")
+        _price(ctx, fund, ON, "100.00", "user")
+        statement = _import(ctx, current, date(2026, 7, 1), ON)
+        credit = _line(ctx, current, statement, CREDITED_ON, "150.00", iban=DEPOT_IBAN)
+        cash = _import(ctx, depot, date(2026, 7, 1), date(2026, 10, 20))
+        deposit = _line(ctx, depot, cash, date(2026, 10, 1), "200.00")
+        return credit, deposit
+
+    credit, deposit = run(ws, seed, now=NOW)
+    _book(run, ws, credit, "150.00", C.INTERNAL_TRANSFER_IN)
+    _book(run, ws, deposit, "200.00", C.INTERNAL_TRANSFER_IN)
+
+    nw = read(ws, net_worth.net_worth, ON, today=ON)
+    nw_depot = sum(
+        (line.value_eur for line in nw.lines if line.account_id == depot and line.value_eur),
+        Decimal("0.00"),
+    )
+    assert nw_depot == Decimal("1050.00")
+
+    cash_lines = read(ws, lambda c: net_worth.depot_cash(c, ON, today=ON))[depot]
+    assert [line.value_eur for line in cash_lines] == [Decimal("200.00"), Decimal("-150.00")]
+    assert [line.paid_out for line in cash_lines] == [False, True]
+
+    etf = read(ws, etf_today, ON)
+    [etf_depot] = etf.accounts
+    assert etf_depot.value_eur == Decimal("1000.00")
+    assert etf_depot.total_eur == Decimal("1050.00")
+    assert [line.paid_out for line in etf_depot.cash] == [False, True]
+    assert etf.cash_total_eur == Decimal("200.00")
+
+    ov = read(ws, lambda c: assets_overview(c, ON, today=ON))
+    [ov_depot] = ov.accounts
+    assert ov_depot.total_eur == nw_depot == Decimal("1050.00")
+    assert ov.by_kind == {"etf": Decimal("1000.00"), "cash": Decimal("50.00")}
+    assert sum(ov.by_kind.values(), Decimal("0.00")) == ov.total_eur == Decimal("1050.00")
+
+    basis = read(ws, lambda c: net_worth.depot_cash_basis(c, ON, today=ON))
+    assert basis[depot].payouts == ((credit, CREDITED_ON, Decimal("150.00")),)
+
+    perf = read(ws, assets_performance, ON)
+    [portfolio] = perf.portfolios
+    assert portfolio.figures.value_eur == Decimal("1050.00")
+    assert portfolio.figures.paid_in_eur == Decimal("1200.00")
+    assert portfolio.figures.taken_out_eur == Decimal("150.00")
+    assert portfolio.figures.gain_eur == Decimal("0.00")
+    [payout_flow] = [f for f in portfolio.flows if f.kind is PortfolioFlowKind.PAID_OUT]
+    assert (payout_flow.on, payout_flow.amount_eur, payout_flow.transaction_id) == (
+        CREDITED_ON,
+        Decimal("-150.00"),
+        credit,
+    )
+    assert not payout_flow.internal
+
+    # Once the depot statement covers the payout debit, the pending line disappears cleanly.
+    def statement_follows(ctx):
+        cash = _import(ctx, depot, date(2026, 10, 21), ON)
+        return _line(ctx, depot, cash, CREDITED_ON, "-150.00", iban=CURRENT_IBAN)
+
+    debit = run(ws, statement_follows, now=NOW)
+    _book(run, ws, debit, "-150.00", C.INTERNAL_TRANSFER_OUT)
+
+    assert [
+        line.paid_out for line in read(ws, lambda c: net_worth.depot_cash(c, ON, today=ON))[depot]
+    ] == [False]
+    assert read(ws, lambda c: net_worth.depot_cash_basis(c, ON, today=ON))[depot].payouts == ()
+    etf_after = read(ws, etf_today, ON)
+    assert etf_after.accounts[0].total_eur == Decimal("1050.00")
+    assert etf_after.cash_total_eur == Decimal("50.00")
+    ov_after = read(ws, lambda c: assets_overview(c, ON, today=ON))
+    assert ov_after.accounts[0].total_eur == Decimal("1050.00")
+    perf_after = read(ws, assets_performance, ON)
+    [portfolio_after] = perf_after.portfolios
+    assert [f for f in portfolio_after.flows if f.kind is PortfolioFlowKind.PAID_OUT] == []
+    assert portfolio_after.figures.value_eur == Decimal("1050.00")
+    assert portfolio_after.figures.taken_out_eur == Decimal("150.00")
+    assert portfolio_after.figures.gain_eur == Decimal("0.00")
+
+
+def test_a_payout_on_a_zero_cash_depot_keeps_overview_by_kind_and_basis_valid(
+    run, read, fresh_workspaces
+):
+    """A depot with 1,000 € in funds, a 0.00 € reconciled cash statement, and a pending 150 €
+    payout: assets_overview has negative by_kind['cash'] summing cleanly to total_eur (and
+    validates against AssetsOverview JSON schema), depot_cash_basis records payouts, and
+    assets_performance books PAID_OUT."""
+    from datetime import UTC, datetime
+
+    from db.test_services_net_worth import _asset, _price
+
+    from hausbuch.db.tables import asset_movement as movement_table
+    from hausbuch.schemas.portfolio import PortfolioFlowKind
+    from hausbuch.schemas.prices import AssetsOverview
+    from hausbuch.services.portfolio_performance import assets_performance
+    from hausbuch.services.prices.overview import assets_overview
+
+    ws, _ = fresh_workspaces
+    current = _account(
+        run, ws, "Girokonto", AccountKind.BANK_CURRENT, iban=CURRENT_IBAN, opening="1000.00"
+    )
+    depot = _account(run, ws, "Fonds-Depot", AccountKind.DEPOT, iban=DEPOT_IBAN)
+
+    def seed(ctx):
+        fund = _asset(ctx, kind="etf", isin="IE000PAYOUT2", name="Welt-ETF 2", currency="EUR")
+        ctx.conn.execute(
+            insert(movement_table).values(
+                workspace_id=ctx.workspace_id,
+                account_id=depot,
+                asset_id=fund,
+                kind="acquisition",
+                quantity=Decimal("10"),
+                eur_amount=Decimal("1000.00"),
+                occurred_at=datetime(2026, 6, 30, 9, 0, tzinfo=UTC),
+                source="user",
+                status="confirmed",
+                created_at=ctx.now,
+            )
+        )
+        _price(ctx, fund, date(2026, 6, 30), "100.00", "user")
+        _price(ctx, fund, ON, "100.00", "user")
+        from sqlalchemy import update
+
+        from hausbuch.db.tables import statement_import as import_table
+
+        cash = _import(ctx, depot, date(2026, 7, 1), date(2026, 10, 20))
+        ctx.conn.execute(
+            update(import_table)
+            .where(import_table.c.id == cash)
+            .values(period_end=date(2026, 10, 20))
+        )
+        statement = _import(ctx, current, date(2026, 7, 1), ON)
+        return _line(ctx, current, statement, CREDITED_ON, "150.00", iban=DEPOT_IBAN)
+
+    credit = run(ws, seed, now=NOW)
+    _book(run, ws, credit, "150.00", C.INTERNAL_TRANSFER_IN)
+
+    nw = read(ws, net_worth.net_worth, ON, today=ON)
+    nw_depot = sum(
+        (line.value_eur for line in nw.lines if line.account_id == depot and line.value_eur),
+        Decimal("0.00"),
+    )
+    ov = read(ws, lambda c: assets_overview(c, ON, today=ON))
+    ov_roundtrip = AssetsOverview.model_validate_json(ov.model_dump_json())
+    assert ov_roundtrip.by_kind == {"etf": Decimal("1000.00"), "cash": Decimal("-150.00")}
+    assert (
+        sum(ov_roundtrip.by_kind.values(), Decimal("0.00"))
+        == ov_roundtrip.total_eur
+        == nw_depot
+        == Decimal("850.00")
+    )
+
+    basis = read(ws, lambda c: net_worth.depot_cash_basis(c, ON, today=ON))
+    assert basis[depot].payouts == ((credit, CREDITED_ON, Decimal("150.00")),)
+
+    perf = read(ws, assets_performance, ON)
+    [portfolio] = perf.portfolios
+    assert portfolio.figures.value_eur == Decimal("850.00")
+    assert portfolio.figures.paid_in_eur == Decimal("1000.00")
+    assert portfolio.figures.taken_out_eur == Decimal("150.00")
+    assert portfolio.figures.gain_eur == Decimal("0.00")
+    assert [f.kind for f in portfolio.flows if f.kind is PortfolioFlowKind.PAID_OUT] == [
+        PortfolioFlowKind.PAID_OUT
+    ]

@@ -467,8 +467,8 @@ def _assets_performance(conn: Connection, today: date) -> AssetsPerformance:
     }
     prices = _Prices(conn, assets)
 
-    # 1. Depots with a cash balance: the anchor, the transfer lines, money in transit.
-    basis = depot_cash_basis(conn, today)
+    # 1. Depots with a cash balance: the anchor, the transfer lines, money in transit, payouts.
+    basis = depot_cash_basis(conn, today, today=today)
     windows = {k: v.window for k, v in basis.items() if v.window is not None and k in kinds}
     starts = _depot_start(conn, windows)
     linked = _linked_lines(conn, movements)
@@ -493,6 +493,10 @@ def _assets_performance(conn: Connection, today: date) -> AssetsPerformance:
         for tx_id, paid_on, counted in cash.transit:
             flows.add(
                 account_id, paid_on, counted, K.IN_TRANSIT, ("transit", tx_id), transaction_id=tx_id
+            )
+        for tx_id, paid_on, taken in cash.payouts:
+            flows.add(
+                account_id, paid_on, -taken, K.PAID_OUT, ("payout", tx_id), transaction_id=tx_id
             )
 
     # 2. and 3. Movements.

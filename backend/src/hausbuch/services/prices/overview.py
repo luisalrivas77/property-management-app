@@ -323,7 +323,7 @@ def _assets_with_cash(conn: Connection, on: date, today: date | None) -> AssetsO
 
     seen = kept_positions(conn, on, MovementReads(conn), today)
     # phase 6 D708: an exchange's money in transit, beside its euros and coins, as a depot's
-    cash = depot_cash(conn, on, exchanges=True)
+    cash = depot_cash(conn, on, exchanges=True, today=today)
     if not cash:
         return seen
     by_kind = dict(seen.by_kind)
@@ -637,7 +637,7 @@ def etf_today(conn: Connection, on: date) -> EtfToday:
         x.value_eur
         for a in accounts
         for x in a.cash
-        if x.value_eur is not None and not x.in_transit
+        if x.value_eur is not None and not x.in_transit and not x.paid_out
     ]
     return EtfToday(
         on=on,

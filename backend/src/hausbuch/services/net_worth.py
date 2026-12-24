@@ -553,16 +553,21 @@ def merge_transit(lines: Sequence[NetWorthLine]) -> list[NetWorthLine]:
 
 
 def depot_cash(
-    conn: Connection, on: date, *, exchanges: bool = False
+    conn: Connection, on: date, *, exchanges: bool = False, today: date | None = None
 ) -> dict[UUID, list[NetWorthLine]]:
     """Per depot account the net worth's account lines on `on`: its cash balance from its
-    statements and each „unterwegs zu <Depot>“ line, in the net worth's order and with its
-    values (not split by owner shares). The Anlagen ETF tab adds them to the funds so each
-    portfolio shows the total the depot's own app shows (Luis, 23 Nov 2026: the quirion
-    portfolios still read lower than in quirion's app). Read only; the same `_balances`.
-    With `exchanges` (phase 6 D708) also each exchange's „Unterwegs zu <Exchange>“ lines, its
-    only account lines (its euros are a position), for the Anlagen overview."""
-    items, _ = _balances(conn, on, _Reads(conn))
+    statements, each „unterwegs zu <Depot>“ line, and each pending depot payout
+    („Von „<Depot>“ ausgezahlt, Auszug folgt“, amends D644 so Anlagen matches Net Worth), in
+    the net worth's order and with its values (not split by owner shares). The Anlagen ETF tab
+    adds them to the funds so each portfolio shows the total the depot's own app shows (Luis,
+    23 Nov 2026: the quirion portfolios still read lower than in quirion's app). Read only; the
+    same `_balances`, `_positions` and `_paid_out`. With `exchanges` (phase 6 D708) also each
+    exchange's „Unterwegs zu <Exchange>“ lines, its only account lines (its euros are a
+    position), for the Anlagen overview."""
+    reads = _Reads(conn)
+    balances, _ = _balances(conn, on, reads)
+    positions, _, _, _ = _positions(conn, on, reads, today)
+    items = balances + _paid_out(balances, positions, reads)
     kinds = {AccountKind.DEPOT, AccountKind.EXCHANGE} if exchanges else {AccountKind.DEPOT}
     out: dict[UUID, list[NetWorthLine]] = defaultdict(list)
     for item in items:
@@ -580,22 +585,31 @@ class DepotCashBasis:
     """Phase 10 §7.6 (Anlagen, decision (b)): what a depot's cash counts on a day in the net
     worth, so its money in and out can be read from exactly those lines: its anchor (the
     opening balance at the end of `opening_on`), `through` (the lines after the anchor's day up
-    to it are in the balance, rules.net_worth.bank_balance) and each transfer counted as
-    „unterwegs zu <Depot>“ with the euros it counts. `window` None: the depot has no balance
-    line (no cash statements and no opening balance)."""
+    to it are in the balance, rules.net_worth.bank_balance), each transfer counted as
+    „unterwegs zu <Depot>“ with the euros it counts, and each pending depot payout counted as
+    „Von „<Depot>“ ausgezahlt, Auszug folgt“ with the positive euros taken off (amends D644).
+    `window` None: the depot has no balance line (no cash statements and no opening balance)."""
 
     window: tuple[Decimal, date, date] | None
     transit: tuple[tuple[UUID, date, Decimal], ...]  # (bank transaction, paid on, counted)
+    payouts: tuple[tuple[UUID, date, Decimal], ...] = ()  # (bank transaction, paid on, taken)
 
 
-def depot_cash_basis(conn: Connection, on: date) -> dict[UUID, DepotCashBasis]:
-    """Per depot account with a balance line or money in transit on `on`, the basis of its
-    cash part (DepotCashBasis), from the same `_balances` that `depot_cash` and the net worth
-    read. Read only. Phase 6 D708: an exchange with money in transit to it is one too, with no
-    window (its euros are a position), so Anlagen counts that money as paid in, not as gain."""
-    items, _ = _balances(conn, on, _Reads(conn))
+def depot_cash_basis(
+    conn: Connection, on: date, *, today: date | None = None
+) -> dict[UUID, DepotCashBasis]:
+    """Per depot account with a balance line, money in transit, or a pending payout on `on`,
+    the basis of its cash part (DepotCashBasis), from the same `_balances`, `_positions` and
+    `_paid_out` that `depot_cash` and the net worth read (amends D644). Read only. Phase 6
+    D708: an exchange with money in transit to it is one too, with no window (its euros are a
+    position), so Anlagen counts that money as paid in, not as gain."""
+    reads = _Reads(conn)
+    balances, _ = _balances(conn, on, reads)
+    positions, _, _, _ = _positions(conn, on, reads, today)
+    items = balances + _paid_out(balances, positions, reads)
     windows: dict[UUID, tuple[Decimal, date, date]] = {}
     transit: dict[UUID, list[tuple[UUID, date, Decimal]]] = defaultdict(list)
+    payouts: dict[UUID, list[tuple[UUID, date, Decimal]]] = defaultdict(list)
     for item in items:
         line = item.line
         if line.account_kind not in _CASH_BASIS_KINDS or line.account_id is None:
@@ -604,10 +618,19 @@ def depot_cash_basis(conn: Connection, on: date) -> dict[UUID, DepotCashBasis]:
             windows[line.account_id] = item.window
         if item.transit is not None and line.value_eur is not None:
             move = item.transit
-            transit[line.account_id].append((move.transaction_id, move.paid_on, line.value_eur))
+            if line.paid_out:
+                payouts[line.account_id].append(
+                    (move.transaction_id, move.paid_on, -line.value_eur)
+                )
+            else:
+                transit[line.account_id].append((move.transaction_id, move.paid_on, line.value_eur))
     return {
-        account_id: DepotCashBasis(windows.get(account_id), tuple(transit.get(account_id, ())))
-        for account_id in windows.keys() | transit.keys()
+        account_id: DepotCashBasis(
+            windows.get(account_id),
+            tuple(transit.get(account_id, ())),
+            tuple(payouts.get(account_id, ())),
+        )
+        for account_id in windows.keys() | transit.keys() | payouts.keys()
     }
 
 
@@ -962,9 +985,10 @@ def _paid_out(balances: list[_Item], positions: list[_Item], reads: _Reads) -> l
     payout after the depot's lines, at most down to the depot's value (its balance and
     positions; rules.net_worth.payout_counted, in payment order; one taking less says so, one
     taking nothing has no line). It drops once a statement of the depot reaches the day or the
-    credit is linked. A line of the net worth only: no movement, lot or tax figure, and not the
-    Anlagen depot cash (depot_cash), reads it. No read of its own: the receiving windows are
-    the balance lines', the depot's value and label its lines'."""
+    credit is linked. Read by the net worth and the Anlagen depot cash (`depot_cash` and
+    `depot_cash_basis`, amends D644 so Anlagen matches Net Worth); no movement, lot or tax
+    figure reads it. No read of its own: the receiving windows are the balance lines', the
+    depot's value and label its lines'."""
     moves = [m for m in reads.transit() if m.payout]
     if not moves:
         return []
@@ -1017,6 +1041,7 @@ def _paid_out(balances: list[_Item], positions: list[_Item], reads: _Reads) -> l
                         paid_out=True,
                     ),
                     depot_id,
+                    transit=move,
                 )
             )
     return out

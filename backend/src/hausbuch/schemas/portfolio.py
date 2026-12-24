@@ -52,6 +52,9 @@ class PortfolioFlowKind(StrEnum):
     TRANSFER = "transfer"
     # A bank payment to the depot whose statement does not reach its day yet (phase 6 D292).
     IN_TRANSIT = "in_transit"
+    # A payout from the depot whose bank credit arrived after the depot's latest statement
+    # (amends phase 10 §7.47 11, D644).
+    PAID_OUT = "paid_out"
     # Units moved in or out (between own depots, wallets and exchanges, or from outside),
     # valued at that day's price.
     UNITS = "units"
