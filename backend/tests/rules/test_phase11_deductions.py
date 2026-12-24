@@ -1416,6 +1416,131 @@ def test_abbreviated_and_non_shared_iban_payee_grouping() -> None:
     found_allianz = find(TAX_YEAR, catalogue, allianz_abbrev)
     assert sorted(f.paid for f in found_allianz) == [Decimal("50.00"), Decimal("100.00")]
 
+    # Excluded-category lines still mark a clearing IBAN as shared (matching find()).
+    rewe_shared = [
+        _ln("rw-1", 1, "REWE MARKT GMBH", cat=C.HH_GROCERIES, iban_key=iban_allianz),
+        _ln(
+            "rw-2", 2, "ALLIANZ HAFTPFLICHT", cat=C.HH_INS_LIABILITY_CONTENTS, iban_key=iban_allianz
+        ),
+        _ln("rw-3", 3, "ALLIANZ AG", cat=C.HH_INS_LIABILITY_CONTENTS, iban_key=iban_allianz),
+    ]
+    assert len(find(TAX_YEAR, catalogue, rewe_shared)) == 2
+
+    # Single-word names never merge with multi-word policies on the same IBAN.
+    allianz_ag = [
+        _ln("ag-1", 1, "ALLIANZ AG", cat=C.HH_INS_LIABILITY_CONTENTS, iban_key=iban_allianz),
+        _ln(
+            "ag-2", 2, "ALLIANZ HAFTPFLICHT", cat=C.HH_INS_LIABILITY_CONTENTS, iban_key=iban_allianz
+        ),
+        _ln("ag-3", 3, "ALLIANZ LEBENSVERSICHERUNG", cat=C.HH_INS_LIFE, iban_key=iban_allianz),
+    ]
+    assert len(find(TAX_YEAR, catalogue, allianz_ag)) == 3
+    assert len(find(TAX_YEAR, catalogue, [allianz_ag[0], allianz_ag[2]])) == 2
+
+    # Two-IBAN hub bridging through a single-word payee is blocked.
+    iban_second = "c" * 64
+    two_iban_hub = [
+        _ln(
+            "ti-1", 1, "ALLIANZ HAFTPFLICHT", cat=C.HH_INS_LIABILITY_CONTENTS, iban_key=iban_allianz
+        ),
+        _ln("ti-2", 2, "ALLIANZ AG", cat=C.HH_INS_LIABILITY_CONTENTS, iban_key=iban_allianz),
+        _ln("ti-3", 3, "ALLIANZ AG", cat=C.HH_INS_LIABILITY_CONTENTS, iban_key=iban_second),
+        _ln("ti-4", 4, "ALLIANZ LEBENSVERSICHERUNG", cat=C.HH_INS_LIFE, iban_key=iban_second),
+    ]
+    assert len(find(TAX_YEAR, catalogue, two_iban_hub)) == 3
+
+    # Same-IBAN hub attempts (subset words, 3-char prefixes, mixed core lengths) never bridge.
+    hub_subset = [
+        _ln(
+            "hs-1",
+            1,
+            "ALLIANZ DEUTSCHLAND AG",
+            cat=C.HH_INS_LIABILITY_CONTENTS,
+            iban_key=iban_allianz,
+        ),
+        _ln(
+            "hs-2",
+            2,
+            "ALLIANZ HAFTPFLICHT DEUTSCHLAND",
+            cat=C.HH_INS_LIABILITY_CONTENTS,
+            iban_key=iban_allianz,
+        ),
+        _ln(
+            "hs-3",
+            3,
+            "ALLIANZ LEBENSVERSICHERUNG DEUTSCHLAND",
+            cat=C.HH_INS_LIFE,
+            iban_key=iban_allianz,
+        ),
+    ]
+    assert len(find(TAX_YEAR, catalogue, hub_subset)) == 3
+
+    hub_short_prefix = [
+        _ln("hp-1", 1, "ALLIANZ VER", cat=C.HH_INS_LIABILITY_CONTENTS, iban_key=iban_allianz),
+        _ln(
+            "hp-2",
+            2,
+            "ALLIANZ VERSICHERUNG",
+            cat=C.HH_INS_LIABILITY_CONTENTS,
+            iban_key=iban_allianz,
+        ),
+        _ln("hp-3", 3, "ALLIANZ VERMOEGEN", cat=C.HH_INS_LIFE, iban_key=iban_allianz),
+    ]
+    assert len(find(TAX_YEAR, catalogue, hub_short_prefix)) == 3
+
+    hub_gothaer = [
+        _ln(
+            "hg-1", 1, "GOTHAER ALLGEMEINE", cat=C.HH_INS_LIABILITY_CONTENTS, iban_key=iban_allianz
+        ),
+        _ln(
+            "hg-2",
+            2,
+            "GOTHAER ALLGEMEINE VERSICHERUNG",
+            cat=C.HH_INS_LIABILITY_CONTENTS,
+            iban_key=iban_allianz,
+        ),
+        _ln("hg-3", 3, "GOTHAER VERSICHERUNG", cat=C.HH_INS_LIFE, iban_key=iban_allianz),
+    ]
+    found_gothaer = find(TAX_YEAR, catalogue, hub_gothaer)
+    assert len(found_gothaer) >= 2
+    assert not any(len(f.transaction_ids) == 3 for f in found_gothaer)
+
+    # No-IBAN complete-linkage guards stop abbreviated hubs from bridging incompatible policies.
+    hub_privat = [
+        _ln("np-1", 1, "ALLIANZ PRIVAT", cat=C.HH_INS_LIABILITY_CONTENTS),
+        _ln("np-2", 2, "ALLIANZ PRIVATHAFTPFLICHT", cat=C.HH_INS_LIABILITY_CONTENTS),
+        _ln("np-3", 3, "ALLIANZ PRIVATRENTE", cat=C.HH_INS_LIFE),
+    ]
+    found_privat = find(TAX_YEAR, catalogue, hub_privat)
+    assert len(found_privat) >= 2
+    assert not any(len(f.transaction_ids) == 3 for f in found_privat)
+
+    hub_vers = [
+        _ln("nv-1", 1, "ALLIANZ VERS. AG", cat=C.HH_INS_LIABILITY_CONTENTS),
+        _ln("nv-2", 2, "ALLIANZ VERSICHERUNG AG", cat=C.HH_INS_LIABILITY_CONTENTS),
+        _ln("nv-3", 3, "ALLIANZ VERSORGUNG AG", cat=C.HH_INS_LIFE),
+    ]
+    found_vers = find(TAX_YEAR, catalogue, hub_vers)
+    assert len(found_vers) >= 2
+    assert not any(len(f.transaction_ids) == 3 for f in found_vers)
+
+    hub_vw = [
+        _ln("vw-h1", 1, "VOLKSWAGEN AUTO", cat=C.HH_INS_CAR),
+        _ln("vw-h2", 2, "VOLKSWAGEN AUTOVERS.", cat=C.HH_INS_CAR),
+        _ln("vw-h3", 3, "VOLKSWAGEN AUTOVERSICHERUNG", cat=C.HH_INS_CAR),
+        _ln("vw-h4", 4, "VOLKSWAGEN AUTOBANK", cat=C.HH_INS_CAR),
+    ]
+    found_vw_hub = find(TAX_YEAR, catalogue, hub_vw)
+    assert len(found_vw_hub) >= 2
+    assert not any(len(f.transaction_ids) == 4 for f in found_vw_hub)
+    assert not any(
+        ident("t-ab-vw-h3") in f.transaction_ids and ident("t-ab-vw-h4") in f.transaction_ids
+        for f in found_vw_hub
+    )
+
+    # Positive standalone pair still merges without IBAN.
+    assert len(find(TAX_YEAR, catalogue, hub_vers[:2])) == 1
+
 
 def test_other_insurance_cap_status_and_salary_hint() -> None:
     """other_insurance surfaces deduction.cap_full (proven) or deduction.cap_likely_full
@@ -1594,3 +1719,76 @@ def test_other_insurance_cap_status_and_salary_hint() -> None:
         salary_by_owner={owner_a: Decimal("50000.00")},
     )
     assert decide(_found("ov", owner_a), catalogue, override_facts).effect_code is None
+
+    # needs_update cards for other_insurance also surface cap_full and cap_likely_full.
+    from datetime import UTC, datetime
+
+    from hausbuch.schemas.deductions import DeductionCandidate
+
+    def _confirmed_ins(
+        tag: str, oid, taken_amount: str
+    ) -> tuple[Found, ReturnInputFact, DeductionCandidate]:
+        cand = _found(tag, oid, ins_type="car_liability")
+        row_id = ident(f"ins-row-{tag}")
+        row = ReturnInputFact(
+            id=row_id,
+            owner_id=oid,
+            kind=ReturnInputKind.OTHER_INSURANCE,
+            tax_year=TAX_YEAR,
+            value={
+                "amount": taken_amount,
+                "items": [
+                    {
+                        "amount": taken_amount,
+                        "candidate_id": str(cand.key),
+                        "insurance_type": "car_liability",
+                    }
+                ],
+            },
+        )
+        stored = DeductionCandidate(
+            id=ident(f"stored-{tag}"),
+            workspace_id=ident("ws-1"),
+            candidate_key=cand.key,
+            tax_year=TAX_YEAR,
+            deduction_key="other_insurance",
+            group_key=cand.group_key,
+            found_by="rule",
+            catalogue_version=catalogue.version,
+            reason={"code": "deduction.code", "params": {"category": "hh_ins_car"}},
+            status="confirmed",
+            return_input_id=row_id,
+            recorded_at=datetime(TAX_YEAR, 6, 1, tzinfo=UTC),
+        )
+        return cand, row, stored
+
+    nu_full_cand, nu_full_row, nu_full_stored = _confirmed_ins("nu-full", owner_a, "200.00")
+    nu_full_facts = DecideFacts(
+        owner_facts=[_owner_facts(owner_a, expected="60000.00", inputs=[nu_full_row])],
+        household_rows=[],
+        private_costs=[],
+        tariff=tariff,
+        rs=rs,
+        stored={nu_full_cand.key: nu_full_stored},
+    )
+    nu_full_card = decide(nu_full_cand, catalogue, nu_full_facts)
+    assert nu_full_card.state == "needs_update"
+    assert nu_full_card.effect_code == "deduction.cap_full"
+    assert nu_full_card.effect == Decimal("0.00")
+    assert nu_full_card.room_left is not None and nu_full_card.room_left.left == Decimal("0.00")
+
+    nu_likely_cand, nu_likely_row, nu_likely_stored = _confirmed_ins("nu-likely", owner_a, "200.00")
+    nu_likely_facts = DecideFacts(
+        owner_facts=[_owner_facts(owner_a, inputs=[nu_likely_row])],
+        household_rows=[],
+        private_costs=[],
+        tariff=tariff,
+        rs=rs,
+        stored={nu_likely_cand.key: nu_likely_stored},
+        salary_by_owner={owner_a: Decimal("25000.00")},
+    )
+    nu_likely_card = decide(nu_likely_cand, catalogue, nu_likely_facts)
+    assert nu_likely_card.state == "needs_update"
+    assert nu_likely_card.effect_code == "deduction.cap_likely_full"
+    assert nu_likely_card.effect is None
+    assert nu_likely_card.room_left is None

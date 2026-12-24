@@ -905,7 +905,15 @@ def decide(found: Found, catalogue: DeductionCatalogue, facts: DecideFacts) -> C
         grown = _sum_changed(found, stored, facts)
         if grown is None:
             return card.model_copy(update=decided)
-        return card.model_copy(update=decided | grown)
+        update_card = decided | grown
+        if target.kind == "other_insurance" and not found.ask_only:
+            cap_code, cap_room = _insurance_cap_status(found, facts, owner_id)
+            if cap_code is not None:
+                update_card["effect_code"] = cap_code
+            if cap_code == "deduction.cap_full":
+                update_card["room_left"] = cap_room
+                update_card["effect"] = ZERO
+        return card.model_copy(update=update_card)
     if target.action is not None:
         return card  # rental_uncounted: „Kategorie ändern“, no fact
 
