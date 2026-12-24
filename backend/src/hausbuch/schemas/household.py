@@ -386,8 +386,8 @@ class BinanceRow(Schema):
 class KrakenRow(Schema):
     """One row of Kraken's ledgers export (D178 amended (5)): its ledger id (txid), the
     reference that ties a trade's two rows (refid), the type, the asset, the amount as Kraken
-    writes it (signed, before the fee) and the fee with the asset it was paid in (the row's own
-    when the export names none). The USD columns and the balance are not kept."""
+    writes it (signed, before the fee), the fee with the asset it was paid in (the row's own
+    when the export names none), and optionally the running balance and wallet label."""
 
     occurred_at: datetime
     txid: str = Field(min_length=1, max_length=100)
@@ -397,6 +397,8 @@ class KrakenRow(Schema):
     amount: Quantity
     fee: NonNegativeQuantity
     fee_asset: AssetSymbol
+    balance: Decimal | None = None
+    wallet: str | None = None
 
 
 class WithdrawalRecord(Schema):
@@ -493,6 +495,7 @@ class HoldingSource(StrEnum):
 
     REPORT = "report"  # a depot_report (D165 (3))
     USER = "user"  # typed for an exchange import (D166)
+    EXPORT = "export"  # closing balances read from an exchange export (e.g. Kraken ledgers)
 
 
 class HoldingStatement(Record):

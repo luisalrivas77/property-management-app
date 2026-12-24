@@ -94,6 +94,7 @@ from hausbuch.schemas.household import (
     HoldingBalance,
     HoldingSource,
     ImportBalance,
+    KrakenRow,
     LearnedExchangeAddress,
     MovementImport,
     MovementImportFormat,
@@ -128,6 +129,7 @@ _FORMAT = {
     ExportKind.BINANCE_TRANSACTIONS: MovementImportFormat.BINANCE_CSV,
     ExportKind.KRAKEN: MovementImportFormat.KRAKEN_CSV,
 }
+_EXCHANGE_HOLDING_SOURCES = (HoldingSource.USER.value, HoldingSource.EXPORT.value)
 # The files Binance names its time zone in (D178 amended (4)); BISON and Kraken write UTC.
 _BINANCE_KINDS = frozenset({ExportKind.BINANCE_TRANSACTIONS, ExportKind.BINANCE_WITHDRAWALS})
 _INWARD_ANSWERS = (
@@ -554,10 +556,12 @@ def import_export(
             ctx, store, account_id, data, export.text, media_type, original_filename, offset
         )
     fmt = _FORMAT[export.kind]
+    kraken_rows: list[KrakenRow] | None = None
     if export.kind is ExportKind.BISON:
         movements = rules.bison_movements(bison_csv.parse_text(export.text))
     elif export.kind is ExportKind.KRAKEN:
-        movements = rules.kraken_movements(kraken_csv.parse_text(export.text))
+        kraken_rows = kraken_csv.parse_text(export.text)
+        movements = rules.kraken_movements(kraken_rows)
     else:
         shift = offset or timedelta(0)  # no zone named: read as UTC, the to-do asks again
         movements = rules.binance_movements(
@@ -587,6 +591,8 @@ def import_export(
                 select(*_IMPORT_COLUMNS).where(import_table.c.id == existing.id)
             ).one()
             _relink_after_import(ctx, account_id)
+        if kraken_rows is not None and existing.status == ImportStatus.IMPORTED.value:
+            existing = _try_auto_reconcile_kraken(ctx, account, existing, kraken_rows)
         return ExchangeUpload(movement_import=_to_import(existing))
 
     m = movement_table.c
@@ -664,6 +670,8 @@ def import_export(
     _relink_after_import(ctx, account_id)
     _read_wallets_after(ctx, new)
     _follow_withdrawals(ctx)
+    if kraken_rows is not None:
+        imported = _try_auto_reconcile_kraken(ctx, account, imported, kraken_rows)
     return ExchangeUpload(
         movement_import=_to_import(imported),
         withdrawals_open=len(_open_withdrawals(_current(ctx.conn, account_id))),
@@ -950,6 +958,122 @@ def _import_held(conn: Connection, imported: Row) -> dict[UUID, Decimal]:
     return _held_by_asset(_import_stored(conn, imported), conn)
 
 
+def _try_auto_reconcile_kraken(
+    ctx: CommandContext,
+    account: Row,
+    imported: Row,
+    kraken_rows: Sequence[KrakenRow],
+) -> Row:
+    """Auto-reconcile a Kraken import from Kraken's `balance` column when every asset held
+    through the import agrees with the export's closing balances (or, for an untouched asset
+    from an earlier import, with its prior reconciled balance). If anything is missing,
+    multi-wallet, negative, or disagrees, leave the import as `imported`."""
+    reported = rules.kraken_closing_balances(kraken_rows)
+    if not reported:
+        return imported
+    stored = _import_stored(ctx.conn, imported)
+    held = _held_by_asset(stored, ctx.conn)
+    if not held:
+        return imported
+    legs = rules.rounded_eur_legs(stored, account.provider or "")
+    names = _symbols(ctx.conn, held)
+    candidates: dict[UUID, Decimal] = {}
+    h, i = holding_table.c, import_table.c
+    for asset_id, held_units in held.items():
+        symbol = names[asset_id].symbol or names[asset_id].name
+        if symbol in reported:
+            bal = reported[symbol]
+        elif held_units == 0:
+            bal = Decimal(0)
+        else:
+            prev = ctx.conn.execute(
+                select(h.declared_units, i.last_at)
+                .join(import_table, i.id == h.import_id)
+                .where(
+                    h.account_id == imported.account_id,
+                    h.asset_id == asset_id,
+                    h.source.in_(_EXCHANGE_HOLDING_SOURCES),
+                    h.reconciled.is_(True),
+                    h.superseded_by.is_(None),
+                    i.last_at < imported.last_at,
+                )
+                .order_by(i.last_at.desc(), h.created_at.desc())
+                .limit(1)
+            ).one_or_none()
+            if prev is None:
+                return imported
+            if any(
+                s.occurred_at > prev.last_at
+                and (
+                    s.asset_id == asset_id
+                    or (
+                        symbol == rules.EUR
+                        and s.kind in rules.TRADE_KINDS
+                        and s.eur_amount is not None
+                    )
+                )
+                for s in stored
+            ):
+                return imported
+            bal = prev.declared_units
+        if bal < 0 or not rules.agrees(symbol, bal - held_units, legs):
+            return imported
+        candidates[asset_id] = bal
+    as_of = imported.last_at.date()
+    earlier = {
+        r.asset_id: r.id
+        for r in ctx.conn.execute(
+            select(h.id, h.asset_id).where(
+                h.import_id == imported.id,
+                h.source.in_(_EXCHANGE_HOLDING_SOURCES),
+                h.superseded_by.is_(None),
+            )
+        )
+    }
+    for asset_id, bal in candidates.items():
+        new_id = ctx.conn.execute(
+            insert(holding_table)
+            .values(
+                workspace_id=ctx.workspace_id,
+                account_id=imported.account_id,
+                asset_id=asset_id,
+                as_of=as_of,
+                declared_units=bal,
+                source=HoldingSource.EXPORT.value,
+                document_id=None,
+                import_id=imported.id,
+                reconciled=True,
+                difference_units=bal - held[asset_id],
+                created_at=ctx.now,
+            )
+            .returning(h.id)
+        ).scalar_one()
+        if asset_id in earlier:
+            ctx.conn.execute(
+                update(holding_table).where(h.id == earlier[asset_id]).values(superseded_by=new_id)
+            )
+    ctx.conn.execute(
+        update(import_table)
+        .where(import_table.c.id == imported.id)
+        .values(
+            status=ImportStatus.RECONCILED.value,
+            error_code=None,
+            updated_at=ctx.now,
+        )
+    )
+    append_event(
+        ctx,
+        EventType.ACCOUNT_MOVEMENTS_RECONCILED,
+        imported.account_id,
+        MovementImportChecked(
+            import_id=imported.id,
+            assets_checked=len(candidates),
+            assets_mismatched=0,
+        ),
+    )
+    return _refetch(ctx.conn, imported.id)
+
+
 def declare_holdings(
     ctx: CommandContext, import_id: UUID, body: DeclareHoldingsBody
 ) -> ExchangeImport:
@@ -984,7 +1108,7 @@ def declare_holdings(
         for r in ctx.conn.execute(
             select(h.id, h.asset_id).where(
                 h.import_id == import_id,
-                h.source == HoldingSource.USER.value,
+                h.source.in_(_EXCHANGE_HOLDING_SOURCES),
                 h.superseded_by.is_(None),
             )
         )
@@ -1043,14 +1167,14 @@ def _refetch(conn: Connection, import_id: UUID) -> Row:
 
 
 def _typed_now(conn: Connection, import_id: UUID) -> dict[UUID, Row]:
-    """The import's current typed balance per asset (source user, not superseded)."""
+    """The import's current exchange balance per asset (source user or export, not superseded)."""
     h = holding_table.c
     return {
         r.asset_id: r
         for r in conn.execute(
             select(h.asset_id, h.declared_units, h.reconciled, h.difference_units).where(
                 h.import_id == import_id,
-                h.source == HoldingSource.USER.value,
+                h.source.in_(_EXCHANGE_HOLDING_SOURCES),
                 h.superseded_by.is_(None),
             )
         )
@@ -1470,7 +1594,7 @@ def exchange_overview(conn: Connection, account_id: UUID) -> ExchangeOverview:
         select(h.asset_id, h.as_of, h.declared_units, h.reconciled, h.difference_units)
         .where(
             h.account_id == account_id,
-            h.source == HoldingSource.USER.value,
+            h.source.in_(_EXCHANGE_HOLDING_SOURCES),
             h.superseded_by.is_(None),
         )
         .order_by(h.as_of, h.created_at)

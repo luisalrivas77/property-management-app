@@ -3,6 +3,7 @@ kraken_csv.yaml (docs/phases/phase-6.md D178 amended (5), 4 Dec 2026)."""
 
 import io
 import zipfile
+from decimal import Decimal
 
 import fixture_models_phase6 as fixtures
 import pytest
@@ -210,3 +211,114 @@ def test_parse_refuses_another_exchange():
     with pytest.raises(RuleError) as caught:
         kraken_csv.parse(text.encode())
     assert caught.value.code == E.EXCHANGE_UNREADABLE
+
+
+def test_parse_reads_balance_and_wallet_and_handles_missing_optional_columns():
+    text = (
+        HEADER
+        + _row(txid="L1", asset="EUR", amount="100.0000", balance="100.0000", wallet="spot / main")
+        + _row(txid="L2", asset="BTC", amount="0.01", balance="", wallet="")
+    )
+    rows = kraken_csv.parse_text(text)
+    assert (rows[0].balance, rows[0].wallet) == (Decimal("100.0000"), "spot / main")
+    assert (rows[1].balance, rows[1].wallet) == (None, None)
+
+    legacy = '"txid","refid","time","type","subtype","aclass","asset","amount","fee","balance"\n'
+    legacy += '"L1","F1","2021-05-03 10:00:00","deposit","","currency","ZEUR","50.00","0","50.00"\n'
+    [legacy_row] = kraken_csv.parse_text(legacy)
+    assert (legacy_row.balance, legacy_row.wallet) == (Decimal("50.00"), None)
+
+
+def test_closing_balances_single_wallet_and_duplicate_txid():
+    text = (
+        HEADER
+        + _row(
+            txid="L1",
+            time="2026-03-01 10:00:00",
+            asset="EUR",
+            amount="200.0000",
+            balance="200.0000",
+            wallet="spot / main",
+        )
+        + _row(
+            txid="L2",
+            time="2026-03-01 11:00:00",
+            asset="BTC",
+            amount="0.0100",
+            balance="0.0100",
+            wallet="spot / main",
+        )
+        # Duplicate txid with a stale balance: first occurrence is kept.
+        + _row(
+            txid="L2",
+            time="2026-03-01 12:00:00",
+            asset="BTC",
+            amount="0.0100",
+            balance="9.9999",
+            wallet="spot / main",
+        )
+        # Out-of-order earlier row must not overwrite the later closing balance.
+        + _row(
+            txid="L0",
+            time="2026-03-01 09:00:00",
+            asset="EUR",
+            amount="50.0000",
+            balance="50.0000",
+            wallet="spot / main",
+        )
+    )
+    assert exchange.kraken_closing_balances(kraken_csv.parse_text(text)) == {
+        "EUR": Decimal("200.0000"),
+        "BTC": Decimal("0.0100"),
+    }
+
+
+def test_closing_balances_returns_none_for_multi_wallet_or_empty():
+    assert exchange.kraken_closing_balances([]) is None
+    text = (
+        HEADER
+        + _row(txid="L1", asset="EUR", amount="100.0000", balance="100.0000", wallet="spot / main")
+        + _row(txid="L2", asset="SOL", amount="1.0000", balance="1.0000", wallet="earn / flex")
+    )
+    assert exchange.kraken_closing_balances(kraken_csv.parse_text(text)) is None
+
+
+def test_closing_balances_omits_negative_and_missing_balances():
+    text = (
+        HEADER
+        + _row(txid="L1", time="2026-03-01 10:00:00", asset="EUR", balance="100.0000")
+        + _row(txid="L2", time="2026-03-01 10:00:00", asset="ETH", balance="0.5000")
+        + _row(txid="L3", time="2026-03-01 11:00:00", asset="ETH", balance="-0.1000")
+        + _row(txid="L4", time="2026-03-01 10:00:00", asset="SOL", balance="2.0000")
+        + _row(txid="L5", time="2026-03-01 11:00:00", asset="SOL", balance="")
+    )
+    assert exchange.kraken_closing_balances(kraken_csv.parse_text(text)) == {
+        "EUR": Decimal("100.0000")
+    }
+
+
+def test_closing_balances_invalidates_third_asset_fee_until_strictly_later_row():
+    text = (
+        HEADER
+        + _row(txid="L1", time="2026-03-01 10:00:00", asset="BTC", balance="0.0100")
+        + _row(
+            txid="L2",
+            time="2026-03-01 10:05:00",
+            asset="ETH",
+            amount="0.0250",
+            fee="0.00001",
+            feecurrency="BTC",
+            balance="0.1250",
+        )
+        # Same timestamp as the fee row: stays invalidated (conservative).
+        + _row(txid="L3", time="2026-03-01 10:05:00", asset="BTC", balance="0.00999")
+    )
+    assert exchange.kraken_closing_balances(kraken_csv.parse_text(text)) == {
+        "ETH": Decimal("0.1250")
+    }
+
+    recovered = text + _row(txid="L4", time="2026-03-01 10:05:01", asset="BTC", balance="0.00999")
+    assert exchange.kraken_closing_balances(kraken_csv.parse_text(recovered)) == {
+        "ETH": Decimal("0.1250"),
+        "BTC": Decimal("0.00999"),
+    }

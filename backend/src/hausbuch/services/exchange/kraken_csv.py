@@ -7,8 +7,9 @@ trade's id, shared by its two rows, or a funding reference), time (YYYY-MM-DD HH
 as Kraken's own statement of the same rows says; a fraction of a second is accepted), type,
 subtype, aclass, subclass, asset, wallet, amount (signed, before the fee), fee (unsigned),
 balance, the three USD figures and feecurrency (empty when there is no fee). The columns are
-read by name; only txid, refid, time, type, asset, amount, fee and feecurrency are read. An
-export without feecurrency (Kraken's older layout) pays every fee in the row's asset.
+read by name; txid, refid, time, type, asset, amount, fee, feecurrency, balance and wallet are
+read (balance, wallet and feecurrency are optional). An export without feecurrency (Kraken's
+older layout) pays every fee in the row's asset.
 
 Kraken's older asset codes (XXBT, XBT, ZEUR, XETH, XXDG, XDG) are read as BTC, EUR, ETH and
 DOGE. Amounts are parsed into Decimal from the text, never through float; an error message
@@ -68,13 +69,19 @@ def parse_text(text: str) -> list[KrakenRow]:
     header = [cell.strip() for cell in rows[0]]
     if not set(header) >= KRAKEN_COLUMNS:
         raise RuleError(E.EXCHANGE_UNREADABLE, "not Kraken's ledgers export")
-    col = {name: header.index(name) for name in (*KRAKEN_COLUMNS, "feecurrency") if name in header}
+    col = {
+        name: header.index(name)
+        for name in (*KRAKEN_COLUMNS, "feecurrency", "balance", "wallet")
+        if name in header
+    }
     out = []
     for n, row in enumerate(rows[1:], start=1):
         if len(row) != len(header):
             raise RuleError(E.EXCHANGE_UNREADABLE, f"row {n}: {len(row)} cells")
         asset = _asset(row[col["asset"]])
         fee_cell = row[col["feecurrency"]].strip() if "feecurrency" in col else ""
+        balance_cell = row[col["balance"]].strip() if "balance" in col else ""
+        wallet_cell = row[col["wallet"]].strip() if "wallet" in col else ""
         try:
             out.append(
                 KrakenRow(
@@ -86,6 +93,8 @@ def parse_text(text: str) -> list[KrakenRow]:
                     amount=_decimal(row[col["amount"]], _SIGNED, n),
                     fee=_decimal(row[col["fee"]], _UNSIGNED, n),
                     fee_asset=_asset(fee_cell) if fee_cell else asset,
+                    balance=_decimal(balance_cell, _SIGNED, n) if balance_cell else None,
+                    wallet=wallet_cell or None,
                 )
             )
         except ValidationError:

@@ -544,6 +544,44 @@ def kraken_movements(rows: Sequence[KrakenRow]) -> list[ExchangeMovement]:
     return out
 
 
+def kraken_closing_balances(rows: Sequence[KrakenRow]) -> dict[str, Decimal] | None:
+    """Closing balance per asset read from Kraken's `balance` column, or None when empty or when
+    multiple non-empty `wallet` labels appear (multi-wallet exports are not aggregated).
+
+    Repeated `txid`s keep the first occurrence (same rule as `kraken_movements`). Rows are ordered
+    stably by `(occurred_at, original_index)`. An asset whose last row has no balance or a negative
+    balance is omitted. When a row pays a positive fee in a different asset (`fee_asset != asset`),
+    that fee asset's prior balance is invalidated until a strictly later row for `fee_asset`
+    appears with a non-negative balance."""
+    seen: set[str] = set()
+    kept: list[tuple[int, KrakenRow]] = []
+    for idx, row in enumerate(rows):
+        if row.txid not in seen:
+            seen.add(row.txid)
+            kept.append((idx, row))
+    if not kept:
+        return None
+    wallets = {w for _, row in kept if (w := (row.wallet or "").strip())}
+    if len(wallets) > 1:
+        return None
+    kept.sort(key=lambda item: (item[1].occurred_at, item[0]))
+    closing: dict[str, Decimal] = {}
+    fee_invalid_at: dict[str, datetime] = {}
+    for _, row in kept:
+        if row.asset not in fee_invalid_at or row.occurred_at > fee_invalid_at[row.asset]:
+            fee_invalid_at.pop(row.asset, None)
+            if row.balance is not None and row.balance >= 0:
+                closing[row.asset] = row.balance
+            else:
+                closing.pop(row.asset, None)
+        if row.fee > 0 and row.fee_asset != row.asset:
+            closing.pop(row.fee_asset, None)
+            prev_invalid = fee_invalid_at.get(row.fee_asset)
+            if prev_invalid is None or row.occurred_at > prev_invalid:
+                fee_invalid_at[row.fee_asset] = row.occurred_at
+    return closing or None
+
+
 # --- Trades as groups (D178 amended (3), migration 0043) -----------------------------------
 
 
