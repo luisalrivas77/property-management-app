@@ -57,6 +57,8 @@ from hausbuch.schemas.goal import (
     GoalInvestment,
     GoalIssue,
     GoalPath,
+    GoalPathAction,
+    GoalPathActionKind,
     GoalPathAdopted,
     GoalPathToday,
     GoalWord,
@@ -79,6 +81,7 @@ from hausbuch.schemas.plan import (
     HouseholdPlan,
     HouseholdScenario,
     HouseholdScenarioCreate,
+    PlanClass,
     SavedBudget,
     SurplusKey,
 )
@@ -249,6 +252,7 @@ def with_path(answer: HouseholdGoal, built: "GoalReads", levers: HouseholdLevers
         if followed and not moved and lever.state in ADOPTABLE_STATES:
             # §7.24 (b) 1, D356: the adopted plan is what every screen but Durchspielen tracks
             top["tracked"] = tracked_of(built.goal, path, adopted)
+            update["actions"] = _adopted_save_actions(path.actions, adopted.monthly, built)
         if moved and choice is not None and choice.investment == GoalInvestment.PATH.value:
             # „Plan prüfen“ only while the path is the route followed: after another route was
             # chosen the stored path is history, shown but no longer a plan to check
@@ -256,6 +260,44 @@ def with_path(answer: HouseholdGoal, built: "GoalReads", levers: HouseholdLevers
     return answer.model_copy(
         update={"goal_path": path.model_copy(update=update), "todos": todos, **top}
     )
+
+
+def _adopted_save_actions(
+    actions: list[GoalPathAction], adopted_monthly: Decimal, built: "GoalReads"
+) -> list[GoalPathAction]:
+    """Keep the `SAVE_MONTHLY` action (and its funds/crypto split) aligned with the adopted
+    plan's monthly target whenever the adopted plan is current and unmoved. Without this, the
+    live recomputed goal (which reads `on_track` with `extra == 0` once the adopted wants cut is
+    saved) produces a smaller `SAVE_MONTHLY` split than the adopted monthly amount shown at the
+    top of Ziel's plan card."""
+    if adopted_monthly <= 0:
+        return [a for a in actions if a.kind is not GoalPathActionKind.SAVE_MONTHLY]
+    existing = next((a for a in actions if a.kind is GoalPathActionKind.SAVE_MONTHLY), None)
+    if existing is not None and existing.amount == adopted_monthly:
+        return actions
+    keep = next((a for a in actions if a.kind is GoalPathActionKind.KEEP_RESERVE), None)
+    reserve_full = keep is not None and bool(keep.within_target)
+    projection = built.goal.projection
+    parts: tuple[Decimal, Decimal] | None = None
+    if projection is not None and reserve_full:
+        plans_depot = sum(
+            (x.monthly for x in projection.plans if x.asset_class is PlanClass.DEPOT), ZERO
+        )
+        plans_crypto = sum(
+            (x.monthly for x in projection.plans if x.asset_class is PlanClass.CRYPTO), ZERO
+        )
+        parts = PA.monthly_split(
+            adopted_monthly, projection.split, projection.target, plans_depot, plans_crypto
+        )
+    adopted_save = GoalPathAction(
+        kind=GoalPathActionKind.SAVE_MONTHLY,
+        amount=adopted_monthly,
+        amount_depot=None if parts is None else parts[0],
+        amount_crypto=None if parts is None else parts[1],
+    )
+    if existing is None:
+        return [adopted_save, *actions]
+    return [adopted_save if a.kind is GoalPathActionKind.SAVE_MONTHLY else a for a in actions]
 
 
 def adopt_path(

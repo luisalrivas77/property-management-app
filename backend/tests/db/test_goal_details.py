@@ -423,3 +423,33 @@ def test_live_progress_closed_months(world):
     assert lp_2.gap == lp_2.actual_net_worth - lp_2.target_net_worth == Decimal("250.00")
     assert lp_2.percent is not None
     assert lp_2.tracked_from is None
+
+
+def test_adopted_plan_checklist_split_adds_up_to_adopted_monthly(world):
+    """When an adopted plan with a wants cut is current (`not moved`), the live goal recomputes
+    under the adopted budget as `on_track` with a smaller `path.monthly` (`extra == 0`). Both
+    `goal_path.actions[SAVE_MONTHLY]` and `details.month_progress` must split `adopted.monthly`
+    so funds + crypto always equal the monthly target shown on the plan card."""
+    _cut_world(world)
+    _save(world, investment_split=InvestmentSplit(depot=Decimal("50"), crypto=Decimal("50")))
+    pre = _answer(world).goal_path
+    assert pre is not None and pre.extra > 0 and pre.monthly is not None
+    adopted_monthly = pre.monthly
+    _adopt(world)
+
+    after = _answer(world).goal_path
+    assert after is not None and after.adopted is not None
+    assert not after.adopted.moved
+    assert after.adopted.monthly == adopted_monthly
+    assert after.monthly is not None and after.monthly < adopted_monthly
+    save = next(a for a in after.actions if a.kind is GoalPathActionKind.SAVE_MONTHLY)
+    assert save.amount == adopted_monthly
+    assert save.amount_depot is not None and save.amount_crypto is not None
+    assert save.amount_depot + save.amount_crypto == adopted_monthly
+
+    mp = _details(world).month_progress
+    assert mp is not None
+    assert mp.depot_target == save.amount_depot
+    assert mp.crypto_target == save.amount_crypto
+    assert mp.depot_target is not None and mp.crypto_target is not None
+    assert mp.depot_target + mp.crypto_target == adopted_monthly == mp.total_target

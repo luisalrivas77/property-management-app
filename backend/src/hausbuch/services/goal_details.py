@@ -134,14 +134,21 @@ def _month_progress(
     inputs: PlanInputs,
 ) -> GoalMonthProgress | None:
     path = answer.goal_path
-    if path is None or path.monthly is None:
+    if path is None:
+        return None
+    adopted = path.adopted
+    followed = answer.choice is not None and answer.choice.investment == GoalInvestment.PATH
+    current = adopted is not None and followed and not adopted.moved
+    effective_monthly = (
+        adopted.monthly
+        if current and adopted is not None and adopted.monthly is not None
+        else path.monthly
+    )
+    if effective_monthly is None:
         return None
     month = current_month(today)
     start, end = month_bounds(month)
 
-    adopted = path.adopted
-    followed = answer.choice is not None and answer.choice.investment == GoalInvestment.PATH
-    current = adopted is not None and followed and not adopted.moved
     save = next((a for a in path.actions if a.kind is GoalPathActionKind.SAVE_MONTHLY), None)
     keep = next((a for a in path.actions if a.kind is GoalPathActionKind.KEEP_RESERVE), None)
 
@@ -157,7 +164,7 @@ def _month_progress(
         elif save is not None and save.amount is not None:
             total_target = save.amount
         else:
-            total_target = path.monthly
+            total_target = effective_monthly
 
     acc = account_table.c
     acct_info = {
