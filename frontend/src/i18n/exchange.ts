@@ -96,11 +96,12 @@ const de = {
   holdingsTitle: "Bestand laut Börse",
   enterHolding: (symbol: string) => `Bitte den Bestand an ${symbol} eingeben (0, wenn keiner).`,
   holdingsIntro: (day: string) =>
-    `Je Coin der Bestand, den die Börse nach der letzten Bewegung dieses Exports zeigt (${day}), wie in der App ` +
-    "oder auf der Website der Börse. Hausbuch vergleicht ihn mit dem, was die Bewegungen des Exports ergeben.",
+    `Aus dem Export bis ${day} vorgeschlagen. Kurz mit der App oder Website der Börse vergleichen: ` +
+    "stimmt alles, direkt übernehmen; weicht ein Coin ab, den Wert einfach überschreiben.",
   symbolPerExchange: (symbol: string) => `${symbol} laut Börse`,
   heldPerExport: (held: string) => `Laut Export: ${held}`,
   unitsHint: "Die Stückzahl, nicht der Wert in Euro. Komma oder Punkt als Dezimalzeichen, z. B. 0,00009965.",
+  acceptHoldings: "Bestand übernehmen & abgleichen",
   reconcile: "Abgleichen",
 
   // „Differenz als Korrektur buchen“
@@ -254,12 +255,13 @@ const en: Messages = {
   holdingsTitle: "Balance per the exchange",
   enterHolding: (symbol) => `Please enter the balance of ${symbol} (0 if none).`,
   holdingsIntro: (day) =>
-    `For each coin, the balance the exchange shows after this export's last movement (${day}), as in the exchange's app ` +
-    "or website. Hausbuch compares it with what the export's movements add up to.",
+    `Proposed from the export up to ${day}. Compare briefly with the exchange's app or website: ` +
+    "if everything matches, accept it directly; if any coin differs, overwrite its value.",
   symbolPerExchange: (symbol) => `${symbol} per exchange`,
   heldPerExport: (held) => `Per export: ${held}`,
   unitsHint: "The number of units, not the value in euros. Comma or point as the decimal separator, e.g. 0.00009965.",
-  reconcile: "Check",
+  acceptHoldings: "Accept & reconcile",
+  reconcile: "Reconcile",
 
   bookCorrection: "Book the difference as a correction",
   symbolCorrection: (symbol) => `${symbol}: book the difference as a correction`,
