@@ -397,7 +397,7 @@ def test_a_pending_payout_matches_across_anlagen_views_and_disappears_with_the_s
     assert sum(ov.by_kind.values(), Decimal("0.00")) == ov.total_eur == Decimal("1050.00")
 
     basis = read(ws, lambda c: net_worth.depot_cash_basis(c, ON, today=ON))
-    assert basis[depot].payouts == ((credit, CREDITED_ON, Decimal("150.00")),)
+    assert basis[depot].payouts == ((credit, CREDITED_ON, Decimal("150.00"), True),)
 
     perf = read(ws, assets_performance, ON)
     [portfolio] = perf.portfolios
@@ -511,7 +511,7 @@ def test_a_payout_on_a_zero_cash_depot_keeps_overview_by_kind_and_basis_valid(
     )
 
     basis = read(ws, lambda c: net_worth.depot_cash_basis(c, ON, today=ON))
-    assert basis[depot].payouts == ((credit, CREDITED_ON, Decimal("150.00")),)
+    assert basis[depot].payouts == ((credit, CREDITED_ON, Decimal("150.00"), True),)
 
     perf = read(ws, assets_performance, ON)
     [portfolio] = perf.portfolios
@@ -522,3 +522,110 @@ def test_a_payout_on_a_zero_cash_depot_keeps_overview_by_kind_and_basis_valid(
     assert [f.kind for f in portfolio.flows if f.kind is PortfolioFlowKind.PAID_OUT] == [
         PortfolioFlowKind.PAID_OUT
     ]
+
+
+@pytest.mark.parametrize(
+    ("fund_cost", "fund_price_now", "expected"),
+    [
+        # Uncapped: taken=150 == credit=150 -> paired as internal in combined ETF totals.
+        (
+            "80.00",
+            "100.00",
+            {
+                "full": True,
+                "internal": True,
+                "value": Decimal("1000.00"),
+                "paid_in": Decimal("800.00"),
+                "taken_out": Decimal("0.00"),
+                "gain": Decimal("200.00"),
+                "ratio": Decimal("0.250000"),
+            },
+        ),
+        # Capped: taken=100 < credit=150 -> NOT paired, no phantom +50 gain.
+        (
+            "8.00",
+            "10.00",
+            {
+                "full": False,
+                "internal": False,
+                "value": Decimal("150.00"),
+                "paid_in": Decimal("230.00"),
+                "taken_out": Decimal("100.00"),
+                "gain": Decimal("20.00"),
+                "ratio": Decimal("0.086957"),
+            },
+        ),
+    ],
+    ids=["uncapped_paired", "capped_unpaired"],
+)
+def test_a_payout_between_two_own_depots_pairs_only_when_uncapped(
+    run, read, fresh_workspaces, fund_cost, fund_price_now, expected
+):
+    """Uncapped PAID_OUT from depot_A whose credit sits as a TRANSFER on depot_B pairs both legs
+    as internal so combined ETF totals exclude the internal move; a capped payout stays unpaired
+    so gain_eur never gains a phantom (credit - taken)."""
+    from datetime import UTC, datetime
+
+    from db.test_services_net_worth import _asset, _price
+    from sqlalchemy import update
+
+    from hausbuch.db.tables import asset_movement as movement_table
+    from hausbuch.db.tables import statement_import as import_table
+    from hausbuch.schemas.portfolio import PortfolioFlowKind
+    from hausbuch.services.portfolio_performance import assets_performance
+
+    ws, _ = fresh_workspaces
+    depot_a = _account(run, ws, "Depot A", AccountKind.DEPOT, iban=DEPOT_IBAN)
+    depot_b = _account(run, ws, "Depot B", AccountKind.DEPOT, iban=_iban(701))
+
+    def seed(ctx):
+        fund = _asset(ctx, kind="etf", isin="IE000PAYOUT3", name="Welt-ETF 3", currency="EUR")
+        ctx.conn.execute(
+            insert(movement_table).values(
+                workspace_id=ctx.workspace_id,
+                account_id=depot_a,
+                asset_id=fund,
+                kind="acquisition",
+                quantity=Decimal("10"),
+                eur_amount=Decimal(fund_cost) * 10,
+                occurred_at=datetime(2026, 6, 30, 9, 0, tzinfo=UTC),
+                source="user",
+                status="confirmed",
+                created_at=ctx.now,
+            )
+        )
+        _price(ctx, fund, date(2026, 6, 30), fund_cost, "user")
+        _price(ctx, fund, ON, fund_price_now, "user")
+        cash_a = _import(ctx, depot_a, date(2026, 7, 1), date(2026, 10, 20))
+        ctx.conn.execute(
+            update(import_table)
+            .where(import_table.c.id == cash_a)
+            .values(period_end=date(2026, 10, 20))
+        )
+        cash_b = _import(ctx, depot_b, date(2026, 7, 1), ON)
+        return _line(ctx, depot_b, cash_b, CREDITED_ON, "150.00", iban=DEPOT_IBAN)
+
+    credit = run(ws, seed, now=NOW)
+    _book(run, ws, credit, "150.00", C.INTERNAL_TRANSFER_IN)
+
+    basis = read(ws, lambda c: net_worth.depot_cash_basis(c, ON, today=ON))
+    assert basis[depot_a].payouts[0][3] is expected["full"]
+
+    perf = read(ws, assets_performance, ON)
+    by_id = {p.account_id: p for p in perf.portfolios}
+    [payout_flow] = [f for f in by_id[depot_a].flows if f.kind is PortfolioFlowKind.PAID_OUT]
+    [transfer_flow] = [f for f in by_id[depot_b].flows if f.kind is PortfolioFlowKind.TRANSFER]
+    assert payout_flow.internal is expected["internal"]
+    assert transfer_flow.internal is expected["internal"]
+    if expected["internal"]:
+        assert payout_flow.counterpart_account_id == depot_b
+        assert transfer_flow.counterpart_account_id == depot_a
+    else:
+        assert payout_flow.counterpart_account_id is None
+        assert transfer_flow.counterpart_account_id is None
+
+    assert perf.etf.value_eur == expected["value"]
+    assert perf.etf.paid_in_eur == expected["paid_in"]
+    assert perf.etf.taken_out_eur == expected["taken_out"]
+    assert perf.etf.gain_eur == expected["gain"]
+    assert perf.etf.gain_ratio == expected["ratio"]

@@ -587,12 +587,13 @@ class DepotCashBasis:
     opening balance at the end of `opening_on`), `through` (the lines after the anchor's day up
     to it are in the balance, rules.net_worth.bank_balance), each transfer counted as
     „unterwegs zu <Depot>“ with the euros it counts, and each pending depot payout counted as
-    „Von „<Depot>“ ausgezahlt, Auszug folgt“ with the positive euros taken off (amends D644).
+    „Von „<Depot>“ ausgezahlt, Auszug folgt“ with the positive euros taken off and whether it
+    was taken in full rather than capped at the depot's value (amends D644).
     `window` None: the depot has no balance line (no cash statements and no opening balance)."""
 
     window: tuple[Decimal, date, date] | None
     transit: tuple[tuple[UUID, date, Decimal], ...]  # (bank transaction, paid on, counted)
-    payouts: tuple[tuple[UUID, date, Decimal], ...] = ()  # (bank transaction, paid on, taken)
+    payouts: tuple[tuple[UUID, date, Decimal, bool], ...] = ()  # (tx, paid on, taken, full)
 
 
 def depot_cash_basis(
@@ -609,7 +610,7 @@ def depot_cash_basis(
     items = balances + _paid_out(balances, positions, reads)
     windows: dict[UUID, tuple[Decimal, date, date]] = {}
     transit: dict[UUID, list[tuple[UUID, date, Decimal]]] = defaultdict(list)
-    payouts: dict[UUID, list[tuple[UUID, date, Decimal]]] = defaultdict(list)
+    payouts: dict[UUID, list[tuple[UUID, date, Decimal, bool]]] = defaultdict(list)
     for item in items:
         line = item.line
         if line.account_kind not in _CASH_BASIS_KINDS or line.account_id is None:
@@ -619,8 +620,9 @@ def depot_cash_basis(
         if item.transit is not None and line.value_eur is not None:
             move = item.transit
             if line.paid_out:
+                taken = -line.value_eur
                 payouts[line.account_id].append(
-                    (move.transaction_id, move.paid_on, -line.value_eur)
+                    (move.transaction_id, move.paid_on, taken, taken == move.amount)
                 )
             else:
                 transit[line.account_id].append((move.transaction_id, move.paid_on, line.value_eur))

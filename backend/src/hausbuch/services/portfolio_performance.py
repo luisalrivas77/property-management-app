@@ -22,6 +22,9 @@ computed (`unvalued`), nor those of a total that holds it.
      with no booked row is counted in `unbooked_lines`.
    - IN_TRANSIT: a bank payment the net worth counts „unterwegs zu <Depot>“, at the euros it
      counts there, on its payment day.
+   - PAID_OUT: a pending depot payout the net worth takes off the depot („ausgezahlt, Auszug
+     folgt“); when taken in full and the receiving account is another own portfolio holding
+     its matching TRANSFER flow, the two legs are paired as internal.
    - UNITS: funds moved in or out after the anchor day (an Einbuchung, an Ausbuchung).
    - TRADE / DISTRIBUTION: a purchase, sale or distribution after the anchor day whose cash
      is not inside the balance counts as on a depot without one (2.): the balance does not
@@ -62,6 +65,7 @@ STALE_AFTER_DAYS old; none, and the euros are unknown (None), never 0.
 
 from collections import defaultdict
 from collections.abc import Hashable, Iterable, Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -494,9 +498,22 @@ def _assets_performance(conn: Connection, today: date) -> AssetsPerformance:
             flows.add(
                 account_id, paid_on, counted, K.IN_TRANSIT, ("transit", tx_id), transaction_id=tx_id
             )
-        for tx_id, paid_on, taken in cash.payouts:
+        for tx_id, paid_on, taken, full in cash.payouts:
+            payout_key = ("payout", tx_id)
+            pair = None
+            if full:
+                for idx, existing in enumerate(flows.rule):
+                    if (
+                        existing.key == tx_id
+                        and existing.portfolio != account_id
+                        and existing.pair is None
+                        and existing.amount == taken
+                    ):
+                        flows.rule[idx] = replace(existing, pair=payout_key)
+                        pair = tx_id
+                        break
             flows.add(
-                account_id, paid_on, -taken, K.PAID_OUT, ("payout", tx_id), transaction_id=tx_id
+                account_id, paid_on, -taken, K.PAID_OUT, payout_key, pair, transaction_id=tx_id
             )
 
     # 2. and 3. Movements.
