@@ -83,6 +83,7 @@ const de = {
   partFunds: "Fonds",
   partCash: (day: string) => `Guthaben im Depot, Stand ${day}`,
   partTransit: "Unterwegs, noch nicht im Kontoauszug",
+  partPaidOut: "Ausgezahlt",
   noValue: "kein Kurs",
   todoNotValued:
     "Der letzte Depotbericht nennt eine andere Stückzahl als die gebuchten Abrechnungen; bis das geklärt ist, zählt diese Position nicht mit.",
@@ -288,6 +289,7 @@ const de = {
   flowStart: "Wert beim ersten Kontoauszug",
   flowTransfer: "Überweisung",
   flowTransit: "Unterwegs",
+  flowPaidOut: "Ausgezahlt, Auszug folgt",
   flowUnits: "Übertrag von Anteilen oder Coins",
   flowTrade: "Kauf oder Verkauf",
   flowDistribution: "Ausschüttung",
@@ -465,6 +467,7 @@ const en: Messages = {
   partFunds: "Funds",
   partCash: (day) => `Cash in the depot, as of ${day}`,
   partTransit: "On its way, not yet on a statement",
+  partPaidOut: "Paid out",
   noValue: "no price",
   todoNotValued:
     "The latest depot report names a different number of units than the booked confirmations; until that is resolved, this position is not counted.",
@@ -662,6 +665,7 @@ const en: Messages = {
   flowStart: "Value at the first statement",
   flowTransfer: "Transfer",
   flowTransit: "On its way",
+  flowPaidOut: "Paid out, statement pending",
   flowUnits: "Units or coins moved",
   flowTrade: "Purchase or sale",
   flowDistribution: "Distribution",

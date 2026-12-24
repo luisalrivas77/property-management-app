@@ -433,7 +433,7 @@ function EtfPanel({
   if (sumsTo(portfolios.map((portfolio) => portfolio.figures.value_eur), performance.etf.value_eur)) {
     lines.push({ key: "sum", op: "=", label: e.title, value: kf.euro(performance.etf.value_eur) });
   }
-  const cash = accounts.flatMap((account) => (account.cash ?? []).filter((line) => line.value_eur != null && !line.in_transit));
+  const cash = accounts.flatMap((account) => (account.cash ?? []).filter((line) => line.value_eur != null && !line.in_transit && !line.paid_out));
   const shares = portfolios
     .map((portfolio) => ({ portfolio, share: accounts.find((account) => account.account_id === portfolio.account_id)?.share }))
     .filter((row): row is { portfolio: PortfolioPerformance; share: string } => row.share != null);
@@ -492,7 +492,7 @@ function fundAttention(account: EtfAccount | undefined): { noPrice: number; chec
 
 /** The cash line of a depot's card: its one cash balance, when it has exactly one. */
 function singleCash(account: EtfAccount | undefined): string | null {
-  const cash = (account?.cash ?? []).filter((line) => line.value_eur != null && !line.in_transit);
+  const cash = (account?.cash ?? []).filter((line) => line.value_eur != null && !line.in_transit && !line.paid_out);
   return cash.length === 1 ? (cash[0]?.value_eur ?? null) : null;
 }
 
@@ -689,9 +689,9 @@ function DepotPanel({
             <RowList>
               {cash.map((line, index) => (
                 <FigureRow
-                  key={`${line.in_transit ? "transit" : "cash"}-${index}`}
-                  label={line.in_transit ? t.partTransit : e.cashLine}
-                  sub={line.in_transit && line.note ? line.note : line.as_of ? t.partCash(f.date(line.as_of)) : undefined}
+                  key={`${line.in_transit ? "transit" : line.paid_out ? "paid-out" : "cash"}-${index}`}
+                  label={line.in_transit ? t.partTransit : line.paid_out ? t.partPaidOut : e.cashLine}
+                  sub={(line.in_transit || line.paid_out) && line.note ? line.note : line.as_of ? t.partCash(f.date(line.as_of)) : undefined}
                   figure={kf.euro(line.value_eur)}
                 />
               ))}

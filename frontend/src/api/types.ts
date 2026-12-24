@@ -20550,7 +20550,7 @@ export interface components {
          * @description What a payment in or out of a portfolio is (decision (b)).
          * @enum {string}
          */
-        PortfolioFlowKind: "start" | "transfer" | "in_transit" | "units" | "trade" | "distribution";
+        PortfolioFlowKind: "start" | "transfer" | "in_transit" | "paid_out" | "units" | "trade" | "distribution";
         /** PortfolioPerformance */
         PortfolioPerformance: {
             /**

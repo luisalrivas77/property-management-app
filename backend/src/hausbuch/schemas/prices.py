@@ -254,7 +254,8 @@ class EtfToday(Schema):
     documents_new_since: date | None = None
     documents_new: int = Field(default=0, ge=0)
     # Phase 10 §7.28 (d), D386 (33g frame 5, „zusammen 400 €“): Σ of the depots' valued cash
-    # lines not in transit, the lines their cards show; None without one. Read only.
+    # lines not in transit and not paid out, the lines their cards show; None without one.
+    # Read only.
     cash_total_eur: Money | None = None
 
 

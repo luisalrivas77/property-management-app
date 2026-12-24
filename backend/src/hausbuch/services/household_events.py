@@ -15,6 +15,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection
 
+from hausbuch.rules.goal.risks import split_amount
 from hausbuch.rules.plan import benefits as BN
 from hausbuch.rules.plan import events as E
 from hausbuch.rules.plan import levers as L
@@ -303,7 +304,7 @@ def _above(
         per_month=per_month,
         first_month=L.add_months(newest, 1) if to_invest > 0 else None,
         last_month=L.add_months(newest, months) if to_invest > 0 else None,
-        by_class={c: _cent(per_month * share / 100) for c, share in shares.items() if share > 0},
+        by_class={PlanClass(k): v for k, v in split_amount(per_month, shares).items()},
         shares={c: share for c, share in shares.items() if share > 0},
     )
 

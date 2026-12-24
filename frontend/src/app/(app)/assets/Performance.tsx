@@ -234,6 +234,8 @@ export function flowLabel(t: T, flow: PortfolioFlow): string {
       return t.flowTransfer;
     case "in_transit":
       return t.flowTransit;
+    case "paid_out":
+      return t.flowPaidOut;
     case "units":
       return t.flowUnits;
     case "trade":
