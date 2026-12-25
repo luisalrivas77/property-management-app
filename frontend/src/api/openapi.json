@@ -23068,7 +23068,8 @@
                 "type": "string",
                 "enum": [
                   "deduction.below_allowance",
-                  "deduction.cap_full"
+                  "deduction.cap_full",
+                  "deduction.cap_likely_full"
                 ]
               },
               {

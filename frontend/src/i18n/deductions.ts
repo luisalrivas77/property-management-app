@@ -101,6 +101,12 @@ export const deductions = defineMessages({
     belowAllowance: (allowance: string, itemised: string) =>
       `Zählt erst, wenn die Werbungskosten zusammen über ${allowance} liegen; bisher ${itemised}.`,
     capFull: "Der Höchstbetrag ist schon ausgeschöpft.",
+    capFullShort: "0 € Wirkung (Höchstbetrag voll)",
+    capLikelyFullShort: "Meist 0 € Wirkung (Angestellte)",
+    capLikelyFull:
+      "Für Angestellte meist 0 € Steuerwirkung: Der Höchstbetrag (1.900 €) ist durch Kranken- und Pflegeversicherung aus dem Gehalt in der Regel schon ausgeschöpft.",
+    carInsuranceNote:
+      "Bei Kfz-Versicherungen zählt ohnehin nur der Haftpflicht-Anteil (nicht Kasko).",
     effectWaits: "Die Wirkung zeigt die App, sobald alle Felder ausgefüllt sind.",
     state: (code: string, params: Record<string, string>) =>
       ({
@@ -258,6 +264,12 @@ export const deductions = defineMessages({
     belowAllowance: (allowance: string, itemised: string) =>
       `Counts only once the Werbungskosten (work expenses) together are above ${allowance}; so far ${itemised}.`,
     capFull: "The maximum is already used up.",
+    capFullShort: "0 € effect (cap full)",
+    capLikelyFullShort: "Usually 0 € effect (employees)",
+    capLikelyFull:
+      "Usually 0 € tax effect for employees: the 1.900 € cap is normally already used up by health and nursing-care insurance from your salary.",
+    carInsuranceNote:
+      "For car insurance, only the liability part (Kfz-Haftpflicht) counts anyway (not comprehensive cover).",
     effectWaits: "The app shows the effect once every field is filled in.",
     state: (code: string, params: Record<string, string>) =>
       ({

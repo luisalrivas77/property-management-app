@@ -393,6 +393,16 @@ def read_year(conn: Connection, tax_year: int, *, gde: Decimal | None = None) ->
     catalogue = registry.deductions(tax_year)
     rs = rules_for(tax_year)
     lines = finder_lines(conn, date(tax_year, 1, 1), date(tax_year, 12, 31))
+    salary_by_owner: dict[UUID, Decimal] = {}
+    for line in lines:
+        if (
+            line.booking_date.year == tax_year
+            and line.category is AllocationCategory.HH_SALARY
+            and line.amount > 0
+            and len(line.owner_ids) == 1
+        ):
+            oid = line.owner_ids[0]
+            salary_by_owner[oid] = salary_by_owner.get(oid, ZERO) + line.amount
     history, values = fact_history(conn)
     facts = DecideFacts(
         owner_facts=owner_facts(conn, tax_year),
@@ -405,6 +415,7 @@ def read_year(conn: Connection, tax_year: int, *, gde: Decimal | None = None) ->
         gde=gde,
         history=history,
         values=values,
+        salary_by_owner=salary_by_owner,
     )
     decided = facts.decided_lines()
     live_groups = [r for r in facts.stored.values() if r.group_key is not None and _live(r, facts)]

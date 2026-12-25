@@ -36,7 +36,7 @@ re-booking supersedes the allocation and books a new one, and a dismissal must s
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import cache
@@ -46,6 +46,7 @@ from hausbuch.rules.categories import tax_treatment
 from hausbuch.rules.household.taxonomy import TAXONOMY
 from hausbuch.rules.matching import (
     BRAND_WORD_MIN,
+    FIRST_WORD_MIN,
     GENERIC_FIRST_WORDS,
     STRONG,
     _identity,
@@ -239,6 +240,50 @@ def _brand_identity(a: tuple[str, ...], b: tuple[str, ...]) -> bool:
     return _identity(a, b, for_iban=True) == STRONG
 
 
+def _abbreviated_brand_match(a: tuple[str, ...], b: tuple[str, ...]) -> bool:
+    """True when two brand-word tuples share the same non-generic first word (len >=
+    FIRST_WORD_MIN), the same core-word count >= 2, and every remaining word matches or is a
+    prefix (len >= 4) of the other (e.g. 'VOLKSWAGEN AUTOVERS' vs 'VOLKSWAGEN AUTOVERSICHERUNG'),
+    without merging distinct products like 'ALLIANZ HAFTPFLICHT' vs 'ALLIANZ LEBENSVERSICHERUNG'."""
+    core_a = _core_words(a)
+    core_b = _core_words(b)
+    if len(core_a) != len(core_b) or len(core_a) < 2:
+        return False
+    if (
+        core_a[0] != core_b[0]
+        or len(core_a[0]) < FIRST_WORD_MIN
+        or core_a[0] in GENERIC_FIRST_WORDS
+    ):
+        return False
+    for wa, wb in zip(core_a[1:], core_b[1:], strict=True):
+        if wa == wb:
+            continue
+        if min(len(wa), len(wb)) >= 4 and (wa.startswith(wb) or wb.startswith(wa)):
+            continue
+        return False
+    return True
+
+
+def _iban_abbreviated_match(a: tuple[str, ...], b: tuple[str, ...]) -> bool:
+    """True when two brand-word tuples on a non-shared IBAN share the same core-word count >= 2,
+    non-generic first words that match or share a prefix (len >= 4), and every remaining aligned
+    word matches or shares a prefix (len >= 4). Rejects single-word names, order-independent
+    subsets, and short 3-char prefixes like 'VER' / 'VERMOEGEN'."""
+    core_a = _core_words(a)
+    core_b = _core_words(b)
+    if len(core_a) != len(core_b) or len(core_a) < 2:
+        return False
+    if core_a[0] in GENERIC_FIRST_WORDS or core_b[0] in GENERIC_FIRST_WORDS:
+        return False
+    for wa, wb in zip(core_a, core_b, strict=True):
+        if wa == wb:
+            continue
+        if min(len(wa), len(wb)) >= 4 and (wa.startswith(wb) or wb.startswith(wa)):
+            continue
+        return False
+    return True
+
+
 def _strong_post_code_brand(words: tuple[str, ...]) -> bool:
     core = _core_words(words)
     if not core:
@@ -302,10 +347,12 @@ def company_payee_index(
     texts: list[tuple[str | None, str | None]] = []
     seen: dict[tuple[str | None, str | None], int] = {}
     card_indices: set[int] = set()
+    eligible_lines: list[FinderLine] = []
     never = catalogue.never_codes if catalogue is not None else frozenset()
     for line in lines:
         if line.category in never or line.category in OWNED_ELSEWHERE:
             continue
+        eligible_lines.append(line)
         pair = (line.payee, line.purpose)
         idx = seen.get(pair)
         if idx is None:
@@ -319,7 +366,16 @@ def company_payee_index(
     if n == 0:
         return CompanyPayeeIndex({})
 
+    # Match find()'s scope so excluded-category payees (e.g. groceries) still mark a clearing
+    # IBAN as shared even though they never become nodes in this index.
+    shared = shared_ibans(lines)
+    ibans_by_idx: list[set[str]] = [set() for _ in range(n)]
+    for line in eligible_lines:
+        if line.iban_key is not None and line.iban_key not in shared:
+            ibans_by_idx[seen[(line.payee, line.purpose)]].add(line.iban_key)
+
     parent = list(range(n))
+    comp_members: dict[int, list[int]] = {i: [i] for i in range(n)}
 
     def root(i: int) -> int:
         while parent[i] != i:
@@ -330,7 +386,15 @@ def company_payee_index(
     def join(i: int, j: int) -> None:
         a, b = root(i), root(j)
         if a != b:
-            parent[max(a, b)] = min(a, b)
+            lo, hi = min(a, b), max(a, b)
+            parent[hi] = lo
+            comp_members[lo].extend(comp_members.pop(hi))
+
+    def can_join(i: int, j: int, pred: Callable[[int, int], bool]) -> bool:
+        a, b = root(i), root(j)
+        if a == b:
+            return False
+        return all(pred(x, y) for x in comp_members[a] for y in comp_members[b])
 
     raw_pks = [payee_key(name, purpose)[:PAYEE_KEY_MAX] for name, purpose in texts]
     brand_words: list[tuple[str, ...]] = []
@@ -350,7 +414,7 @@ def company_payee_index(
         for i in range(n)
     ]
 
-    # 1. Exact or STRONG identity over effective brand words (handles exact matches, TLD
+    # 1a. Exact or STRONG identity over effective brand words (handles exact matches, TLD
     # folding like HELIUS vs HELIUS.DEV, address changes, and STRONG brand prefixes like
     # ANTHROPIC vs ANTHROPIC CLAUDE SUB, without WEAK single-word collisions).
     for i in range(n):
@@ -360,6 +424,25 @@ def company_payee_index(
             if not effective[j] or root(i) == root(j):
                 continue
             if effective[i] == effective[j] or _brand_identity(effective[i], effective[j]):
+                join(i, j)
+
+    # 1b. Abbreviated brand match (e.g. VOLKSWAGEN AUTOVERS vs VOLKSWAGEN AUTOVERSICHERUNG)
+    # with complete-linkage so a short/abbreviated form never transitively bridges two
+    # incompatible policies (e.g. PRIVATHAFTPFLICHT vs PRIVATRENTE, VERSICHERUNG vs VERSORGUNG).
+    def _abbrev_ok(x: int, y: int) -> bool:
+        return (
+            effective[x] == effective[y]
+            or _brand_identity(effective[x], effective[y])
+            or _abbreviated_brand_match(effective[x], effective[y])
+        )
+
+    for i in range(n):
+        if not effective[i]:
+            continue
+        for j in range(i + 1, n):
+            if not effective[j] or root(i) == root(j):
+                continue
+            if _abbreviated_brand_match(effective[i], effective[j]) and can_join(i, j, _abbrev_ok):
                 join(i, j)
 
     # 2. Unconfirmed all-alpha 8-char card codes (credit_card without a street address) may
@@ -372,6 +455,25 @@ def company_payee_index(
             continue
         for j in plain_indices:
             if root(i) != root(j) and _brand_identity(pc, effective[j]):
+                join(i, j)
+
+    # 3. Non-shared IBAN merging with aligned-position abbreviation check and complete-linkage
+    # (every pair across components must share a non-shared IBAN and match cleanly), preventing
+    # single-word/subset hub bridging and two-IBAN chaining.
+    def _iban_ok(x: int, y: int) -> bool:
+        return bool(ibans_by_idx[x] & ibans_by_idx[y]) and (
+            effective[x] == effective[y]
+            or _brand_identity(effective[x], effective[y])
+            or _iban_abbreviated_match(effective[x], effective[y])
+        )
+
+    for i in range(n):
+        if not effective[i] or not ibans_by_idx[i]:
+            continue
+        for j in range(i + 1, n):
+            if not effective[j] or root(i) == root(j) or not (ibans_by_idx[i] & ibans_by_idx[j]):
+                continue
+            if _iban_abbreviated_match(effective[i], effective[j]) and can_join(i, j, _iban_ok):
                 join(i, j)
 
     comps: dict[int, list[int]] = {}

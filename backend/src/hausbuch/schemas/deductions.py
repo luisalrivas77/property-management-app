@@ -410,7 +410,7 @@ CandidateState = Literal[
     "linked",
     "dismissed",
 ]
-EffectCode = Literal["deduction.below_allowance", "deduction.cap_full"]
+EffectCode = Literal["deduction.below_allowance", "deduction.cap_full", "deduction.cap_likely_full"]
 
 
 class CandidateSource(Schema):
