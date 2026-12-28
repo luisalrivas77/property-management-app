@@ -96,6 +96,15 @@ def test_vapid_keypair_generation_and_es256_jwt_verification():
     assert headers["Content-Encoding"] == "aes128gcm"
     assert headers["Content-Type"] == "application/octet-stream"
     assert headers["TTL"] == "3600"
+    assert headers["Urgency"] == "high"
+    with pytest.raises(ValueError, match="urgency"):
+        build_vapid_headers(
+            "https://fcm.googleapis.com/fcm/send/abc123",
+            "https://hausbuch.example",
+            priv_b64,
+            pub_b64,
+            urgency="urgent",
+        )
     auth_header = headers["Authorization"]
     assert auth_header.startswith("vapid t=")
     token_part, key_part = auth_header[len("vapid t=") :].split(", k=")

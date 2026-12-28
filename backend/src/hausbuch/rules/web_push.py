@@ -30,6 +30,8 @@ DEFAULT_TZ = ZoneInfo("Europe/Berlin")
 MAX_ENDPOINT_LENGTH = 2048
 RECORD_SIZE = 4096
 DEFAULT_TTL_S = 12 * 3600
+DEFAULT_URGENCY = "high"
+VALID_URGENCIES = frozenset({"very-low", "low", "normal", "high"})
 P256_PUBLIC_KEY_BYTES = 65
 P256_PRIVATE_KEY_BYTES = 32
 AUTH_SECRET_BYTES = 16
@@ -294,8 +296,11 @@ def build_vapid_headers(
     *,
     now_ts: int | None = None,
     ttl_s: int = DEFAULT_TTL_S,
+    urgency: str = DEFAULT_URGENCY,
 ) -> dict[str, str]:
-    """Build RFC 8292 VAPID Authorization + aes128gcm headers for a Web Push POST."""
+    """Build RFC 8292 VAPID Authorization + RFC 8030/8291 headers for a Web Push POST."""
+    if urgency not in VALID_URGENCIES:
+        raise ValueError("invalid Web Push urgency")
     clean_endpoint = validate_push_endpoint(endpoint)
     private_key = decode_p256_private_key(private_key_b64)
     decode_p256_public_key_bytes(public_key_b64)
@@ -320,6 +325,7 @@ def build_vapid_headers(
         "Authorization": f"vapid t={jwt}, k={public_key_b64}",
         "Content-Encoding": "aes128gcm",
         "TTL": str(ttl_s),
+        "Urgency": urgency,
         "Content-Type": "application/octet-stream",
     }
 
