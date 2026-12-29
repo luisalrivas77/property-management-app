@@ -205,3 +205,379 @@ button.household-code-row {
 .household-panel-callout {
   margin-top: 10px;
 }
+
+/* Proportional per-account investment split („Woher nehmen“). */
+.account-split-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--kit-border);
+  background: var(--kit-surf2);
+  color: inherit;
+  text-decoration: none;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.account-split-card-row:hover {
+  border-color: color-mix(in srgb, var(--kit-accent) 45%, var(--kit-border));
+  background: color-mix(in srgb, var(--kit-res) 55%, var(--kit-surf2));
+}
+
+.account-split-card-left {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.account-split-card-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.account-split-card-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--kit-text);
+}
+
+.account-split-card-sub {
+  font-size: 12px;
+  color: var(--kit-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.account-split-card-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.account-split-card-amount {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--kit-up);
+  font-variant-numeric: tabular-nums;
+}
+
+.account-split-card-amount.is-done {
+  color: var(--kit-muted);
+}
+
+.account-split-card-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--kit-go);
+}
+
+.account-split-step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.account-split-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.account-split-header .k-panel-step-title {
+  margin: 0;
+}
+
+.account-split-edit-btn,
+.account-split-reset-inline {
+  border: none;
+  background: transparent;
+  color: var(--kit-go);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.account-split-edit-btn:hover,
+.account-split-reset-inline:hover {
+  text-decoration: underline;
+}
+
+.account-split-combo {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--kit-surf2);
+  border: 1px solid var(--kit-border);
+}
+
+.account-split-combo-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--kit-text2);
+  font-variant-numeric: tabular-nums;
+}
+
+.account-split-combo-row.is-total {
+  margin-top: 3px;
+  padding-top: 6px;
+  border-top: 1px solid var(--kit-divider);
+  font-weight: 800;
+  color: var(--kit-text);
+}
+
+.account-split-combo-note {
+  font-size: 11.5px;
+  color: var(--kit-muted);
+}
+
+.account-split-reset-inline {
+  align-self: flex-start;
+  padding-left: 0;
+}
+
+.account-split-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.account-split-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--kit-border);
+  background: var(--kit-surf);
+}
+
+.account-split-row.is-buffer,
+.account-split-row.is-stale {
+  border-color: color-mix(in srgb, var(--kit-warn) 35%, var(--kit-border));
+}
+
+.account-split-row-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.account-split-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.account-split-row-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--kit-text);
+}
+
+.account-split-sync-link {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--kit-warn);
+  text-decoration: none;
+}
+
+.account-split-sync-link:hover {
+  text-decoration: underline;
+}
+
+.account-split-row-pull {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--kit-up);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.account-split-row-pull.is-zero {
+  color: var(--kit-muted);
+}
+
+.account-split-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--kit-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.account-split-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--kit-track);
+  overflow: hidden;
+}
+
+.account-split-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--kit-up);
+}
+
+.account-split-reserve-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--kit-surf2);
+  border: 1px solid var(--kit-border);
+}
+
+.account-split-reserve-head {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--kit-text2);
+}
+
+.account-split-reserve-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.account-split-reserve-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.account-split-reserve-bal {
+  font-size: 12px;
+  color: var(--kit-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.account-split-done {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--kit-up) 35%, transparent);
+  background: var(--kit-uptint);
+}
+
+.account-split-done-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--kit-up);
+}
+
+.account-split-done-sub {
+  font-size: 12.5px;
+  color: var(--kit-text2);
+}
+
+.account-split-custom-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--kit-border);
+  background: var(--kit-surf2);
+}
+
+.account-split-buffer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--kit-text2);
+}
+
+.account-split-buffer-field input {
+  width: 100%;
+  max-width: 180px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--kit-border);
+  background: var(--kit-surf);
+  color: var(--kit-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-split-custom-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-split-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.account-split-btn {
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--kit-border);
+  background: var(--kit-surf);
+  color: var(--kit-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.account-split-btn.is-primary {
+  border-color: var(--kit-up);
+  background: var(--kit-up);
+  color: #fff;
+}
+
+.account-split-btn.is-ghost {
+  background: transparent;
+}
+
+.account-split-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.account-split-error {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--kit-down);
+}
+
+@media (max-width: 520px) {
+  .account-split-card-row {
+    align-items: flex-start;
+  }
+  .account-split-buffer-field input {
+    max-width: 100%;
+  }
+}

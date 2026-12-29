@@ -320,6 +320,7 @@ def update_account(
     kind: AccountKind | Unset = UNSET,
     purpose: AccountPurpose | Unset = UNSET,
     provider: str | None | Unset = UNSET,
+    min_buffer: Decimal | Unset = UNSET,
 ) -> Account:
     """Change only the fields passed. No-op if nothing changes. A moved anchor re-checks
     every import of the account in the same transaction.
@@ -341,6 +342,7 @@ def update_account(
             ("kind", kind),
             ("purpose", purpose),
             ("provider", provider),
+            ("min_buffer", min_buffer),
         )
         if value is not UNSET
     }

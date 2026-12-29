@@ -13,6 +13,7 @@ import { Fragment, useCallback, useEffect, useState, type ReactNode } from "reac
 
 import { api, ok } from "@/api/client";
 import type { components } from "@/api/types";
+import { AccountSplitCardRow, AccountSplitStep } from "@/components/accountSplitView";
 import { toCents } from "@/components/cashflow";
 import { type DetailLinkProps } from "@/components/DetailPanel";
 import {
@@ -938,6 +939,7 @@ export function MonthFreeCard({
   link,
   savedLink,
   investLink,
+  splitLink,
   reserveLink,
   className,
 }: {
@@ -947,6 +949,8 @@ export function MonthFreeCard({
   savedLink: DetailLinkProps;
   /** „X € anlegen ›“ under a closed month with money still free. */
   investLink: DetailLinkProps;
+  /** „Woher nehmen“ row: opens FreePanel straight at the proportional split step. */
+  splitLink?: DetailLinkProps;
   /** „Als Reserve behalten“: the reserve. */
   reserveLink: CardLink;
   className?: string;
@@ -1019,6 +1023,9 @@ export function MonthFreeCard({
             figure={<span className={hasOver ? "household-month-over" : "k-fig-up"}>{kf.euro(ib.remaining)}</span>}
           />
         </div>
+        {ib.account_split != null && (ib.account_split.accounts ?? []).length > 0 && splitLink ? (
+          <AccountSplitCardRow split={ib.account_split} monthName={kf.monthName(state.month)} link={splitLink} />
+        ) : null}
       </Card>
     );
   }
@@ -1163,19 +1170,30 @@ export function MonthFreeCard({
  * visible line, so every chain adds up to the server's figure. */
 /** The free money's panel id suffix that opens it at „Davon angelegt“ (`#d-frei-<month>.anlegen`). */
 export const FREE_INVEST_SUFFIX = ".anlegen";
+export const FREE_SPLIT_SUFFIX = ".woher";
 const FREE_INVESTED_STEP = "frei-angelegt";
+const FREE_SPLIT_STEP = "frei-woher";
 
-export function FreePanel({ state, focus }: { state: MonthState; focus?: "invested" }) {
+export function FreePanel({
+  state,
+  focus,
+  onChanged,
+}: {
+  state: MonthState;
+  focus?: "invested" | "split";
+  onChanged?: () => void;
+}) {
   const m = useT(monthText);
   const f = useT(forecastText);
   const p = usePlanFormat();
   const { kf, short, longShort } = useMonthWords(state);
   const v = state.view;
-  // „X € anlegen ›“ on the card opens this panel at „Davon angelegt“, the step by kind of
-  // investment; the panel puts its body at the top when it opens, so a frame later.
+  // „X € anlegen ›“ on the card opens this panel at „Davon angelegt“; „Woher nehmen“ opens it
+  // at Step 1; the panel puts its body at the top when it opens, so a frame later.
   useEffect(() => {
-    if (focus !== "invested") return;
-    const frame = window.requestAnimationFrame(() => document.getElementById(FREE_INVESTED_STEP)?.scrollIntoView?.({ block: "start" }));
+    const targetId = focus === "invested" ? FREE_INVESTED_STEP : focus === "split" ? FREE_SPLIT_STEP : null;
+    if (!targetId) return;
+    const frame = window.requestAnimationFrame(() => document.getElementById(targetId)?.scrollIntoView?.({ block: "start" }));
     return () => window.cancelAnimationFrame(frame);
   }, [focus]);
   if (!v || v.free == null) return null;
@@ -1288,6 +1306,11 @@ export function FreePanel({ state, focus }: { state: MonthState; focus?: "invest
         ? [{ op: "=", label: m.outlookExpectedFree, value: `≈ ${kf.euro(estimate)}` }]
         : [];
 
+    const hasSplit = ib.account_split != null && (ib.account_split.accounts ?? []).length > 0;
+    const basisTitle = hasSplit ? m.splitStepNumbered(2, m.splitBasisLabel(prevLongShort)) : m.basisStepTitle(prevLongShort);
+    const investedTitle = hasSplit ? m.splitStepNumbered(3, m.splitInvestedLabel(short)) : m.investedStepTitle(short);
+    const outlookTitle = hasSplit ? m.splitStepNumbered(4, m.splitOutlookLabel(nextMonthName)) : m.outlookStepTitle(nextMonthName);
+
     return (
       <>
         <PanelHead
@@ -1298,18 +1321,26 @@ export function FreePanel({ state, focus }: { state: MonthState; focus?: "invest
           sub={m.investBudgetHeroSub(prevLongShort, kf.euro(ib.invested_total), kf.euro(ib.remaining), hasOver ? kf.euro(ib.over_budget) : "")}
         />
         <PanelBody>
-          <PanelStep title={m.basisStepTitle(prevLongShort)}>
-            <Calc label={m.basisStepTitle(prevLongShort)} lines={basisLines} />
+          {hasSplit && ib.account_split ? (
+            <AccountSplitStep
+              initialSplit={ib.account_split}
+              monthName={currentMonthName}
+              stepId={FREE_SPLIT_STEP}
+              onBuffersSaved={onChanged}
+            />
+          ) : null}
+          <PanelStep title={basisTitle}>
+            <Calc label={basisTitle} lines={basisLines} />
             {callout}
           </PanelStep>
-          <PanelStep title={m.investedStepTitle(short)} id={FREE_INVESTED_STEP}>
-            <Calc label={m.investedStepTitle(short)} lines={investedLines} />
+          <PanelStep title={investedTitle} id={FREE_INVESTED_STEP}>
+            <Calc label={investedTitle} lines={investedLines} />
             {hasOver ? <PanelNote>{m.overBudgetSub(kf.euro(ib.over_budget))}</PanelNote> : null}
             <Footnotes notes={[{ text: m.investExclusionsNote }]} />
           </PanelStep>
           {outlookLines.length > 0 ? (
-            <PanelStep title={m.outlookStepTitle(nextMonthName)}>
-              <Calc label={m.outlookStepTitle(nextMonthName)} lines={outlookLines} />
+            <PanelStep title={outlookTitle}>
+              <Calc label={outlookTitle} lines={outlookLines} />
               <Footnotes notes={[{ text: m.outlookForecastNote(currentMonthName) }]} />
             </PanelStep>
           ) : null}

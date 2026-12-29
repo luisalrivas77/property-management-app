@@ -557,6 +557,8 @@ account = Table(
     # 0026 (phase 6, D176 (4)): the IBAN a credit card is paid to, confirmed by a person
     _text("payment_iban_masked", nullable=True),
     Column("payment_iban_hmac", LargeBinary, nullable=True),
+    # 0088: editable minimum operating buffer for proportional investment splits
+    _money("min_buffer", server_default=text("0.00")),
 )
 
 statement_import = Table(

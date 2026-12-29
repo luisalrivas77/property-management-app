@@ -210,6 +210,7 @@ class AccountPatch(Patch):
     kind: AccountKind = Field(default=None)
     purpose: AccountPurpose = Field(default=None)
     provider: str | None = Field(default=None, min_length=1, max_length=100)
+    min_buffer: NonNegativeMoney = Field(default=None)
 
 
 class LoanPatch(Patch):

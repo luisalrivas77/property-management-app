@@ -1320,6 +1320,124 @@ class InvestBudgetMove(Schema):
         return self
 
 
+class AccountSplitTier(StrEnum):
+    """Tier in the proportional per-account investment split ("Woher nehmen")."""
+
+    PRIMARY = "primary"
+    RESERVE = "reserve"
+
+
+# Share of the allocated investment amount in percent (0..100), one decimal place.
+SplitPercent = Annotated[
+    Decimal, Field(ge=0, le=100, max_digits=5, decimal_places=1), _STRING_ONLY, _string_schema(1)
+]
+
+
+class AccountSplitRow(Schema):
+    """One participating household account row in the proportional investment split."""
+
+    account_id: UUID
+    label: str
+    kind: AccountKind
+    tier: AccountSplitTier
+    balance: Money
+    min_buffer: NonNegativeMoney
+    available: NonNegativeMoney
+    pull: NonNegativeMoney
+    after_balance: Money
+    share_percent: SplitPercent
+    at_or_below_buffer: bool
+    as_of: date
+    days_old: int = Field(ge=0)
+    stale: bool
+    sync_href: str
+
+
+class AccountInvestmentSplit(Schema):
+    """Server-computed proportional per-account investment split ("Woher nehmen")."""
+
+    as_of: date
+    budget_remaining: NonNegativeMoney
+    reserve_slice_target: NonNegativeMoney
+    reserve_slice_months: int | None = Field(default=None, ge=1)
+    reserve_direct_invested: NonNegativeMoney
+    budget_over: NonNegativeMoney
+    reserve_slice_invested: NonNegativeMoney
+    reserve_slice_remaining: NonNegativeMoney
+    combined_target: NonNegativeMoney
+    combined_invested: NonNegativeMoney
+    combined_remaining: NonNegativeMoney
+    custom_total: NonNegativeMoney | None = None
+    target_amount: NonNegativeMoney
+    allocated_total: NonNegativeMoney
+    shortfall: NonNegativeMoney
+    reserve_target: NonNegativeMoney
+    reserve_total_before: Money
+    reserve_total_after: Money
+    reserve_headroom: NonNegativeMoney
+    tier1_pull_total: NonNegativeMoney
+    tier2_pull_total: NonNegativeMoney
+    accounts: list[AccountSplitRow] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_invariants(self) -> Self:
+        zero = Decimal("0.00")
+        primary_pull = zero
+        reserve_pull = zero
+        total_balance = zero
+        for row in self.accounts:
+            if row.available != max(zero, row.balance - row.min_buffer):
+                raise ValueError("available = max(0, balance - min_buffer)")
+            if row.pull > row.available:
+                raise ValueError("pull must not exceed available above min_buffer")
+            if row.after_balance != row.balance - row.pull:
+                raise ValueError("after_balance = balance - pull")
+            if row.at_or_below_buffer != (row.balance <= row.min_buffer):
+                raise ValueError("at_or_below_buffer matches balance <= min_buffer")
+            total_balance += row.balance
+            if row.tier is AccountSplitTier.PRIMARY:
+                primary_pull += row.pull
+            else:
+                reserve_pull += row.pull
+        if primary_pull != self.tier1_pull_total:
+            raise ValueError("primary pulls sum to tier1_pull_total")
+        if reserve_pull != self.tier2_pull_total:
+            raise ValueError("reserve pulls sum to tier2_pull_total")
+        if self.allocated_total != self.tier1_pull_total + self.tier2_pull_total:
+            raise ValueError("allocated_total = tier1_pull_total + tier2_pull_total")
+        if self.allocated_total + self.shortfall != self.target_amount:
+            raise ValueError("allocated_total + shortfall = target_amount")
+        expected_target = (
+            self.custom_total if self.custom_total is not None else self.combined_remaining
+        )
+        if self.target_amount != expected_target:
+            raise ValueError("target_amount matches custom_total or combined_remaining")
+        expected_slice_invested = min(
+            self.reserve_slice_target, self.reserve_direct_invested + self.budget_over
+        )
+        if self.reserve_slice_invested != expected_slice_invested:
+            raise ValueError(
+                "reserve_slice_invested = min(reserve_slice_target, direct + budget_over)"
+            )
+        if self.reserve_slice_remaining != max(
+            zero, self.reserve_slice_target - self.reserve_slice_invested
+        ):
+            raise ValueError(
+                "reserve_slice_remaining = max(0, reserve_slice_target - reserve_slice_invested)"
+            )
+        if self.combined_remaining != self.budget_remaining + self.reserve_slice_remaining:
+            raise ValueError("combined_remaining = budget_remaining + reserve_slice_remaining")
+        if self.reserve_total_before != total_balance:
+            raise ValueError("reserve_total_before equals sum of account balances")
+        if self.reserve_total_after != self.reserve_total_before - self.allocated_total:
+            raise ValueError("reserve_total_after = reserve_total_before - allocated_total")
+        if self.reserve_headroom != max(zero, self.reserve_total_before - self.reserve_target):
+            raise ValueError("reserve_headroom = max(0, reserve_total_before - reserve_target)")
+        if self.allocated_total > self.reserve_headroom:
+            raise ValueError("allocated_total must not exceed reserve_headroom")
+        return self
+
+
 class InvestBudget(Schema):
     """Running-month „Frei zum Anlegen“ derived from the prior month's salary surplus and real
     investments made in the running month (rules/budget/invest_budget.py)."""
@@ -1343,6 +1461,7 @@ class InvestBudget(Schema):
     remaining: NonNegativeMoney
     over_budget: NonNegativeMoney
     missing_todos: list[HealthTodo] = Field(default_factory=list)
+    account_split: AccountInvestmentSplit | None = None
 
     @model_validator(mode="after")
     def _balances(self) -> Self:

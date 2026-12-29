@@ -52,6 +52,7 @@ from hausbuch.db.tables import household_scenario as household_scenario_table
 from hausbuch.db.tables import property_ as property_table
 from hausbuch.db.tables import statement_import as import_table
 from hausbuch.db.tables import transaction as transaction_table
+from hausbuch.rules.budget.account_split import AccountSplitInput, compute_account_split
 from hausbuch.rules.budget.budget import need_spending
 from hausbuch.rules.budget.differences import (
     compared_by_group,
@@ -72,9 +73,17 @@ from hausbuch.rules.errors import (
     HEALTH_RANGE_INVALID,
 )
 from hausbuch.rules.health.bands import bands_todos, lights, proposals, with_texts
-from hausbuch.rules.health.figures import debt, reserve, savings_rate, series, split
+from hausbuch.rules.health.figures import (
+    debt,
+    reserve,
+    reserve_origin,
+    savings_rate,
+    series,
+    split,
+)
 from hausbuch.rules.health.month import _role, cashflow_rows, household_month, rental_month
 from hausbuch.rules.health.window import closed, window, window_todos
+from hausbuch.rules.investment_split import PURCHASE_KINDS
 from hausbuch.rules.net_worth import FIRST_MONTH_END
 from hausbuch.rules.performance.year_figures import (
     INTEREST,
@@ -101,6 +110,7 @@ from hausbuch.schemas.enums import (
 from hausbuch.schemas.events import EventType, HealthSnapshotStored
 from hausbuch.schemas.health import (
     AccountCoverage,
+    AccountInvestmentSplit,
     ClosedMonth,
     ClosedReasonCode,
     Debt,
@@ -1477,6 +1487,177 @@ def unlinked_investment_transfers(
     return out
 
 
+def _reserve_direct_invested_for_month(
+    conn: Connection,
+    month: str,
+    reserve_savings: set[UUID],
+    reserve_depots: set[UUID],
+    acct_meta: Mapping[UUID, tuple[AccountKind, AccountPurpose]],
+) -> Decimal:
+    """Direct investments made out of private reserve BANK_SAVINGS accounts in `month`.
+
+    Mirrors `services/goal_details.py` so transfers directly from savings/reserve accounts to
+    non-reserve depots, exchanges, or wallets reduce the month's excess-reserve slice instead of
+    being double-counted.
+    """
+    if not reserve_savings:
+        return ZERO
+    start, end = month_bounds(month)
+    direct = ZERO
+    for link in list_links(conn, start=start - _LINK_MARGIN, end=end + _LINK_MARGIN):
+        out_leg, in_leg = link.out_leg, link.in_leg
+        if (
+            out_leg.source is not TransferLegSource.TRANSACTION
+            or out_leg.account_id not in reserve_savings
+            or out_leg.amount is None
+            or out_leg.amount >= 0
+            or not start <= out_leg.booked_on <= end
+        ):
+            continue
+        in_meta = acct_meta.get(in_leg.account_id)
+        into_kind = in_leg.account_kind or (in_meta[0] if in_meta else None)
+        if in_leg.account_id in reserve_depots or into_kind not in PURCHASE_KINDS:
+            continue
+        direct += -out_leg.amount
+
+    linked_out_ids = {
+        r.out_transaction_id for r in _current_links(conn) if r.out_transaction_id is not None
+    }
+    for (
+        _tx_id,
+        _src_id,
+        _booked_on,
+        signed_amount,
+        target_id,
+        target_kind,
+        _target_label,
+    ) in unlinked_investment_transfers(conn, start, end, reserve_savings, linked_out_ids):
+        if target_id in reserve_depots or target_kind not in PURCHASE_KINDS:
+            continue
+        direct += -signed_amount
+    return direct
+
+
+_SPLIT_ACCOUNT_KINDS = frozenset(
+    {AccountKind.BANK_CURRENT, AccountKind.BANK_SAVINGS, AccountKind.DEPOT}
+)
+
+
+def _compute_live_account_split(
+    conn: Connection,
+    *,
+    current_month: str,
+    budget: InvestBudget,
+    levers: HouseholdLevers,
+    today: date,
+    custom_total: Decimal | None = None,
+) -> AccountInvestmentSplit | None:
+    """Compute the live proportional per-account investment split for the running month."""
+    from .household_events import _above as _events_above
+    from .household_scenarios import default_scenario
+    from .plan import plan_parts
+    from .plan_inputs import PlanInputs
+
+    now = net_worth(conn, today)
+    balances = _reserve_balances(conn, now)
+    counted: list[ReserveBalance] = [
+        b
+        for b in balances
+        if b.kind in _SPLIT_ACCOUNT_KINDS
+        and reserve_origin(b.account_id, b.kind, b.rental, levers.reserve_accounts)
+        in (ReserveOrigin.DEFAULT, ReserveOrigin.ADDED)
+    ]
+    if not counted:
+        return None
+
+    acc = account_table.c
+    acct_rows = list(conn.execute(select(acc.id, acc.kind, acc.purpose, acc.min_buffer)))
+    acct_meta = {r.id: (AccountKind(r.kind), AccountPurpose(r.purpose)) for r in acct_rows}
+    buffers = {r.id: r.min_buffer for r in acct_rows}
+
+    reserve_depots = {b.account_id for b in counted if b.kind is AccountKind.DEPOT} | {
+        aid
+        for aid in levers.reserve_accounts.added
+        if aid not in levers.reserve_accounts.removed
+        and acct_meta.get(aid, (None, None))[0] is AccountKind.DEPOT
+    }
+    reserve_savings = {b.account_id for b in counted if b.kind is AccountKind.BANK_SAVINGS}
+
+    inputs = PlanInputs(conn, today)
+    row = inputs.part(("default_scenario",), default_scenario)
+    plan, parts = plan_parts(conn, today, row, levers, inputs=inputs)
+    if parts is not None:
+        reserve_target = parts.reserve.target
+        prepared = parts.prepared
+        set_aside_now = sum(
+            (p.from_above for p in (prepared.events if prepared is not None else ())), ZERO
+        )
+        above = _events_above(plan, parts, levers, set_aside_now)
+        if above.to_invest > 0 and above.per_month > 0:
+            reserve_slice_target: Decimal | None = above.per_month
+            reserve_slice_months: int | None = above.months
+        else:
+            reserve_slice_target = None
+            reserve_slice_months = None
+    else:
+        reserve_target = ZERO
+        reserve_slice_target = None
+        reserve_slice_months = None
+
+    reserve_direct_invested = _reserve_direct_invested_for_month(
+        conn, current_month, reserve_savings, reserve_depots, acct_meta
+    )
+    split_inputs = [
+        AccountSplitInput(
+            account_id=b.account_id,
+            label=b.label,
+            kind=b.kind,
+            balance=b.balance,
+            as_of=b.as_of,
+            min_buffer=buffers.get(b.account_id, ZERO),
+        )
+        for b in counted
+    ]
+    return compute_account_split(
+        today=today,
+        budget_investable=budget.investable,
+        budget_invested_total=budget.invested_total,
+        budget_remaining=budget.remaining,
+        budget_over=budget.over_budget,
+        reserve_slice_target=reserve_slice_target,
+        reserve_slice_months=reserve_slice_months,
+        reserve_direct_invested=reserve_direct_invested,
+        reserve_target=reserve_target,
+        accounts=split_inputs,
+        custom_total=custom_total,
+    )
+
+
+def account_split(
+    conn: Connection, today: date, custom_total: Decimal | None = None
+) -> AccountInvestmentSplit | None:
+    """GET /health/account-split: live proportional investment split for today's running month."""
+    current = month_of(today)
+    prev = _previous(current)
+    if prev < FIRST_MONTH:
+        return None
+    levers = household_levers(conn)
+    reads = read_months(conn, [prev], today)
+    if prev not in reads:
+        return None
+    budget = _invest_budget_for_running_month(
+        conn, prev, current, reads[prev], levers, today, include_split=False
+    )
+    return _compute_live_account_split(
+        conn,
+        current_month=current,
+        budget=budget,
+        levers=levers,
+        today=today,
+        custom_total=custom_total,
+    )
+
+
 def _invest_budget_for_running_month(
     conn: Connection,
     basis_month: str,
@@ -1484,6 +1665,8 @@ def _invest_budget_for_running_month(
     prev_read: MonthRead,
     levers: HouseholdLevers,
     today: date,
+    *,
+    include_split: bool = True,
 ) -> InvestBudget:
     """Build `HealthMonthView.invest_budget` for running month `M` from prior month `M-1`."""
     covs = coverage_accounts(conn)
@@ -1595,7 +1778,7 @@ def _invest_budget_for_running_month(
                 )
             )
 
-    return compute_invest_budget(
+    budget = compute_invest_budget(
         basis_month=basis_month,
         current_month=current_month,
         basis_household=prev_read.household,
@@ -1609,6 +1792,12 @@ def _invest_budget_for_running_month(
         current_moves=current_moves,
         reserve_accounts=reserve_depots,
     )
+    if not include_split:
+        return budget
+    split_result = _compute_live_account_split(
+        conn, current_month=current_month, budget=budget, levers=levers, today=today
+    )
+    return budget.model_copy(update={"account_split": split_result})
 
 
 def _moves_by_month(

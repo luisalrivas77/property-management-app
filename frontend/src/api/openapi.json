@@ -8293,6 +8293,62 @@
         }
       }
     },
+    "/api/health/account-split": {
+      "get": {
+        "summary": "Health Account Split",
+        "description": "Live proportional per-account investment split (\"Woher nehmen\") for the running month.",
+        "operationId": "health_account_split_api_health_account_split_get",
+        "parameters": [
+          {
+            "name": "amount",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Amount"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountInvestmentSplit"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Health Account Split Api Health Account Split Get"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health/net-worth-series": {
       "get": {
         "summary": "Health Net Worth Series",
@@ -15537,6 +15593,12 @@
             "type": "boolean",
             "title": "Ownership Missing",
             "default": true
+          },
+          "min_buffer": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Min Buffer",
+            "default": "0.00"
           }
         },
         "additionalProperties": false,
@@ -15636,6 +15698,12 @@
               }
             ],
             "title": "External Ref"
+          },
+          "min_buffer": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Min Buffer",
+            "default": "0.00"
           }
         },
         "additionalProperties": false,
@@ -15727,6 +15795,161 @@
         ],
         "title": "AccountHoldings",
         "description": "One wallet or exchange account. `addresses[].units_by_asset` is keyed by the asset id\n(a chain token's symbol is not unique); `movement_ids` are the confirmed movements the\nstatement summed (D190: the statement's source list)."
+      },
+      "AccountInvestmentSplit": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "budget_remaining": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Budget Remaining"
+          },
+          "reserve_slice_target": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reserve Slice Target"
+          },
+          "reserve_slice_months": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Slice Months"
+          },
+          "reserve_direct_invested": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reserve Direct Invested"
+          },
+          "budget_over": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Budget Over"
+          },
+          "reserve_slice_invested": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reserve Slice Invested"
+          },
+          "reserve_slice_remaining": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reserve Slice Remaining"
+          },
+          "combined_target": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Combined Target"
+          },
+          "combined_invested": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Combined Invested"
+          },
+          "combined_remaining": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Combined Remaining"
+          },
+          "custom_total": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Total"
+          },
+          "target_amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Target Amount"
+          },
+          "allocated_total": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Allocated Total"
+          },
+          "shortfall": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Shortfall"
+          },
+          "reserve_target": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reserve Target"
+          },
+          "reserve_total_before": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reserve Total Before"
+          },
+          "reserve_total_after": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reserve Total After"
+          },
+          "reserve_headroom": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reserve Headroom"
+          },
+          "tier1_pull_total": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Tier1 Pull Total"
+          },
+          "tier2_pull_total": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Tier2 Pull Total"
+          },
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/AccountSplitRow"
+            },
+            "type": "array",
+            "title": "Accounts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "as_of",
+          "budget_remaining",
+          "reserve_slice_target",
+          "reserve_direct_invested",
+          "budget_over",
+          "reserve_slice_invested",
+          "reserve_slice_remaining",
+          "combined_target",
+          "combined_invested",
+          "combined_remaining",
+          "target_amount",
+          "allocated_total",
+          "shortfall",
+          "reserve_target",
+          "reserve_total_before",
+          "reserve_total_after",
+          "reserve_headroom",
+          "tier1_pull_total",
+          "tier2_pull_total"
+        ],
+        "title": "AccountInvestmentSplit",
+        "description": "Server-computed proportional per-account investment split (\"Woher nehmen\")."
       },
       "AccountKind": {
         "type": "string",
@@ -16018,6 +16241,11 @@
               }
             ],
             "title": "Provider"
+          },
+          "min_buffer": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Min Buffer"
           }
         },
         "additionalProperties": false,
@@ -16043,6 +16271,107 @@
         ],
         "title": "AccountSource",
         "description": "account.source (migration 0006). Only `upload` in phase 2."
+      },
+      "AccountSplitRow": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/AccountSplitTier"
+          },
+          "balance": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Balance"
+          },
+          "min_buffer": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Min Buffer"
+          },
+          "available": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Available"
+          },
+          "pull": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Pull"
+          },
+          "after_balance": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "After Balance"
+          },
+          "share_percent": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,1})?$",
+            "title": "Share Percent"
+          },
+          "at_or_below_buffer": {
+            "type": "boolean",
+            "title": "At Or Below Buffer"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "days_old": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Days Old"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          },
+          "sync_href": {
+            "type": "string",
+            "title": "Sync Href"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "label",
+          "kind",
+          "tier",
+          "balance",
+          "min_buffer",
+          "available",
+          "pull",
+          "after_balance",
+          "share_percent",
+          "at_or_below_buffer",
+          "as_of",
+          "days_old",
+          "stale",
+          "sync_href"
+        ],
+        "title": "AccountSplitRow",
+        "description": "One participating household account row in the proportional investment split."
+      },
+      "AccountSplitTier": {
+        "type": "string",
+        "enum": [
+          "primary",
+          "reserve"
+        ],
+        "title": "AccountSplitTier",
+        "description": "Tier in the proportional per-account investment split (\"Woher nehmen\")."
       },
       "AccountTab": {
         "type": "string",
@@ -43993,6 +44322,16 @@
             },
             "type": "array",
             "title": "Missing Todos"
+          },
+          "account_split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountInvestmentSplit"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,

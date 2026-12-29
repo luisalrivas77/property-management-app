@@ -7,6 +7,7 @@ declared closing balance per import.
 """
 
 from datetime import date, datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Protocol, Self
 from uuid import UUID
@@ -14,7 +15,16 @@ from uuid import UUID
 from pydantic import ConfigDict, Field, JsonValue, model_validator
 
 from .allocation import AllocationCategory
-from .common import IbanInput, MaskedIban, Money, MutableRecord, Record, Schema, Sha256Hex
+from .common import (
+    IbanInput,
+    MaskedIban,
+    Money,
+    MutableRecord,
+    NonNegativeMoney,
+    Record,
+    Schema,
+    Sha256Hex,
+)
 from .enums import (
     BANK_ACCOUNT_KINDS,
     AccountKind,
@@ -63,6 +73,8 @@ class AccountCreate(Schema):
     # credit card's is the issuer's customer number, set by its first statement when absent
     # (D176 (3))
     external_ref: ExternalRefInput | None = None
+    # Editable minimum operating buffer kept untouched by the proportional investment split.
+    min_buffer: NonNegativeMoney = Decimal("0.00")
 
     @model_validator(mode="after")
     def _identity(self) -> Self:
@@ -140,6 +152,8 @@ class Account(MutableRecord):
     # ownership_missing is derived from ownership on every read (never set apart from it).
     ownership: list[OwnershipShare] = Field(default_factory=list)
     ownership_missing: bool = True
+    # Editable minimum operating buffer kept untouched by the proportional investment split.
+    min_buffer: NonNegativeMoney = Decimal("0.00")
 
     @model_validator(mode="after")
     def _missing_follows_ownership(self) -> Self:
