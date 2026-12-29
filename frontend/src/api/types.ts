@@ -6310,6 +6310,11 @@ export interface components {
             shortfall: string;
             /** Reserve Target */
             reserve_target: string;
+            /**
+             * Reserve Card Balance
+             * @default 0.00
+             */
+            reserve_card_balance: string;
             /** Reserve Total Before */
             reserve_total_before: string;
             /** Reserve Total After */

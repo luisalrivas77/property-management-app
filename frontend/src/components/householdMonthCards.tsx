@@ -1323,6 +1323,7 @@ export function FreePanel({
         <PanelBody>
           {hasSplit && ib.account_split ? (
             <AccountSplitStep
+              key={state.month}
               initialSplit={ib.account_split}
               monthName={currentMonthName}
               stepId={FREE_SPLIT_STEP}

@@ -1372,6 +1372,7 @@ class AccountInvestmentSplit(Schema):
     allocated_total: NonNegativeMoney
     shortfall: NonNegativeMoney
     reserve_target: NonNegativeMoney
+    reserve_card_balance: Money = Decimal("0.00")
     reserve_total_before: Money
     reserve_total_after: Money
     reserve_headroom: NonNegativeMoney
@@ -1427,8 +1428,10 @@ class AccountInvestmentSplit(Schema):
             )
         if self.combined_remaining != self.budget_remaining + self.reserve_slice_remaining:
             raise ValueError("combined_remaining = budget_remaining + reserve_slice_remaining")
-        if self.reserve_total_before != total_balance:
-            raise ValueError("reserve_total_before equals sum of account balances")
+        if self.reserve_total_before != total_balance + self.reserve_card_balance:
+            raise ValueError(
+                "reserve_total_before equals sum of account balances plus reserve_card_balance"
+            )
         if self.reserve_total_after != self.reserve_total_before - self.allocated_total:
             raise ValueError("reserve_total_after = reserve_total_before - allocated_total")
         if self.reserve_headroom != max(zero, self.reserve_total_before - self.reserve_target):

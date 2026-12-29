@@ -5,7 +5,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   fetchAccountSplit,
@@ -99,6 +99,7 @@ export function AccountSplitStep({
   const kf = useKitFormat();
   const fmt = useFormat();
 
+  const requestSeqRef = useRef(0);
   const [overrideSplit, setOverrideSplit] = useState<AccountInvestmentSplit | null>(null);
   const [editing, setEditing] = useState(false);
   const [customActive, setCustomActive] = useState(initialSplit.custom_total != null);
@@ -147,39 +148,47 @@ export function AccountSplitStep({
       setFormError(m.splitInvalidAmount);
       return;
     }
+    const seq = ++requestSeqRef.current;
     setFormError(null);
     setApiError(null);
     setPreviewing(true);
     try {
       const next = await fetchAccountSplit(parsed);
-      if (next) {
-        setOverrideSplit(next);
-        setCustomActive(true);
+      if (seq !== requestSeqRef.current) return;
+      if (next === null) {
+        setFormError(m.splitPreviewFailed);
+        return;
       }
+      setOverrideSplit(next);
+      setCustomActive(true);
     } catch (err) {
+      if (seq !== requestSeqRef.current) return;
       setApiError(err);
     } finally {
-      setPreviewing(false);
+      if (seq === requestSeqRef.current) setPreviewing(false);
     }
   };
 
-  const resetCustomAmount = async () => {
+  const resetCustomAmount = () => {
+    requestSeqRef.current += 1;
+    setPreviewing(false);
     setFormError(null);
     setApiError(null);
-    setPreviewing(true);
-    try {
-      const next = await fetchAccountSplit();
-      setOverrideSplit(next);
-      setCustomActive(false);
-      setCustomInput("");
-    } catch (err) {
-      setApiError(err);
-    } finally {
-      setPreviewing(false);
-    }
+    setOverrideSplit(null);
+    setCustomActive(false);
+    setCustomInput("");
   };
 
   const saveBuffers = async () => {
+    let customAmount: string | undefined;
+    if (customActive) {
+      const parsed = parseNonNegativeEuro(customInput);
+      if (parsed === null) {
+        setFormError(m.splitInvalidAmount);
+        return;
+      }
+      customAmount = parsed;
+    }
     const diff = changedBufferPatches(primaryRows, bufferDrafts);
     if (!diff.ok) {
       setFormError(m.splitInvalidAmount);
@@ -188,18 +197,31 @@ export function AccountSplitStep({
     setFormError(null);
     setApiError(null);
     setSaving(true);
+    let anySaved = false;
     try {
       for (const patch of diff.patches) {
         await updateAccountMinBuffer(patch.account_id, patch.min_buffer);
+        anySaved = true;
       }
-      const nextAmount = customActive ? (parseNonNegativeEuro(customInput) ?? undefined) : undefined;
-      const refreshed = await fetchAccountSplit(nextAmount);
-      if (refreshed) setOverrideSplit(refreshed);
+      if (customActive && customAmount !== undefined) {
+        const seq = ++requestSeqRef.current;
+        const refreshed = await fetchAccountSplit(customAmount);
+        if (seq === requestSeqRef.current) {
+          if (refreshed === null) {
+            setFormError(m.splitPreviewFailed);
+          } else {
+            setOverrideSplit(refreshed);
+          }
+        }
+      } else {
+        requestSeqRef.current += 1;
+        setOverrideSplit(null);
+      }
       setEditing(false);
-      onBuffersSaved?.();
     } catch (err) {
       setApiError(err);
     } finally {
+      if (anySaved) onBuffersSaved?.();
       setSaving(false);
     }
   };
@@ -285,8 +307,11 @@ export function AccountSplitStep({
                 placeholder={formatEuroInput(split.combined_remaining)}
                 value={customInput}
                 onChange={(event) => setCustomInput(event.target.value)}
-                onBlur={() => {
-                  if (customInput.trim() !== "") void applyCustomAmount();
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void applyCustomAmount();
+                  }
                 }}
               />
               <button
@@ -302,7 +327,7 @@ export function AccountSplitStep({
                   type="button"
                   className="account-split-btn is-ghost"
                   disabled={previewing}
-                  onClick={() => void resetCustomAmount()}
+                  onClick={resetCustomAmount}
                 >
                   {m.splitCustomReset}
                 </button>
@@ -360,7 +385,7 @@ export function AccountSplitStep({
                 type="button"
                 className="account-split-reset-inline"
                 disabled={previewing}
-                onClick={() => void resetCustomAmount()}
+                onClick={resetCustomAmount}
               >
                 {m.splitCustomReset}
               </button>

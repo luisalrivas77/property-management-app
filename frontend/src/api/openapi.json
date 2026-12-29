@@ -15892,6 +15892,12 @@
             "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Reserve Target"
           },
+          "reserve_card_balance": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Reserve Card Balance",
+            "default": "0.00"
+          },
           "reserve_total_before": {
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",

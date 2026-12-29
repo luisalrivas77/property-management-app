@@ -284,3 +284,74 @@ def test_stale_balance_flag_threshold_is_three_days():
     assert by_label["Stale"].sync_href == f"/accounts/{stale.account_id}"
     assert by_label["Savings"].stale is True
     assert by_label["Depot"].stale is False
+
+
+def test_counted_credit_card_debt_reduces_reserve_headroom():
+    dkb = _acct("DKB", "15000.00", min_buffer="0.00")
+    result = compute_account_split(
+        today=TODAY,
+        budget_investable=Decimal("3000.00"),
+        budget_invested_total=ZERO,
+        budget_remaining=Decimal("3000.00"),
+        budget_over=ZERO,
+        reserve_slice_target=None,
+        reserve_slice_months=None,
+        reserve_direct_invested=ZERO,
+        reserve_target=Decimal("12000.00"),
+        accounts=[dkb],
+        reserve_card_balance=Decimal("-4000.00"),
+    )
+
+    assert result.reserve_card_balance == Decimal("-4000.00")
+    assert result.reserve_total_before == Decimal("11000.00")
+    assert result.reserve_headroom == ZERO
+    assert result.allocated_total == ZERO
+    assert result.shortfall == Decimal("3000.00")
+    assert result.reserve_total_after == Decimal("11000.00")
+    assert len(result.accounts) == 1
+    assert result.accounts[0].pull == ZERO
+
+
+def test_negative_checking_overdraft_and_empty_accounts():
+    overdrawn = _acct("Overdrawn", "-500.00", min_buffer="1000.00")
+    healthy = _acct("Healthy", "3000.00", min_buffer="500.00")
+    res = compute_account_split(
+        today=TODAY,
+        budget_investable=Decimal("2000.00"),
+        budget_invested_total=ZERO,
+        budget_remaining=Decimal("2000.00"),
+        budget_over=ZERO,
+        reserve_slice_target=None,
+        reserve_slice_months=None,
+        reserve_direct_invested=ZERO,
+        reserve_target=Decimal("1000.00"),
+        accounts=[overdrawn, healthy],
+    )
+    by_label = {r.label: r for r in res.accounts}
+    assert by_label["Overdrawn"].available == ZERO
+    assert by_label["Overdrawn"].pull == ZERO
+    assert by_label["Overdrawn"].at_or_below_buffer is True
+    # Total balance = 2500, reserve target = 1000 => headroom = 1500
+    assert res.reserve_total_before == Decimal("2500.00")
+    assert res.reserve_headroom == Decimal("1500.00")
+    assert by_label["Healthy"].pull == Decimal("1500.00")
+    assert res.shortfall == Decimal("500.00")
+
+    empty = compute_account_split(
+        today=TODAY,
+        budget_investable=Decimal("1000.00"),
+        budget_invested_total=ZERO,
+        budget_remaining=Decimal("1000.00"),
+        budget_over=ZERO,
+        reserve_slice_target=None,
+        reserve_slice_months=None,
+        reserve_direct_invested=ZERO,
+        reserve_target=Decimal("500.00"),
+        accounts=[],
+        reserve_card_balance=Decimal("-200.00"),
+    )
+    assert empty.accounts == []
+    assert empty.reserve_total_before == Decimal("-200.00")
+    assert empty.reserve_headroom == ZERO
+    assert empty.allocated_total == ZERO
+    assert empty.shortfall == Decimal("1000.00")

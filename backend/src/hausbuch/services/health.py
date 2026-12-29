@@ -1560,15 +1560,18 @@ def _compute_live_account_split(
 
     now = net_worth(conn, today)
     balances = _reserve_balances(conn, now)
-    counted: list[ReserveBalance] = [
+    all_counted: list[ReserveBalance] = [
         b
         for b in balances
-        if b.kind in _SPLIT_ACCOUNT_KINDS
-        and reserve_origin(b.account_id, b.kind, b.rental, levers.reserve_accounts)
+        if reserve_origin(b.account_id, b.kind, b.rental, levers.reserve_accounts)
         in (ReserveOrigin.DEFAULT, ReserveOrigin.ADDED)
     ]
+    counted = [b for b in all_counted if b.kind in _SPLIT_ACCOUNT_KINDS]
     if not counted:
         return None
+    reserve_card_balance = sum(
+        (b.balance for b in all_counted if b.kind is AccountKind.CREDIT_CARD), ZERO
+    )
 
     acc = account_table.c
     acct_rows = list(conn.execute(select(acc.id, acc.kind, acc.purpose, acc.min_buffer)))
@@ -1629,6 +1632,7 @@ def _compute_live_account_split(
         reserve_direct_invested=reserve_direct_invested,
         reserve_target=reserve_target,
         accounts=split_inputs,
+        reserve_card_balance=reserve_card_balance,
         custom_total=custom_total,
     )
 

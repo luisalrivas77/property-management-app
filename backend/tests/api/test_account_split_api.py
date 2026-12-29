@@ -136,3 +136,24 @@ def test_health_months_and_account_split_endpoints(client_a):
     assert by_id[savings["id"]]["tier"] == "reserve"
 
     assert client_a.get("/api/health/account-split", params={"amount": "-5.00"}).status_code == 422
+    assert client_a.get("/api/health/account-split", params={"amount": "10.123"}).status_code == 422
+    assert (
+        client_a.patch(f"/api/accounts/{dkb['id']}", json={"min_buffer": None}).status_code == 422
+    )
+
+    # Credit card balance is included in reserve_total_before without becoming a pullable row.
+    assert preview["reserve_card_balance"] == "-500.00"
+    assert preview["reserve_total_before"] == "35500.00"
+    assert card["id"] not in {r["account_id"] for r in preview["accounts"]}
+
+    # Non-running months do not carry invest_budget / account_split.
+    year, mon = map(int, current_month.split("-"))
+    prev_month = f"{year - 1}-12" if mon == 1 else f"{year}-{mon - 1:02d}"
+    two_months = ok(
+        client_a.get("/api/health/months", params={"from": prev_month, "to": current_month})
+    )
+    assert len(two_months) == 2
+    assert two_months[0]["month"] == prev_month
+    assert two_months[0]["invest_budget"] is None
+    assert two_months[1]["month"] == current_month
+    assert two_months[1]["invest_budget"]["account_split"] is not None

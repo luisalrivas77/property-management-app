@@ -142,6 +142,7 @@ def compute_account_split(
     reserve_direct_invested: Decimal,
     reserve_target: Decimal,
     accounts: Sequence[AccountSplitInput],
+    reserve_card_balance: Decimal = ZERO,
     custom_total: Decimal | None = None,
 ) -> AccountInvestmentSplit:
     """Compute the combined monthly amount and two-tier proportional account split."""
@@ -167,7 +168,8 @@ def compute_account_split(
     reserve_tier = [a for a in accounts if a.kind in _RESERVE_TIER_KINDS]
     participating = [*primary, *reserve_tier]
 
-    total_balance = sum((_cent(a.balance) for a in participating), ZERO)
+    card_balance = _cent(reserve_card_balance)
+    total_balance = sum((_cent(a.balance) for a in participating), ZERO) + card_balance
     global_reserve_headroom = max(ZERO, total_balance - target_reserve)
     headroom_cents = _to_cents(global_reserve_headroom)
     target_cents = _to_cents(amount_to_split)
@@ -222,6 +224,7 @@ def compute_account_split(
         allocated_total=allocated_total,
         shortfall=shortfall,
         reserve_target=target_reserve,
+        reserve_card_balance=card_balance,
         reserve_total_before=total_balance,
         reserve_total_after=total_balance - allocated_total,
         reserve_headroom=global_reserve_headroom,
