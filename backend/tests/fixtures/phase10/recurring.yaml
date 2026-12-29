@@ -55,6 +55,11 @@
 #   series' previous payment (a prorated upgrade charge) breaks the cadence and is no payment
 #   of the series; the next payment's gap counts from the series' previous payment. A regular
 #   charge at a new amount then is D296's price change (two at the new amount).
+# - 29 Dec 2026 (late-month catch-up pair): in a monthly series with at least two regular gaps
+#   (25-35 days), at most one unbridged 50-70 day gap immediately followed within 0-24 days by a
+#   second in-band payment (at most 75 days after the pre-gap payment) keeps both payments in the
+#   series, and the immediately following monthly payment fits 25-35 days after either payment of
+#   the pair. A 3-payment burst or a bare 60-day gap without a twin still fails.
 cases:
 - id: monthly_price_changes
   description: "a rise held for three months, a rise seen once on the cadence (a change at once since D653 amended 12 Dec 2026; before, not yet a change), and a fall held for two"
@@ -673,4 +678,24 @@ cases:
     yearly_detectable: false
     series:
     - {key: 'SPORTVEREIN MUSTERSTADT E V', interval: yearly, state: active, last_amount: '480.00', yearly_total: '480.00', change: null, since: null, payments: 11}
+    hidden: []
+- id: missed_month_catchup_pair
+  description: "29 Dec 2026: November's utility installment paid late on 22 Dec (60 days after 23 Oct) followed by December's on 29 Dec (7 days later, 67 days after 23 Oct): one active monthly series holding all 9 payments"
+  today: '2026-12-29'
+  history_start: '2026-04-01'
+  lines:
+  - {id: 'ELC_01', date: '2026-04-23', payee: 'Stromwerk Beispiel GmbH Flughafenstrasse 20', category: 'hh_energy', amount: '-84.00', account: 'joint'}
+  - {id: 'ELC_02', date: '2026-05-26', payee: 'Stromwerk Beispiel GmbH Flughafenstrasse 20', category: 'hh_energy', amount: '-84.00', account: 'joint'}
+  - {id: 'ELC_03', date: '2026-06-23', payee: 'Stromwerk Beispiel GmbH', category: 'hh_energy', amount: '-84.00', account: 'joint'}
+  - {id: 'ELC_04', date: '2026-07-23', payee: 'Stromwerk Beispiel GmbH', category: 'hh_energy', amount: '-84.00', account: 'joint'}
+  - {id: 'ELC_05', date: '2026-08-25', payee: 'Stromwerk Beispiel GmbH', category: 'hh_energy', amount: '-84.00', account: 'joint'}
+  - {id: 'ELC_06', date: '2026-09-23', payee: 'Stromwerk Beispiel GmbH', category: 'hh_energy', amount: '-84.00', account: 'joint'}
+  - {id: 'ELC_07', date: '2026-10-23', payee: 'Stromwerk Beispiel GmbH', category: 'hh_energy', amount: '-84.00', account: 'joint'}
+  - {id: 'ELC_08', date: '2026-12-22', payee: 'Stromwerk Beispiel GmbH', purpose: 'Abschlag (Strom) NOV', category: 'hh_energy', amount: '-84.00', account: 'joint'}
+  - {id: 'ELC_09', date: '2026-12-29', payee: 'Stromwerk Beispiel GmbH', purpose: 'Abschlag (Strom) DEZ', category: 'hh_energy', amount: '-84.00', account: 'joint'}
+  marks: []
+  expect:
+    yearly_detectable: false
+    series:
+    - {key: 'STROMWERK BEISPIEL GMBH', interval: monthly, state: active, last_amount: '84.00', yearly_total: '1008.00', change: null, since: null, payments: 9}
     hidden: []

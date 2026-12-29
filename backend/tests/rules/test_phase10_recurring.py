@@ -561,3 +561,262 @@ def test_a_payment_off_the_cadence_bridges_no_gap():
     )
     (series,) = view.series
     assert (series.last_amount, series.change, series.payments) == (Decimal("14.99"), None, 11)
+
+
+def test_catchup_pair_continues_next_month_and_handles_same_day_double_debit():
+    """After a missed-month catch-up pair (Oct 23 -> Dec 22 -> Dec 29), the regular January
+    installment keeps the series active; a same-day double debit works the same way."""
+    eprimo_days = [
+        date(2026, 4, 23),
+        date(2026, 5, 26),
+        date(2026, 6, 23),
+        date(2026, 7, 23),
+        date(2026, 8, 25),
+        date(2026, 9, 23),
+        date(2026, 10, 23),
+        date(2026, 12, 22),
+        date(2026, 12, 29),
+        date(2027, 1, 25),
+    ]
+    rows = _monthly("EP", "Stromwerk Beispiel GmbH", eprimo_days, "-84.00")
+    view = recurring(
+        phase10.spending_lines(rows, "eprimo_jan"), today=date(2027, 1, 29), history_start=None
+    )
+    (series,) = view.series
+    assert (series.state, series.last_amount, series.payments) == (
+        RecurringState.ACTIVE,
+        Decimal("84.00"),
+        10,
+    )
+    assert series.last_on == date(2027, 1, 25)
+
+    same_day = [
+        date(2026, 4, 23),
+        date(2026, 5, 23),
+        date(2026, 6, 23),
+        date(2026, 8, 23),
+        date(2026, 8, 23),
+    ]
+    rows_sd = _monthly("SD", "Gaswerk Beispiel GmbH", same_day, "-70.00")
+    view_sd = recurring(
+        phase10.spending_lines(rows_sd, "same_day"), today=date(2026, 8, 29), history_start=None
+    )
+    (series_sd,) = view_sd.series
+    assert (series_sd.state, series_sd.last_amount, series_sd.payments) == (
+        RecurringState.ACTIVE,
+        Decimal("70.00"),
+        5,
+    )
+
+
+def test_catchup_pair_rejects_irregular_shopping_and_multiple_skips():
+    """Guardrails: two catch-up pairs, a bare 60-day gap without twin, too few regular gaps,
+    or a 3-month gap must still NOT form a monthly series."""
+    two_pairs = [
+        date(2026, 1, 10),
+        date(2026, 2, 10),
+        date(2026, 3, 10),
+        date(2026, 5, 10),
+        date(2026, 5, 15),
+        date(2026, 6, 15),
+        date(2026, 8, 15),
+        date(2026, 8, 20),
+    ]
+    assert (
+        recurring(
+            phase10.spending_lines(
+                _monthly("TP", "Irregular Shop GmbH", two_pairs, "-40.00"), "tp"
+            ),
+            today=date(2026, 8, 25),
+            history_start=None,
+        ).series
+        == []
+    )
+
+    bare_gap = [
+        date(2026, 4, 23),
+        date(2026, 5, 26),
+        date(2026, 6, 23),
+        date(2026, 7, 23),
+        date(2026, 9, 22),
+    ]
+    assert (
+        recurring(
+            phase10.spending_lines(_monthly("BG", "Skip Only GmbH", bare_gap, "-84.00"), "bg"),
+            today=date(2026, 9, 29),
+            history_start=None,
+        ).series
+        == []
+    )
+
+    too_short = [date(2026, 1, 10), date(2026, 2, 10), date(2026, 4, 10), date(2026, 4, 15)]
+    assert (
+        recurring(
+            phase10.spending_lines(_monthly("TS", "Short Shop GmbH", too_short, "-30.00"), "ts"),
+            today=date(2026, 4, 20),
+            history_start=None,
+        ).series
+        == []
+    )
+
+    three_months = [
+        date(2026, 1, 10),
+        date(2026, 2, 10),
+        date(2026, 3, 10),
+        date(2026, 6, 10),
+        date(2026, 6, 15),
+    ]
+    assert (
+        recurring(
+            phase10.spending_lines(
+                _monthly("TM", "Restarted Sub GmbH", three_months, "-20.00"), "tm"
+            ),
+            today=date(2026, 6, 20),
+            history_start=None,
+        ).series
+        == []
+    )
+
+    # 3-payment burst around a catch-up pair (Dec 22, Dec 29, Jan 05) -> rejected, not dropped
+    burst = [
+        date(2026, 4, 23),
+        date(2026, 5, 26),
+        date(2026, 6, 23),
+        date(2026, 7, 23),
+        date(2026, 8, 25),
+        date(2026, 9, 23),
+        date(2026, 10, 23),
+        date(2026, 12, 22),
+        date(2026, 12, 29),
+        date(2027, 1, 5),
+    ]
+    assert (
+        recurring(
+            phase10.spending_lines(_monthly("BR", "Burst Shop GmbH", burst, "-84.00"), "br"),
+            today=date(2027, 1, 10),
+            history_start=None,
+        ).series
+        == []
+    )
+
+    # Same-day triple debit -> rejected
+    triple = [
+        date(2026, 1, 1),
+        date(2026, 1, 31),
+        date(2026, 3, 2),
+        date(2026, 5, 1),
+        date(2026, 5, 1),
+        date(2026, 5, 1),
+    ]
+    assert (
+        recurring(
+            phase10.spending_lines(_monthly("TR", "Triple Debit GmbH", triple, "-30.00"), "tr"),
+            today=date(2026, 5, 10),
+            history_start=None,
+        ).series
+        == []
+    )
+
+
+def test_catchup_pair_post_twin_returns_to_regular_billing_day_and_bridge_keeps_d653_drop():
+    """Post-twin payment returning to the usual billing day (Jan 22 = 24d after Dec 29, 31d
+    after Dec 22) stays in the series and continues into February; an out-of-band bridge inside
+    a 50-70d gap still allows a D653 off-cadence charge right after the post-bridge payment."""
+    days = [
+        date(2026, 4, 23),
+        date(2026, 5, 26),
+        date(2026, 6, 23),
+        date(2026, 7, 23),
+        date(2026, 8, 25),
+        date(2026, 9, 23),
+        date(2026, 10, 23),
+        date(2026, 12, 22),
+        date(2026, 12, 29),
+        date(2027, 1, 22),
+    ]
+    rows = _monthly("EJ", "Stromwerk Beispiel GmbH", days, "-84.00")
+    view_jan = recurring(
+        phase10.spending_lines(rows, "ej_jan"), today=date(2027, 1, 29), history_start=None
+    )
+    (series_jan,) = view_jan.series
+    assert (series_jan.state, series_jan.last_on, series_jan.payments) == (
+        RecurringState.ACTIVE,
+        date(2027, 1, 22),
+        10,
+    )
+
+    rows_feb = _monthly("EF", "Stromwerk Beispiel GmbH", [*days, date(2027, 2, 23)], "-84.00")
+    view_feb = recurring(
+        phase10.spending_lines(rows_feb, "ef_feb"), today=date(2027, 2, 26), history_start=None
+    )
+    (series_feb,) = view_feb.series
+    assert (series_feb.state, series_feb.last_on, series_feb.payments) == (
+        RecurringState.ACTIVE,
+        date(2027, 2, 23),
+        11,
+    )
+
+    # Bridged 60-day gap + D653 off-cadence charge 5 days later -> off-cadence dropped, series kept
+    base = date(2026, 1, 1)
+    bridged_rows = [
+        phase10.SpendingLineIn(
+            id="BR_1",
+            date=base,
+            payee="Bridge Sub GmbH",
+            category="hh_software",
+            amount=Decimal("-30.00"),
+        ),
+        phase10.SpendingLineIn(
+            id="BR_2",
+            date=base + timedelta(days=30),
+            payee="Bridge Sub GmbH",
+            category="hh_software",
+            amount=Decimal("-30.00"),
+        ),
+        phase10.SpendingLineIn(
+            id="BR_3",
+            date=base + timedelta(days=60),
+            payee="Bridge Sub GmbH",
+            category="hh_software",
+            amount=Decimal("-30.00"),
+        ),
+        phase10.SpendingLineIn(
+            id="BR_4",
+            date=base + timedelta(days=90),
+            payee="Bridge Sub GmbH",
+            category="hh_software",
+            amount=Decimal("-50.00"),
+        ),
+        phase10.SpendingLineIn(
+            id="BR_5",
+            date=base + timedelta(days=120),
+            payee="Bridge Sub GmbH",
+            category="hh_software",
+            amount=Decimal("-30.00"),
+        ),
+        phase10.SpendingLineIn(
+            id="BR_6",
+            date=base + timedelta(days=125),
+            payee="Bridge Sub GmbH",
+            category="hh_software",
+            amount=Decimal("-30.00"),
+        ),
+        phase10.SpendingLineIn(
+            id="BR_7",
+            date=base + timedelta(days=150),
+            payee="Bridge Sub GmbH",
+            category="hh_software",
+            amount=Decimal("-30.00"),
+        ),
+    ]
+    view_br = recurring(
+        phase10.spending_lines(bridged_rows, "br_d653"),
+        today=base + timedelta(days=160),
+        history_start=None,
+    )
+    (series_br,) = view_br.series
+    assert (series_br.state, series_br.last_amount, series_br.payments) == (
+        RecurringState.ACTIVE,
+        Decimal("30.00"),
+        5,
+    )
