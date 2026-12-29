@@ -35,6 +35,13 @@ services.health.rule_version() does not change with it.
   of the series (a doctor's 480 € bill among 40 € ones) — apart from a price change: the
   newest payments at one amount (monthly the last two, quarterly and yearly the last one),
   at least 0.50 € from the amount before them, stay in the series even outside the band.
+- **A late-month catch-up pair** (29 Dec 2026): in a monthly series with at least two regular
+  gaps (25–35 days), at most one missed-month catch-up pair keeps the series alive — a gap of
+  50–70 days (two monthly intervals) immediately followed within 0–24 days by a second in-band
+  payment (at most 75 days after the pre-gap payment), so both months were actually paid (e.g.
+  November's utility installment paid late on 22 Dec alongside December's on 29 Dec, or a
+  same-day double debit). Both payments stay in the series; a bare 60-day gap without a
+  catch-up twin still fails, as do two catch-up pairs or weekly/irregular shopping.
 - **A charge off the cadence** (phase 10 §7.51 point 3, D653, Luis 12 Dec 2026): in a monthly
   series, a payment within the band dated less than 25 days (the lower gap) after the series'
   previous payment (a prorated upgrade charge) is no payment of the series: it stays ordinary
@@ -623,18 +630,47 @@ def _in_rhythm(
     """Every gap within the rhythm's; with `bridges` (the group's payments outside the series,
     monthly only, D653 amended) a gap also holds when one of them lies on the cadence inside it
     (both its gaps within the rhythm's): a payment at another amount in the month of the
-    cadence keeps the series going without being its payment."""
+    cadence keeps the series going without being its payment.
+
+    For monthly series, at most `CATCHUP_MAX` missed-month catch-up pair (a 50–70 day gap
+    immediately followed within 0–24 days by a second in-band payment at most 75 days after the
+    pre-gap payment) is tolerated provided the series has at least `MONTHLY.min_payments - 1`
+    regular gaps."""
     if len(lines) < rhythm.min_payments:
         return False
 
     def fits(a: date, b: date) -> bool:
         return rhythm.min_gap <= (b - a).days <= rhythm.max_gap
 
-    return all(
-        fits(a.booked_on, b.booked_on)
-        or any(fits(a.booked_on, c.booked_on) and fits(c.booked_on, b.booked_on) for c in bridges)
-        for a, b in zip(lines, lines[1:], strict=False)
-    )
+    if rhythm is not MONTHLY:
+        return all(fits(a.booked_on, b.booked_on) for a, b in zip(lines, lines[1:], strict=False))
+
+    regular_gaps = 0
+    catchups = 0
+    i = 0
+    last = len(lines) - 1
+    while i < last:
+        a = lines[i].booked_on
+        b = lines[i + 1].booked_on
+        gap = (b - a).days
+        if fits(a, b):
+            regular_gaps += 1
+            i += 1
+        elif any(fits(a, c.booked_on) and fits(c.booked_on, b) for c in bridges):
+            regular_gaps += 2
+            i += 1
+        elif CATCHUP_GAP_MIN <= gap <= CATCHUP_GAP_MAX and i + 2 <= last:
+            c = lines[i + 2].booked_on
+            if 0 <= (c - b).days < MONTHLY.min_gap and (c - a).days <= CATCHUP_PAIR_SPAN_MAX:
+                catchups += 1
+                if catchups > CATCHUP_MAX:
+                    return False
+                i += 2
+                continue
+            return False
+        else:
+            return False
+    return regular_gaps >= MONTHLY.min_payments - 1
 
 
 def _series(
@@ -668,17 +704,38 @@ def _series(
 
 
 OFF_CADENCE_MAX = 1  # D653: payments a monthly series leaves out for coming too soon
+CATCHUP_GAP_MIN = 2 * MONTHLY.min_gap  # 50 days: one missed monthly interval
+CATCHUP_GAP_MAX = 2 * MONTHLY.max_gap  # 70 days: one missed monthly interval
+CATCHUP_PAIR_SPAN_MAX = 2 * MONTHLY.max_gap + 5  # 75 days: pre-gap to catch-up twin
+CATCHUP_MAX = 1  # at most one missed/late-month catch-up per monthly series
 
 
 def _on_cadence(kept: list[SpendingLine]) -> list[SpendingLine]:
-    """D653 (see the module): the payments without the one dated less than the monthly lower
-    gap after the series' previous payment; `kept` unchanged when none or more than one is."""
+    """D653 (see the module): drop at most one payment dated less than the monthly lower gap
+    after an on-time previous payment (prorated upgrade charge). A payment that immediately
+    follows a missed-month double gap (50–70 days) within 0–24 days (and <= 75 days after the
+    pre-gap payment) is a catch-up twin for that missed month and stays in the series."""
     out: list[SpendingLine] = []
+    catchup_twins: set[int] = set()
+    dropped = 0
     for line in kept:
         if out and (line.booked_on - out[-1].booked_on).days < MONTHLY.min_gap:
+            is_catchup_twin = (
+                len(out) >= 2
+                and (len(out) - 1) not in catchup_twins
+                and CATCHUP_GAP_MIN
+                <= (out[-1].booked_on - out[-2].booked_on).days
+                <= CATCHUP_GAP_MAX
+                and (line.booked_on - out[-2].booked_on).days <= CATCHUP_PAIR_SPAN_MAX
+            )
+            if is_catchup_twin:
+                out.append(line)
+                catchup_twins.add(len(out) - 1)
+                continue
+            dropped += 1
             continue
         out.append(line)
-    return out if len(kept) - len(out) <= OFF_CADENCE_MAX else kept
+    return out if dropped <= OFF_CADENCE_MAX else kept
 
 
 def _switch(group: Sequence[SpendingLine], kept: Sequence[SpendingLine]) -> SpendingLine | None:
