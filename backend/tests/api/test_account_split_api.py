@@ -1,14 +1,17 @@
 """API and DB integration tests for account min_buffer and GET /health/account-split."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 import pytest
 from api_support import create, ok
+from db.db_support import _admin
 
 from hausbuch.services.documents import LOCAL_TIME_ZONE
 
 pytestmark = pytest.mark.db
+
+FINTS_URL = "https://fints.example.test/fints30"
 
 
 def _de_iban(number: int) -> str:
@@ -157,3 +160,91 @@ def test_health_months_and_account_split_endpoints(client_a):
     assert two_months[0]["invest_budget"] is None
     assert two_months[1]["month"] == current_month
     assert two_months[1]["invest_budget"]["account_split"] is not None
+
+
+def test_account_split_freshness_uses_clean_bank_sync_not_drift(client_a, dbname):
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    ten_days_ago = (today - timedelta(days=10)).isoformat()
+
+    quiet = _create_account(
+        client_a,
+        label="Sparkasse Quiet",
+        iban=_de_iban(31),
+        opening_balance="12000.00",
+        opening_balance_on=ten_days_ago,
+    )
+    drifted = _create_account(
+        client_a,
+        label="Sparkasse Drift",
+        iban=_de_iban(32),
+        opening_balance="8000.00",
+        opening_balance_on=ten_days_ago,
+    )
+    unsynced = _create_account(
+        client_a,
+        label="DKB Unsynced",
+        iban=_de_iban(33),
+        opening_balance="6000.00",
+        opening_balance_on=ten_days_ago,
+    )
+
+    now_iso = datetime.now(LOCAL_TIME_ZONE).isoformat()
+    earlier_iso = (datetime.now(LOCAL_TIME_ZONE) - timedelta(hours=2)).isoformat()
+    with _admin(dbname) as conn:
+        ws = conn.execute(
+            "SELECT workspace_id FROM account WHERE id = %s", (quiet["id"],)
+        ).fetchone()[0]
+        (conn_quiet_id,) = conn.execute(
+            "INSERT INTO bank_connection (workspace_id, account_id, bank_code, fints_url,"
+            " login_name) VALUES (%s, %s, '67050505', %s, 'login-quiet') RETURNING id",
+            (ws, quiet["id"], FINTS_URL),
+        ).fetchone()
+        (conn_drifted_id,) = conn.execute(
+            "INSERT INTO bank_connection (workspace_id, account_id, bank_code, fints_url,"
+            " login_name) VALUES (%s, %s, '67050505', %s, 'login-drift') RETURNING id",
+            (ws, drifted["id"], FINTS_URL),
+        ).fetchone()
+        # Clean balance-checked nothing_new sync today -> account is fresh despite 10-day-old anchor
+        conn.execute(
+            "INSERT INTO bank_sync (workspace_id, account_id, connection_id, trigger, status,"
+            " error_code, balance_checked, started_at, finished_at)"
+            " VALUES (%s, %s, %s, 'scheduled', 'nothing_new', 'bank.nothing_new', true,"
+            " %s::timestamptz, %s::timestamptz)",
+            (ws, quiet["id"], conn_quiet_id, earlier_iso, earlier_iso),
+        )
+        # Transient failed sync afterwards does not erase today's clean balance check
+        conn.execute(
+            "INSERT INTO bank_sync (workspace_id, account_id, connection_id, trigger, status,"
+            " error_code, balance_checked, started_at, finished_at)"
+            " VALUES (%s, %s, %s, 'scheduled', 'failed', 'bank.unreachable', false,"
+            " %s::timestamptz, %s::timestamptz)",
+            (ws, quiet["id"], conn_quiet_id, now_iso, now_iso),
+        )
+        # Clean sync earlier, then balance drift afterwards -> must stay stale
+        conn.execute(
+            "INSERT INTO bank_sync (workspace_id, account_id, connection_id, trigger, status,"
+            " error_code, balance_checked, started_at, finished_at)"
+            " VALUES (%s, %s, %s, 'scheduled', 'nothing_new', 'bank.nothing_new', true,"
+            " %s::timestamptz, %s::timestamptz)",
+            (ws, drifted["id"], conn_drifted_id, earlier_iso, earlier_iso),
+        )
+        conn.execute(
+            "INSERT INTO bank_sync (workspace_id, account_id, connection_id, trigger, status,"
+            " error_code, balance_checked, started_at, finished_at)"
+            " VALUES (%s, %s, %s, 'scheduled', 'nothing_new', 'bank.balance_drift', true,"
+            " %s::timestamptz, %s::timestamptz)",
+            (ws, drifted["id"], conn_drifted_id, now_iso, now_iso),
+        )
+
+    split = ok(client_a.get("/api/health/account-split", params={"amount": "1000.00"}))
+    by_id = {r["account_id"]: r for r in split["accounts"]}
+
+    assert by_id[quiet["id"]]["as_of"] == today.isoformat()
+    assert by_id[quiet["id"]]["days_old"] == 0
+    assert by_id[quiet["id"]]["stale"] is False
+
+    assert by_id[drifted["id"]]["as_of"] == ten_days_ago
+    assert by_id[drifted["id"]]["stale"] is True
+
+    assert by_id[unsynced["id"]]["as_of"] == ten_days_ago
+    assert by_id[unsynced["id"]]["stale"] is True

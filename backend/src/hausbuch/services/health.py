@@ -67,6 +67,7 @@ from hausbuch.rules.budget.invest_budget import (
 )
 from hausbuch.rules.categories import CATEGORY_LABEL
 from hausbuch.rules.errors import (
+    BANK_BALANCE_DRIFT,
     HEALTH_MONTH_END_INCOMPLETE,
     HEALTH_MONTH_END_MISSING,
     HEALTH_MONTH_NOT_CLOSED,
@@ -1541,6 +1542,45 @@ def _reserve_direct_invested_for_month(
 _SPLIT_ACCOUNT_KINDS = frozenset(
     {AccountKind.BANK_CURRENT, AccountKind.BANK_SAVINGS, AccountKind.DEPOT}
 )
+_SYNC_FRESH_KINDS = frozenset({AccountKind.BANK_CURRENT, AccountKind.BANK_SAVINGS})
+
+
+def _latest_clean_sync_dates(
+    conn: Connection, account_ids: Sequence[UUID], today: date
+) -> dict[UUID, date]:
+    """Latest local date (<= `today`) on which FinTS confirmed each bank account's balance
+    cleanly — either a reconciled `done` sync or a balance-checked `nothing_new` sync — unless
+    a newer `bank.balance_drift` run invalidated the stored balance."""
+    if not account_ids:
+        return {}
+    b, s = sync_table.c, import_table.c
+    rows = conn.execute(
+        select(b.account_id, b.status, b.error_code, b.balance_checked, b.finished_at, s.status)
+        .outerjoin(import_table, s.id == b.import_id)
+        .where(b.account_id.in_(account_ids), b.finished_at.is_not(None))
+        .order_by(b.account_id, b.finished_at.desc(), b.id.desc())
+    )
+    found: dict[UUID, date] = {}
+    decided: set[UUID] = set()
+    for account_id, status, error_code, balance_checked, finished_at, import_status in rows:
+        if account_id in decided:
+            continue
+        sync_day = finished_at.astimezone(LOCAL_TIME_ZONE).date()
+        if sync_day > today:
+            continue
+        if error_code == BANK_BALANCE_DRIFT:
+            decided.add(account_id)
+            continue
+        if status == SyncStatus.DONE.value:
+            if import_status == ImportStatus.RECONCILED.value:
+                found[account_id] = sync_day
+            # An un-reconciled done sync means the stored balance is behind the bank: stop here.
+            decided.add(account_id)
+            continue
+        if status == SyncStatus.NOTHING_NEW.value and bool(balance_checked):
+            found[account_id] = sync_day
+            decided.add(account_id)
+    return found
 
 
 def _compute_live_account_split(
@@ -1610,13 +1650,16 @@ def _compute_live_account_split(
     reserve_direct_invested = _reserve_direct_invested_for_month(
         conn, current_month, reserve_savings, reserve_depots, acct_meta
     )
+    synced_on = _latest_clean_sync_dates(
+        conn, [b.account_id for b in counted if b.kind in _SYNC_FRESH_KINDS], today
+    )
     split_inputs = [
         AccountSplitInput(
             account_id=b.account_id,
             label=b.label,
             kind=b.kind,
             balance=b.balance,
-            as_of=b.as_of,
+            as_of=max(b.as_of, synced_on[b.account_id]) if b.account_id in synced_on else b.as_of,
             min_buffer=buffers.get(b.account_id, ZERO),
         )
         for b in counted
