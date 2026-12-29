@@ -36,12 +36,16 @@ services.health.rule_version() does not change with it.
   newest payments at one amount (monthly the last two, quarterly and yearly the last one),
   at least 0.50 € from the amount before them, stay in the series even outside the band.
 - **A late-month catch-up pair** (29 Dec 2026): in a monthly series with at least two regular
-  gaps (25–35 days), at most one missed-month catch-up pair keeps the series alive — a gap of
-  50–70 days (two monthly intervals) immediately followed within 0–24 days by a second in-band
-  payment (at most 75 days after the pre-gap payment), so both months were actually paid (e.g.
-  November's utility installment paid late on 22 Dec alongside December's on 29 Dec, or a
-  same-day double debit). Both payments stay in the series; a bare 60-day gap without a
-  catch-up twin still fails, as do two catch-up pairs or weekly/irregular shopping.
+  gaps (25–35 days), at most one unbridged missed-month catch-up pair keeps the series alive —
+  a gap of 50–70 days (two monthly intervals) immediately followed within 0–24 days by a second
+  in-band payment (at most 75 days after the pre-gap payment), so both months were actually
+  paid (e.g. November's utility installment paid late on 22 Dec alongside December's on 29 Dec,
+  or a same-day double debit). Both payments stay in the series, and the immediately following
+  monthly payment fits if it lands 25–35 days after either payment of the pair (e.g. returning
+  to the usual 22nd/23rd in January). A third payment within 0–24 days of both payments of the
+  pair (a 3-payment burst or same-day triple debit) is rejected, never silently dropped. A bare
+  60-day gap without a catch-up twin still fails, as do two catch-up pairs or weekly/irregular
+  shopping.
 - **A charge off the cadence** (phase 10 §7.51 point 3, D653, Luis 12 Dec 2026): in a monthly
   series, a payment within the band dated less than 25 days (the lower gap) after the series'
   previous payment (a prorated upgrade charge) is no payment of the series: it stays ordinary
@@ -624,6 +628,14 @@ def _newest_rise(
     return out, (new - old, f"{newest.booked_on.year:04d}-{newest.booked_on.month:02d}")
 
 
+def _is_bridged(a: date, b: date, bridges: Sequence[SpendingLine]) -> bool:
+    return any(
+        MONTHLY.min_gap <= (c.booked_on - a).days <= MONTHLY.max_gap
+        and MONTHLY.min_gap <= (b - c.booked_on).days <= MONTHLY.max_gap
+        for c in bridges
+    )
+
+
 def _in_rhythm(
     lines: Sequence[SpendingLine], rhythm: Rhythm, bridges: Sequence[SpendingLine] = ()
 ) -> bool:
@@ -632,10 +644,11 @@ def _in_rhythm(
     (both its gaps within the rhythm's): a payment at another amount in the month of the
     cadence keeps the series going without being its payment.
 
-    For monthly series, at most `CATCHUP_MAX` missed-month catch-up pair (a 50–70 day gap
-    immediately followed within 0–24 days by a second in-band payment at most 75 days after the
-    pre-gap payment) is tolerated provided the series has at least `MONTHLY.min_payments - 1`
-    regular gaps."""
+    For monthly series, at most `CATCHUP_MAX` unbridged missed-month catch-up pair (a 50–70 day
+    gap immediately followed within 0–24 days by a second in-band payment at most 75 days after
+    the pre-gap payment) is tolerated provided the series has at least `MONTHLY.min_payments - 1`
+    regular gaps. The payment immediately following the catch-up pair may anchor 25–35 days
+    after either payment of the pair."""
     if len(lines) < rhythm.min_payments:
         return False
 
@@ -647,24 +660,28 @@ def _in_rhythm(
 
     regular_gaps = 0
     catchups = 0
+    pair_first: date | None = None
     i = 0
     last = len(lines) - 1
     while i < last:
         a = lines[i].booked_on
         b = lines[i + 1].booked_on
         gap = (b - a).days
-        if fits(a, b):
+        if fits(a, b) or (pair_first is not None and b > a and fits(pair_first, b)):
             regular_gaps += 1
+            pair_first = None
             i += 1
-        elif any(fits(a, c.booked_on) and fits(c.booked_on, b) for c in bridges):
+        elif _is_bridged(a, b, bridges):
             regular_gaps += 2
+            pair_first = None
             i += 1
-        elif CATCHUP_GAP_MIN <= gap <= CATCHUP_GAP_MAX and i + 2 <= last:
+        elif pair_first is None and CATCHUP_GAP_MIN <= gap <= CATCHUP_GAP_MAX and i + 2 <= last:
             c = lines[i + 2].booked_on
             if 0 <= (c - b).days < MONTHLY.min_gap and (c - a).days <= CATCHUP_PAIR_SPAN_MAX:
                 catchups += 1
                 if catchups > CATCHUP_MAX:
                     return False
+                pair_first = b
                 i += 2
                 continue
             return False
@@ -689,14 +706,14 @@ def _series(
     tail = set(range(len(group) - run, len(group))) if keep_run else set()
     kept = [li for i, li in enumerate(group) if low <= -li.amount <= high or i in tail]
     banded = kept
-    if rhythm is MONTHLY:
-        kept = _on_cadence(kept)
-    on_series = {li.allocation_id for li in kept}
+    banded_ids = {li.allocation_id for li in banded}
     bridges = (
-        [li for li in group if li.allocation_id not in on_series and not low <= -li.amount <= high]
+        [li for li in group if li.allocation_id not in banded_ids and not low <= -li.amount <= high]
         if rhythm is MONTHLY
         else []
     )
+    if rhythm is MONTHLY:
+        kept = _on_cadence(kept, bridges)
     if not _in_rhythm(kept, rhythm, bridges):
         return None
     on = {li.allocation_id for li in kept}
@@ -710,27 +727,43 @@ CATCHUP_PAIR_SPAN_MAX = 2 * MONTHLY.max_gap + 5  # 75 days: pre-gap to catch-up 
 CATCHUP_MAX = 1  # at most one missed/late-month catch-up per monthly series
 
 
-def _on_cadence(kept: list[SpendingLine]) -> list[SpendingLine]:
+def _on_cadence(
+    kept: list[SpendingLine], bridges: Sequence[SpendingLine] = ()
+) -> list[SpendingLine]:
     """D653 (see the module): drop at most one payment dated less than the monthly lower gap
     after an on-time previous payment (prorated upgrade charge). A payment that immediately
-    follows a missed-month double gap (50–70 days) within 0–24 days (and <= 75 days after the
-    pre-gap payment) is a catch-up twin for that missed month and stays in the series."""
+    follows an unbridged missed-month double gap (50–70 days) within 0–24 days (and <= 75 days
+    after the pre-gap payment) is a catch-up twin for that missed month and stays in the series.
+    The payment immediately after a catch-up pair may anchor 25–35 days after either payment of
+    the pair; a third payment within 0–24 days of both payments of the pair is NOT dropped
+    (bursts fail `_in_rhythm`)."""
     out: list[SpendingLine] = []
-    catchup_twins: set[int] = set()
+    pair_first_by_idx: dict[int, date] = {}
     dropped = 0
     for line in kept:
         if out and (line.booked_on - out[-1].booked_on).days < MONTHLY.min_gap:
+            last_idx = len(out) - 1
+            if last_idx in pair_first_by_idx:
+                pair_first = pair_first_by_idx[last_idx]
+                if (
+                    line.booked_on > out[-1].booked_on
+                    and MONTHLY.min_gap <= (line.booked_on - pair_first).days <= MONTHLY.max_gap
+                ):
+                    out.append(line)
+                    continue
+                # A 3rd rapid payment (< 25d after both payments of the pair) is a burst, not D653.
+                return kept
             is_catchup_twin = (
                 len(out) >= 2
-                and (len(out) - 1) not in catchup_twins
                 and CATCHUP_GAP_MIN
                 <= (out[-1].booked_on - out[-2].booked_on).days
                 <= CATCHUP_GAP_MAX
                 and (line.booked_on - out[-2].booked_on).days <= CATCHUP_PAIR_SPAN_MAX
+                and not _is_bridged(out[-2].booked_on, out[-1].booked_on, bridges)
             )
             if is_catchup_twin:
                 out.append(line)
-                catchup_twins.add(len(out) - 1)
+                pair_first_by_idx[len(out) - 1] = out[-2].booked_on
                 continue
             dropped += 1
             continue

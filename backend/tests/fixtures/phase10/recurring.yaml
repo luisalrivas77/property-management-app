@@ -55,6 +55,11 @@
 #   series' previous payment (a prorated upgrade charge) breaks the cadence and is no payment
 #   of the series; the next payment's gap counts from the series' previous payment. A regular
 #   charge at a new amount then is D296's price change (two at the new amount).
+# - 29 Dec 2026 (late-month catch-up pair): in a monthly series with at least two regular gaps
+#   (25-35 days), at most one unbridged 50-70 day gap immediately followed within 0-24 days by a
+#   second in-band payment (at most 75 days after the pre-gap payment) keeps both payments in the
+#   series, and the immediately following monthly payment fits 25-35 days after either payment of
+#   the pair. A 3-payment burst or a bare 60-day gap without a twin still fails.
 cases:
 - id: monthly_price_changes
   description: "a rise held for three months, a rise seen once on the cadence (a change at once since D653 amended 12 Dec 2026; before, not yet a change), and a fall held for two"
