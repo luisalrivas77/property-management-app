@@ -175,18 +175,19 @@ export function AccountForm({ account, initialKind }: { account?: Account; initi
       } else {
         // Every own account is recognised by its IBAN (is_owner_account, D156); its purpose is
         // sent. A credit card has no IBAN and is always private (D176): its statements name it.
+        const createBase = { ...common, is_owner_account: true, min_buffer: "0.00" };
         const body = card
-          ? { ...common, is_owner_account: true, kind, purpose: "private" as const, provider: provider.trim() || null }
+          ? { ...createBase, kind, purpose: "private" as const, provider: provider.trim() || null }
           : exchange
             ? // An exchange is always private and has no IBAN (D166).
-              { ...common, is_owner_account: true, kind, purpose: "private" as const, provider }
+              { ...createBase, kind, purpose: "private" as const, provider }
           : wallet
             ? // A wallet is always private and has no IBAN or number (D179).
-              { ...common, is_owner_account: true, kind, purpose: "private" as const, provider: provider.trim() }
+              { ...createBase, kind, purpose: "private" as const, provider: provider.trim() }
           : depot
             ? // A depot is always private; its IBAN is optional (its cash statement offers it, D156).
-              { ...common, iban: iban.trim() || null, is_owner_account: true, kind, purpose: "private" as const, provider: provider.trim() || null }
-            : { ...common, iban: iban.trim(), is_owner_account: true, kind, purpose };
+              { ...createBase, iban: iban.trim() || null, kind, purpose: "private" as const, provider: provider.trim() || null }
+            : { ...createBase, iban: iban.trim(), kind, purpose };
         const created = await ok(api.POST("/api/accounts", { body }));
         if (wallet && ownerChoice !== null) {
           // The shares are a second write; if it fails, the wallet's page shows the to-do

@@ -19,7 +19,9 @@ from uuid import UUID
 
 from fastapi import Query
 
+from hausbuch.schemas.common import NonNegativeMoney
 from hausbuch.schemas.health import (
+    AccountInvestmentSplit,
     Health,
     HealthMonthView,
     HealthSnapshotRequest,
@@ -53,6 +55,15 @@ def health_months(
     last: Annotated[str, Query(alias="to", pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")],
 ) -> list[HealthMonthView]:
     return english(cmd.read(service.health_months, first, last, _today()))
+
+
+@router.get("/health/account-split")
+def health_account_split(
+    cmd: Cmd,
+    amount: Annotated[NonNegativeMoney | None, Query()] = None,
+) -> AccountInvestmentSplit | None:
+    """Live proportional per-account investment split ("Woher nehmen") for the running month."""
+    return cmd.read(service.account_split, _today(), amount)
 
 
 @router.get("/health/net-worth-series")

@@ -51,6 +51,7 @@ import {
   DifferenceMonthPanel,
   FREE_DETAIL,
   FREE_INVEST_SUFFIX,
+  FREE_SPLIT_SUFFIX,
   FreePanel,
   GroupMonthPanel,
   INCOME_DETAIL,
@@ -693,8 +694,19 @@ function HouseholdMonth({
         )}
       </DetailPanel>
     );
-  } else if ((freeDetail.id === month.month || freeDetail.id === `${month.month}${FREE_INVEST_SUFFIX}`) && view?.free != null) {
+  } else if (
+    (freeDetail.id === month.month ||
+      freeDetail.id === `${month.month}${FREE_INVEST_SUFFIX}` ||
+      freeDetail.id === `${month.month}${FREE_SPLIT_SUFFIX}`) &&
+    view?.free != null
+  ) {
     const showForecastPanel = Boolean(forecast && !view.invest_budget);
+    const freeFocus =
+      freeDetail.id === `${month.month}${FREE_INVEST_SUFFIX}`
+        ? "invested"
+        : freeDetail.id === `${month.month}${FREE_SPLIT_SUFFIX}`
+          ? "split"
+          : undefined;
     panel = (
       <DetailPanel
         title={running && showForecastPanel ? m.estimateLine : m.free}
@@ -704,7 +716,7 @@ function HouseholdMonth({
         {showForecastPanel && forecast ? (
           <ForecastFreePanel state={state} forecast={forecast} />
         ) : (
-          <FreePanel state={state} focus={freeDetail.id === month.month ? undefined : "invested"} />
+          <FreePanel state={state} focus={freeFocus} onChanged={onChanged} />
         )}
       </DetailPanel>
     );
@@ -861,6 +873,7 @@ function HouseholdMonth({
                 link={freeDetail.linkProps(month.month)}
                 savedLink={savedDetail.linkProps(month.month)}
                 investLink={freeDetail.linkProps(`${month.month}${FREE_INVEST_SUFFIX}`)}
+                splitLink={freeDetail.linkProps(`${month.month}${FREE_SPLIT_SUFFIX}`)}
                 reserveLink={{ href: HOUSEHOLD_RESERVE }}
               />
               {monthFigures ? (

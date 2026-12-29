@@ -3231,6 +3231,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/health/account-split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Health Account Split
+         * @description Live proportional per-account investment split ("Woher nehmen") for the running month.
+         */
+        get: operations["health_account_split_api_health_account_split_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health/net-worth-series": {
         parameters: {
             query?: never;
@@ -6174,6 +6194,11 @@ export interface components {
              * @default true
              */
             ownership_missing: boolean;
+            /**
+             * Min Buffer
+             * @default 0.00
+             */
+            min_buffer: string;
         };
         /** AccountCreate */
         AccountCreate: {
@@ -6202,6 +6227,11 @@ export interface components {
             provider?: string | null;
             /** External Ref */
             external_ref?: string | null;
+            /**
+             * Min Buffer
+             * @default 0.00
+             */
+            min_buffer: string;
         };
         /**
          * AccountHoldings
@@ -6239,6 +6269,64 @@ export interface components {
             movement_ids?: string[];
             /** Unsynced Addresses */
             unsynced_addresses?: string[];
+        };
+        /**
+         * AccountInvestmentSplit
+         * @description Server-computed proportional per-account investment split ("Woher nehmen").
+         */
+        AccountInvestmentSplit: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Budget Remaining */
+            budget_remaining: string;
+            /** Reserve Slice Target */
+            reserve_slice_target: string;
+            /** Reserve Slice Months */
+            reserve_slice_months?: number | null;
+            /** Reserve Direct Invested */
+            reserve_direct_invested: string;
+            /** Budget Over */
+            budget_over: string;
+            /** Reserve Slice Invested */
+            reserve_slice_invested: string;
+            /** Reserve Slice Remaining */
+            reserve_slice_remaining: string;
+            /** Combined Target */
+            combined_target: string;
+            /** Combined Invested */
+            combined_invested: string;
+            /** Combined Remaining */
+            combined_remaining: string;
+            /** Custom Total */
+            custom_total?: string | null;
+            /** Target Amount */
+            target_amount: string;
+            /** Allocated Total */
+            allocated_total: string;
+            /** Shortfall */
+            shortfall: string;
+            /** Reserve Target */
+            reserve_target: string;
+            /**
+             * Reserve Card Balance
+             * @default 0.00
+             */
+            reserve_card_balance: string;
+            /** Reserve Total Before */
+            reserve_total_before: string;
+            /** Reserve Total After */
+            reserve_total_after: string;
+            /** Reserve Headroom */
+            reserve_headroom: string;
+            /** Tier1 Pull Total */
+            tier1_pull_total: string;
+            /** Tier2 Pull Total */
+            tier2_pull_total: string;
+            /** Accounts */
+            accounts?: components["schemas"]["AccountSplitRow"][];
         };
         /**
          * AccountKind
@@ -6401,6 +6489,8 @@ export interface components {
             purpose?: components["schemas"]["AccountPurpose"];
             /** Provider */
             provider?: string | null;
+            /** Min Buffer */
+            min_buffer?: string;
         };
         /**
          * AccountPurpose
@@ -6415,6 +6505,52 @@ export interface components {
          * @enum {string}
          */
         AccountSource: "upload" | "fints" | "aggregator";
+        /**
+         * AccountSplitRow
+         * @description One participating household account row in the proportional investment split.
+         */
+        AccountSplitRow: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Label */
+            label: string;
+            kind: components["schemas"]["AccountKind"];
+            tier: components["schemas"]["AccountSplitTier"];
+            /** Balance */
+            balance: string;
+            /** Min Buffer */
+            min_buffer: string;
+            /** Available */
+            available: string;
+            /** Pull */
+            pull: string;
+            /** After Balance */
+            after_balance: string;
+            /** Share Percent */
+            share_percent: string;
+            /** At Or Below Buffer */
+            at_or_below_buffer: boolean;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Days Old */
+            days_old: number;
+            /** Stale */
+            stale: boolean;
+            /** Sync Href */
+            sync_href: string;
+        };
+        /**
+         * AccountSplitTier
+         * @description Tier in the proportional per-account investment split ("Woher nehmen").
+         * @enum {string}
+         */
+        AccountSplitTier: "primary" | "reserve";
         /**
          * AccountTab
          * @description The Konten page's tabs (phase 10 D279, §7.6 Konten (2)) by the account's kind: both
@@ -16881,6 +17017,7 @@ export interface components {
             over_budget: string;
             /** Missing Todos */
             missing_todos?: components["schemas"]["HealthTodo"][];
+            account_split?: components["schemas"]["AccountInvestmentSplit"] | null;
         };
         /**
          * InvestBudgetMove
@@ -33525,6 +33662,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthMonthView"][];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    health_account_split_api_health_account_split_get: {
+        parameters: {
+            query?: {
+                amount?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountInvestmentSplit"] | null;
                 };
             };
             /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
