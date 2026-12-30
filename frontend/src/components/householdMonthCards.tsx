@@ -772,7 +772,7 @@ export function CategoryPayments({
           <div key={p.allocation_id} className="household-pay">
             <PaymentRow
               day={kf.numDay(p.booked_on)}
-              label={p.payee || p.purpose || categoryLabel(p.category)}
+              label={p.name || p.payee || p.purpose || categoryLabel(p.category)}
               sub={p.one_off ? t.oneOffBadge : undefined}
               tone={tone}
               figure={f.money(unsigned(p.amount))}
@@ -798,7 +798,7 @@ export function CategoryPayments({
  * (D664), with „‹ <panel>“ back; the mark under the row stays a button of its own. */
 export function usePaymentLink(): (payment: CategoryPayment) => DetailLinkProps {
   const lineLink = useLineLink();
-  return (payment) => lineLink(payment.transaction_id, payment.payee || payment.purpose || undefined);
+  return (payment) => lineLink(payment.transaction_id, payment.name || payment.payee || payment.purpose || undefined);
 }
 
 // --- Frei zum Anlegen (frames 2, 7, 8, 26) ---
@@ -2222,7 +2222,7 @@ export function ChangedPanel({ view }: { view: HealthMonthView }) {
               <PaymentRow
                 key={b.allocation_id}
                 day={kf.numDay(b.confirmed_at.slice(0, 10))}
-                label={b.payee ?? categoryLabel(b.category)}
+                label={b.name || b.payee || categoryLabel(b.category)}
                 sub={m.bookedOnto(categoryLabel(b.category), short)}
                 tone={groupTone(groupOfCode(b.category))}
                 figure={kf.euro(unsigned(b.amount))}

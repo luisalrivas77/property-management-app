@@ -35,6 +35,7 @@ from .enums import (
     DuplicateStatus,
     ImportStatus,
 )
+from .health import NameSource
 from .household import ExchangeUpload, OwnershipShare, SetOwnershipBody
 
 # Phase 6 D156: a depot or exchange's own number (a depot or customer number), masked to its
@@ -530,6 +531,9 @@ class Transaction(Record):
     # Phase 6 D162 amended (7): set by GET /accounts/{id}/transactions when the line is one
     # half of a returned payment booked as such; the other half.
     returned_with: ReturnedPartner | None = None
+    # Phase 10 §7.55 3, D660: saved payee name for display only; counterparty_name stays intact.
+    payee_name: str | None = None
+    payee_name_source: NameSource | None = None
 
 
 class PossibleDuplicate(Record):

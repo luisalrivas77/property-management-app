@@ -15,8 +15,8 @@
   ai_call, never over a person's name (rules.recurring.names reads a person's first anyway).
 """
 
-from collections.abc import Sequence
-from datetime import date
+from collections.abc import Mapping, Sequence
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -25,7 +25,19 @@ from sqlalchemy import Connection, func, insert, select
 from hausbuch.db.tables import payee_name as name_table
 from hausbuch.rules.recurring.names import Named, NameRow, Names, same_name
 from hausbuch.rules.recurring.series import payee_group_list, payee_key
-from hausbuch.schemas.budget import BudgetFixedPayment, BudgetNamedFixed, BudgetView
+from hausbuch.schemas.bank import Transaction
+from hausbuch.schemas.budget import (
+    BudgetFixedPayment,
+    BudgetKeepCover,
+    BudgetKept,
+    BudgetLineChange,
+    BudgetNamedFixed,
+    BudgetProposalFixed,
+    BudgetTrigger,
+    BudgetTriggerKind,
+    BudgetView,
+    FixedBudgetView,
+)
 from hausbuch.schemas.events import EventType, PayeeNamedEvent
 from hausbuch.schemas.health import GroupPayment, NameSource
 from hausbuch.schemas.recurring import (
@@ -57,7 +69,8 @@ def name_rows(conn: Connection) -> list[NameRow]:
 
 def payee_names(inputs: PlanInputs, today: date) -> Names:
     """The names in force over the household's payee groups (see the module), kept per call
-    and per the tables' versions."""
+    and per the tables' versions. Always reads the groups so `set_name` (.group) and the name
+    job (.unnamed) work even before the first `payee_name` row exists."""
 
     def read(conn: Connection) -> Names:
         lines = inputs.part(("recurring",), lambda c: recurring_inputs(c, today)).lines
@@ -65,6 +78,21 @@ def payee_names(inputs: PlanInputs, today: date) -> Names:
         return Names(groups, name_rows(conn))
 
     return inputs.part(("payee_names",), read)
+
+
+def display_payee_names(inputs: PlanInputs, today: date) -> Names:
+    """Display-only fast-path for `payee_names`: checks `payee_name` first and returns
+    `Names((), ())` when empty so workspaces without saved names avoid loading recurring lines."""
+
+    def read(conn: Connection) -> Names:
+        rows = name_rows(conn)
+        if not rows:
+            return Names((), ())
+        lines = inputs.part(("recurring",), lambda c: recurring_inputs(c, today)).lines
+        groups = payee_group_list(lines, recurring_groups(inputs, today))
+        return Names(groups, rows)
+
+    return inputs.part(("payee_names_display",), read)
 
 
 def _named(found: Named | None) -> dict[str, object]:
@@ -97,7 +125,194 @@ def named_payments(payments: RecurringPayments, names: Names) -> RecurringPaymen
 def recurring_named(conn: Connection, today: date) -> RecurringPayments:
     """GET /household/recurring: services.recurring's kept series with their names."""
     inputs = PlanInputs(conn, today)
-    return named_payments(recurring_found(inputs, today), payee_names(inputs, today))
+    return named_payments(recurring_found(inputs, today), display_payee_names(inputs, today))
+
+
+def _series_key_map(series: Sequence[RecurringSeries]) -> dict[UUID, str]:
+    out: dict[UUID, str] = {}
+    for s in series:
+        if s.sources:
+            out[s.sources[0]] = s.key
+        elif s.lines:
+            out[s.lines[0].allocation_id] = s.key
+    return out
+
+
+def _resolve_fixed(
+    fixed_key: UUID | None,
+    label: str | None,
+    key_of: Mapping[UUID, str],
+    names: Names,
+) -> Named | None:
+    if fixed_key is not None:
+        found = names.of_key(key_of.get(fixed_key))
+        if found is not None:
+            return found
+    return names.of_text(label, None) if label else None
+
+
+def _named_proposal_fixed(
+    rows: Sequence[BudgetProposalFixed], key_of: Mapping[UUID, str], names: Names
+) -> list[BudgetProposalFixed]:
+    return [
+        f
+        if (found := _resolve_fixed(f.key, f.label, key_of, names)) is None
+        else f.model_copy(update=_named(found))
+        for f in rows
+    ]
+
+
+def _named_covers(
+    covers: Sequence[BudgetKeepCover], key_of: Mapping[UUID, str], names: Names
+) -> list[BudgetKeepCover]:
+    out: list[BudgetKeepCover] = []
+    for c in covers:
+        if c.fixed_key is None:
+            out.append(c)
+            continue
+        found = _resolve_fixed(c.fixed_key, c.label, key_of, names)
+        out.append(c if found is None else c.model_copy(update={"name": found.name}))
+    return out
+
+
+def _named_kept(
+    rows: Sequence[BudgetKept], key_of: Mapping[UUID, str], names: Names
+) -> list[BudgetKept]:
+    out: list[BudgetKept] = []
+    for k in rows:
+        update: dict[str, object] = {}
+        if k.fixed_key is not None:
+            update.update(_named(_resolve_fixed(k.fixed_key, k.label, key_of, names)))
+        if k.covered_by:
+            update["covered_by"] = _named_covers(k.covered_by, key_of, names)
+        out.append(k if not update else k.model_copy(update=update))
+    return out
+
+
+def _named_triggers(
+    triggers: Sequence[BudgetTrigger],
+    key_of: Mapping[UUID, str],
+    label_key: Mapping[str, str],
+    names: Names,
+) -> list[BudgetTrigger]:
+    out: list[BudgetTrigger] = []
+    for t in triggers:
+        if t.kind is BudgetTriggerKind.FIXED_MERGED:
+            merged = (
+                (names.of_text(t.label, None) or names.of_key(label_key.get(t.label)))
+                if t.label
+                else None
+            )
+            out.append(t if merged is None else t.model_copy(update={"name": merged.name}))
+            continue
+        if t.key is None:
+            out.append(t)
+            continue
+        found = _resolve_fixed(t.key, t.label, key_of, names)
+        out.append(t if found is None else t.model_copy(update={"name": found.name}))
+    return out
+
+
+def _named_changes_with_maps(
+    changes: Sequence[BudgetLineChange],
+    key_of: Mapping[UUID, str],
+    label_key: Mapping[str, str],
+    names: Names,
+) -> list[BudgetLineChange]:
+    out: list[BudgetLineChange] = []
+    for c in changes:
+        if c.fixed_key is None:
+            out.append(c)
+            continue
+        update = _named(_resolve_fixed(c.fixed_key, c.label, key_of, names))
+        if c.merged_into:
+            merged = names.of_text(c.merged_into, None) or names.of_key(
+                label_key.get(c.merged_into)
+            )
+            if merged is not None:
+                update["merged_into_name"] = merged.name
+        out.append(c if not update else c.model_copy(update=update))
+    return out
+
+
+def named_budget_changes(
+    changes: Sequence[BudgetLineChange],
+    series: Sequence[RecurringSeries],
+    names: Names,
+) -> list[BudgetLineChange]:
+    """`BudgetLineChange` rows with saved payee names on fixed-payment lines (display only)."""
+    if not names or not changes:
+        return list(changes)
+    key_of = _series_key_map(series)
+    label_key = {s.label: s.key for s in series if s.label}
+    return _named_changes_with_maps(changes, key_of, label_key, names)
+
+
+def named_fixed_budget_view(
+    view: FixedBudgetView,
+    series: Sequence[RecurringSeries],
+    names: Names,
+) -> FixedBudgetView:
+    """`FixedBudgetView` with saved payee names on every fixed row (display only)."""
+    if not names:
+        return view
+    key_of = _series_key_map(series)
+    label_key = {s.label: s.key for s in series if s.label}
+    update: dict[str, object] = {}
+    if view.proposal is not None:
+        update["proposal"] = view.proposal.model_copy(
+            update={"fixed": _named_proposal_fixed(view.proposal.fixed, key_of, names)}
+        )
+    if view.saved is not None:
+        update["saved"] = view.saved.model_copy(
+            update={"fixed": _named_proposal_fixed(view.saved.fixed, key_of, names)}
+        )
+    if view.sides is not None:
+        update["sides"] = view.sides.model_copy(
+            update={
+                "proposal_changes": _named_changes_with_maps(
+                    view.sides.proposal_changes, key_of, label_key, names
+                ),
+                "saved_changes": _named_changes_with_maps(
+                    view.sides.saved_changes, key_of, label_key, names
+                ),
+            }
+        )
+    if view.kept:
+        update["kept"] = _named_kept(view.kept, key_of, names)
+    if view.triggers:
+        update["triggers"] = _named_triggers(view.triggers, key_of, label_key, names)
+    return view if not update else view.model_copy(update=update)
+
+
+def named_transactions(
+    conn: Connection, lines: Sequence[Transaction], today: date | None = None
+) -> list[Transaction]:
+    """Transactions with their saved payee name (display only; raw bank text stays intact)."""
+    if not lines:
+        return list(lines)
+    day = today or datetime.now(LOCAL_TIME_ZONE).date()
+    names = display_payee_names(PlanInputs(conn, day), day)
+    if not names:
+        return list(lines)
+    out: list[Transaction] = []
+    for line in lines:
+        found = names.of_text(line.counterparty_name, line.purpose)
+        out.append(
+            line
+            if found is None
+            else line.model_copy(
+                update={"payee_name": found.name, "payee_name_source": found.source}
+            )
+        )
+    return out
+
+
+def named_transaction(
+    conn: Connection, line: Transaction, today: date | None = None
+) -> Transaction:
+    """One transaction with its saved payee name (display only)."""
+    return named_transactions(conn, [line], today)[0]
 
 
 def named_fixed(view: BudgetView, series: Sequence[RecurringSeries], names: Names) -> BudgetView:
@@ -183,10 +398,15 @@ def store_ai(ctx: CommandContext, key: str, name: str, ai_call_id: UUID) -> UUID
 
 
 __all__ = [
+    "display_payee_names",
     "name_rows",
+    "named_budget_changes",
     "named_fixed",
+    "named_fixed_budget_view",
     "named_payment",
     "named_payments",
+    "named_transaction",
+    "named_transactions",
     "payee_names",
     "recurring_named",
     "set_name",

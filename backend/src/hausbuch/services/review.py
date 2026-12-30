@@ -95,6 +95,7 @@ from hausbuch.settings import Settings
 
 from . import allocations, matching, rules_learned, transfers, workspace_settings
 from .context import CommandContext
+from .documents import LOCAL_TIME_ZONE
 from .errors import NotFoundError, RuleViolationError
 from .proposals import PROPOSAL_BANK_FILE_NOT_READ, PROPOSAL_EXCHANGE_EXPORT_NOT_READ
 from .statements import (
@@ -209,7 +210,14 @@ def allocate_transaction(
             ctx, MatchingRuleCreate.model_validate(data), corrects=corrected
         )
     return _response(
-        ctx.conn, line, written, context, names=names, rule=rule, rebooked=len(rebooked)
+        ctx.conn,
+        line,
+        written,
+        context,
+        names=names,
+        today=ctx.now.astimezone(LOCAL_TIME_ZONE).date(),
+        rule=rule,
+        rebooked=len(rebooked),
     )
 
 
@@ -470,7 +478,7 @@ def transaction_allocations(
     if line is None:
         return None
     context = _context(conn, today, line, iban_key)
-    return _response(conn, line, line.current, context, names=_names(conn, line))
+    return _response(conn, line, line.current, context, names=_names(conn, line), today=today)
 
 
 def _names(conn: Connection, line: matching.Line) -> list[NameHistory]:
@@ -533,6 +541,7 @@ def _response(
     context: MatchContext,
     *,
     names: list[NameHistory],
+    today: date,
     rule=None,  # noqa: ANN001 - MatchingRule | None
     rebooked: int = 0,
 ) -> TransactionAllocations:
@@ -566,7 +575,7 @@ def _response(
         else {}
     )
     return TransactionAllocations(
-        transaction=_transaction(conn, transaction_id),
+        transaction=_transaction(conn, transaction_id, today=today),
         allocations=rows,
         can_learn_rule=can_learn,
         learn_rule_default=default,
@@ -804,9 +813,11 @@ def _unlearnable(line: matching.Line) -> list[AllocationCategory]:
     return [c for c in AllocationCategory if c in allowed and not matchers.learnable_household(c)]
 
 
-def _transaction(conn: Connection, transaction_id: UUID) -> Transaction:
+def _transaction(conn: Connection, transaction_id: UUID, *, today: date) -> Transaction:
     row = conn.execute(transaction_select().where(transaction_table.c.id == transaction_id)).one()
-    return _to_transaction(row)
+    from .payee_names import named_transaction
+
+    return named_transaction(conn, _to_transaction(row), today=today)
 
 
 # --- GET /inbox ----------------------------------------------------------------------------

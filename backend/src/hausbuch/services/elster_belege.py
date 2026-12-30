@@ -341,7 +341,7 @@ def _read_year(
     if booked and any(f.parsed.benefits for f in fetched):
         sums = [
             BookedBenefitSum(owner=str(p.owner_id), benefit=p.benefit, booked=p.booked)
-            for p in booked_input_proposals(conn, tax_year)
+            for p in booked_input_proposals(conn, tax_year, include_payee_names=False)
             if p.group == "benefit" and p.owner_id is not None and p.benefit is not None
         ]
     identities: dict[str, MasterFields] = {}

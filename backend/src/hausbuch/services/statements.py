@@ -142,7 +142,13 @@ _IMPORT_COLUMNS = [c for c in import_table.c if c.name not in _NOT_SERVED]
 # Computed on read (transaction_select), not columns of the transaction table.
 # returned_with (D162 amended (7)) is filled by list_transactions from the transfer links.
 _COMPUTED_TRANSACTION_FIELDS = frozenset(
-    {"allocation_status", "allocation_categories", "returned_with"}
+    {
+        "allocation_status",
+        "allocation_categories",
+        "returned_with",
+        "payee_name",
+        "payee_name_source",
+    }
 )
 _TRANSACTION_COLUMNS = [
     transaction_table.c[name]
@@ -1537,6 +1543,7 @@ def list_transactions(
     import_id: UUID | None = None,
     booked_from: date | None = None,
     booked_to: date | None = None,
+    include_payee_names: bool = True,
 ) -> list[Transaction]:
     """The account's transactions, newest booking day first; optionally only one import's
     new lines, or a booking-date range (both ends inclusive). Excluded duplicates are
@@ -1549,7 +1556,7 @@ def list_transactions(
         where.append(t.booking_date >= booked_from)
     if booked_to is not None:
         where.append(t.booking_date <= booked_to)
-    return _transactions_where(conn, *where)
+    return _transactions_where(conn, *where, include_payee_names=include_payee_names)
 
 
 def transactions_by_id(conn: Connection, transaction_ids: Iterable[UUID]) -> list[Transaction]:
@@ -1563,7 +1570,9 @@ def transactions_by_id(conn: Connection, transaction_ids: Iterable[UUID]) -> lis
     return _transactions_where(conn, transaction_table.c.id.in_(wanted))
 
 
-def _transactions_where(conn: Connection, *where: ColumnElement[bool]) -> list[Transaction]:
+def _transactions_where(
+    conn: Connection, *where: ColumnElement[bool], include_payee_names: bool = True
+) -> list[Transaction]:
     query = transaction_select().where(*where)
     rows = conn.execute(
         query.order_by(
@@ -1577,14 +1586,18 @@ def _transactions_where(conn: Connection, *where: ColumnElement[bool]) -> list[T
     from .returns import returned_partners  # it imports the transfer services
 
     partners = returned_partners(conn, [line.id for line in lines])
-    if not partners:
+    if partners:
+        lines = [
+            line.model_copy(update={"returned_with": partners[line.id]})
+            if line.id in partners
+            else line
+            for line in lines
+        ]
+    if not include_payee_names:
         return lines
-    return [
-        line.model_copy(update={"returned_with": partners[line.id]})
-        if line.id in partners
-        else line
-        for line in lines
-    ]
+    from .payee_names import named_transactions
+
+    return named_transactions(conn, lines)
 
 
 def list_possible_duplicates(

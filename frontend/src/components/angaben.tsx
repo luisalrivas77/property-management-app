@@ -651,7 +651,7 @@ function SlotProposals({
         <ul className="angaben-recipients" aria-label={a.donationsList}>
           {matching.map((p) => (
             <li key={proposalKey(p)} className="row">
-              <span>{p.payee ?? "–"}</span>
+              <span>{p.payee_name ?? p.payee ?? "–"}</span>
               <span className="spacer" />
               <span>{f.money(p.difference)}</span>
               <span className="angaben-source">{taken.includes(proposalKey(p)) ? a.payAlready : a.fromAccounts}</span>

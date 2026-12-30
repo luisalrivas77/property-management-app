@@ -8170,6 +8170,8 @@ export interface components {
             amount: string;
             /** Payee */
             payee?: string | null;
+            /** Payee Name */
+            payee_name?: string | null;
         };
         /**
          * BookedProposal
@@ -8196,6 +8198,8 @@ export interface components {
             owner_id?: string | null;
             /** Payee */
             payee?: string | null;
+            /** Payee Name */
+            payee_name?: string | null;
             /** Booked */
             booked: string;
             /** Typed */
@@ -8576,6 +8580,8 @@ export interface components {
             label?: string | null;
             /** More */
             more: string;
+            /** Name */
+            name?: string | null;
         };
         /**
          * BudgetKeepKind
@@ -8624,6 +8630,9 @@ export interface components {
             kept_on: string;
             /** Covered By */
             covered_by?: components["schemas"]["BudgetKeepCover"][];
+            /** Name */
+            name?: string | null;
+            name_source?: components["schemas"]["NameSource"] | null;
         };
         /** BudgetLine */
         BudgetLine: {
@@ -8689,6 +8698,11 @@ export interface components {
             kept: boolean;
             /** Merged Into */
             merged_into?: string | null;
+            /** Name */
+            name?: string | null;
+            name_source?: components["schemas"]["NameSource"] | null;
+            /** Merged Into Name */
+            merged_into_name?: string | null;
         };
         /**
          * BudgetLineKey
@@ -8816,6 +8830,9 @@ export interface components {
              * @default false
              */
             kept: boolean;
+            /** Name */
+            name?: string | null;
+            name_source?: components["schemas"]["NameSource"] | null;
         };
         /**
          * BudgetReference
@@ -9026,6 +9043,8 @@ export interface components {
             now?: string | null;
             /** Difference */
             difference?: string | null;
+            /** Name */
+            name?: string | null;
         };
         /**
          * BudgetTriggerKind
@@ -9228,6 +9247,8 @@ export interface components {
             } | null;
             /** Payee */
             payee?: string | null;
+            /** Payee Name */
+            payee_name?: string | null;
             /** Paid */
             paid: string;
             /** Amount */
@@ -9294,6 +9315,8 @@ export interface components {
             amount: string;
             /** Payee */
             payee?: string | null;
+            /** Payee Name */
+            payee_name?: string | null;
             /** Transaction Id */
             transaction_id?: string | null;
             /** Account Label */
@@ -17291,6 +17314,9 @@ export interface components {
             category: components["schemas"]["AllocationCategory"];
             /** Amount */
             amount: string;
+            /** Name */
+            name?: string | null;
+            name_source?: components["schemas"]["NameSource"] | null;
         };
         /**
          * LearnedExchangeAddress
@@ -19145,6 +19171,9 @@ export interface components {
             source: "mark" | "ai" | "size";
             /** Reason */
             reason?: string | null;
+            /** Name */
+            name?: string | null;
+            name_source?: components["schemas"]["NameSource"] | null;
         };
         /**
          * OneOffSource
@@ -19752,6 +19781,9 @@ export interface components {
             category: components["schemas"]["AllocationCategory"];
             /** Amount */
             amount: string;
+            /** Name */
+            name?: string | null;
+            name_source?: components["schemas"]["NameSource"] | null;
         };
         /**
          * PaymentDecision
@@ -25742,6 +25774,9 @@ export interface components {
             /** Allocation Categories */
             allocation_categories: components["schemas"]["AllocationCategory"][];
             returned_with?: components["schemas"]["ReturnedPartner"] | null;
+            /** Payee Name */
+            payee_name?: string | null;
+            payee_name_source?: components["schemas"]["NameSource"] | null;
         };
         /**
          * TransactionAllocationStatus

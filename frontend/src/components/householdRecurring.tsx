@@ -178,7 +178,7 @@ export function FixedPayments({ line, onChanged }: { line: BudgetLine; onChanged
                 <li key={seriesId(s)}>
                   <div className="detail-row recurring-panel-row">
                     <span className="detail-row-text">
-                      <span className="detail-row-title">{s.label}</span>
+                      <span className="detail-row-title">{s.name || s.label}</span>
                       <span className="detail-row-sub">
                         {intervalLabel(t, s.interval)} · {f.money(s.last_amount)}
                       </span>
@@ -187,7 +187,7 @@ export function FixedPayments({ line, onChanged }: { line: BudgetLine; onChanged
                       type="button"
                       className="secondary"
                       disabled={busy.has(seriesId(s))}
-                      aria-label={m.showAria(s.label)}
+                      aria-label={m.showAria(s.name || s.label)}
                       onClick={() => void answer(s, "shown")}
                     >
                       {m.show}
@@ -228,7 +228,7 @@ function FixedRow({
     <li className="recurring-fixed" data-key={row.key}>
       <div className="recurring-row">
         <span className="recurring-row-text">
-          <span className="recurring-row-title">{row.label}</span>
+          <span className="recurring-row-title">{row.name || row.label}</span>
           <span className="recurring-row-sub">
             {sub}
             {change !== null ? (

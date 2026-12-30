@@ -215,7 +215,7 @@ export function BudgetProposalBox({
 // --- Frame 44: „Budget prüfen“ on Monat ---
 
 function triggerLine(t: Messages, kf: Kf, trigger: BudgetTrigger): string {
-  const label = trigger.label ?? "";
+  const label = trigger.name || trigger.label || "";
   const saved = kf.euro(trigger.saved);
   const now = kf.euro(trigger.now);
   switch (trigger.kind) {
@@ -364,7 +364,7 @@ function ProposalPanel({
       <CategoryRow
         bare
         key={`${c.key}-${c.fixed_key ?? ""}`}
-        label={c.fixed_key != null ? `${c.label ?? label(c.key)}${!nonZero(c.after) ? ` · ${t.cancelled}` : ""}` : label(c.key)}
+        label={c.fixed_key != null ? `${c.name || c.label || label(c.key)}${!nonZero(c.after) ? ` · ${t.cancelled}` : ""}` : label(c.key)}
         sub={
           cut ? (
             <>
@@ -491,8 +491,8 @@ function triggerHead(t: Messages, trigger: BudgetTrigger): string {
 }
 
 function triggerSub(t: Messages, trigger: BudgetTrigger, label0: (key: string) => string): string {
-  if (trigger.kind === "kept_cut") return t.keptSub(trigger.label ?? (trigger.code != null ? label0(trigger.code) : ""));
-  const label = trigger.label ?? "";
+  if (trigger.kind === "kept_cut") return t.keptSub(trigger.name || trigger.label || (trigger.code != null ? label0(trigger.code) : ""));
+  const label = trigger.name || trigger.label || "";
   const what =
     trigger.kind === "fixed_ended"
       ? t.endedSub(label)
@@ -587,10 +587,10 @@ function CheckPanel({
                   sub={
                     c.fixed_key != null
                       ? c.merged_into != null
-                        ? t.merged(c.merged_into)
+                        ? t.merged(c.merged_into_name || c.merged_into)
                         : !nonZero(c.after)
-                          ? t.ended(c.label ?? "")
-                          : `${c.label ?? ""} · ${kf.euro(c.before)} → ${kf.euro(c.after)}`
+                          ? t.ended(c.name || c.label || "")
+                          : `${c.name || c.label || ""} · ${kf.euro(c.before)} → ${kf.euro(c.after)}`
                       : `${kf.euro(c.before)} → ${kf.euro(c.after)}`
                   }
                   figure={kf.signedEuro(c.difference)}
@@ -608,7 +608,7 @@ function CheckPanel({
                 <CategoryRow
                   bare
                   key={`${c.key}-${c.fixed_key ?? ""}`}
-                  label={c.fixed_key != null ? (c.label ?? label(c.key)) : label(c.key)}
+                  label={c.fixed_key != null ? (c.name || c.label || label(c.key)) : label(c.key)}
                   sub={
                     <>
                       {`${kf.euro(c.before)} → ${kf.euro(c.after)}`}

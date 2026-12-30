@@ -493,18 +493,36 @@ def read_year(conn: Connection, tax_year: int, *, gde: Decimal | None = None) ->
     return Year(tax_year, catalogue, lines, found, facts, {f.key: f for f in found})
 
 
-def _sources(found: Found, lines: dict[UUID, FinderLine]) -> list[CandidateSource]:
-    return [
-        CandidateSource(
-            allocation_id=x.allocation_id,
-            booking_date=x.booking_date,
-            amount=x.amount,
-            payee=x.payee,
-            transaction_id=x.transaction_id,
-            account_label=x.account_label,
+def _sources(
+    found: Found, lines: dict[UUID, FinderLine], names: object | None = None
+) -> list[CandidateSource]:
+    out: list[CandidateSource] = []
+    for x in (lines[i] for i in found.allocation_ids if i in lines):
+        named = None if not names else names.of_text(x.payee, x.purpose)  # type: ignore[attr-defined]
+        out.append(
+            CandidateSource(
+                allocation_id=x.allocation_id,
+                booking_date=x.booking_date,
+                amount=x.amount,
+                payee=x.payee,
+                payee_name=None if named is None else named.name,
+                transaction_id=x.transaction_id,
+                account_label=x.account_label,
+            )
         )
-        for x in (lines[i] for i in found.allocation_ids if i in lines)
-    ]
+    return out
+
+
+def _card_payee_name(
+    card: CandidateCard, sources: Sequence[CandidateSource], names: object | None
+) -> str | None:
+    resolved = next((s.payee_name for s in sources if s.payee_name), None)
+    if resolved is not None:
+        return resolved
+    if names and card.payee:
+        found = names.of_text(card.payee, None)  # type: ignore[attr-defined]
+        return None if found is None else found.name
+    return None
 
 
 @dataclass
@@ -603,7 +621,12 @@ def deduction_overview(conn: Connection, tax_year: int, *, today: date) -> Deduc
     year = read_year(conn, tax_year)
     est: _Estimate | None = None
     base: ReturnEstimate | None = None
+    names = None
     if year.found:
+        from .payee_names import display_payee_names
+        from .plan_inputs import PlanInputs
+
+        names = display_payee_names(PlanInputs(conn, today), today)
         est = _estimate_inputs(conn, year, today)
         try:
             base = est.run()
@@ -617,7 +640,11 @@ def deduction_overview(conn: Connection, tax_year: int, *, today: date) -> Deduc
         card = decide(found, year.catalogue, year.facts)
         if card.state == "covered":
             continue
-        update: dict = {"sources": _sources(found, lines)}
+        sources = _sources(found, lines, names)
+        update: dict = {
+            "sources": sources,
+            "payee_name": _card_payee_name(card, sources, names),
+        }
         if (
             card.state == "ready"
             and card.effect_code is None
@@ -717,7 +744,15 @@ def preview_candidate(
     if base is not None:
         year.facts.gde = base.total_income
     card = decide(typed, year.catalogue, year.facts)
-    out: dict = {"sources": _sources(typed, {x.allocation_id: x for x in year.lines})}
+    from .payee_names import display_payee_names
+    from .plan_inputs import PlanInputs
+
+    names = display_payee_names(PlanInputs(conn, today), today)
+    sources = _sources(typed, {x.allocation_id: x for x in year.lines}, names)
+    out: dict = {
+        "sources": sources,
+        "payee_name": _card_payee_name(card, sources, names),
+    }
     if card.state == "ready" and card.effect_code is None and base is not None:
         out["effect"] = _effect(year, est, base, card)
     if as_property:
@@ -1970,7 +2005,7 @@ def dismiss_booked(
     lock_workspace(ctx)
     match = [
         p
-        for p in booked_input_proposals(ctx.conn, tax_year)
+        for p in booked_input_proposals(ctx.conn, tax_year, include_payee_names=False)
         if p.group == body.group
         and p.dismiss_key == body.dismiss_key
         and p.difference == body.amount

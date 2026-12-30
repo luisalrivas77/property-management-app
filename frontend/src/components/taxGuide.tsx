@@ -452,7 +452,7 @@ function pointEntry(point: GuidePoint, scope: PointScope, t: T): TodoEntry | nul
  * too (components/angaben.tsx). */
 export function proposalTexts(proposal: BookedProposal, t: T): [string, string] {
   const amount = formatter(getLocale()).money(proposal.difference);
-  const payee = proposal.payee ?? null;
+  const payee = proposal.payee_name ?? proposal.payee ?? null;
   return proposal.group === "benefit"
       ? [t.proposalBenefit(amount), t.proposalBenefitText]
       : proposal.group === "donation"
@@ -532,7 +532,7 @@ export function PaymentsDialog({ proposal }: { proposal: BookedProposal }) {
           {lines.map((line) => (
             <li key={line.allocation_id} className="row">
               <span>{f.date(line.booking_date)}</span>
-              <span>{line.payee ?? t.noPayee}</span>
+              <span>{line.payee_name ?? line.payee ?? t.noPayee}</span>
               <span className="spacer" />
               <span>{f.money(line.amount)}</span>
             </li>

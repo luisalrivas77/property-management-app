@@ -142,7 +142,7 @@ export function FixedPaymentsCard({
   // names were served, one row per payment.
   const named: BudgetNamedFixed[] =
     line.fixed_named ??
-    rows.map((p) => ({ name: p.label, name_source: null, keys: [p.key], monthly: p.monthly, mean: p.mean }));
+    rows.map((p) => ({ name: p.name || p.label, name_source: p.name_source ?? null, keys: [p.key], monthly: p.monthly, mean: p.mean }));
   const byKey = new Map(rows.map((p) => [p.key, p]));
   const row = (entry: BudgetNamedFixed) => {
     const payment = byKey.get(entry.keys[0] ?? "");
@@ -211,28 +211,31 @@ export function FixedPaymentsCard({
   const foldedRows = named.slice(SHOWN);
   const folded = foldedRows.map(row);
   const foldedAi = foldedRows.filter((entry) => entry.name_source === "ai").length;
-  const undoRow = (s: RecurringSeries, label: string, aria: string) => (
-    <CategoryRow
-      key={seriesId(s)}
-      icon={letter(s.label)}
-      tone="muted"
-      label={s.label}
-      sub={
-        <button
-          type="button"
-          className="k-btn k-sec fixed-line-undo"
-          disabled={busy === seriesId(s)}
-          aria-label={aria}
-          onClick={() => void notEnded(s)}
-        >
-          {label}
-        </button>
-      }
-      figure={f.money(s.last_amount)}
-    />
-  );
-  const endedRows = ended.map((s) => undoRow(s, t.notEnded, mb.showAria(s.label)));
-  const notSubscriptionRows = notSubscriptions.map((s) => undoRow(s, t.isSubscription, t.isSubscriptionAria(s.label)));
+  const undoRow = (s: RecurringSeries, label: string, aria: string) => {
+    const title = s.name || s.label;
+    return (
+      <CategoryRow
+        key={seriesId(s)}
+        icon={letter(title)}
+        tone="muted"
+        label={title}
+        sub={
+          <button
+            type="button"
+            className="k-btn k-sec fixed-line-undo"
+            disabled={busy === seriesId(s)}
+            aria-label={aria}
+            onClick={() => void notEnded(s)}
+          >
+            {label}
+          </button>
+        }
+        figure={f.money(s.last_amount)}
+      />
+    );
+  };
+  const endedRows = ended.map((s) => undoRow(s, t.notEnded, mb.showAria(s.name || s.label)));
+  const notSubscriptionRows = notSubscriptions.map((s) => undoRow(s, t.isSubscription, t.isSubscriptionAria(s.name || s.label)));
   return (
     <Card variant="top" tone="muted" label={t.fixedTitle}>
       <CardHead icon="↻">{t.fixedTitle}</CardHead>
@@ -337,7 +340,7 @@ export function AiSubscriptionPanel({
     <>
       <PanelHead
         eyebrow={t.fixedEyebrow(className)}
-        icon={letter(found.label)}
+        icon={letter(row.name || found.name || found.label)}
         tone={tone}
         label={t.inMonth}
         number={f.money(row.monthly)}
@@ -497,7 +500,7 @@ export function FixedPaymentPanel({
     <>
       <PanelHead
         eyebrow={t.fixedEyebrow(className)}
-        icon={letter(found.label)}
+        icon={letter(row.name || found.name || found.label)}
         tone={tone}
         label={t.inMonth}
         number={f.money(row.monthly)}

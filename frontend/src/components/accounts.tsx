@@ -24,6 +24,7 @@ import { translate, useFormat, useT, type Formatter } from "@/i18n";
 import { accountCards } from "@/i18n/accountCards";
 import { statements } from "@/i18n/accounts";
 import { ErrorNotice } from "@/lib/ErrorNotice";
+import { differsFromBank } from "@/lib/payee";
 
 import { documentLabel, storeAsDocument, StoredAsDocument, UPLOAD_ACCEPT, type Uploaded } from "./documents";
 import { collector, Field, FormBanner, Submit, useFormErrors } from "./form";
@@ -577,7 +578,7 @@ function matchesFilter(line: Transaction, filter: LineFilter): boolean {
 function LineStatus({ line }: { line: Transaction }) {
   const t = useT(statements);
   const f = useFormat();
-  const subject = t.lineSubject(line.counterparty_name ?? t.lineFallback, f.date(line.booking_date));
+  const subject = t.lineSubject(line.payee_name ?? line.counterparty_name ?? t.lineFallback, f.date(line.booking_date));
   const panel = `/inbox?umsatz=${line.id}`;
   switch (line.allocation_status) {
     case "excluded":
@@ -683,7 +684,10 @@ function TransactionRows({ transactions }: { transactions: Transaction[] }) {
                 ) : null}
               </td>
               <td>
-                {line.counterparty_name ?? "–"}
+                {line.payee_name ?? line.counterparty_name ?? "–"}
+                {differsFromBank(line.payee_name, line.counterparty_name) ? (
+                  <p className="cell-detail">{line.counterparty_name}</p>
+                ) : null}
                 {line.counterparty_iban_masked ? <p className="cell-detail">{line.counterparty_iban_masked}</p> : null}
               </td>
               <td>
@@ -723,7 +727,10 @@ function DuplicateLine({ caption, line, imp }: { caption: string; line: Transact
       </td>
       <td>{f.date(line.booking_date)}</td>
       <td>
-        {line.counterparty_name ?? "–"}
+        {line.payee_name ?? line.counterparty_name ?? "–"}
+        {differsFromBank(line.payee_name, line.counterparty_name) ? (
+          <p className="cell-detail">{line.counterparty_name}</p>
+        ) : null}
         {line.counterparty_iban_masked ? <p className="cell-detail">{line.counterparty_iban_masked}</p> : null}
       </td>
       <td>{line.purpose || "–"}</td>

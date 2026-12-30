@@ -53,8 +53,8 @@ export function useLineLink(): (transactionId: string, title?: string) => Detail
   return (transactionId, title) => record(PAYMENT, transactionId, title);
 }
 
-export function paymentName(payment: { payee?: string | null; category: string }): string {
-  return payment.payee || ALLOCATION_CATEGORY[payment.category as keyof typeof ALLOCATION_CATEGORY] || payment.category;
+export function paymentName(payment: { name?: string | null; payee?: string | null; category: string }): string {
+  return payment.name || payment.payee || ALLOCATION_CATEGORY[payment.category as keyof typeof ALLOCATION_CATEGORY] || payment.category;
 }
 
 /** Why a payment counts as one-off: „KI“ and the AI's reason, the rule's words, or „von euch

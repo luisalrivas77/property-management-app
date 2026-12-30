@@ -91,7 +91,9 @@ def account_month(conn: Connection, account_id: UUID, month: str, today: date) -
     reached, has_imports = facts.reconciled_through, facts.n > 0
     opening = _balance(conn, account, start - timedelta(days=1), reached, has_imports)
     closing = _balance(conn, account, today if running else end, reached, has_imports)
-    lines = list_transactions(conn, account_id, booked_from=start, booked_to=end)
+    lines = list_transactions(
+        conn, account_id, booked_from=start, booked_to=end, include_payee_names=False
+    )
     flows = month_flows(
         AccountLine(
             amount=line.amount,

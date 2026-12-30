@@ -859,7 +859,7 @@ test("§7.55 3: a fixed payment's panel takes the AI's name or a new one, and li
   const { names, all } = await namedPanelApi(page);
   const claude = all.find((x) => x.label.startsWith("G0A3LMSE"))?.sources?.[0] ?? "";
   await page.goto(`/household#d-budget-abo-${claude}`);
-  const abo = detail(page, "G0A3LMSE ANTHROPIC CLAUDE SUB");
+  const abo = detail(page, "Claude");
   const card = abo.getByRole("region", { name: "Name" });
   await expect(card.getByTestId("payee-name")).toHaveText("Vorschlag: Claude");
   await expect(card.getByText("KI-Vorschlag")).toBeVisible();
@@ -878,7 +878,7 @@ test("§7.55 3: a fixed payment's panel takes the AI's name or a new one, and li
   const dazn = all.find((x) => x.label === "Streamingdienst Beispiel")?.sources?.[0] ?? "";
   await page.goto("about:blank");
   await page.goto(`/household#d-budget-abo-${dazn}`);
-  const daznPanel = detail(page, "Streamingdienst Beispiel");
+  const daznPanel = detail(page, "DAZN");
   const more = daznPanel.getByRole("region", { name: "Weitere Zahlungen" });
   await expect(more).toContainText("DAZN EXTRA");
   await expect(more).toContainText(/4,99\s€/);

@@ -23,6 +23,7 @@ import { accountCards } from "@/i18n/accountCards";
 import { accountForms } from "@/i18n/accountForms";
 import { statements } from "@/i18n/accounts";
 import { ErrorNotice } from "@/lib/ErrorNotice";
+import { differsFromBank } from "@/lib/payee";
 
 import "./accountCards.css";
 
@@ -209,8 +210,11 @@ function DuplicateLine({ caption, line, imp }: { caption: string; line: Transact
       <span className="dup-caption">{caption}</span>
       <span className="dup-text">
         <strong>
-          {f.date(line.booking_date)} {line.counterparty_name ?? "–"}
+          {f.date(line.booking_date)} {line.payee_name ?? line.counterparty_name ?? "–"}
         </strong>
+        {differsFromBank(line.payee_name, line.counterparty_name) ? (
+          <span className="k-sub">{line.counterparty_name}</span>
+        ) : null}
         <span>{f.money(line.amount)}</span>
         {line.purpose ? <span>{line.purpose}</span> : null}
         <span className="k-sub">{imp ? t.importedVia(STATEMENT_FORMAT[imp.format], f.dateTime(imp.created_at)) : "–"}</span>

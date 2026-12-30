@@ -421,6 +421,8 @@ class CandidateSource(Schema):
     booking_date: date
     amount: Money
     payee: str | None = None
+    # Phase 10 §7.55 3, D660: saved payee name for display only; `payee` stays raw bank text.
+    payee_name: str | None = None
     transaction_id: UUID | None = None
     account_label: str | None = None
 
@@ -457,6 +459,8 @@ class CandidateCard(Schema):
     # The create body „Übernehmen“ posts (with from_candidate set); None for a rebook.
     proposal: dict[str, JsonValue] | None = None
     payee: str | None = None
+    # Phase 10 §7.55 3, D660: saved payee name for display only; `payee` stays raw bank text.
+    payee_name: str | None = None
     paid: NonNegativeMoney  # what the sources paid, positive
     amount: Money | None = None  # what the rule counts for it (the deduction, or the credit)
     line_key: str | None = None  # the form line it lands on, where the draft names one
