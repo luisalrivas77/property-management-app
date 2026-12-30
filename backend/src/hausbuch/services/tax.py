@@ -59,6 +59,7 @@ from hausbuch.rules.extraction_parse import cost_lines as parse_cost_lines
 from hausbuch.rules.hand_fields import HAND_FIELD_MAP, hand_values
 from hausbuch.rules.loan_schedule import build_schedule
 from hausbuch.rules.matching import LOAN_WINDOW_DAYS
+from hausbuch.rules.rent import active_rent_rows
 from hausbuch.rules.tax import registry
 from hausbuch.rules.tax.afa import cost_rows_total
 from hausbuch.rules.tax.draft import draft
@@ -376,8 +377,8 @@ def _assessed_years(conn: Connection, tax_inputs: Sequence[TaxInputFact]) -> lis
 
 
 def _tenancies(conn: Connection, unit_ids: Sequence[UUID]) -> list[TaxTenancy]:
-    """The units' tenancies with their rent rows in force (a row another row supersedes is
-    not, as rules.rent.rent_at reads them). No parties are read (D5)."""
+    """The units' tenancies with their active rent rows (neither superseded nor withdrawn,
+    as rules.rent.rent_at reads them). No parties are read (D5)."""
     if not unit_ids:
         return []
     t = tenancy_table.c
@@ -389,16 +390,13 @@ def _tenancies(conn: Connection, unit_ids: Sequence[UUID]) -> list[TaxTenancy]:
     schedules = rent_schedules(conn, [row.id for row in rows])  # one statement, not one per tenancy
     tenancies = []
     for row in rows:
-        schedule = schedules[row.id]
-        superseded = {r.supersedes_id for r in schedule if r.supersedes_id is not None}
         rents = [
             TaxRent(
                 effective_from=r.effective_from,
                 cold_rent=r.cold_rent,
                 operating_costs_prepayment=r.operating_costs_prepayment,
             )
-            for r in schedule
-            if r.id not in superseded
+            for r in active_rent_rows(schedules[row.id])
         ]
         tenancies.append(TaxTenancy.model_validate(dict(row._mapping) | {"rents": rents}))
     return tenancies

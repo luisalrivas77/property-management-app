@@ -1170,7 +1170,7 @@ export interface paths {
         };
         /**
          * Tenancy Rent Schedule
-         * @description Every row, superseded ones included (the UI greys them), in effective order.
+         * @description Every row, superseded and withdrawn ones included (for history/audit), in effective order.
          */
         get: operations["tenancy_rent_schedule_api_tenancies__tenancy_id__rent_schedule_get"];
         put?: never;
@@ -1212,8 +1212,8 @@ export interface paths {
         put?: never;
         /**
          * Rent Schedule Add
-         * @description A new dated row (Staffel step, increase, ...). reason "correction" is refused with 422:
-         *     a correction supersedes a row through /rent-schedule/{row_id}/corrections.
+         * @description A new dated row (Staffel step, increase, ...). reason "correction" and "withdrawn" are
+         *     refused with 422: use /rent-schedule/{row_id}/corrections or /withdraw.
          */
         post: operations["rent_schedule_add_api_rent_schedule_post"];
         delete?: never;
@@ -1237,6 +1237,27 @@ export interface paths {
          *     (the service writes nothing then).
          */
         post: operations["rent_row_correct_api_rent_schedule__row_id__corrections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rent-schedule/{row_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rent Row Withdraw
+         * @description Append a reason='withdrawn' row superseding `row_id`. Refuses with 409 if already
+         *     superseded or withdrawn, and 422 if it is the tenancy's last active rent row.
+         */
+        post: operations["rent_row_withdraw_api_rent_schedule__row_id__withdraw_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -22487,7 +22508,7 @@ export interface components {
          * RentChangeReason
          * @enum {string}
          */
-        RentChangeReason: "initial" | "staffel_step" | "index_adjustment" | "rent_increase" | "modernisation" | "agreement" | "correction";
+        RentChangeReason: "initial" | "staffel_step" | "index_adjustment" | "rent_increase" | "modernisation" | "agreement" | "correction" | "withdrawn";
         /**
          * RentModel
          * @description How rent changes over time. Term (befristet / unbefristet) is a separate field.
@@ -29996,6 +30017,37 @@ export interface operations {
                     "application/json": components["schemas"]["RentScheduleEntry"];
                 };
             };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RentScheduleEntry"];
+                };
+            };
+            /** @description Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rent_row_withdraw_api_rent_schedule__row_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                row_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
             /** @description Successful Response */
             201: {
                 headers: {

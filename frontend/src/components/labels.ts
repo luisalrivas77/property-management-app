@@ -196,6 +196,7 @@ const RENT_CHANGE_REASON_DE: Record<RentChangeReason, string> = {
   modernisation: "Modernisierung",
   agreement: "Vereinbarung",
   correction: "Korrektur",
+  withdrawn: "Zurückgenommen",
 };
 const RENT_CHANGE_REASON_EN: Record<RentChangeReason, string> = {
   initial: "Initial rent",
@@ -205,6 +206,7 @@ const RENT_CHANGE_REASON_EN: Record<RentChangeReason, string> = {
   modernisation: "Modernisation",
   agreement: "Agreement",
   correction: "Correction",
+  withdrawn: "Withdrawn",
 };
 export const RENT_CHANGE_REASON: Record<RentChangeReason, string> = localized(RENT_CHANGE_REASON_DE, RENT_CHANGE_REASON_EN);
 

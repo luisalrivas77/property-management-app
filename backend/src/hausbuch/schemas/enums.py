@@ -68,6 +68,7 @@ class RentChangeReason(StrEnum):
     MODERNISATION = "modernisation"  # §559 BGB
     AGREEMENT = "agreement"
     CORRECTION = "correction"  # supersedes an earlier row; never an edit
+    WITHDRAWN = "withdrawn"  # supersedes an earlier row to withdraw it; never an edit
 
 
 class DocumentSource(StrEnum):

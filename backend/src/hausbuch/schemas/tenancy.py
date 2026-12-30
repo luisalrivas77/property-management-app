@@ -153,9 +153,11 @@ class RentScheduleCreate(Schema):
     document_id: UUID | None = None
 
     @model_validator(mode="after")
-    def _correction(self) -> Self:
-        if (self.reason is RentChangeReason.CORRECTION) != (self.supersedes_id is not None):
-            raise ValueError("reason 'correction' exactly when supersedes_id is set")
+    def _correction_has_target(self) -> Self:
+        if (self.reason in (RentChangeReason.CORRECTION, RentChangeReason.WITHDRAWN)) != (
+            self.supersedes_id is not None
+        ):
+            raise ValueError("reason 'correction' or 'withdrawn' exactly when supersedes_id is set")
         return self
 
 

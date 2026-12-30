@@ -7,9 +7,10 @@ from decimal import Decimal
 import pytest
 from db.db_support import TEST_IBAN_KEY
 from pydantic import ValidationError
-from sqlalchemy import text
+from sqlalchemy import insert, text
 
 from hausbuch.db.session import workspace_transaction
+from hausbuch.db.tables import rent_schedule as rent_table
 from hausbuch.rules.errors import RuleError
 from hausbuch.rules.iban import BAD_LENGTH, iban_hmac
 from hausbuch.rules.validation import EXACTLY_ONE_PRIMARY, RENT_OUTSIDE_TENANCY
@@ -54,6 +55,7 @@ from hausbuch.services.tenancies import (
     schedule_rent,
     set_parties,
     update_tenancy,
+    withdraw_rent_row,
 )
 from hausbuch.services.tenants import create_tenant, erase_tenant
 from hausbuch.services.units import create_unit
@@ -543,14 +545,32 @@ def test_correct_move_in_moves_an_already_corrected_first_row(run, read, flat):
     assert rent_entry.payload["cold_rent"] == "960.00"
 
 
-def test_correct_move_in_refuses_two_rows_on_the_move_in_date(run, read, flat):
+def test_correct_move_in_refuses_two_rows_on_the_move_in_date(app_engine, run, read, flat):
     a, _, unit, tenants = flat
     tenancy = _create(run, a, _lease(unit, tenants, start_date=date(2024, 7, 15)))
-    _step(run, a, tenancy.id, date(2024, 7, 15), "960.00", RentChangeReason.AGREEMENT)
+    [initial] = read(a, list_rent_schedule, tenancy.id)
+    # Insert a legacy duplicate row directly (schedule_rent refuses duplicate active dates).
+    with workspace_transaction(app_engine, a) as conn:
+        conn.execute(
+            insert(rent_table).values(
+                workspace_id=a,
+                tenancy_id=tenancy.id,
+                effective_from=date(2024, 7, 15),
+                cold_rent=Decimal("960.00"),
+                operating_costs_prepayment=Decimal("220.00"),
+                reason=RentChangeReason.AGREEMENT.value,
+            )
+        )
     before = _events(read, a, tenancy.id)
     with pytest.raises(ValueError, match="2 rent rows start on 2024-07-15"):
         run(a, correct_move_in, tenancy.id, date(2024, 7, 1))
     assert _events(read, a, tenancy.id) == before
+
+    # Withdrawing the initial row leaves one active row on 2024-07-15, so correct_move_in
+    # clears the duplicate-row refusal and advances to looking up the surviving row's event.
+    run(a, withdraw_rent_row, initial.id)
+    with pytest.raises(NotFoundError, match="rent_schedule event"):
+        run(a, correct_move_in, tenancy.id, date(2024, 7, 1))
 
 
 @pytest.mark.parametrize("where", ["after the command", "in the rent correction"])
