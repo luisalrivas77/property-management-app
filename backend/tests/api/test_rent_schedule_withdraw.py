@@ -81,12 +81,12 @@ def test_withdraw_rent_row_reverts_rent_and_keeps_history(client_a):
         ).status_code
         == 409
     )
-    assert (
-        client_a.post(
-            f"/api/rent-schedule/{step['id']}/corrections", json={"cold_rent": "1.00"}
-        ).status_code
-        == 409
+    corr_withdrawn_target = client_a.post(
+        f"/api/rent-schedule/{step['id']}/corrections", json={"cold_rent": "1.00"}
     )
+    assert corr_withdrawn_target.status_code == 409
+    assert "withdrawn" in corr_withdrawn_target.json()["message"]
+    assert "correct that row" not in corr_withdrawn_target.json()["message"]
 
     # Cannot withdraw the last remaining active row.
     resp = client_a.post(f"/api/rent-schedule/{initial['id']}/withdraw")

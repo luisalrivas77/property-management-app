@@ -693,11 +693,13 @@ def correct_rent_row(
     if wrong.reason is RentChangeReason.WITHDRAWN:
         raise ConflictError(f"rent row {row_id} is withdrawn and cannot be corrected")
     newer = ctx.conn.execute(
-        select(rent_table.c.id).where(rent_table.c.supersedes_id == row_id)
-    ).scalar_one_or_none()
+        select(rent_table.c.id, rent_table.c.reason).where(rent_table.c.supersedes_id == row_id)
+    ).one_or_none()
     if newer is not None:
+        if newer.reason == RentChangeReason.WITHDRAWN.value:
+            raise ConflictError(f"rent row {row_id} is withdrawn and cannot be corrected")
         raise ConflictError(
-            f"rent row {row_id} is already superseded by {newer}; correct that row instead"
+            f"rent row {row_id} is already superseded by {newer.id}; correct that row instead"
         )
 
     requested = {
