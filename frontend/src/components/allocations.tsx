@@ -117,6 +117,7 @@ import { common } from "@/i18n/common";
 import { inbox as inboxText } from "@/i18n/inbox";
 import { paymentSheets } from "@/i18n/paymentSheets";
 import { ErrorNotice } from "@/lib/ErrorNotice";
+import { differsFromBank } from "@/lib/payee";
 import { zuPruefen } from "@/i18n/zuPruefen";
 
 import { loadDirectory, partyNames, type Directory } from "./entities";
@@ -840,7 +841,7 @@ function AllocationEditor({
       {inbox ? null : (
       <div>
         <h2 className="allocation-title">
-          {line.counterparty_name ?? line.booking_text ?? t.noCounterparty} ·{" "}
+          {line.payee_name ?? payeeLabel ?? line.counterparty_name ?? line.booking_text ?? t.noCounterparty} ·{" "}
           <span className={isCredit(line.amount) ? "amount-in" : undefined}>
             {isCredit(line.amount) ? "+" : ""}
             {f.money(line.amount)}
@@ -851,7 +852,10 @@ function AllocationEditor({
           {line.value_date && line.value_date !== line.booking_date ? t.valueDay(f.date(line.value_date)) : ""}
           {line.counterparty_iban_masked ? ` · ${line.counterparty_iban_masked}` : ""}
         </p>
-        {payeeLabel ? <p className="cell-detail">{t.payee(payeeLabel)}</p> : null}
+        {differsFromBank(line.payee_name ?? payeeLabel, line.counterparty_name) ? (
+          <p className="cell-detail">{line.counterparty_name}</p>
+        ) : null}
+        {payeeLabel && payeeLabel !== line.payee_name ? <p className="cell-detail">{t.payee(payeeLabel)}</p> : null}
         <p className="allocation-purpose">{line.purpose || t.noPurpose}</p>
         {line.booking_text ? <p className="cell-detail">{line.booking_text}</p> : null}
       </div>
@@ -1327,10 +1331,17 @@ function PaymentFacts({
   const t = useT(allocationsText);
   const f = useFormat();
   const credit = isCredit(line.amount);
-  const payee = payeeLabel || line.counterparty_name || null;
+  const primaryPayee = line.payee_name ?? payeeLabel ?? line.counterparty_name ?? null;
+  const showRawBank = differsFromBank(line.payee_name ?? payeeLabel, line.counterparty_name);
+  const payeeNode: ReactNode = primaryPayee ? (
+    <>
+      {primaryPayee}
+      {showRawBank ? <div className="cell-detail">{line.counterparty_name}</div> : null}
+    </>
+  ) : null;
   const valueDay = line.value_date && line.value_date !== line.booking_date ? line.value_date : null;
-  const facts: [string, string | null | undefined, "stacked" | "plain" | "two"][] = [
-    [z.payee, payee, "stacked"],
+  const facts: [string, ReactNode, "stacked" | "plain" | "two"][] = [
+    [z.payee, payeeNode, "stacked"],
     [z.iban, line.counterparty_iban_masked, "plain"],
     [z.bookingDay, valueDay ? z.bookingAndValue(f.date(line.booking_date), f.date(valueDay)) : f.date(line.booking_date), "plain"],
     [z.purpose, line.purpose || t.noPurpose, "two"],

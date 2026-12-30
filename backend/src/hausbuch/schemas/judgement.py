@@ -15,6 +15,7 @@ from pydantic import Field
 
 from .allocation import AllocationCategory
 from .common import Confidence, Money, Schema
+from .health import NameSource
 from .recurring import (  # noqa: F401 - PaymentDecision and PaymentJudgement re-exported
     PaymentDecision,
     PaymentJudgement,
@@ -82,6 +83,9 @@ class OneOffPayment(Schema):
     amount: Money
     source: OneOffSource
     reason: str | None = None
+    # Phase 10 §7.55 3, D660: saved payee name for display only; None falls back to `payee`.
+    name: str | None = None
+    name_source: NameSource | None = None
 
 
 class PayeeRegularPayment(Schema):
@@ -94,6 +98,9 @@ class PayeeRegularPayment(Schema):
     booked_on: date
     category: AllocationCategory
     amount: Money
+    # Phase 10 §7.55 3, D660: saved payee name for display only; None falls back to `payee`.
+    name: str | None = None
+    name_source: NameSource | None = None
 
 
 class OneOffSpan(StrEnum):

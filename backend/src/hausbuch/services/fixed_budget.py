@@ -357,6 +357,12 @@ def _view(r: BudgetReads, today: date, shown: str, inputs: PlanInputs) -> FixedB
         saved=None if saved is None else _saved_read(saved, levers, _covered(r, saved)),
     )
     if r.income is None or r.proposal is None or r.first is None:
+        if out.saved is not None:
+            from .payee_names import display_payee_names, named_fixed_budget_view
+
+            names = display_payee_names(inputs, today)
+            if names:
+                return named_fixed_budget_view(out, recurring_found(inputs, today).series, names)
         return out
     overrides = levers.budget_class_overrides
     proposed = FB.as_saved(r.proposal, r.first)
@@ -393,7 +399,13 @@ def _view(r: BudgetReads, today: date, shown: str, inputs: PlanInputs) -> FixedB
     update["sides"] = _sides(r, proposed, None if saved is None else counted(r, saved))
     update["kept"] = kept_items(r.keeps, r.proposal, r.fixed, keep_covers(r))
     update["proposal_fingerprint"] = proposal_mark(r)
-    return out.model_copy(update=update)
+    view = out.model_copy(update=update)
+    from .payee_names import display_payee_names, named_fixed_budget_view
+
+    names = display_payee_names(inputs, today)
+    if names:
+        view = named_fixed_budget_view(view, recurring_found(inputs, today).series, names)
+    return view
 
 
 def keep_covers(r: BudgetReads) -> dict[object, list[BudgetKeepCover]]:

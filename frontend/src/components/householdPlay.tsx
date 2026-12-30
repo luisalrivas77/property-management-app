@@ -768,12 +768,13 @@ function ClassCard({ model, cls }: { model: PlayModel; cls: "need" | "want" }) {
     );
   });
   for (const payment of payments) {
+    const title = payment.name || payment.label;
     if (cls === "need") {
       rows.push(
         <FieldRow
           key={payment.key}
           tone={tone}
-          name={payment.label}
+          name={title}
           sub={t.fixedRuns}
           control={<b className="play-fixed">{kf.euro(payment.monthly)}</b>}
         />,
@@ -785,13 +786,13 @@ function ClassCard({ model, cls }: { model: PlayModel; cls: "need" | "want" }) {
       <FieldRow
         key={payment.key}
         tone={tone}
-        name={payment.label}
+        name={title}
         sub={on ? t.fixedCancelled : `${kf.euro(payment.monthly)} · ${t.fixedRuns}`}
         control={
           <Toggle
             on={on}
             tone={tone}
-            label={t.fixedCancelLabel(payment.label)}
+            label={t.fixedCancelLabel(title)}
             onChange={(next) => play.set((previous) => ({ ...previous, cancelled: { ...previous.cancelled, [payment.key]: next } }))}
           />
         }

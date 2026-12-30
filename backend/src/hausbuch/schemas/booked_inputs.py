@@ -57,6 +57,8 @@ class BookedPayment(Schema):
     booking_date: date
     amount: Money
     payee: str | None = None
+    # Phase 10 §7.55 3, D660: saved payee name for display only; `payee` stays raw bank text.
+    payee_name: str | None = None
 
 
 class BookedProposal(Schema):
@@ -75,6 +77,8 @@ class BookedProposal(Schema):
     tax_year: TaxYear
     owner_id: UUID | None = None
     payee: str | None = None
+    # Phase 10 §7.55 3, D660: saved payee name for display only; `payee` stays raw bank text.
+    payee_name: str | None = None
     booked: NonNegativeMoney
     typed: Money
     difference: NonNegativeMoney

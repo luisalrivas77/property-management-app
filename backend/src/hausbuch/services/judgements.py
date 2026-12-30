@@ -348,12 +348,14 @@ def month_one_offs(
     reading = one_off_reading(conn, today)
     rows: list[OneOffPayment] = []
     back: list[PayeeRegularPayment] = []
+    purposes: dict[UUID, str | None] = {}
     for d in reading.decided.values():
         line = d.line
         if not first <= _month(line.booked_on) <= month:
             continue
         if d.decision.one_off:
             ai = d.decision.step is OneOffStep.AI and d.judgement is not None
+            purposes[line.allocation_id] = line.purpose
             rows.append(
                 OneOffPayment(
                     allocation_id=line.allocation_id,
@@ -367,6 +369,7 @@ def month_one_offs(
                 )
             )
         elif d.auto.one_off and d.decision.step in (OneOffStep.MARK, OneOffStep.PAYEE):
+            purposes[line.allocation_id] = line.purpose
             back.append(
                 PayeeRegularPayment(
                     allocation_id=line.allocation_id,
@@ -377,6 +380,21 @@ def month_one_offs(
                     amount=-line.amount,
                 )
             )
+    if rows or back:
+        names = _names(conn, today)
+        if names:
+            rows = [
+                r
+                if (found := names.of_text(r.payee, purposes.get(r.allocation_id))) is None
+                else r.model_copy(update={"name": found.name, "name_source": found.source})
+                for r in rows
+            ]
+            back = [
+                r
+                if (found := names.of_text(r.payee, purposes.get(r.allocation_id))) is None
+                else r.model_copy(update={"name": found.name, "name_source": found.source})
+                for r in back
+            ]
     order = lambda r: (r.booked_on, str(r.allocation_id))  # noqa: E731
     rows.sort(key=order, reverse=True)
     back.sort(key=order, reverse=True)
@@ -458,10 +476,12 @@ def payment_one_offs(conn: Connection, today: date, transaction_id: UUID) -> lis
 
 def _names(conn: Connection, today: date):  # noqa: ANN202  (rules.recurring.names.Names)
     """The payee names in force (services.payee_names, kept per the tables' versions)."""
-    from .payee_names import payee_names  # it reads services.recurring, which reads this module
+    from .payee_names import (
+        display_payee_names,  # it reads services.recurring, which reads this module
+    )
     from .plan_inputs import PlanInputs
 
-    return payee_names(PlanInputs(conn, today), today)
+    return display_payee_names(PlanInputs(conn, today), today)
 
 
 def _payee_label(line: SpendingLine) -> str | None:

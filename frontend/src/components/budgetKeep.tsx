@@ -103,7 +103,7 @@ export function KeptCard({
       <CategoryRow
         bare
         key={`${k.kind}-${key}`}
-        label={k.label ?? label(k.key)}
+        label={k.name || k.label || label(k.key)}
         sub={
           <>
             {t.keptSub(kf.shortDay(k.kept_on))}{" "}

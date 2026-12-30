@@ -500,7 +500,41 @@ def booked_input_proposals(conn: Connection, tax_year: int) -> list[BookedPropos
         )
         for p in proposals
     ]
-    return apply_dismissals(shown, booked_dismissals(conn, tax_year)) if shown else shown
+    result = apply_dismissals(shown, booked_dismissals(conn, tax_year)) if shown else shown
+    if result:
+        from datetime import datetime
+
+        from .documents import LOCAL_TIME_ZONE
+        from .payee_names import display_payee_names
+        from .plan_inputs import PlanInputs
+
+        today = datetime.now(LOCAL_TIME_ZONE).date()
+        names = display_payee_names(PlanInputs(conn, today), today)
+        if names:
+            named_out: list[BookedProposal] = []
+            for p in result:
+                lines_out: list[BookedPayment] = []
+                for payment in p.lines:
+                    src = by_id.get(payment.allocation_id)
+                    found = (
+                        names.of_text(payment.payee, src.purpose if src is not None else None)
+                        if src is not None
+                        else names.of_text(payment.payee, None)
+                    )
+                    lines_out.append(
+                        payment
+                        if found is None
+                        else payment.model_copy(update={"payee_name": found.name})
+                    )
+                proposal_name = next((x.payee_name for x in lines_out if x.payee_name), None)
+                if proposal_name is None and p.payee:
+                    found_p = names.of_text(p.payee, None)
+                    proposal_name = None if found_p is None else found_p.name
+                named_out.append(
+                    p.model_copy(update={"lines": lines_out, "payee_name": proposal_name})
+                )
+            return named_out
+    return result
 
 
 # --- Writes ------------------------------------------------------------------------------

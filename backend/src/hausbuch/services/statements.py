@@ -142,7 +142,13 @@ _IMPORT_COLUMNS = [c for c in import_table.c if c.name not in _NOT_SERVED]
 # Computed on read (transaction_select), not columns of the transaction table.
 # returned_with (D162 amended (7)) is filled by list_transactions from the transfer links.
 _COMPUTED_TRANSACTION_FIELDS = frozenset(
-    {"allocation_status", "allocation_categories", "returned_with"}
+    {
+        "allocation_status",
+        "allocation_categories",
+        "returned_with",
+        "payee_name",
+        "payee_name_source",
+    }
 )
 _TRANSACTION_COLUMNS = [
     transaction_table.c[name]
@@ -1577,14 +1583,16 @@ def _transactions_where(conn: Connection, *where: ColumnElement[bool]) -> list[T
     from .returns import returned_partners  # it imports the transfer services
 
     partners = returned_partners(conn, [line.id for line in lines])
-    if not partners:
-        return lines
-    return [
-        line.model_copy(update={"returned_with": partners[line.id]})
-        if line.id in partners
-        else line
-        for line in lines
-    ]
+    if partners:
+        lines = [
+            line.model_copy(update={"returned_with": partners[line.id]})
+            if line.id in partners
+            else line
+            for line in lines
+        ]
+    from .payee_names import named_transactions
+
+    return named_transactions(conn, lines)
 
 
 def list_possible_duplicates(

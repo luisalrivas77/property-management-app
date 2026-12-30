@@ -349,9 +349,9 @@ def _payments(
             )
     if payments:
         # Phase 10 §7.55 3, D660: each payment's payee name, display only
-        from .payee_names import named_payment, payee_names
+        from .payee_names import display_payee_names, named_payment
         from .plan_inputs import PlanInputs
 
-        names = payee_names(PlanInputs(conn, today), today)
+        names = display_payee_names(PlanInputs(conn, today), today)
         payments = {c: [named_payment(p, names) for p in ps] for c, ps in payments.items()}
     return payments

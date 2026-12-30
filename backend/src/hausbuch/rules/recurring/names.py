@@ -63,6 +63,10 @@ class Names:
             k: Named(name=r.name, source=r.source, group_key=k) for k, r in best.items()
         }
 
+    def __bool__(self) -> bool:
+        """True when at least one payee group has a name in force."""
+        return bool(self._named)
+
     def group(self, key: str | None) -> PayeeGroup | None:
         """The group a payee key (a series' key, a text's) is a member of."""
         return None if key is None else self._group_of.get(key)

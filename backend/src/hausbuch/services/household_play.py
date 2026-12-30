@@ -167,6 +167,13 @@ def preview(conn: Connection, today: date, draft: PlayDraft) -> PlayPreview:
     goal = preview_goal(conn, today, levers, inputs=inputs) if levers.goal is not None else None
     effects = play_effects(conn, today, levers, inputs=inputs, adopt=False)
     after, before, changes = (None, None, []) if r is None else _sides(r, base, levers)
+    if any(c.fixed_key is not None for c in changes):
+        from .payee_names import display_payee_names, named_budget_changes
+        from .recurring import recurring_found
+
+        names = display_payee_names(inputs, today)
+        if names:
+            changes = named_budget_changes(changes, recurring_found(inputs, today).series, names)
     # §7.25: the levers the walk read, with the planned events in (the stored ones without)
     walked = levers if parts is None or parts.walked_levers is None else parts.walked_levers
     events = None

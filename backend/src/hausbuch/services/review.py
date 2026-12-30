@@ -806,7 +806,9 @@ def _unlearnable(line: matching.Line) -> list[AllocationCategory]:
 
 def _transaction(conn: Connection, transaction_id: UUID) -> Transaction:
     row = conn.execute(transaction_select().where(transaction_table.c.id == transaction_id)).one()
-    return _to_transaction(row)
+    from .payee_names import named_transaction
+
+    return named_transaction(conn, _to_transaction(row))
 
 
 # --- GET /inbox ----------------------------------------------------------------------------

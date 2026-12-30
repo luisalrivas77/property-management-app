@@ -35,6 +35,7 @@ import { accountCards } from "@/i18n/accountCards";
 import { accounts as catalogue } from "@/i18n/accounts";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { notifyInboxChanged } from "@/lib/inboxCount";
+import { differsFromBank } from "@/lib/payee";
 import { zuPruefen } from "@/i18n/zuPruefen";
 
 import "./accountScreens.css";
@@ -210,7 +211,7 @@ export function AccountLinesView({
         const shown = monthMode ? lines.filter((line) => line.booking_date.startsWith(month)) : lines;
         const selected = lines.find((line) => line.id === lineDetail.id);
         const linePanel = selected ? (
-          <DetailPanel title={selected.counterparty_name ?? selected.booking_text ?? t.noPayee} backLabel={t.lines} onClose={lineDetail.close}>
+          <DetailPanel title={selected.payee_name ?? selected.counterparty_name ?? selected.booking_text ?? t.noPayee} backLabel={t.lines} onClose={lineDetail.close}>
             <LinePanel
               line={selected}
               account={account}
@@ -368,7 +369,7 @@ function LineList({
   const needle = query.trim().toLocaleLowerCase();
   const found = (line: Transaction) =>
     needle === "" ||
-    [line.counterparty_name, line.purpose, line.booking_text, categoriesOf(line)].some((text) => text?.toLocaleLowerCase().includes(needle));
+    [line.payee_name, line.counterparty_name, line.purpose, line.booking_text, categoriesOf(line)].some((text) => text?.toLocaleLowerCase().includes(needle));
   const shown = lines.filter((line) => matches(line, filter) && found(line));
   const filters: { key: LineFilter; label: string }[] = [
     { key: "all", label: c.chipAll },
@@ -376,7 +377,8 @@ function LineList({
     { key: "assigned", label: c.chipAssigned },
   ];
   const row = (line: Transaction) => {
-    const payee = line.counterparty_name ?? line.booking_text ?? t.noPayee;
+    const payee = line.payee_name ?? line.counterparty_name ?? line.booking_text ?? t.noPayee;
+    const rawBank = differsFromBank(line.payee_name, line.counterparty_name) ? line.counterparty_name : null;
     // A line that is not booked says why in one chip: open, a proposal to check, a possible
     // duplicate, not reconciled, or merged into its twin (nothing the old list said is lost).
     const chip: { text: string; tone: "warn" | "neutral" } | null = {
@@ -389,6 +391,12 @@ function LineList({
     const sub: ReactNode = chip ? (
       <>
         <span className="row-day">{shortDay(line.booking_date)}</span> · {chip.tone === "warn" ? <Chip tone="warn">{chip.text}</Chip> : <Chip neutral>{chip.text}</Chip>}
+        {rawBank ? <span className="row-bank"> · {rawBank}</span> : null}
+      </>
+    ) : rawBank ? (
+      <>
+        {`${shortDay(line.booking_date)} · ${categoryText(line, t)}`}
+        <span className="row-bank"> · {rawBank}</span>
       </>
     ) : (
       `${shortDay(line.booking_date)} · ${categoryText(line, t)}`
@@ -471,8 +479,11 @@ function LinePanel({
       <div>
         <dt>{t.payee}</dt>
         <dd>
-          {line.counterparty_name ?? t.noPayee}
+          {line.payee_name ?? line.counterparty_name ?? t.noPayee}
           {line.counterparty_iban_masked ? <span className="cell-detail"> {line.counterparty_iban_masked}</span> : null}
+          {differsFromBank(line.payee_name, line.counterparty_name) ? (
+            <div className="cell-detail">{line.counterparty_name}</div>
+          ) : null}
         </dd>
       </div>
       <div>

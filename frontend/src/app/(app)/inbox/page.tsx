@@ -481,8 +481,8 @@ function listKey(items: InboxItem[]): string {
 }
 
 /** The payee a line's panel is titled with (frame 4). */
-function payeeOf(line: { counterparty_name?: string | null; booking_text?: string | null } | undefined): string | null {
-  return line?.counterparty_name?.trim() || line?.booking_text?.trim() || null;
+function payeeOf(line: { payee_name?: string | null; counterparty_name?: string | null; booking_text?: string | null } | undefined): string | null {
+  return line?.payee_name?.trim() || line?.counterparty_name?.trim() || line?.booking_text?.trim() || null;
 }
 
 function rebookedText(t: T, saved: TransactionAllocations): string {

@@ -97,6 +97,7 @@ import { inbox } from "@/i18n/inbox";
 import { zuPruefen } from "@/i18n/zuPruefen";
 import { todosText } from "@/i18n/todos";
 import { ErrorNotice } from "@/lib/ErrorNotice";
+import { differsFromBank } from "@/lib/payee";
 import { notifyInboxChanged, withBudgetCards } from "@/lib/inboxCount";
 
 import { DeductionsOpenLink } from "./deductions";
@@ -572,7 +573,7 @@ function signedMoney(amount: string): string {
 function lineMatches(line: Transaction | undefined, query: string): boolean {
   if (!line) return false;
   const needle = query.toLocaleLowerCase("de");
-  return [line.counterparty_name, line.booking_text, line.purpose].some((text) => !!text && text.toLocaleLowerCase("de").includes(needle));
+  return [line.payee_name, line.counterparty_name, line.booking_text, line.purpose].some((text) => !!text && text.toLocaleLowerCase("de").includes(needle));
 }
 
 /** The sections' open/closed choices in this browser; a section without one follows the
@@ -1016,7 +1017,8 @@ export function BulkPanel({
             if (!id) return null;
             const line = data.transactions.get(id);
             const question = ownQuestion(item);
-            const payee = line?.counterparty_name ?? line?.booking_text ?? t.noCounterparty;
+            const payee = line?.payee_name ?? line?.counterparty_name ?? line?.booking_text ?? t.noCounterparty;
+            const rawBank = differsFromBank(line?.payee_name, line?.counterparty_name) ? line?.counterparty_name : null;
             const amount = line ? signedMoney(line.amount) : "–";
             const day = line ? formatDate(line.booking_date) : "";
             return (
@@ -1032,6 +1034,7 @@ export function BulkPanel({
                     <strong className="zp-row-title">{payee}</strong>
                     <span className="zp-row-sub zp-bulk-sub">
                       {day}
+                      {rawBank ? ` · ${rawBank}` : ""}
                       {question ? ` · ${question}` : ""}
                     </span>
                   </span>
@@ -1120,9 +1123,12 @@ function LineEntry({
   return (
     <button type="button" className="inbox-entry inbox-line zp-row" aria-pressed={pressed} onClick={() => onSelect(id)}>
       <span className="zp-row-text">
-        <strong className="zp-row-title">{line?.counterparty_name ?? line?.booking_text ?? t.noCounterparty}</strong>
+        <strong className="zp-row-title">{line?.payee_name ?? line?.counterparty_name ?? line?.booking_text ?? t.noCounterparty}</strong>
         <span className="zp-row-sub">
           <span>{line ? formatDate(line.booking_date) : formatDay(item.created_at)}</span>
+          {differsFromBank(line?.payee_name, line?.counterparty_name) ? (
+            <span className="zp-row-bank">· {line?.counterparty_name}</span>
+          ) : null}
           {item.category ? (
             <span className="inbox-suggestion">· {t.suggestion(ALLOCATION_CATEGORY[item.category])}</span>
           ) : (
@@ -1592,9 +1598,17 @@ function entryText(item: InboxItem, data: InboxData, t: InboxText): EntryText {
     const line = item.transaction_id ? data.transactions.get(item.transaction_id) : undefined;
     const lineAccount = line ? data.accounts.get(line.account_id) : undefined;
     return {
-      title: line ? `${line.counterparty_name ?? t.transaction} · ${signedMoney(line.amount)}` : t.transaction,
+      title: line ? `${line.payee_name ?? line.counterparty_name ?? t.transaction} · ${signedMoney(line.amount)}` : t.transaction,
       details: [
-        line ? [formatDate(line.booking_date), lineAccount?.label ?? ""].filter(Boolean).join(" · ") : formatDay(item.created_at),
+        line
+          ? [
+              formatDate(line.booking_date),
+              lineAccount?.label ?? "",
+              differsFromBank(line.payee_name, line.counterparty_name) ? (line.counterparty_name ?? "") : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : formatDay(item.created_at),
         ...(item.reasoning ? [item.reasoning] : []),
       ],
       figure: line ? signedMoney(line.amount) : undefined,
@@ -1604,9 +1618,20 @@ function entryText(item: InboxItem, data: InboxData, t: InboxText): EntryText {
     const line = item.transaction_id ? data.transactions.get(item.transaction_id) : undefined;
     const lineAccount = line ? data.accounts.get(line.account_id) : undefined;
     return {
-      title: document ? documentLabel(document) : (line?.counterparty_name ?? t.privateBill),
+      title: document ? documentLabel(document) : (line?.payee_name ?? line?.counterparty_name ?? t.privateBill),
       details: [
-        ...(line ? [[formatDate(line.booking_date), formatMoney(line.amount.replace(/^-/, "")), lineAccount?.label ?? ""].filter(Boolean).join(" · ")] : []),
+        ...(line
+          ? [
+              [
+                formatDate(line.booking_date),
+                formatMoney(line.amount.replace(/^-/, "")),
+                lineAccount?.label ?? "",
+                !document && differsFromBank(line.payee_name, line.counterparty_name) ? (line.counterparty_name ?? "") : "",
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            ]
+          : []),
         ...(item.private_costs ?? []).map(privateCostText),
       ],
       figure: line ? signedMoney(line.amount) : undefined,
@@ -1626,8 +1651,17 @@ function entryText(item: InboxItem, data: InboxData, t: InboxText): EntryText {
   if (item.possible_duplicate_id) {
     const line = item.transaction_id ? data.transactions.get(item.transaction_id) : undefined;
     return {
-      title: line?.counterparty_name ?? t.transaction,
-      details: line ? [formatDate(line.booking_date)] : [],
+      title: line?.payee_name ?? line?.counterparty_name ?? t.transaction,
+      details: line
+        ? [
+            [
+              formatDate(line.booking_date),
+              differsFromBank(line.payee_name, line.counterparty_name) ? (line.counterparty_name ?? "") : "",
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ]
+        : [],
       figure: line ? signedMoney(line.amount) : undefined,
     };
   }

@@ -20486,6 +20486,17 @@
               }
             ],
             "title": "Payee"
+          },
+          "payee_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee Name"
           }
         },
         "additionalProperties": false,
@@ -20541,6 +20552,17 @@
               }
             ],
             "title": "Payee"
+          },
+          "payee_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee Name"
           },
           "booked": {
             "type": "string",
@@ -21620,6 +21642,27 @@
             },
             "type": "array",
             "title": "Covered By"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NameSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -21906,6 +21949,38 @@
               }
             ],
             "title": "Merged Into"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NameSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "merged_into_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merged Into Name"
           }
         },
         "additionalProperties": false,
@@ -22201,6 +22276,27 @@
             "type": "boolean",
             "title": "Kept",
             "default": false
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NameSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -23388,6 +23484,17 @@
             ],
             "title": "Payee"
           },
+          "payee_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee Name"
+          },
           "paid": {
             "type": "string",
             "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
@@ -23615,6 +23722,17 @@
               }
             ],
             "title": "Payee"
+          },
+          "payee_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee Name"
           },
           "transaction_id": {
             "anyOf": [
@@ -45038,6 +45156,27 @@
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Amount"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NameSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -49504,6 +49643,27 @@
               }
             ],
             "title": "Reason"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NameSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -50883,6 +51043,27 @@
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Amount"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NameSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -66680,6 +66861,27 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ReturnedPartner"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payee_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee Name"
+          },
+          "payee_name_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NameSource"
               },
               {
                 "type": "null"

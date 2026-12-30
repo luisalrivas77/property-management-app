@@ -145,7 +145,7 @@ function useSavingLines(model: PlayModel): CalcLine[] {
       op: opOf(part),
       label: (
         <>
-          {change.label ?? model.nameOf(change.key)}
+          {change.name ?? change.label ?? model.nameOf(change.key)}
           <span className="k-sub">{t.arrow(kf.euro(change.before), kf.euro(change.after))}</span>
         </>
       ),

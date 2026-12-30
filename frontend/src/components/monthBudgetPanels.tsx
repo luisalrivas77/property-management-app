@@ -250,7 +250,10 @@ export function MonthBudgetPanels({
             : kind.frame === "move"
               ? b.moveTitle
               : kind.frame === "abo"
-                ? (view && fixedRow(view, kind.key)?.row.label) || b.household
+                ? (() => {
+                    const row = view && fixedRow(view, kind.key)?.row;
+                    return (row?.name || row?.label) || b.household;
+                  })()
                 : b.goalsTitle;
   if (view === undefined) {
     return (
@@ -899,9 +902,10 @@ function EndedQuestion({
       setBusy(false);
     }
   }
+  const title = row.name || row.label;
   return (
-    <Card variant="top" tone="warn" label={b.endedAsk(row.label)}>
-      <CardHead icon="?">{b.endedAsk(row.label)}</CardHead>
+    <Card variant="top" tone="warn" label={b.endedAsk(title)}>
+      <CardHead icon="?">{b.endedAsk(title)}</CardHead>
       <OneLine>
         {month ? b.noDebitIn(month, amount) : b.noDebit(amount)}
       </OneLine>

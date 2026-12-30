@@ -959,7 +959,7 @@ def health(conn: Connection, today: date, scenario_id: UUID | None = None) -> He
         proposals=[] if levers.bands else list(proposals()[1].values()),
         todos=todos,
         last_ended=reads[ended[-1]].household if ended else None,
-        differences=month_differences(conn, reads, newest),
+        differences=month_differences(conn, reads, newest, today),
         one_offs_left_out_since=_one_offs_left_out_since(conn),
         first_month=_first_month(conn),
     )
@@ -980,7 +980,7 @@ def _first_month(conn: Connection) -> str | None:
 
 
 def month_differences(
-    conn: Connection, reads: dict[str, MonthRead], newest: str | None
+    conn: Connection, reads: dict[str, MonthRead], newest: str | None, today: date | None = None
 ) -> MonthDifferences | None:
     """Phase 10 §7.6 Haushalt (3), build decision (a): the newest closed month's spending
     groups against their mean over the closed months before it (the unbroken run ending at
@@ -1005,6 +1005,7 @@ def month_differences(
         {d.group for d in named},
         reads[newest].one_off_ids,
         reads[newest].one_off_codes,
+        today=today,
     )
     return MonthDifferences(
         month=newest,
@@ -1019,6 +1020,8 @@ def _group_payments(
     groups: set[HouseholdGroup],
     one_off_ids: frozenset[UUID] = frozenset(),
     one_off_codes: frozenset[AllocationCategory] = frozenset(),
+    *,
+    today: date | None = None,
 ) -> dict[HouseholdGroup, list[GroupPayment]]:
     """The month's private allocations counted under `groups` (D234's recode applied, as
     month_cashflow counts them), oldest booking first, each signed as the group's spending;
@@ -1063,6 +1066,13 @@ def _group_payments(
                 amount=amount,
             )
         )
+    if out:
+        from .payee_names import display_payee_names, named_payment
+
+        day = today or datetime.now(LOCAL_TIME_ZONE).date()
+        names = display_payee_names(PlanInputs(conn, day), day)
+        if names:
+            out = {g: [named_payment(p, names) for p in ps] for g, ps in out.items()}
     return out
 
 
@@ -1099,7 +1109,7 @@ def health_months(conn: Connection, first: str, last: str, today: date) -> list[
         for month, snapshot in stored.items()
         if month in reads and not _same_shown(snapshot.figures.month, reads[month].household)
     }
-    late = _late_bookings(conn, reads, changed)
+    late = _late_bookings(conn, reads, changed, today)
     out = []
     for month in months:
         read = reads[month]
@@ -1897,6 +1907,7 @@ def _late_bookings(
     conn: Connection,
     reads: Mapping[str, MonthRead],
     changed: Mapping[str, HealthSnapshot],
+    today: date | None = None,
 ) -> dict[str, list[LateBooking]]:
     """Per month whose stored copy differs from the month on read, the allocations its
     household month counts (any field's sources) confirmed after that snapshot was stored; one
@@ -1910,21 +1921,31 @@ def _late_bookings(
         return out
     a, t = allocation_table.c, transaction_table.c
     confirmed = func.coalesce(a.confirmed_at, a.recorded_at)
-    rows = conn.execute(
-        select(
-            a.id,
-            a.transaction_id,
-            a.category,
-            a.amount,
-            confirmed.label("confirmed_at"),
-            t.booking_date,
-            t.counterparty_name,
+    rows = list(
+        conn.execute(
+            select(
+                a.id,
+                a.transaction_id,
+                a.category,
+                a.amount,
+                confirmed.label("confirmed_at"),
+                t.booking_date,
+                t.counterparty_name,
+                t.purpose,
+            )
+            .join(transaction_table, t.id == a.transaction_id)
+            .where(a.id.in_(sorted(owner)), confirmed > min(s.created_at for s in changed.values()))
+            .order_by(t.booking_date, a.transaction_id, a.id)
         )
-        .join(transaction_table, t.id == a.transaction_id)
-        .where(a.id.in_(sorted(owner)), confirmed > min(s.created_at for s in changed.values()))
-        .order_by(t.booking_date, a.transaction_id, a.id)
     )
+    if not rows:
+        return out
+    from .payee_names import display_payee_names
+
+    day = today or datetime.now(LOCAL_TIME_ZONE).date()
+    names = display_payee_names(PlanInputs(conn, day), day)
     for r in rows:
+        found = names.of_text(r.counterparty_name, r.purpose) if names else None
         for month in owner[r.id]:
             if r.confirmed_at > changed[month].created_at:
                 out[month].append(
@@ -1936,6 +1957,8 @@ def _late_bookings(
                         payee=r.counterparty_name,
                         category=AllocationCategory(r.category),
                         amount=r.amount,
+                        name=None if found is None else found.name,
+                        name_source=None if found is None else found.source,
                     )
                 )
     return out

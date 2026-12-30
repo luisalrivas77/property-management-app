@@ -1270,6 +1270,9 @@ class LateBooking(Schema):
     payee: str | None = None
     category: AllocationCategory
     amount: Money
+    # Phase 10 §7.55 3, D660: saved payee name for display only; None falls back to `payee`.
+    name: str | None = None
+    name_source: NameSource | None = None
 
 
 InvestBudgetAssetClass = Literal["depot", "crypto", "other"]

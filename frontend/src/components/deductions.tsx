@@ -33,6 +33,7 @@ import { deductions as messages } from "@/i18n/deductions";
 import { closeDetail, detailIdOf, backDetail, useDetailHash } from "@/lib/detailHash";
 import { ErrorNotice } from "@/lib/ErrorNotice";
 import { notifyInboxChanged } from "@/lib/inboxCount";
+import { differsFromBank } from "@/lib/payee";
 
 import { AiSettings } from "@/app/(app)/settings/AiSettings";
 
@@ -323,7 +324,7 @@ function rowLine(card: CandidateCard, t: T, en: boolean): string {
 }
 
 function cardTitle(card: CandidateCard, en: boolean): string {
-  return card.payee ?? (en ? card.label_en : card.label_de) ?? card.deduction_key;
+  return card.payee_name ?? card.payee ?? (en ? card.label_en : card.label_de) ?? card.deduction_key;
 }
 
 function GroupCard({
@@ -680,7 +681,7 @@ function createBody(
   en: boolean,
 ): Record<string, unknown> {
   if (effectiveTarget === "tax_input" && card.target !== "tax_input") {
-    const label = (card.payee ?? (en ? card.label_en : card.label_de) ?? card.deduction_key).slice(0, 120);
+    const label = (card.payee_name ?? card.payee ?? (en ? card.label_en : card.label_de) ?? card.deduction_key).slice(0, 120);
     const documentId = card.document_ids?.[0];
     return {
       property_id: typed.property_id,
@@ -901,11 +902,11 @@ function CandidateBody({ card, year }: { card: CandidateCard; year: number }) {
   const documentId = card.document_ids?.[0];
   const view =
     sources.length === 1 && source?.transaction_id ? (
-      <Button secondary className="k-full" link={record(PAYMENT, source.transaction_id, card.payee ?? undefined)}>
+      <Button secondary className="k-full" link={record(PAYMENT, source.transaction_id, card.payee_name ?? card.payee ?? undefined)}>
         {t.viewPayment}
       </Button>
     ) : sources.length === 0 && documentId ? (
-      <Button secondary className="k-full" link={record(DOCUMENT, documentId, card.payee ?? undefined)}>
+      <Button secondary className="k-full" link={record(DOCUMENT, documentId, card.payee_name ?? card.payee ?? undefined)}>
         {t.viewDocument}
       </Button>
     ) : null;
@@ -933,7 +934,7 @@ function CandidateBody({ card, year }: { card: CandidateCard; year: number }) {
           number={f.money(card.paid)}
           tone="warn"
           chips={<HeadChips card={card} />}
-          sub={[card.payee, (en ? card.label_en : card.label_de) ?? ""].filter(Boolean).join(" · ")}
+          sub={[card.payee_name ?? card.payee, (en ? card.label_en : card.label_de) ?? ""].filter(Boolean).join(" · ")}
         />
         <section className="k-card deductions-chips-card" aria-label={t.whyNot}>
           <p className="deductions-q">{t.whyNot}</p>
@@ -996,7 +997,7 @@ function CandidateBody({ card, year }: { card: CandidateCard; year: number }) {
           {statement ? (
             <CardHead>{t.state("deduction.labour_to_confirm", {})}</CardHead>
           ) : (
-            <CardHead>{[card.payee, (en ? card.label_en : card.label_de) ?? ""].filter(Boolean).join(" · ")}</CardHead>
+            <CardHead>{[card.payee_name ?? card.payee, (en ? card.label_en : card.label_de) ?? ""].filter(Boolean).join(" · ")}</CardHead>
           )}
           {canSwitchTarget ? (
             <div className="deductions-choice" role="radiogroup" aria-label={t.targetLabel}>
@@ -1157,10 +1158,10 @@ function IncludedPayments({ card }: { card: CandidateCard }) {
         {sources.map((s) => (
           <TaxRow
             key={s.allocation_id}
-            link={s.transaction_id ? record(PAYMENT, s.transaction_id, s.payee ?? card.payee ?? undefined) : undefined}
+            link={s.transaction_id ? record(PAYMENT, s.transaction_id, s.payee_name ?? s.payee ?? card.payee_name ?? card.payee ?? undefined) : undefined}
             plain={!s.transaction_id}
             title={f.date(s.booking_date)}
-            sub={[s.account_label, s.payee].filter(Boolean).join(" · ") || undefined}
+            sub={[s.account_label, s.payee_name ?? s.payee, differsFromBank(s.payee_name, s.payee) ? s.payee : null].filter(Boolean).join(" · ") || undefined}
             figure={f.money(s.amount)}
           />
         ))}

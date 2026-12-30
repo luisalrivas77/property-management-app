@@ -716,6 +716,9 @@ class BudgetProposalFixed(Schema):
     cancelled: bool = False
     # §7.18 (c), D331: a member keeps it („Behalten“): never cancelled
     kept: bool = False
+    # Phase 10 §7.55 3, D660: saved payee name for display only; None falls back to `label`.
+    name: str | None = None
+    name_source: NameSource | None = None
 
 
 class BudgetProposal(Schema):
@@ -864,6 +867,9 @@ class BudgetKept(Schema):
     # else it cuts more; empty when nothing else moves (or the rest is `missing`). GET
     # /household-budget/fixed only: POST /household-budget/keep's answer carries none.
     covered_by: list[BudgetKeepCover] = Field(default_factory=list)
+    # Phase 10 §7.55 3, D660: saved payee name for display only; None falls back to `label`.
+    name: str | None = None
+    name_source: NameSource | None = None
 
 
 class BudgetTriggerKind(StrEnum):
@@ -926,6 +932,10 @@ class BudgetLineChange(Schema):
     # §7.54, D657: a saved fixed payment that was a duplicate of a listed one (its payee now
     # belongs to it): the listed payment's label, the row reads „… · doppelt gezählt“
     merged_into: str | None = None
+    # Phase 10 §7.55 3, D660: saved payee names for display only; raw labels stay untouched.
+    name: str | None = None
+    name_source: NameSource | None = None
+    merged_into_name: str | None = None
 
 
 class BudgetSides(Schema):
