@@ -838,28 +838,34 @@ function AllocationEditor({
           {t.suggestion(ALLOCATION_METHOD[current[0]?.method ?? "user"])}
         </p>
       ) : null}
-      {inbox ? null : (
-      <div>
-        <h2 className="allocation-title">
-          {line.payee_name ?? payeeLabel ?? line.counterparty_name ?? line.booking_text ?? t.noCounterparty} ·{" "}
-          <span className={isCredit(line.amount) ? "amount-in" : undefined}>
-            {isCredit(line.amount) ? "+" : ""}
-            {f.money(line.amount)}
-          </span>
-        </h2>
-        <p className="cell-detail">
-          {t.bookingDay(f.date(line.booking_date))}
-          {line.value_date && line.value_date !== line.booking_date ? t.valueDay(f.date(line.value_date)) : ""}
-          {line.counterparty_iban_masked ? ` · ${line.counterparty_iban_masked}` : ""}
-        </p>
-        {differsFromBank(line.payee_name ?? payeeLabel, line.counterparty_name) ? (
-          <p className="cell-detail">{line.counterparty_name}</p>
-        ) : null}
-        {payeeLabel && payeeLabel !== line.payee_name ? <p className="cell-detail">{t.payee(payeeLabel)}</p> : null}
-        <p className="allocation-purpose">{line.purpose || t.noPurpose}</p>
-        {line.booking_text ? <p className="cell-detail">{line.booking_text}</p> : null}
-      </div>
-      )}
+      {inbox ? null : (() => {
+        const primaryPayee = line.payee_name ?? payeeLabel ?? line.counterparty_name ?? null;
+        const showRawBank = differsFromBank(primaryPayee, line.counterparty_name);
+        const showPayeeLabel =
+          Boolean(payeeLabel) &&
+          differsFromBank(payeeLabel, primaryPayee) &&
+          differsFromBank(payeeLabel, line.counterparty_name);
+        return (
+          <div>
+            <h2 className="allocation-title">
+              {primaryPayee ?? line.booking_text ?? t.noCounterparty} ·{" "}
+              <span className={isCredit(line.amount) ? "amount-in" : undefined}>
+                {isCredit(line.amount) ? "+" : ""}
+                {f.money(line.amount)}
+              </span>
+            </h2>
+            <p className="cell-detail">
+              {t.bookingDay(f.date(line.booking_date))}
+              {line.value_date && line.value_date !== line.booking_date ? t.valueDay(f.date(line.value_date)) : ""}
+              {line.counterparty_iban_masked ? ` · ${line.counterparty_iban_masked}` : ""}
+            </p>
+            {showRawBank ? <p className="cell-detail">{line.counterparty_name}</p> : null}
+            {showPayeeLabel && payeeLabel ? <p className="cell-detail">{t.payee(payeeLabel)}</p> : null}
+            <p className="allocation-purpose">{line.purpose || t.noPurpose}</p>
+            {line.booking_text ? <p className="cell-detail">{line.booking_text}</p> : null}
+          </div>
+        );
+      })()}
       {!inbox && shownReasoning ? <p className="allocation-reasoning">{shownReasoning}</p> : null}
       {!inbox && shownQuestion ? <p className="allocation-question">{shownQuestion}</p> : null}
       {!inbox && confirmed ? (

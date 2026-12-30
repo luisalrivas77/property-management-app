@@ -21532,6 +21532,17 @@
             "type": "string",
             "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
             "title": "More"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           }
         },
         "additionalProperties": false,
@@ -22925,6 +22936,17 @@
               }
             ],
             "title": "Difference"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           }
         },
         "additionalProperties": false,

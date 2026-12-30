@@ -215,7 +215,7 @@ export function BudgetProposalBox({
 // --- Frame 44: „Budget prüfen“ on Monat ---
 
 function triggerLine(t: Messages, kf: Kf, trigger: BudgetTrigger): string {
-  const label = trigger.label ?? "";
+  const label = trigger.name || trigger.label || "";
   const saved = kf.euro(trigger.saved);
   const now = kf.euro(trigger.now);
   switch (trigger.kind) {
@@ -491,8 +491,8 @@ function triggerHead(t: Messages, trigger: BudgetTrigger): string {
 }
 
 function triggerSub(t: Messages, trigger: BudgetTrigger, label0: (key: string) => string): string {
-  if (trigger.kind === "kept_cut") return t.keptSub(trigger.label ?? (trigger.code != null ? label0(trigger.code) : ""));
-  const label = trigger.label ?? "";
+  if (trigger.kind === "kept_cut") return t.keptSub(trigger.name || trigger.label || (trigger.code != null ? label0(trigger.code) : ""));
+  const label = trigger.name || trigger.label || "";
   const what =
     trigger.kind === "fixed_ended"
       ? t.endedSub(label)

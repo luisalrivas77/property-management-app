@@ -98,7 +98,7 @@ export function KeptCard({
   const rows = kept.map((k) => {
     const key = k.fixed_key ?? k.key;
     // §7.24 (b) 4 (D358): which other cuts grow so the plan still gets its money
-    const covers = (k.covered_by ?? []).map((c) => t.coverItem(kf.euro(c.more), c.label ?? label(c.key)));
+    const covers = (k.covered_by ?? []).map((c) => t.coverItem(kf.euro(c.more), c.name || c.label || label(c.key)));
     return (
       <CategoryRow
         bare
@@ -210,7 +210,7 @@ export function KeptMissing({
 }) {
   const t = useT(budgetKeep);
   const kf = useKitFormat();
-  const names = kept.map((k) => k.label ?? label(k.key));
+  const names = kept.map((k) => k.name || k.label || label(k.key));
   const missing = kf.euro(keptPlan.missing);
   return (
     <Card variant="top" tone="warn" label={t.missingTitle}>

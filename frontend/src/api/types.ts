@@ -8580,6 +8580,8 @@ export interface components {
             label?: string | null;
             /** More */
             more: string;
+            /** Name */
+            name?: string | null;
         };
         /**
          * BudgetKeepKind
@@ -9041,6 +9043,8 @@ export interface components {
             now?: string | null;
             /** Difference */
             difference?: string | null;
+            /** Name */
+            name?: string | null;
         };
         /**
          * BudgetTriggerKind

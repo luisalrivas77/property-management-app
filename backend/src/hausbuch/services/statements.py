@@ -1543,6 +1543,7 @@ def list_transactions(
     import_id: UUID | None = None,
     booked_from: date | None = None,
     booked_to: date | None = None,
+    include_payee_names: bool = True,
 ) -> list[Transaction]:
     """The account's transactions, newest booking day first; optionally only one import's
     new lines, or a booking-date range (both ends inclusive). Excluded duplicates are
@@ -1555,7 +1556,7 @@ def list_transactions(
         where.append(t.booking_date >= booked_from)
     if booked_to is not None:
         where.append(t.booking_date <= booked_to)
-    return _transactions_where(conn, *where)
+    return _transactions_where(conn, *where, include_payee_names=include_payee_names)
 
 
 def transactions_by_id(conn: Connection, transaction_ids: Iterable[UUID]) -> list[Transaction]:
@@ -1569,7 +1570,9 @@ def transactions_by_id(conn: Connection, transaction_ids: Iterable[UUID]) -> lis
     return _transactions_where(conn, transaction_table.c.id.in_(wanted))
 
 
-def _transactions_where(conn: Connection, *where: ColumnElement[bool]) -> list[Transaction]:
+def _transactions_where(
+    conn: Connection, *where: ColumnElement[bool], include_payee_names: bool = True
+) -> list[Transaction]:
     query = transaction_select().where(*where)
     rows = conn.execute(
         query.order_by(
@@ -1590,6 +1593,8 @@ def _transactions_where(conn: Connection, *where: ColumnElement[bool]) -> list[T
             else line
             for line in lines
         ]
+    if not include_payee_names:
+        return lines
     from .payee_names import named_transactions
 
     return named_transactions(conn, lines)

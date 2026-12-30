@@ -24,8 +24,13 @@ from hausbuch.rules.recurring.names import Names
 from hausbuch.schemas.allocation import AllocationCategory as C
 from hausbuch.schemas.budget import (
     BudgetKeepAnswer,
+    BudgetKeepCover,
     BudgetKeepKind,
+    BudgetKept,
     BudgetLineChange,
+    BudgetTrigger,
+    BudgetTriggerKind,
+    FixedBudgetView,
 )
 from hausbuch.schemas.deductions import PreviewBody
 from hausbuch.schemas.health import HealthSnapshot, HealthSnapshotFigures, NameSource
@@ -39,6 +44,7 @@ from hausbuch.schemas.plan import (
 )
 from hausbuch.schemas.recurring import OneOffMarkRequest, PayeeNameSet, SpendingMarkAnswer
 from hausbuch.services import (
+    account_month,
     budget_keep,
     deductions,
     fixed_budget,
@@ -160,6 +166,50 @@ def test_area1_fixed_budget_kept_play_one_offs_late_bookings_and_differences(wor
     )
     assert merged[0].merged_into_name == "Spotify"
 
+    # BudgetKeepCover.name and BudgetTrigger.name resolve cleanly in named_fixed_budget_view
+    named_extras = world.query(
+        lambda c: payee_names.named_fixed_budget_view(
+            FixedBudgetView(
+                as_of=TODAY,
+                month="2027-04",
+                kept=[
+                    BudgetKept(
+                        kind=BudgetKeepKind.CATEGORY,
+                        key=C.HH_GROCERIES,
+                        kept_on=TODAY,
+                        covered_by=[
+                            BudgetKeepCover(
+                                key=C.HH_STREAMING,
+                                fixed_key=stream.sources[0],
+                                label=STREAM,
+                                more=Decimal("12.99"),
+                            )
+                        ],
+                    )
+                ],
+                triggers=[
+                    BudgetTrigger(
+                        kind=BudgetTriggerKind.FIXED_CHANGED,
+                        key=cloud.sources[0],
+                        label=CLOUD,
+                        saved=Decimal("2.99"),
+                        now=Decimal("4.99"),
+                    ),
+                    BudgetTrigger(
+                        kind=BudgetTriggerKind.FIXED_MERGED,
+                        key=uuid4(),
+                        label=STREAM,
+                        saved=Decimal("12.99"),
+                    ),
+                ],
+            ),
+            recurring.recurring_found(PlanInputs(c, TODAY), TODAY).series,
+            payee_names.display_payee_names(PlanInputs(c, TODAY), TODAY),
+        )
+    )
+    assert named_extras.kept[0].covered_by[0].name == "Spotify"
+    assert [t.name for t in named_extras.triggers] == ["CloudDrive", "Spotify"]
+
     # PlayPreview.changes carries clean name when cancelling a fixed want
     preview = world.query(
         household_play.preview,
@@ -279,3 +329,45 @@ def test_area3_deductions_and_booked_proposals_carry_payee_name(world, private):
     )
     assert previewed.payee_name == "TechShop"
     assert previewed.sources[0].payee_name == "TechShop"
+
+
+def test_display_free_callers_skip_payee_name_lookup(world, private, monkeypatch):
+    _subscriptions(world, private)
+    stream = _series(world, STREAM)
+    world.cmd(payee_names.set_name, PayeeNameSet(key=stream.key, name="Spotify"))
+    _line(world, private, date(2026, 11, 10), "-100.00", "SPENDEN VEREIN RAW", C.HH_DONATION)
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("display_payee_names must not be called")
+
+    monkeypatch.setattr(payee_names, "display_payee_names", forbidden)
+    month_view = world.query(account_month.account_month, private.account_id, "2027-03", TODAY)
+    assert month_view.lines > 0
+    proposals = world.query(
+        lambda c: return_inputs.booked_input_proposals(c, 2026, include_payee_names=False)
+    )
+    assert any(p.group == "donation" and p.payee_name is None for p in proposals)
+
+
+def test_review_transaction_allocations_forwards_today(world, private, monkeypatch):
+    _subscriptions(world, private)
+    stream = _series(world, STREAM)
+    world.cmd(payee_names.set_name, PayeeNameSet(key=stream.key, name="Spotify"))
+    tx_id = stream.lines[-1].transaction_id
+    future_today = date(2028, 6, 15)
+    seen_today = []
+    real_named = payee_names.named_transaction
+
+    def spy(conn, line, today=None):
+        seen_today.append(today)
+        return real_named(conn, line, today=today)
+
+    monkeypatch.setattr(payee_names, "named_transaction", spy)
+    alloc = world.query(
+        lambda c: review.transaction_allocations(c, tx_id, iban_key=b"k" * 32, today=future_today)
+    )
+    assert seen_today == [future_today]
+    assert (alloc.transaction.payee_name, alloc.transaction.payee_name_source) == (
+        "Spotify",
+        NameSource.PERSON,
+    )

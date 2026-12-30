@@ -2005,7 +2005,7 @@ def dismiss_booked(
     lock_workspace(ctx)
     match = [
         p
-        for p in booked_input_proposals(ctx.conn, tax_year)
+        for p in booked_input_proposals(ctx.conn, tax_year, include_payee_names=False)
         if p.group == body.group
         and p.dismiss_key == body.dismiss_key
         and p.difference == body.amount

@@ -849,6 +849,8 @@ class BudgetKeepCover(Schema):
     fixed_key: UUID | None = None
     label: str | None = None
     more: NonNegativeMoney
+    # Phase 10 §7.55 3, D660: saved payee name for display only; None falls back to `label`.
+    name: str | None = None
 
 
 class BudgetKept(Schema):
@@ -897,6 +899,8 @@ class BudgetTrigger(Schema):
     saved: Money | None = None
     now: Money | None = None
     difference: Money | None = None
+    # Phase 10 §7.55 3, D660: saved payee name for display only; None falls back to `label`.
+    name: str | None = None
 
 
 class BudgetSide(Schema):

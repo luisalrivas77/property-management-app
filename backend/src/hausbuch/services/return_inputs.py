@@ -439,7 +439,7 @@ def _check_proposal_current(conn: Connection, data: ReturnInputCreate) -> None:
     origin = data.from_proposal
     assert origin is not None
     wanted = sorted(origin.allocation_ids)
-    for p in booked_input_proposals(conn, data.tax_year):
+    for p in booked_input_proposals(conn, data.tax_year, include_payee_names=False):
         if (
             p.group == origin.group
             and sorted(p.allocation_ids) == wanted
@@ -452,7 +452,9 @@ def _check_proposal_current(conn: Connection, data: ReturnInputCreate) -> None:
     )
 
 
-def booked_input_proposals(conn: Connection, tax_year: int) -> list[BookedProposal]:
+def booked_input_proposals(
+    conn: Connection, tax_year: int, *, include_payee_names: bool = True
+) -> list[BookedProposal]:
     """The year's proposed return inputs from the bookings (phase 10 §7.8 (a), D293): pure
     rules/tax/booked_inputs over the owners' and household's current rows and the year's
     lines. Writes nothing; „Übernehmen“ posts the proposal's payload to /return-inputs.
@@ -501,7 +503,7 @@ def booked_input_proposals(conn: Connection, tax_year: int) -> list[BookedPropos
         for p in proposals
     ]
     result = apply_dismissals(shown, booked_dismissals(conn, tax_year)) if shown else shown
-    if result:
+    if result and include_payee_names:
         from datetime import datetime
 
         from .documents import LOCAL_TIME_ZONE

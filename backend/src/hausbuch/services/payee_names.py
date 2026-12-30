@@ -28,10 +28,13 @@ from hausbuch.rules.recurring.series import payee_group_list, payee_key
 from hausbuch.schemas.bank import Transaction
 from hausbuch.schemas.budget import (
     BudgetFixedPayment,
+    BudgetKeepCover,
     BudgetKept,
     BudgetLineChange,
     BudgetNamedFixed,
     BudgetProposalFixed,
+    BudgetTrigger,
+    BudgetTriggerKind,
     BudgetView,
     FixedBudgetView,
 )
@@ -159,16 +162,54 @@ def _named_proposal_fixed(
     ]
 
 
+def _named_covers(
+    covers: Sequence[BudgetKeepCover], key_of: Mapping[UUID, str], names: Names
+) -> list[BudgetKeepCover]:
+    out: list[BudgetKeepCover] = []
+    for c in covers:
+        if c.fixed_key is None:
+            out.append(c)
+            continue
+        found = _resolve_fixed(c.fixed_key, c.label, key_of, names)
+        out.append(c if found is None else c.model_copy(update={"name": found.name}))
+    return out
+
+
 def _named_kept(
     rows: Sequence[BudgetKept], key_of: Mapping[UUID, str], names: Names
 ) -> list[BudgetKept]:
     out: list[BudgetKept] = []
     for k in rows:
-        if k.fixed_key is None:
-            out.append(k)
+        update: dict[str, object] = {}
+        if k.fixed_key is not None:
+            update.update(_named(_resolve_fixed(k.fixed_key, k.label, key_of, names)))
+        if k.covered_by:
+            update["covered_by"] = _named_covers(k.covered_by, key_of, names)
+        out.append(k if not update else k.model_copy(update=update))
+    return out
+
+
+def _named_triggers(
+    triggers: Sequence[BudgetTrigger],
+    key_of: Mapping[UUID, str],
+    label_key: Mapping[str, str],
+    names: Names,
+) -> list[BudgetTrigger]:
+    out: list[BudgetTrigger] = []
+    for t in triggers:
+        if t.kind is BudgetTriggerKind.FIXED_MERGED:
+            merged = (
+                (names.of_text(t.label, None) or names.of_key(label_key.get(t.label)))
+                if t.label
+                else None
+            )
+            out.append(t if merged is None else t.model_copy(update={"name": merged.name}))
             continue
-        found = _resolve_fixed(k.fixed_key, k.label, key_of, names)
-        out.append(k if found is None else k.model_copy(update=_named(found)))
+        if t.key is None:
+            out.append(t)
+            continue
+        found = _resolve_fixed(t.key, t.label, key_of, names)
+        out.append(t if found is None else t.model_copy(update={"name": found.name}))
     return out
 
 
@@ -239,6 +280,8 @@ def named_fixed_budget_view(
         )
     if view.kept:
         update["kept"] = _named_kept(view.kept, key_of, names)
+    if view.triggers:
+        update["triggers"] = _named_triggers(view.triggers, key_of, label_key, names)
     return view if not update else view.model_copy(update=update)
 
 
