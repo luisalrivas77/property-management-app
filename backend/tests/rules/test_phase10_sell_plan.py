@@ -1,7 +1,7 @@
 """Phase 10 §7.26 (a), (b), D369–D373: the Verkaufsplan's goal prices, its states, the ready
 marks and the reminder (sell_plan.yaml)."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -721,3 +721,167 @@ def test_multi_account_ranking_uses_total_value_per_account():
     assert lot.account_id == acc_a
     assert lot.account_ids == [acc_a, acc_b]
     assert lot.lot_count == 3
+
+
+def test_filtered_total_uses_surviving_lots_without_rounding_drift():
+    """When any dust lot is dropped, goal.total_eur sums surviving priced lots directly instead
+    of subtracting rounded per-lot dust from caller's per-coin rounded total."""
+    wallet = _id("wallet")
+    day = date(2026, 12, 30)
+    plan = S.Plan(
+        rate=Decimal("0.050"),
+        due_month="2027-12",
+        months_left=12,
+        due_value=Decimal("100000.01"),
+        target=Decimal("100000.00"),
+    )
+
+    # Case A: 1 surviving cost=None lot (10.00 €) + 50 dust lots (0.01 € each, caller total=10.26 €)
+    dust_a = tuple(
+        S.Lot(
+            id=_id(f"dust-a-{i}"),
+            account_id=wallet,
+            acquired_on=date(2025, 1, 1) + timedelta(days=i),
+            tax_free=True,
+            tax_free_from=date(2026, 1, 2) + timedelta(days=i),
+            units=Decimal("0.01"),
+            cost=Decimal("0.00"),
+            value=Decimal("0.01"),
+        )
+        for i in range(50)
+    )
+    coin_a = S.Coin(
+        coin_id=_id("CA"),
+        price=Decimal("1"),
+        symbol="CA",
+        lots=(
+            S.Lot(
+                id=_id("ca-main"),
+                account_id=wallet,
+                acquired_on=date(2024, 1, 1),
+                tax_free=True,
+                tax_free_from=date(2025, 1, 2),
+                units=Decimal("10"),
+                cost=None,
+                value=Decimal("10.00"),
+            ),
+            *dust_a,
+        ),
+    )
+    got_a = S.sell_plan(day, plan, [coin_a], Decimal("10.26"))
+    assert got_a.goal is not None
+    assert got_a.goal.total_eur == Decimal("10.00")
+    assert got_a.goal.uncounted_eur == Decimal("10.00")
+    assert got_a.goal.counted_eur == Decimal("0.00")
+    assert got_a.goal.need_eur == Decimal("0.00")
+
+    # Case B: 1 surviving lot (500.00 €, cost=400.00) + 100 dust lots (0.01 € each, total=500.51 €)
+    dust_b = tuple(
+        S.Lot(
+            id=_id(f"dust-b-{i}"),
+            account_id=wallet,
+            acquired_on=date(2025, 1, 1) + timedelta(days=i),
+            tax_free=True,
+            tax_free_from=date(2026, 1, 2) + timedelta(days=i),
+            units=Decimal("0.01"),
+            cost=Decimal("0.00"),
+            value=Decimal("0.01"),
+        )
+        for i in range(100)
+    )
+    coin_b = S.Coin(
+        coin_id=_id("CB"),
+        price=Decimal("1"),
+        symbol="CB",
+        lots=(
+            S.Lot(
+                id=_id("cb-main"),
+                account_id=wallet,
+                acquired_on=date(2024, 1, 1),
+                tax_free=True,
+                tax_free_from=date(2025, 1, 2),
+                units=Decimal("500"),
+                cost=Decimal("400.00"),
+                value=Decimal("500.00"),
+            ),
+            *dust_b,
+        ),
+    )
+    got_b = S.sell_plan(day, plan, [coin_b], Decimal("500.51"))
+    assert got_b.goal is not None
+    assert got_b.goal.total_eur == Decimal("500.00")
+    assert got_b.goal.uncounted_eur == Decimal("0.00")
+    assert got_b.goal.counted_eur == Decimal("500.00")
+
+    # Case C: All-dust portfolio (50 dust lots of 0.00 € lot value, caller total=0.25 €)
+    dust_c = tuple(
+        S.Lot(
+            id=_id(f"dust-c-{i}"),
+            account_id=wallet,
+            acquired_on=date(2025, 1, 1) + timedelta(days=i),
+            tax_free=True,
+            tax_free_from=date(2026, 1, 2) + timedelta(days=i),
+            units=Decimal("0.0001"),
+            cost=Decimal("0.00"),
+            value=Decimal("0.00"),
+        )
+        for i in range(50)
+    )
+    coin_c = S.Coin(coin_id=_id("CC"), price=Decimal("1"), symbol="CC", lots=dust_c)
+    got_c = S.sell_plan(day, plan, [coin_c], Decimal("0.25"))
+    assert got_c.coins == []
+    assert got_c.days == []
+    assert got_c.goal is not None
+    assert got_c.goal.total_eur == Decimal("0.00")
+    assert got_c.goal.need_eur == Decimal("0.00")
+
+
+def test_mixed_priced_and_unpriced_same_day_lots_do_not_merge():
+    """A priced ready lot and an unpriced lot on the same day stay separate so the priced lot
+    never loses its value_eur or ready_eur."""
+    wallet = _id("wallet")
+    plan = S.Plan(
+        rate=Decimal("0.050"),
+        due_month="2027-12",
+        months_left=12,
+        due_value=Decimal("100315.00"),
+        target=Decimal("100000.00"),
+    )
+    eth = S.Coin(
+        coin_id=_id("ETH"),
+        price=Decimal("3000"),
+        symbol="ETH",
+        name="Ether",
+        lots=(
+            S.Lot(
+                id=_id("eth-priced"),
+                account_id=wallet,
+                acquired_on=date(2025, 1, 10),
+                tax_free=True,
+                tax_free_from=date(2026, 1, 11),
+                units=Decimal("0.1"),
+                cost=Decimal("100.00"),
+                value=Decimal("300.00"),
+            ),
+            S.Lot(
+                id=_id("eth-unpriced"),
+                account_id=wallet,
+                acquired_on=date(2025, 1, 10),
+                tax_free=True,
+                tax_free_from=date(2026, 1, 11),
+                units=Decimal("0.1"),
+                cost=Decimal("100.00"),
+                value=None,
+            ),
+        ),
+    )
+    got = S.sell_plan(date(2026, 12, 30), plan, [eth], Decimal("300.00"))
+    [coin] = got.coins
+    assert len(coin.lots) == 2
+    by_id = {lot.lot_id: lot for lot in coin.lots}
+    assert by_id[_id("eth-priced")].value_eur == Decimal("300.00")
+    assert by_id[_id("eth-priced")].state is SellState.READY
+    assert by_id[_id("eth-unpriced")].value_eur is None
+    assert coin.ready_eur == Decimal("300.00")
+    assert got.ready_eur == Decimal("300.00")
+    assert got.days[0].total_eur == Decimal("300.00")

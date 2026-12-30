@@ -60,6 +60,7 @@ import {
 } from "@/components/kit";
 import { CHAIN } from "@/components/labels";
 import { isNegative, sumsTo } from "@/components/reserveView";
+import { sumDecimals } from "@/components/walletHoldings";
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useFormat, useT, type Formatter, type Translation } from "@/i18n";
@@ -1870,6 +1871,8 @@ function SellPlanPanel({
   const accountName = (id: string) =>
     accounts.find((a) => a.account_id === id)?.label ?? "";
   const days = sell?.days ?? [];
+  const taxFreeDay = days.find((d) => d.kind === "tax_free_today") ?? null;
+  const nextDay = days.find((d) => d.kind === "date" && d.day != null) ?? null;
   const sellCoins = (sell?.coins ?? []).filter(
     (coin) => (coin.lots ?? []).length > 0,
   );
@@ -1879,18 +1882,23 @@ function SellPlanPanel({
     ) ?? null;
   const shown = rows.filter((row) => (row.lots ?? 0) > 0);
   const firstFree = shown.find((row) => (row.tax_free_lots ?? 0) > 0);
+  const headEuro =
+    sell != null ? (taxFreeDay?.total_eur ?? "0.00") : data.tax_free_today_eur;
+  const hasTaxFreeToday = sell != null ? taxFreeDay != null : firstFree != null;
+  const excludedCount =
+    sell != null
+      ? (taxFreeDay?.items ?? []).filter((item) => item.value_eur == null).length
+      : (data.tax_free_today_excluded ?? 0);
   const next = data.next_tranche;
   return (
     <>
       <PanelHead
         eyebrow={c.eyebrow}
-        number={kf.euro(data.tax_free_today_eur)}
+        number={kf.euro(headEuro)}
         tone="kb"
-        chips={<Chip nb>{firstFree ? c.sellLine : c.sellNone}</Chip>}
+        chips={<Chip nb>{hasTaxFreeToday ? c.sellLine : c.sellNone}</Chip>}
         sub={
-          data.tax_free_today_excluded
-            ? c.taxFreeCardExcluded(data.tax_free_today_excluded)
-            : undefined
+          excludedCount > 0 ? c.taxFreeCardExcluded(excludedCount) : undefined
         }
       />
       <PanelBody>
@@ -1909,15 +1917,21 @@ function SellPlanPanel({
             ))
           : sell != null
             ? sellCoins.map((coin) => {
-                const byAssetRow = rows.find(
-                  (row) => row.asset_id === coin.coin_id,
-                );
                 const lotList = coin.lots ?? [];
                 const several =
                   new Set(lotList.flatMap(lotAccountIds)).size > 1;
-                const free = lotList.some(
+                const freeLots = lotList.filter(
                   (lot) => lot.tax_free && !lot.unknown_origin,
                 );
+                const free = freeLots.length > 0;
+                const freeUnits = free
+                  ? (sumDecimals(freeLots.map((lot) => lot.units)) ?? "0")
+                  : "0";
+                const pricedValues = freeLots
+                  .map((lot) => lot.value_eur)
+                  .filter((v): v is string => v != null);
+                const freeValue =
+                  pricedValues.length > 0 ? sumDecimals(pricedValues) : null;
                 return (
                   <CoinBlock
                     key={coin.coin_id}
@@ -1927,18 +1941,14 @@ function SellPlanPanel({
                     )}
                     label={coinLabel(coin)}
                     sub={
-                      free && byAssetRow
-                        ? c.sellBlockFree(
-                            units(f, byAssetRow.tax_free_units, coin.symbol),
-                          )
+                      free
+                        ? c.sellBlockFree(units(f, freeUnits, coin.symbol))
                         : undefined
                     }
                     figure={
-                      free && byAssetRow ? (
+                      free ? (
                         <b>
-                          {byAssetRow.tax_free_value_eur != null
-                            ? kf.euro(byAssetRow.tax_free_value_eur)
-                            : t.noValue}
+                          {freeValue != null ? kf.euro(freeValue) : t.noValue}
                         </b>
                       ) : (
                         <span className="muted">{c.sellBlockNone}</span>
@@ -2018,7 +2028,33 @@ function SellPlanPanel({
                 );
               })}
         <PanelStep title={`${c.sellNextStep}`}>
-          {next ? (
+          {sell != null ? (
+            nextDay ? (
+              <RowList>
+                {(nextDay.items ?? []).map((item) => {
+                  const ids = lotAccountIds(item);
+                  const where =
+                    ids.length > 1
+                      ? ids.map(accountName).filter(Boolean).join(" + ")
+                      : accountName(item.account_id);
+                  return (
+                    <FigureRow
+                      key={item.lot_id}
+                      label={`${coinLabel(item)} · ${units(f, item.units, item.symbol)}`}
+                      sub={[where, t.taxFreeFromLong(f.date(nextDay.day!))]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      figure={
+                        item.value_eur != null ? f.money(item.value_eur) : "–"
+                      }
+                    />
+                  );
+                })}
+              </RowList>
+            ) : (
+              <PanelNote>{t.noNextTaxFree}</PanelNote>
+            )
+          ) : next ? (
             <RowList>
               {(next.parts ?? []).map((part) => (
                 <FigureRow

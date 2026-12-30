@@ -181,15 +181,16 @@ def marks(last: Mapping[UUID, bool], ready: Iterable[UUID]) -> list[tuple[UUID, 
 
 
 def _consolidate_and_filter(coins: Sequence[Coin], total: Decimal) -> tuple[list[Coin], Decimal]:
-    """Merge same-day fills per coin, then drop unsellable dust (< 1,00 € in both value and cost)
-    and adjust `total` by the dropped value so the goal lines keep adding up to the cent."""
-    filtered_dust_eur = ZERO
+    """Merge same-day fills per coin, then drop unsellable dust (< 1,00 € in both value and cost).
+    When any dust lot is dropped, derive `total` from the surviving priced lots so per-coin vs
+    per-lot rounding can never drift or push `counted_eur` below zero; otherwise keep `total`."""
+    filtered_any = False
     kept: list[Coin] = []
     for c in coins:
         surviving: list[Lot] = []
         for lot in _merge_lots(c.lots):
             if _is_dust(lot):
-                filtered_dust_eur += lot.value or ZERO
+                filtered_any = True
             else:
                 surviving.append(lot)
         if surviving:
@@ -202,13 +203,19 @@ def _consolidate_and_filter(coins: Sequence[Coin], total: Decimal) -> tuple[list
                     lots=tuple(surviving),
                 )
             )
-    return kept, max(ZERO, total - filtered_dust_eur)
+    if filtered_any:
+        adjusted_total = sum(
+            (lot.value for c in kept for lot in c.lots if lot.value is not None),
+            ZERO,
+        )
+        return kept, adjusted_total
+    return kept, total
 
 
 def _merge_lots(lots: Sequence[Lot]) -> list[Lot]:
     """Merge same-day fills sharing (acquired_on, tax_free_from, tax_free, cost is not None,
-    unknown_origin). Largest value/units lot and account win deterministically."""
-    groups: dict[tuple[date, date, bool, bool, bool], list[Lot]] = defaultdict(list)
+    unknown_origin, value is not None). Largest value/units lot and account win."""
+    groups: dict[tuple[date, date, bool, bool, bool, bool], list[Lot]] = defaultdict(list)
     for lot in lots:
         key = (
             lot.acquired_on,
@@ -216,6 +223,7 @@ def _merge_lots(lots: Sequence[Lot]) -> list[Lot]:
             lot.tax_free,
             lot.cost is not None,
             lot.unknown_origin,
+            lot.value is not None,
         )
         groups[key].append(lot)
     merged: list[Lot] = []
