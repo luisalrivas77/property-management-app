@@ -61356,6 +61356,16 @@
         "title": "SecuritiesTransferExtraction",
         "description": "Einbuchung / Ausbuchung von Wertpapieren (securities_transfer, step 4, §14.1): units\nmoved into or out of the depot without a trade. Both sides of one transfer carry the same\nreference; the other depot named in the Hinweistext is scrubbed and never asked."
       },
+      "SellDayKind": {
+        "type": "string",
+        "enum": [
+          "tax_free_today",
+          "date",
+          "unknown_origin"
+        ],
+        "title": "SellDayKind",
+        "description": "The kind of cross-coin day group in `SellPlan.days`."
+      },
       "SellNoGoal": {
         "type": "string",
         "enum": [
@@ -61411,6 +61421,13 @@
             },
             "type": "array",
             "title": "Coins"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/SellPlanDay"
+            },
+            "type": "array",
+            "title": "Days"
           },
           "rebuy": {
             "anyOf": [
@@ -61519,6 +61536,212 @@
         "title": "SellPlanCoin",
         "description": "One coin over every account that holds it (`coin_id`, as „Alle Coins“)."
       },
+      "SellPlanDay": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SellDayKind"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "tax_free_today": {
+            "type": "boolean",
+            "title": "Tax Free Today",
+            "default": false
+          },
+          "total_eur": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Total Eur"
+          },
+          "ready_eur": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Ready Eur"
+          },
+          "coin_count": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Coin Count"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SellPlanDayItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "total_eur",
+          "ready_eur",
+          "coin_count"
+        ],
+        "title": "SellPlanDay",
+        "description": "One cross-coin day group of sellable purchases."
+      },
+      "SellPlanDayItem": {
+        "properties": {
+          "coin_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Coin Id"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "price_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,8})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Eur"
+          },
+          "lot_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Lot Id"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "account_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Account Ids"
+          },
+          "lot_count": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Lot Count",
+            "default": 1
+          },
+          "acquired_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Acquired On"
+          },
+          "tax_free": {
+            "type": "boolean",
+            "title": "Tax Free"
+          },
+          "tax_free_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Tax Free From"
+          },
+          "unknown_origin": {
+            "type": "boolean",
+            "title": "Unknown Origin",
+            "default": false
+          },
+          "units": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,18})?$",
+            "title": "Units"
+          },
+          "cost_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Eur"
+          },
+          "value_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Eur"
+          },
+          "need_eur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Need Eur"
+          },
+          "goal_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]{1,8})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Price"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SellState"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "coin_id",
+          "lot_id",
+          "account_id",
+          "acquired_on",
+          "tax_free",
+          "tax_free_from",
+          "units",
+          "state"
+        ],
+        "title": "SellPlanDayItem",
+        "description": "One consolidated coin entry inside a cross-coin day group (`SellPlan.days`)."
+      },
       "SellPlanGoal": {
         "properties": {
           "rate": {
@@ -61613,6 +61836,20 @@
             "format": "uuid",
             "title": "Account Id"
           },
+          "account_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Account Ids"
+          },
+          "lot_count": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Lot Count",
+            "default": 1
+          },
           "acquired_on": {
             "type": "string",
             "format": "date",
@@ -61626,6 +61863,11 @@
             "type": "string",
             "format": "date",
             "title": "Tax Free From"
+          },
+          "unknown_origin": {
+            "type": "boolean",
+            "title": "Unknown Origin",
+            "default": false
           },
           "units": {
             "type": "string",

@@ -51,18 +51,64 @@ class SellNoGoal(StrEnum):
     NO_LEAD = "no_lead"
 
 
+class SellDayKind(StrEnum):
+    """The kind of cross-coin day group in `SellPlan.days`."""
+
+    TAX_FREE_TODAY = "tax_free_today"  # already tax-free today (known origin)
+    DATE = "date"  # turns tax-free on `day` (known origin)
+    UNKNOWN_ORIGIN = "unknown_origin"  # open origin: no reliable tax-free date
+
+
 class SellPlanLot(Schema):
     lot_id: UUID
     account_id: UUID
+    account_ids: list[UUID] = Field(default_factory=list)
+    lot_count: int = Field(default=1, ge=1)
     acquired_on: date
     tax_free: bool
     tax_free_from: date
+    unknown_origin: bool = False
     units: Quantity  # the open units
     cost_eur: Money | None = None  # the open part's cost; None: no purchase price
     value_eur: Money | None = None  # None: the coin has no price
     need_eur: Money | None = None  # „Ziel braucht von diesem Kauf“
     goal_price: GoalPrice | None = None  # „ab … €“
     state: SellState
+
+
+class SellPlanDayItem(Schema):
+    """One consolidated coin entry inside a cross-coin day group (`SellPlan.days`)."""
+
+    coin_id: UUID
+    symbol: str | None = None
+    name: str = ""
+    price_eur: PriceEur | None = None
+    lot_id: UUID
+    account_id: UUID
+    account_ids: list[UUID] = Field(default_factory=list)
+    lot_count: int = Field(default=1, ge=1)
+    acquired_on: date
+    tax_free: bool
+    tax_free_from: date
+    unknown_origin: bool = False
+    units: Quantity
+    cost_eur: Money | None = None
+    value_eur: Money | None = None
+    need_eur: Money | None = None
+    goal_price: GoalPrice | None = None
+    state: SellState
+
+
+class SellPlanDay(Schema):
+    """One cross-coin day group of sellable purchases."""
+
+    kind: SellDayKind
+    day: date | None = None  # exact `tax_free_from` for kind=DATE; None otherwise
+    tax_free_today: bool = False
+    total_eur: NonNegativeMoney
+    ready_eur: NonNegativeMoney
+    coin_count: int = Field(ge=1)
+    items: list[SellPlanDayItem] = Field(default_factory=list)
 
 
 class SellPlanCoin(Schema):
@@ -151,5 +197,6 @@ class SellPlan(Schema):
     plan_check: bool = False  # not tracked because the adopted plan moved: „Plan prüfen“
     ready_eur: NonNegativeMoney  # Σ of the ready purchases' value
     coins: list[SellPlanCoin] = Field(default_factory=list)  # ready first, then by value
+    days: list[SellPlanDay] = Field(default_factory=list)  # tax-free today, dates, unknown origin
     # Phase 10 §7.33 (c): „Nachkaufen senkt den Schnitt“, set by services/sell_plan.py
     rebuy: SellRebuy | None = None
