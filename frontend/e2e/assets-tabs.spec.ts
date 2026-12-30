@@ -406,9 +406,12 @@ const sellPlan: SellPlan = {
         {
           lot_id: "00000000-0000-4000-8000-000000000c01",
           account_id: EXCHANGE,
+          account_ids: [EXCHANGE],
+          lot_count: 1,
           acquired_on: "2025-04-05",
           tax_free: true,
           tax_free_from: "2026-04-06",
+          unknown_origin: false,
           units: "0.0100000000",
           cost_eur: "300.00",
           value_eur: "800.00",
@@ -419,9 +422,74 @@ const sellPlan: SellPlan = {
         {
           lot_id: "00000000-0000-4000-8000-000000000c02",
           account_id: EXCHANGE,
+          account_ids: [EXCHANGE],
+          lot_count: 1,
           acquired_on: "2026-02-01",
           tax_free: false,
           tax_free_from: "2027-02-02",
+          unknown_origin: false,
+          units: "0.0050000000",
+          cost_eur: "400.00",
+          value_eur: "400.00",
+          need_eur: "392.31",
+          goal_price: "78462.00",
+          state: "not_tax_free",
+        },
+      ],
+    },
+  ],
+  days: [
+    {
+      kind: "tax_free_today",
+      day: null,
+      tax_free_today: true,
+      total_eur: "800.00",
+      ready_eur: "800.00",
+      coin_count: 1,
+      items: [
+        {
+          coin_id: BTC,
+          symbol: "BTC",
+          name: "Bitcoin",
+          price_eur: "80000.00000000",
+          lot_id: "00000000-0000-4000-8000-000000000c01",
+          account_id: EXCHANGE,
+          account_ids: [EXCHANGE],
+          lot_count: 1,
+          acquired_on: "2025-04-05",
+          tax_free: true,
+          tax_free_from: "2026-04-06",
+          unknown_origin: false,
+          units: "0.0100000000",
+          cost_eur: "300.00",
+          value_eur: "800.00",
+          need_eur: "294.23",
+          goal_price: "29423.00",
+          state: "ready",
+        },
+      ],
+    },
+    {
+      kind: "date",
+      day: "2027-02-02",
+      tax_free_today: false,
+      total_eur: "400.00",
+      ready_eur: "0.00",
+      coin_count: 1,
+      items: [
+        {
+          coin_id: BTC,
+          symbol: "BTC",
+          name: "Bitcoin",
+          price_eur: "80000.00000000",
+          lot_id: "00000000-0000-4000-8000-000000000c02",
+          account_id: EXCHANGE,
+          account_ids: [EXCHANGE],
+          lot_count: 1,
+          acquired_on: "2026-02-01",
+          tax_free: false,
+          tax_free_from: "2027-02-02",
+          unknown_origin: false,
           units: "0.0050000000",
           cost_eur: "400.00",
           value_eur: "400.00",
@@ -451,12 +519,155 @@ test("Krypto's sell plan with goal prices: the ready euros on the card, each pur
   await card.click();
   const panel = page.getByRole("complementary", { name: "Verkaufsplan" });
   await expect(panel).toContainText(/bei 6(,0)? % im Jahr/);
+  await expect(panel).toContainText("Heute steuerfrei");
   await expect(panel).toContainText("bereit");
   await expect(panel).toContainText("ab 29.423 € · jetzt 80.000 €");
+  await expect(panel).toContainText("02.02.2027");
+  await panel.getByRole("button", { name: /02\.02\.2027/ }).click();
   await expect(panel).toContainText("noch nicht steuerfrei");
+  await panel.getByRole("radio", { name: "Nach Coin" }).click();
+  await expect(panel).toContainText("ab 29.423 € · jetzt 80.000 €");
   await panel.getByText("So rechnen wir ›").click();
   await expect(panel).toContainText("Vorsprung eures Ziels, auf heute gerechnet");
   await expect(panel).toContainText("687 €");
+});
+
+test("Krypto's sell plan without a lead uses filtered days, coin sums, and next tax-free date", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await holdings(page);
+  const noLeadPlan: SellPlan = {
+    on: ON,
+    goal: null,
+    no_goal: "no_lead",
+    plan_check: false,
+    ready_eur: "0.00",
+    coins: [
+      {
+        coin_id: BTC,
+        symbol: "BTC",
+        name: "Bitcoin",
+        price_eur: "80000.00000000",
+        paid_in_eur: "700.00",
+        need_eur: null,
+        ready_units: "0",
+        ready_eur: "0.00",
+        ready_lots: 0,
+        lots: [
+          {
+            lot_id: "00000000-0000-4000-8000-000000000d01",
+            account_id: EXCHANGE,
+            account_ids: [EXCHANGE],
+            lot_count: 1,
+            acquired_on: "2025-04-05",
+            tax_free: true,
+            tax_free_from: "2026-04-06",
+            unknown_origin: false,
+            units: "0.0100000000",
+            cost_eur: "300.00",
+            value_eur: "800.00",
+            need_eur: null,
+            goal_price: null,
+            state: "tax_free",
+          },
+          {
+            lot_id: "00000000-0000-4000-8000-000000000d02",
+            account_id: EXCHANGE,
+            account_ids: [EXCHANGE],
+            lot_count: 1,
+            acquired_on: "2026-02-01",
+            tax_free: false,
+            tax_free_from: "2027-02-02",
+            unknown_origin: false,
+            units: "0.0050000000",
+            cost_eur: "400.00",
+            value_eur: "400.00",
+            need_eur: null,
+            goal_price: null,
+            state: "not_tax_free",
+          },
+        ],
+      },
+    ],
+    days: [
+      {
+        kind: "tax_free_today",
+        day: null,
+        tax_free_today: true,
+        total_eur: "800.00",
+        ready_eur: "0.00",
+        coin_count: 1,
+        items: [
+          {
+            coin_id: BTC,
+            symbol: "BTC",
+            name: "Bitcoin",
+            price_eur: "80000.00000000",
+            lot_id: "00000000-0000-4000-8000-000000000d01",
+            account_id: EXCHANGE,
+            account_ids: [EXCHANGE],
+            lot_count: 1,
+            acquired_on: "2025-04-05",
+            tax_free: true,
+            tax_free_from: "2026-04-06",
+            unknown_origin: false,
+            units: "0.0100000000",
+            cost_eur: "300.00",
+            value_eur: "800.00",
+            need_eur: null,
+            goal_price: null,
+            state: "tax_free",
+          },
+        ],
+      },
+      {
+        kind: "date",
+        day: "2027-02-02",
+        tax_free_today: false,
+        total_eur: "400.00",
+        ready_eur: "0.00",
+        coin_count: 1,
+        items: [
+          {
+            coin_id: BTC,
+            symbol: "BTC",
+            name: "Bitcoin",
+            price_eur: "80000.00000000",
+            lot_id: "00000000-0000-4000-8000-000000000d02",
+            account_id: EXCHANGE,
+            account_ids: [EXCHANGE],
+            lot_count: 1,
+            acquired_on: "2026-02-01",
+            tax_free: false,
+            tax_free_from: "2027-02-02",
+            unknown_origin: false,
+            units: "0.0050000000",
+            cost_eur: "400.00",
+            value_eur: "400.00",
+            need_eur: null,
+            goal_price: null,
+            state: "not_tax_free",
+          },
+        ],
+      },
+    ],
+  };
+  await serve(page, "/api/holdings/crypto/sell-plan", () => noLeadPlan);
+  await page.goto("/assets?tab=krypto");
+
+  const card = page.getByRole("link", { name: "Verkaufsplan" });
+  await card.click();
+  const panel = page.getByRole("complementary", { name: "Verkaufsplan" });
+  await expect(panel).toContainText("800 €");
+  await expect(panel).toContainText("heute steuerfrei verkaufbar");
+  await expect(panel).toContainText("Heute steuerfrei");
+  await expect(panel).toContainText("Als Nächstes steuerfrei");
+  await expect(panel).toContainText("Bitcoin · 0,005 BTC");
+  await expect(panel).toContainText("02.02.2027");
+  await panel.getByRole("radio", { name: "Nach Coin" }).click();
+  await expect(panel).toContainText("0,01 BTC steuerfrei");
 });
 
 test("Planung's old links land where their part is now, Immobilie with its levers", async ({ page, signedIn }) => {

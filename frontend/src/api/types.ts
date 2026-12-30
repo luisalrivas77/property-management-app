@@ -23709,6 +23709,12 @@ export interface components {
             positions?: components["schemas"]["ExtractedValue"];
         };
         /**
+         * SellDayKind
+         * @description The kind of cross-coin day group in `SellPlan.days`.
+         * @enum {string}
+         */
+        SellDayKind: "tax_free_today" | "date" | "unknown_origin";
+        /**
          * SellNoGoal
          * @description Why no purchase has a goal price (§7.26 (a) 1).
          * @enum {string}
@@ -23735,6 +23741,8 @@ export interface components {
             ready_eur: string;
             /** Coins */
             coins?: components["schemas"]["SellPlanCoin"][];
+            /** Days */
+            days?: components["schemas"]["SellPlanDay"][];
             rebuy?: components["schemas"]["SellRebuy"] | null;
         };
         /**
@@ -23771,6 +23779,93 @@ export interface components {
             ready_lots: number;
             /** Lots */
             lots?: components["schemas"]["SellPlanLot"][];
+        };
+        /**
+         * SellPlanDay
+         * @description One cross-coin day group of sellable purchases.
+         */
+        SellPlanDay: {
+            kind: components["schemas"]["SellDayKind"];
+            /** Day */
+            day?: string | null;
+            /**
+             * Tax Free Today
+             * @default false
+             */
+            tax_free_today: boolean;
+            /** Total Eur */
+            total_eur: string;
+            /** Ready Eur */
+            ready_eur: string;
+            /** Coin Count */
+            coin_count: number;
+            /** Items */
+            items?: components["schemas"]["SellPlanDayItem"][];
+        };
+        /**
+         * SellPlanDayItem
+         * @description One consolidated coin entry inside a cross-coin day group (`SellPlan.days`).
+         */
+        SellPlanDayItem: {
+            /**
+             * Coin Id
+             * Format: uuid
+             */
+            coin_id: string;
+            /** Symbol */
+            symbol?: string | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Price Eur */
+            price_eur?: string | null;
+            /**
+             * Lot Id
+             * Format: uuid
+             */
+            lot_id: string;
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Ids */
+            account_ids?: string[];
+            /**
+             * Lot Count
+             * @default 1
+             */
+            lot_count: number;
+            /**
+             * Acquired On
+             * Format: date
+             */
+            acquired_on: string;
+            /** Tax Free */
+            tax_free: boolean;
+            /**
+             * Tax Free From
+             * Format: date
+             */
+            tax_free_from: string;
+            /**
+             * Unknown Origin
+             * @default false
+             */
+            unknown_origin: boolean;
+            /** Units */
+            units: string;
+            /** Cost Eur */
+            cost_eur?: string | null;
+            /** Value Eur */
+            value_eur?: string | null;
+            /** Need Eur */
+            need_eur?: string | null;
+            /** Goal Price */
+            goal_price?: string | null;
+            state: components["schemas"]["SellState"];
         };
         /**
          * SellPlanGoal
@@ -23813,6 +23908,13 @@ export interface components {
              * Format: uuid
              */
             account_id: string;
+            /** Account Ids */
+            account_ids?: string[];
+            /**
+             * Lot Count
+             * @default 1
+             */
+            lot_count: number;
             /**
              * Acquired On
              * Format: date
@@ -23825,6 +23927,11 @@ export interface components {
              * Format: date
              */
             tax_free_from: string;
+            /**
+             * Unknown Origin
+             * @default false
+             */
+            unknown_origin: boolean;
             /** Units */
             units: string;
             /** Cost Eur */

@@ -109,7 +109,8 @@
 .krypto-sellrow .muted { font-size: 12.5px; }
 .krypto-sellrow b { white-space: nowrap; }
 
-/* The sell plan panel's coin blocks, folding open (▸/▾). */
+/* The sell plan panel's coin/day blocks, folding open (▸/▾), and its „Nach Tag | Nach Coin“ switch. */
+.krypto-sell-toggle { display: flex; justify-content: flex-start; }
 .krypto-block { padding: 0; }
 .krypto-block-head {
   display: grid;
@@ -142,13 +143,17 @@
 .krypto-lot:first-child { border-top: 0; }
 .krypto-lot-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 8px;
   margin-bottom: 4px;
 }
+.krypto-day-coin { min-width: 0; }
+.krypto-day-coin .muted { font-size: 12.5px; }
+.krypto-nowrap { flex: none; white-space: nowrap; }
 .krypto-lot-sub,
-.krypto-lot-line .muted { font-size: 12.5px; }
+.krypto-lot-line .muted { font-size: 12.5px; min-width: 0; }
 
 /* „noch nicht steuerfrei“ and „ab 16.12.2026“: a dashed outline, not yet a state. */
 .krypto-dashed {

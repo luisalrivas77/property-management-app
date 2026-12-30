@@ -55,10 +55,12 @@ import {
   PanelNote,
   PanelStep,
   RowList,
+  SegSwitch,
   useKitFormat,
 } from "@/components/kit";
 import { CHAIN } from "@/components/labels";
 import { isNegative, sumsTo } from "@/components/reserveView";
+import { sumDecimals } from "@/components/walletHoldings";
 import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useFormat, useT, type Formatter, type Translation } from "@/i18n";
@@ -106,6 +108,8 @@ type CryptoAssetSum = components["schemas"]["CryptoAssetSum"];
 type SellPlan = components["schemas"]["SellPlan"];
 type SellRebuy = components["schemas"]["SellRebuy"];
 type SellPlanCoin = components["schemas"]["SellPlanCoin"];
+type SellPlanDay = components["schemas"]["SellPlanDay"];
+type SellPlanDayItem = components["schemas"]["SellPlanDayItem"];
 type SellPlanLot = components["schemas"]["SellPlanLot"];
 type HoldingsExport = components["schemas"]["HoldingsExport"];
 type WalletAddress = components["schemas"]["WalletAddress"];
@@ -408,12 +412,7 @@ function Crypto({
         {sellFailed ? (
           <SellPlanUnavailable onReload={sellFailed} />
         ) : sell?.goal ? (
-          <GoalSellPanel
-            plan={sell}
-            all={byAsset}
-            accounts={accounts}
-            coins={coins}
-          />
+          <GoalSellPanel plan={sell} all={byAsset} accounts={accounts} />
         ) : (
           <SellPlanPanel
             data={data}
@@ -1579,17 +1578,18 @@ function RebuyLink({
   return <RebuyCard link={toCoin(`nachkauf~${coinId}`)} plan={rebuy} />;
 }
 
-/** One coin's purchases in the sell plan, folding open (▸ closed, ▾ open): its header shows the
- * euros tax-free today, or „nichts steuerfrei“. */
+/** One coin's or day's purchases in the sell plan, folding open (▸ closed, ▾ open). */
 function CoinBlock({
-  index,
+  index = 0,
+  dot = true,
   label,
   figure,
   sub,
   defaultOpen,
   children,
 }: {
-  index: number;
+  index?: number;
+  dot?: boolean;
   label: string;
   figure: ReactNode;
   sub?: string;
@@ -1610,7 +1610,7 @@ function CoinBlock({
         </span>
         <span className="krypto-block-name">
           <b>
-            <Dot index={index} />
+            {dot ? <Dot index={index} /> : null}
             {label}
           </b>
           {sub ? <span className="muted">{sub}</span> : null}
@@ -1622,11 +1622,234 @@ function CoinBlock({
   );
 }
 
-/** The sell plan (mockup 33i frame 9, tax-free part): the euros sellable tax-free today, then one
- * block per coin with every purchase held: its day, units, value today and „steuerfrei“ or the
- * exact day it turns tax-free (D188 (3), never the month); then what the old sell cards showed:
- * the next purchases to turn tax-free and the gain not yet realised. Every figure is the
- * server's (by_asset and the lots); nothing is summed here. */
+type SellView = "by_day" | "by_coin";
+
+const lotAccountIds = (lot: { account_id: string; account_ids?: string[] }) =>
+  (lot.account_ids ?? []).length > 0 ? lot.account_ids! : [lot.account_id];
+
+const dayKey = (day: SellPlanDay) =>
+  day.kind === "date" && day.day ? `date:${day.day}` : day.kind;
+
+function sellStateChip(
+  c: Translation<(typeof cryptoText)["de"]>,
+  state: SellPlanLot["state"],
+) {
+  return state === "ready"
+    ? { tone: "up" as const, text: c.stateReady }
+    : state === "price_low"
+      ? { tone: "warn" as const, text: c.statePriceLow }
+      : state === "not_tax_free"
+        ? { tone: "muted" as const, text: c.stateNotTaxFree }
+        : state === "no_cost"
+          ? { tone: "warn" as const, text: c.stateNoCost }
+          : state === "no_price"
+            ? { tone: "warn" as const, text: c.stateNoPrice }
+            : null;
+}
+
+function SellViewToggle({
+  value,
+  onChange,
+}: {
+  value: SellView;
+  onChange: (value: SellView) => void;
+}) {
+  const c = useT(cryptoText);
+  return (
+    <div className="krypto-sell-toggle">
+      <SegSwitch
+        label={c.sellViewLabel}
+        value={value}
+        onChange={onChange}
+        tone="kb"
+        options={[
+          { value: "by_day", label: c.sellByDay },
+          { value: "by_coin", label: c.sellByCoin },
+        ]}
+      />
+    </div>
+  );
+}
+
+function SellDayBlock({
+  day,
+  all,
+  accountName,
+  showGoal,
+  defaultOpen,
+}: {
+  day: SellPlanDay;
+  all: CryptoAssetSum[];
+  accountName: (id: string) => string;
+  showGoal: boolean;
+  defaultOpen: boolean;
+}) {
+  const c = useT(cryptoText);
+  const f = useFormat();
+  const items = day.items ?? [];
+  const title =
+    day.kind === "tax_free_today"
+      ? c.sellDayTaxFreeToday
+      : day.kind === "unknown_origin"
+        ? c.sellDayUnknownOrigin
+        : day.day
+          ? f.date(day.day)
+          : c.sellDayUnknownOrigin;
+  const subParts = [c.sellDayCoins(day.coin_count)];
+  if (showGoal && Number(day.ready_eur) > 0) {
+    subParts.push(c.sellDayReady(f.money(day.ready_eur)));
+  }
+  const allUnpriced = items.every((item) => item.value_eur == null);
+  return (
+    <CoinBlock
+      dot={false}
+      label={title}
+      sub={subParts.join(" · ")}
+      figure={
+        allUnpriced ? (
+          <span className="muted">–</span>
+        ) : (
+          <b>{f.money(day.total_eur)}</b>
+        )
+      }
+      defaultOpen={defaultOpen}
+    >
+      <FoldedRows
+        rows={items}
+        flagged={(item) =>
+          showGoal && (item.state === "ready" || item.state === "price_low")
+        }
+        render={(item) => (
+          <SellDayItemRow
+            key={item.lot_id}
+            item={item}
+            dayKind={day.kind}
+            all={all}
+            accountName={accountName}
+            showGoal={showGoal}
+          />
+        )}
+        openLabel={c.allLots(items.length)}
+        closeLabel={c.less}
+      />
+    </CoinBlock>
+  );
+}
+
+function SellDayItemRow({
+  item,
+  dayKind,
+  all,
+  accountName,
+  showGoal,
+}: {
+  item: SellPlanDayItem;
+  dayKind: SellPlanDay["kind"];
+  all: CryptoAssetSum[];
+  accountName: (id: string) => string;
+  showGoal: boolean;
+}) {
+  const t = useT(assets);
+  const c = useT(cryptoText);
+  const f = useFormat();
+  const kf = useKitFormat();
+  const colorIndex = Math.max(
+    0,
+    all.findIndex((row) => row.asset_id === item.coin_id),
+  );
+  const ids = lotAccountIds(item);
+  const where =
+    ids.length > 1 ? ids.map(accountName).filter(Boolean).join(" + ") : null;
+  const merged =
+    (item.lot_count ?? 1) > 1 ? c.sellMergedLots(item.lot_count ?? 1) : null;
+  const now =
+    item.price_eur != null ? price(f, kf.euro, item.price_eur) : null;
+  const from =
+    item.goal_price != null && now != null
+      ? c.sellFrom(price(f, kf.euro, item.goal_price), now)
+      : now != null
+        ? c.sellPriceNow(now)
+        : t.noValue;
+  const state = sellStateChip(c, item.state);
+  const unknown = Boolean(item.unknown_origin);
+  return (
+    <div className="krypto-lot">
+      <div className="krypto-lot-line">
+        <span className="krypto-day-coin">
+          <Dot index={colorIndex} />
+          <b>{coinLabel(item)}</b>{" "}
+          <span className="muted">{units(f, item.units, item.symbol)}</span>
+        </span>
+        <b className="krypto-nowrap">
+          {item.value_eur != null ? f.money(item.value_eur) : "–"}
+        </b>
+      </div>
+      {unknown ? (
+        <>
+          <div className="krypto-lot-line">
+            <span className="muted">
+              {[f.date(item.acquired_on), where, merged]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+            <Chip tone="warn">{t.lotUnknown}</Chip>
+          </div>
+          <div className="krypto-lot-sub muted">
+            {now != null ? c.sellPriceNow(now) : t.noValue}
+          </div>
+        </>
+      ) : showGoal && dayKind === "tax_free_today" ? (
+        <>
+          <div className="krypto-lot-line">
+            <span className="muted">
+              {[f.date(item.acquired_on), where, merged]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+            {state ? <Chip tone={state.tone}>{state.text}</Chip> : null}
+          </div>
+          <div className="krypto-lot-sub muted">{from}</div>
+        </>
+      ) : showGoal ? (
+        <div className="krypto-lot-line">
+          <span className="muted">
+            {[where, merged, from].filter(Boolean).join(" · ")}
+          </span>
+          {state ? (
+            <Chip
+              tone={item.state === "not_tax_free" ? undefined : state.tone}
+              neutral={item.state === "not_tax_free"}
+            >
+              {state.text}
+            </Chip>
+          ) : null}
+        </div>
+      ) : (
+        <div className="krypto-lot-line">
+          <span className="muted">
+            {[
+              dayKind === "tax_free_today" ? f.date(item.acquired_on) : null,
+              where,
+              merged,
+              now != null ? c.sellPriceNow(now) : t.noValue,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          {dayKind === "tax_free_today" ? (
+            <Chip tone="up">{t.taxFree}</Chip>
+          ) : (
+            <span className="krypto-dashed">{c.sellNotYet}</span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The sell plan (mockup 33i frame 9, tax-free part): daily grouping by default (from
+ * `sell.days`), toggleable to coin blocks (`sell.coins`), falling back to raw holdings lots only
+ * when `sell` is absent. */
 function SellPlanPanel({
   data,
   rows,
@@ -1644,69 +1867,194 @@ function SellPlanPanel({
   const c = useT(cryptoText);
   const f = useFormat();
   const kf = useKitFormat();
+  const [view, setView] = useState<SellView>("by_day");
   const accountName = (id: string) =>
     accounts.find((a) => a.account_id === id)?.label ?? "";
+  const days = sell?.days ?? [];
+  const taxFreeDay = days.find((d) => d.kind === "tax_free_today") ?? null;
+  const nextDay = days.find((d) => d.kind === "date" && d.day != null) ?? null;
+  const sellCoins = (sell?.coins ?? []).filter(
+    (coin) => (coin.lots ?? []).length > 0,
+  );
+  const firstSellFree =
+    sellCoins.find((coin) =>
+      (coin.lots ?? []).some((lot) => lot.tax_free && !lot.unknown_origin),
+    ) ?? null;
   const shown = rows.filter((row) => (row.lots ?? 0) > 0);
   const firstFree = shown.find((row) => (row.tax_free_lots ?? 0) > 0);
+  const headEuro =
+    sell != null ? (taxFreeDay?.total_eur ?? "0.00") : data.tax_free_today_eur;
+  const hasTaxFreeToday = sell != null ? taxFreeDay != null : firstFree != null;
+  const excludedCount =
+    sell != null
+      ? (taxFreeDay?.items ?? []).filter((item) => item.value_eur == null).length
+      : (data.tax_free_today_excluded ?? 0);
   const next = data.next_tranche;
   return (
     <>
       <PanelHead
         eyebrow={c.eyebrow}
-        number={kf.euro(data.tax_free_today_eur)}
+        number={kf.euro(headEuro)}
         tone="kb"
-        chips={<Chip nb>{firstFree ? c.sellLine : c.sellNone}</Chip>}
+        chips={<Chip nb>{hasTaxFreeToday ? c.sellLine : c.sellNone}</Chip>}
         sub={
-          data.tax_free_today_excluded
-            ? c.taxFreeCardExcluded(data.tax_free_today_excluded)
-            : undefined
+          excludedCount > 0 ? c.taxFreeCardExcluded(excludedCount) : undefined
         }
       />
       <PanelBody>
         {sell ? <NoGoalNote plan={sell} /> : null}
-        {shown.map((row) => {
-          const held = coins.filter((coin) => inRow(coin, row));
-          const several = held.length > 1;
-          const lots = held
-            .flatMap((coin) => (coin.lots ?? []).map((lot) => ({ coin, lot })))
-            .sort((a, b) => a.lot.acquired_on.localeCompare(b.lot.acquired_on));
-          const free = (row.tax_free_lots ?? 0) > 0;
-          return (
-            <CoinBlock
-              key={row.asset_id}
-              index={rows.indexOf(row)}
-              label={coinLabel(row)}
-              sub={
-                free
-                  ? c.sellBlockFree(units(f, row.tax_free_units, row.symbol))
-                  : undefined
-              }
-              figure={
-                free ? (
-                  <b>
-                    {row.tax_free_value_eur != null
-                      ? kf.euro(row.tax_free_value_eur)
-                      : t.noValue}
-                  </b>
-                ) : (
-                  <span className="muted">{c.sellBlockNone}</span>
-                )
-              }
-              defaultOpen={row === firstFree}
-            >
-              {lots.map(({ coin, lot }) => (
-                <SellLot
-                  key={lot.id}
-                  coin={coin}
-                  lot={lot}
-                  where={several ? accountName(coin.account_id) : null}
-                />
-              ))}
-            </CoinBlock>
-          );
-        })}
+        {days.length > 0 ? <SellViewToggle value={view} onChange={setView} /> : null}
+        {view === "by_day" && days.length > 0
+          ? days.map((day, idx) => (
+              <SellDayBlock
+                key={dayKey(day)}
+                day={day}
+                all={rows}
+                accountName={accountName}
+                showGoal={false}
+                defaultOpen={idx === 0}
+              />
+            ))
+          : sell != null
+            ? sellCoins.map((coin) => {
+                const lotList = coin.lots ?? [];
+                const several =
+                  new Set(lotList.flatMap(lotAccountIds)).size > 1;
+                const freeLots = lotList.filter(
+                  (lot) => lot.tax_free && !lot.unknown_origin,
+                );
+                const free = freeLots.length > 0;
+                const freeUnits = free
+                  ? (sumDecimals(freeLots.map((lot) => lot.units)) ?? "0")
+                  : "0";
+                const pricedValues = freeLots
+                  .map((lot) => lot.value_eur)
+                  .filter((v): v is string => v != null);
+                const freeValue =
+                  pricedValues.length > 0 ? sumDecimals(pricedValues) : null;
+                return (
+                  <CoinBlock
+                    key={coin.coin_id}
+                    index={Math.max(
+                      0,
+                      rows.findIndex((row) => row.asset_id === coin.coin_id),
+                    )}
+                    label={coinLabel(coin)}
+                    sub={
+                      free
+                        ? c.sellBlockFree(units(f, freeUnits, coin.symbol))
+                        : undefined
+                    }
+                    figure={
+                      free ? (
+                        <b>
+                          {freeValue != null ? kf.euro(freeValue) : t.noValue}
+                        </b>
+                      ) : (
+                        <span className="muted">{c.sellBlockNone}</span>
+                      )
+                    }
+                    defaultOpen={coin === (firstSellFree ?? sellCoins[0])}
+                  >
+                    <FoldedRows
+                      rows={lotList}
+                      flagged={(lot) => lot.tax_free && !lot.unknown_origin}
+                      render={(lot) => {
+                        const ids = lotAccountIds(lot);
+                        const where =
+                          ids.length > 1 || several
+                            ? ids.map(accountName).filter(Boolean).join(" + ")
+                            : null;
+                        return (
+                          <SellPlanLotRow
+                            key={lot.lot_id}
+                            coin={coin}
+                            lot={lot}
+                            where={where}
+                          />
+                        );
+                      }}
+                      openLabel={c.allLots(lotList.length)}
+                      closeLabel={c.less}
+                    />
+                  </CoinBlock>
+                );
+              })
+            : shown.map((row) => {
+                const held = coins.filter((coin) => inRow(coin, row));
+                const several = held.length > 1;
+                const lots = held
+                  .flatMap((coin) =>
+                    (coin.lots ?? []).map((lot) => ({ coin, lot })),
+                  )
+                  .sort((a, b) =>
+                    a.lot.acquired_on.localeCompare(b.lot.acquired_on),
+                  );
+                const free = (row.tax_free_lots ?? 0) > 0;
+                return (
+                  <CoinBlock
+                    key={row.asset_id}
+                    index={rows.indexOf(row)}
+                    label={coinLabel(row)}
+                    sub={
+                      free
+                        ? c.sellBlockFree(
+                            units(f, row.tax_free_units, row.symbol),
+                          )
+                        : undefined
+                    }
+                    figure={
+                      free ? (
+                        <b>
+                          {row.tax_free_value_eur != null
+                            ? kf.euro(row.tax_free_value_eur)
+                            : t.noValue}
+                        </b>
+                      ) : (
+                        <span className="muted">{c.sellBlockNone}</span>
+                      )
+                    }
+                    defaultOpen={row === firstFree}
+                  >
+                    {lots.map(({ coin, lot }) => (
+                      <SellLot
+                        key={lot.id}
+                        coin={coin}
+                        lot={lot}
+                        where={several ? accountName(coin.account_id) : null}
+                      />
+                    ))}
+                  </CoinBlock>
+                );
+              })}
         <PanelStep title={`${c.sellNextStep}`}>
-          {next ? (
+          {sell != null ? (
+            nextDay ? (
+              <RowList>
+                {(nextDay.items ?? []).map((item) => {
+                  const ids = lotAccountIds(item);
+                  const where =
+                    ids.length > 1
+                      ? ids.map(accountName).filter(Boolean).join(" + ")
+                      : accountName(item.account_id);
+                  return (
+                    <FigureRow
+                      key={item.lot_id}
+                      label={`${coinLabel(item)} · ${units(f, item.units, item.symbol)}`}
+                      sub={[where, t.taxFreeFromLong(f.date(nextDay.day!))]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      figure={
+                        item.value_eur != null ? f.money(item.value_eur) : "–"
+                      }
+                    />
+                  );
+                })}
+              </RowList>
+            ) : (
+              <PanelNote>{t.noNextTaxFree}</PanelNote>
+            )
+          ) : next ? (
             <RowList>
               {(next.parts ?? []).map((part) => (
                 <FigureRow
@@ -1822,40 +2170,30 @@ function GoalSellCard({
   );
 }
 
-/** The sell plan with goal prices (mockup 33i frames 9, 9b, 9c): the euros ready to sell and the
- * plan's return, then one block per coin (▸/▾) with every purchase: its day, value, „steuerfrei“
- * or the day it turns tax-free, „ab … € · jetzt … €“ and its state; then „So rechnen wir“, folded.
+/** The sell plan with goal prices (mockup 33i frames 9, 9b, 9c): daily grouping by default
+ * (from `plan.days`), toggleable to coin blocks (`plan.coins`), then „So rechnen wir“, folded.
  * Every figure is the server's; the calculation draws its lines, nothing is computed here. */
 function GoalSellPanel({
   plan,
   all,
   accounts,
-  coins: held,
 }: {
   plan: SellPlan;
   all: CryptoAssetSum[];
   accounts: CryptoAccount[];
-  coins: CryptoCoin[];
 }) {
   const c = useT(cryptoText);
   const f = useFormat();
   const kf = useKitFormat();
+  const [view, setView] = useState<SellView>("by_day");
   const goal = plan.goal;
+  const days = plan.days ?? [];
   const coins = (plan.coins ?? []).filter(
     (coin) => (coin.lots ?? []).length > 0,
   );
   const firstReady = coins.find((coin) => (coin.ready_lots ?? 0) > 0) ?? null;
   const accountName = (id: string) =>
     accounts.find((a) => a.account_id === id)?.label ?? "";
-  // A purchase of open origin is never tax-free (phase 7): it says „Herkunft offen“, as on the
-  // tax-free plan, instead of a day.
-  const unknown = new Set(
-    held.flatMap((coin) =>
-      (coin.lots ?? [])
-        .filter((lot) => lot.source === "unknown")
-        .map((lot) => lot.id),
-    ),
-  );
   if (!goal) return null;
   return (
     <>
@@ -1873,54 +2211,73 @@ function GoalSellPanel({
         }
       />
       <PanelBody>
-        {coins.map((coin) => {
-          const several =
-            new Set((coin.lots ?? []).map((lot) => lot.account_id)).size > 1;
-          const ready = (coin.ready_lots ?? 0) > 0;
-          return (
-            <CoinBlock
-              key={coin.coin_id}
-              index={Math.max(
-                0,
-                all.findIndex((row) => row.asset_id === coin.coin_id),
-              )}
-              label={coinLabel(coin)}
-              sub={
-                ready
-                  ? c.sellBlockReady(units(f, coin.ready_units, coin.symbol))
-                  : undefined
-              }
-              figure={
-                ready ? (
-                  <b>{kf.euro(coin.ready_eur)}</b>
-                ) : (
-                  <span className="muted">{c.sellBlockNothing}</span>
-                )
-              }
-              defaultOpen={coin === (firstReady ?? coins[0])}
-            >
-              {/* Over five purchases the first four show and „Alle N Käufe ▾“ opens the rest
-                  (rule 10); a ready or price-low purchase never folds. */}
-              <FoldedRows
-                rows={coin.lots ?? []}
-                flagged={(lot) =>
-                  lot.state === "ready" || lot.state === "price_low"
-                }
-                render={(lot) => (
-                  <GoalSellLot
-                    key={lot.lot_id}
-                    coin={coin}
-                    lot={lot}
-                    unknown={unknown.has(lot.lot_id)}
-                    where={several ? accountName(lot.account_id) : null}
-                  />
-                )}
-                openLabel={c.allLots((coin.lots ?? []).length)}
-                closeLabel={c.less}
+        {days.length > 0 ? <SellViewToggle value={view} onChange={setView} /> : null}
+        {view === "by_day" && days.length > 0
+          ? days.map((day, idx) => (
+              <SellDayBlock
+                key={dayKey(day)}
+                day={day}
+                all={all}
+                accountName={accountName}
+                showGoal
+                defaultOpen={idx === 0}
               />
-            </CoinBlock>
-          );
-        })}
+            ))
+          : coins.map((coin) => {
+              const lotList = coin.lots ?? [];
+              const several = new Set(lotList.flatMap(lotAccountIds)).size > 1;
+              const ready = (coin.ready_lots ?? 0) > 0;
+              return (
+                <CoinBlock
+                  key={coin.coin_id}
+                  index={Math.max(
+                    0,
+                    all.findIndex((row) => row.asset_id === coin.coin_id),
+                  )}
+                  label={coinLabel(coin)}
+                  sub={
+                    ready
+                      ? c.sellBlockReady(units(f, coin.ready_units, coin.symbol))
+                      : undefined
+                  }
+                  figure={
+                    ready ? (
+                      <b>{kf.euro(coin.ready_eur)}</b>
+                    ) : (
+                      <span className="muted">{c.sellBlockNothing}</span>
+                    )
+                  }
+                  defaultOpen={coin === (firstReady ?? coins[0])}
+                >
+                  {/* Over five purchases the first four show and „Alle N Käufe ▾“ opens the rest
+                      (rule 10); a ready or price-low purchase never folds. */}
+                  <FoldedRows
+                    rows={lotList}
+                    flagged={(lot) =>
+                      lot.state === "ready" || lot.state === "price_low"
+                    }
+                    render={(lot) => {
+                      const ids = lotAccountIds(lot);
+                      const where =
+                        ids.length > 1 || several
+                          ? ids.map(accountName).filter(Boolean).join(" + ")
+                          : null;
+                      return (
+                        <GoalSellLot
+                          key={lot.lot_id}
+                          coin={coin}
+                          lot={lot}
+                          unknown={Boolean(lot.unknown_origin)}
+                          where={where}
+                        />
+                      );
+                    }}
+                    openLabel={c.allLots(lotList.length)}
+                    closeLabel={c.less}
+                  />
+                </CoinBlock>
+              );
+            })}
         <SellHow plan={plan} />
       </PanelBody>
     </>
@@ -1944,18 +2301,7 @@ function GoalSellLot({
   const c = useT(cryptoText);
   const f = useFormat();
   const kf = useKitFormat();
-  const state =
-    lot.state === "ready"
-      ? { tone: "up" as const, text: c.stateReady }
-      : lot.state === "price_low"
-        ? { tone: "warn" as const, text: c.statePriceLow }
-        : lot.state === "not_tax_free"
-          ? { tone: "muted" as const, text: c.stateNotTaxFree }
-          : lot.state === "no_cost"
-            ? { tone: "warn" as const, text: c.stateNoCost }
-            : lot.state === "no_price"
-              ? { tone: "warn" as const, text: c.stateNoPrice }
-              : null;
+  const state = sellStateChip(c, lot.state);
   const now = coin.price_eur != null ? price(f, kf.euro, coin.price_eur) : null;
   const from =
     lot.goal_price != null && now != null
@@ -1963,6 +2309,8 @@ function GoalSellLot({
       : now != null
         ? c.sellPriceNow(now)
         : t.noValue;
+  const merged =
+    (lot.lot_count ?? 1) > 1 ? c.sellMergedLots(lot.lot_count ?? 1) : null;
   return (
     <div className="krypto-lot">
       <div className="krypto-lot-line">
@@ -1991,7 +2339,61 @@ function GoalSellLot({
         ) : null}
       </div>
       <div className="krypto-lot-sub muted">
-        {[where, from].filter(Boolean).join(" · ")}
+        {[where, merged, from].filter(Boolean).join(" · ")}
+      </div>
+    </div>
+  );
+}
+
+/** One consolidated purchase from `sell.coins` without a goal price. */
+function SellPlanLotRow({
+  coin,
+  lot,
+  where,
+}: {
+  coin: SellPlanCoin;
+  lot: SellPlanLot;
+  where: string | null;
+}) {
+  const t = useT(assets);
+  const c = useT(cryptoText);
+  const f = useFormat();
+  const kf = useKitFormat();
+  const unknown = Boolean(lot.unknown_origin);
+  const merged =
+    (lot.lot_count ?? 1) > 1 ? c.sellMergedLots(lot.lot_count ?? 1) : null;
+  return (
+    <div className="krypto-lot">
+      <div className="krypto-lot-line">
+        <b>
+          {units(f, lot.units, coin.symbol)} · {f.date(lot.acquired_on)}
+        </b>
+        <b>{lot.value_eur != null ? kf.euro(lot.value_eur) : "–"}</b>
+      </div>
+      <div className="krypto-lot-line">
+        {unknown ? (
+          <Chip tone="warn">{t.lotUnknown}</Chip>
+        ) : lot.tax_free ? (
+          <Chip tone="up">{t.taxFree}</Chip>
+        ) : (
+          <span className="muted">
+            {t.taxFreeFromLong(f.date(lot.tax_free_from))}
+          </span>
+        )}
+        {!unknown && !lot.tax_free ? (
+          <span className="krypto-dashed">{c.sellNotYet}</span>
+        ) : null}
+      </div>
+      <div className="krypto-lot-sub muted">
+        {[
+          where,
+          merged,
+          coin.price_eur != null
+            ? c.sellPriceNow(price(f, kf.euro, coin.price_eur))
+            : t.noValue,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
       </div>
     </div>
   );

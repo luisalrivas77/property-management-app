@@ -21,6 +21,7 @@ from sqlalchemy import Connection, func, select
 
 from hausbuch.rules import coin_average as A
 from hausbuch.rules import sell_plan as S
+from hausbuch.schemas.chain import LotSource
 from hausbuch.schemas.events import EventType, SellReadyMarked
 from hausbuch.schemas.goal import HouseholdGoal
 from hausbuch.schemas.holdings import CryptoHoldings
@@ -171,6 +172,7 @@ def _coins(holdings: CryptoHoldings) -> list[S.Coin]:
                     units=lot.units_open,
                     cost=lot.cost_eur,
                     value=lot.value_eur,
+                    unknown_origin=lot.source is LotSource.UNKNOWN,
                 )
             )
     out = []

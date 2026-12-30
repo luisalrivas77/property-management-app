@@ -163,6 +163,14 @@ const de = {
   sellGainStep: "Noch nicht realisierter Gewinn",
   sellNote:
     "Ein Kauf zählt hier, sobald er mehr als ein Jahr gehalten ist. Verkauft ihr, zählt je Konto der älteste Kauf zuerst.",
+  sellViewLabel: "Ansicht",
+  sellByDay: "Nach Tag",
+  sellByCoin: "Nach Coin",
+  sellDayTaxFreeToday: "Heute steuerfrei",
+  sellDayUnknownOrigin: "Herkunft offen",
+  sellDayCoins: (n: number) => (n === 1 ? "1 Coin" : `${n} Coins`),
+  sellDayReady: (amount: string) => `${amount} bereit`,
+  sellMergedLots: (n: number) => (n === 1 ? "1 Kauf" : `${n} Käufe`),
 
   // the goal price per purchase (phase 10 §7.26 (a), mockup 33i frames 9, 9b, 9c)
   sellReadyLine: "bereit zum Verkauf",
@@ -437,6 +445,14 @@ const en: Messages = {
   sellGainStep: "Gain not yet realised",
   sellNote:
     "A purchase counts here once it has been held for more than a year. If you sell, the oldest purchase on each account counts first.",
+  sellViewLabel: "View",
+  sellByDay: "By date",
+  sellByCoin: "By coin",
+  sellDayTaxFreeToday: "Tax-free today",
+  sellDayUnknownOrigin: "Origin unknown",
+  sellDayCoins: (n) => (n === 1 ? "1 coin" : `${n} coins`),
+  sellDayReady: (amount) => `${amount} ready`,
+  sellMergedLots: (n) => (n === 1 ? "1 purchase" : `${n} purchases`),
 
   sellReadyLine: "ready to sell",
   sellReadyNone: "Nothing ready yet",

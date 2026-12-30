@@ -20,6 +20,7 @@ is „bereit“ (`no_goal` `no_lead`), so no coin is marked ready and no reminde
 `marks` says which coins' ready marks change (§7.26 (b) 1).
 """
 
+from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -29,9 +30,12 @@ from uuid import UUID
 
 from hausbuch.rules.tax.rounding import split_cents
 from hausbuch.schemas.sell_plan import (
+    SellDayKind,
     SellNoGoal,
     SellPlan,
     SellPlanCoin,
+    SellPlanDay,
+    SellPlanDayItem,
     SellPlanGoal,
     SellPlanLot,
     SellState,
@@ -40,6 +44,8 @@ from hausbuch.schemas.sell_plan import (
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
 PLACES_8 = Decimal("0.00000001")
+MIN_SELL_PLAN_EUR = Decimal("1.00")
+REAL_ACCOUNT_EUR = Decimal("0.01")
 
 
 @dataclass(frozen=True)
@@ -63,6 +69,9 @@ class Lot:
     units: Decimal
     cost: Decimal | None
     value: Decimal | None
+    unknown_origin: bool = False
+    account_ids: tuple[UUID, ...] = ()
+    lot_count: int = 1
 
 
 @dataclass(frozen=True)
@@ -110,15 +119,16 @@ def sell_plan(
         # §7.29 (a), D390 (Luis, 7 Dec 2026, „Only while ahead“): without a lead the plan
         # needs all of crypto, so nothing is ready, whichever coin did better than the rest
         plan, no_goal, plan_check = None, SellNoGoal.NO_LEAD, False
+    kept_coins, adjusted_total = _consolidate_and_filter(coins, total)
     goal = None
     coin_need: dict[UUID, Decimal] = {}
     lot_need: dict[UUID, Decimal] = {}
     if plan is not None:
         uncounted = sum(
-            (lot.value for c in coins for lot in c.lots if lot.cost is None and lot.value),
+            (lot.value for c in kept_coins for lot in c.lots if lot.cost is None and lot.value),
             ZERO,
         )
-        counted = total - uncounted
+        counted = adjusted_total - uncounted
         lead_due, lead_today = leads(plan)
         need = max(ZERO, counted - lead_today)
         goal = SellPlanGoal(
@@ -129,17 +139,17 @@ def sell_plan(
             target=plan.target,
             lead_due_eur=lead_due,
             lead_today_eur=lead_today,
-            total_eur=total,
+            total_eur=adjusted_total,
             uncounted_eur=uncounted,
             counted_eur=counted,
             need_eur=need,
         )
-        priced = [c for c in coins if c.price is not None]
+        priced = [c for c in kept_coins if c.price is not None]
         coin_need = _shared(need, {c.coin_id: _paid(c.lots) for c in priced})
         for c in priced:
             costs = {lot.id: lot.cost for lot in c.lots if lot.cost is not None}
             lot_need |= _shared(coin_need[c.coin_id], costs)
-    out = [_coin(c, coin_need.get(c.coin_id), lot_need, plan is not None) for c in coins]
+    out = [_coin(c, coin_need.get(c.coin_id), lot_need, plan is not None) for c in kept_coins]
     out.sort(key=lambda c: (-c.ready_eur, -_value(c), c.symbol or "", str(c.coin_id)))
     return SellPlan(
         on=on,
@@ -148,6 +158,7 @@ def sell_plan(
         plan_check=plan is None and plan_check,
         ready_eur=sum((c.ready_eur for c in out), ZERO),
         coins=out,
+        days=_days(out),
     )
 
 
@@ -169,6 +180,192 @@ def marks(last: Mapping[UUID, bool], ready: Iterable[UUID]) -> list[tuple[UUID, 
 # --- helpers ----------------------------------------------------------------------------------
 
 
+def _consolidate_and_filter(coins: Sequence[Coin], total: Decimal) -> tuple[list[Coin], Decimal]:
+    """Merge same-day fills per coin, then drop unsellable dust (< 1,00 € in both value and cost).
+    When any dust lot is dropped, derive `total` from the surviving priced lots so per-coin vs
+    per-lot rounding can never drift or push `counted_eur` below zero; otherwise keep `total`."""
+    filtered_any = False
+    kept: list[Coin] = []
+    for c in coins:
+        surviving: list[Lot] = []
+        for lot in _merge_lots(c.lots):
+            if _is_dust(lot):
+                filtered_any = True
+            else:
+                surviving.append(lot)
+        if surviving:
+            kept.append(
+                Coin(
+                    coin_id=c.coin_id,
+                    price=c.price,
+                    symbol=c.symbol,
+                    name=c.name,
+                    lots=tuple(surviving),
+                )
+            )
+    if filtered_any:
+        adjusted_total = sum(
+            (lot.value for c in kept for lot in c.lots if lot.value is not None),
+            ZERO,
+        )
+        return kept, adjusted_total
+    return kept, total
+
+
+def _merge_lots(lots: Sequence[Lot]) -> list[Lot]:
+    """Merge same-day fills sharing (acquired_on, tax_free_from, tax_free, cost is not None,
+    unknown_origin, value is not None). Largest value/units lot and account win."""
+    groups: dict[tuple[date, date, bool, bool, bool, bool], list[Lot]] = defaultdict(list)
+    for lot in lots:
+        key = (
+            lot.acquired_on,
+            lot.tax_free_from,
+            lot.tax_free,
+            lot.cost is not None,
+            lot.unknown_origin,
+            lot.value is not None,
+        )
+        groups[key].append(lot)
+    merged: list[Lot] = []
+    for group in groups.values():
+        if len(group) == 1:
+            only = group[0]
+            merged.append(
+                Lot(
+                    id=only.id,
+                    account_id=only.account_id,
+                    acquired_on=only.acquired_on,
+                    tax_free=only.tax_free,
+                    tax_free_from=only.tax_free_from,
+                    units=only.units,
+                    cost=only.cost,
+                    value=only.value,
+                    unknown_origin=only.unknown_origin,
+                    account_ids=only.account_ids or (only.account_id,),
+                    lot_count=only.lot_count,
+                )
+            )
+            continue
+        primary = min(group, key=lambda x: (-(x.value or ZERO), -x.units, str(x.id)))
+        acct_value: dict[UUID, Decimal] = defaultdict(lambda: ZERO)
+        acct_units: dict[UUID, Decimal] = defaultdict(Decimal)
+        for lot in group:
+            acct_value[lot.account_id] += lot.value or ZERO
+            acct_units[lot.account_id] += lot.units
+        ranked_accounts = sorted(
+            acct_value,
+            key=lambda aid: (-acct_value[aid], -acct_units[aid], str(aid)),
+        )
+        real_accounts = tuple(aid for aid in ranked_accounts if acct_value[aid] >= REAL_ACCOUNT_EUR)
+        value = (
+            sum((lot.value for lot in group if lot.value is not None), ZERO)
+            if all(lot.value is not None for lot in group)
+            else None
+        )
+        cost = (
+            sum((lot.cost for lot in group if lot.cost is not None), ZERO)
+            if primary.cost is not None
+            else None
+        )
+        merged.append(
+            Lot(
+                id=primary.id,
+                account_id=ranked_accounts[0],
+                acquired_on=primary.acquired_on,
+                tax_free=primary.tax_free,
+                tax_free_from=primary.tax_free_from,
+                units=sum((lot.units for lot in group), Decimal(0)),
+                cost=cost,
+                value=value,
+                unknown_origin=primary.unknown_origin,
+                account_ids=real_accounts or tuple(ranked_accounts),
+                lot_count=sum(lot.lot_count for lot in group),
+            )
+        )
+    return merged
+
+
+def _is_dust(lot: Lot) -> bool:
+    return (
+        lot.value is not None
+        and lot.value < MIN_SELL_PLAN_EUR
+        and (lot.cost is None or lot.cost < MIN_SELL_PLAN_EUR)
+    )
+
+
+def _days(coins: Sequence[SellPlanCoin]) -> list[SellPlanDay]:
+    """Cross-coin daily schedule: tax-free today first, future dates ascending, unknown origin
+    last."""
+    today_items: list[SellPlanDayItem] = []
+    by_date: dict[date, list[SellPlanDayItem]] = defaultdict(list)
+    unknown_items: list[SellPlanDayItem] = []
+    for coin in coins:
+        for lot in coin.lots:
+            item = SellPlanDayItem(
+                coin_id=coin.coin_id,
+                symbol=coin.symbol,
+                name=coin.name,
+                price_eur=coin.price_eur,
+                lot_id=lot.lot_id,
+                account_id=lot.account_id,
+                account_ids=list(lot.account_ids or [lot.account_id]),
+                lot_count=lot.lot_count,
+                acquired_on=lot.acquired_on,
+                tax_free=lot.tax_free,
+                tax_free_from=lot.tax_free_from,
+                unknown_origin=lot.unknown_origin,
+                units=lot.units,
+                cost_eur=lot.cost_eur,
+                value_eur=lot.value_eur,
+                need_eur=lot.need_eur,
+                goal_price=lot.goal_price,
+                state=lot.state,
+            )
+            if lot.unknown_origin:
+                unknown_items.append(item)
+            elif lot.tax_free:
+                today_items.append(item)
+            else:
+                by_date[lot.tax_free_from].append(item)
+    days: list[SellPlanDay] = []
+    if today_items:
+        today_items.sort(
+            key=lambda x: (
+                x.state is not SellState.READY,
+                -(x.value_eur or ZERO),
+                x.acquired_on,
+                x.symbol or "",
+                str(x.coin_id),
+                str(x.lot_id),
+            )
+        )
+        days.append(_make_day(SellDayKind.TAX_FREE_TODAY, None, today_items))
+    for day in sorted(by_date):
+        items = sorted(
+            by_date[day],
+            key=lambda x: (-(x.value_eur or ZERO), x.symbol or "", str(x.coin_id), str(x.lot_id)),
+        )
+        days.append(_make_day(SellDayKind.DATE, day, items))
+    if unknown_items:
+        unknown_items.sort(
+            key=lambda x: (-(x.value_eur or ZERO), x.symbol or "", str(x.coin_id), str(x.lot_id))
+        )
+        days.append(_make_day(SellDayKind.UNKNOWN_ORIGIN, None, unknown_items))
+    return days
+
+
+def _make_day(kind: SellDayKind, day: date | None, items: list[SellPlanDayItem]) -> SellPlanDay:
+    return SellPlanDay(
+        kind=kind,
+        day=day,
+        tax_free_today=kind is SellDayKind.TAX_FREE_TODAY,
+        total_eur=sum((x.value_eur or ZERO for x in items), ZERO),
+        ready_eur=sum((x.value_eur or ZERO for x in items if x.state is SellState.READY), ZERO),
+        coin_count=len({x.coin_id for x in items}),
+        items=items,
+    )
+
+
 def _coin(
     c: Coin, need: Decimal | None, lot_need: Mapping[UUID, Decimal], tracked: bool
 ) -> SellPlanCoin:
@@ -186,9 +383,12 @@ def _coin(
             SellPlanLot(
                 lot_id=lot.id,
                 account_id=lot.account_id,
+                account_ids=list(lot.account_ids or (lot.account_id,)),
+                lot_count=lot.lot_count,
                 acquired_on=lot.acquired_on,
                 tax_free=lot.tax_free,
                 tax_free_from=lot.tax_free_from,
+                unknown_origin=lot.unknown_origin,
                 units=lot.units,
                 cost_eur=lot.cost,
                 value_eur=lot.value,
