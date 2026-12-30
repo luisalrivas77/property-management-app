@@ -1,7 +1,7 @@
 "use client";
 
-// Mietverhältnis (§9.1): parties and terms, the Mietstaffel (superseded rows struck through,
-// "korrigieren" per row, "Mietänderung"), the actions Bearbeiten, Mieter ändern, Kaution
+// Mietverhältnis (§9.1): parties and terms, the Mietstaffel (active rows only,
+// "korrigieren" and "Zurücknehmen" per row, "Mietänderung"), the actions Bearbeiten, Mieter ändern, Kaution
 // erhalten, Kündigung, Auszug, and the linked documents. The milestones (Vertragsdatum, Einzug, Kündigung, Auszug,
 // each Kaution receipt) change only through their corrections, offered once there is
 // something to correct; the page says when a date was corrected (from History, §9.4).

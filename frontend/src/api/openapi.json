@@ -3126,7 +3126,7 @@
     "/api/tenancies/{tenancy_id}/rent-schedule": {
       "get": {
         "summary": "Tenancy Rent Schedule",
-        "description": "Every row, superseded ones included (the UI greys them), in effective order.",
+        "description": "Every row, superseded and withdrawn ones included (for history/audit), in effective order.",
         "operationId": "tenancy_rent_schedule_api_tenancies__tenancy_id__rent_schedule_get",
         "parameters": [
           {
@@ -3230,7 +3230,7 @@
     "/api/rent-schedule": {
       "post": {
         "summary": "Rent Schedule Add",
-        "description": "A new dated row (Staffel step, increase, ...). reason \"correction\" is refused with 422:\na correction supersedes a row through /rent-schedule/{row_id}/corrections.",
+        "description": "A new dated row (Staffel step, increase, ...). reason \"correction\" and \"withdrawn\" are\nrefused with 422: use /rent-schedule/{row_id}/corrections or /withdraw.",
         "operationId": "rent_schedule_add_api_rent_schedule_post",
         "requestBody": {
           "content": {
@@ -3320,6 +3320,47 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RentScheduleEntry"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rent-schedule/{row_id}/withdraw": {
+      "post": {
+        "summary": "Rent Row Withdraw",
+        "description": "Append a reason='withdrawn' row superseding `row_id`. Refuses with 409 if already\nsuperseded or withdrawn, and 422 if it is the tenancy's last active rent row.",
+        "operationId": "rent_row_withdraw_api_rent_schedule__row_id__withdraw_post",
+        "parameters": [
+          {
+            "name": "row_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Row Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RentScheduleEntry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (ErrorResponse; docs/phases/phase-1-step-3.md §3.5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -58170,7 +58211,8 @@
           "rent_increase",
           "modernisation",
           "agreement",
-          "correction"
+          "correction",
+          "withdrawn"
         ],
         "title": "RentChangeReason"
       },

@@ -290,9 +290,14 @@ def test_rent_schedule_is_append_only_and_corrections_stay_in_their_tenancy(conn
             conn.execute("UPDATE rent_schedule SET cold_rent = 1 WHERE id = %s", (row,))
         with pytest.raises(errors.CheckViolation), conn.transaction():
             _rent_row(conn, a, t1, supersedes_id=row)  # correction needs reason 'correction'
+        with pytest.raises(errors.CheckViolation), conn.transaction():
+            _rent_row(conn, a, t1, reason="withdrawn")  # withdrawn needs supersedes_id
         with pytest.raises(errors.ForeignKeyViolation), conn.transaction():
             _rent_row(conn, a, t2, reason="correction", supersedes_id=row)
-        _rent_row(conn, a, t1, reason="correction", supersedes_id=row, cold_rent="960.00")
+        with pytest.raises(errors.ForeignKeyViolation), conn.transaction():
+            _rent_row(conn, a, t2, reason="withdrawn", supersedes_id=row)
+        corr = _rent_row(conn, a, t1, reason="correction", supersedes_id=row, cold_rent="960.00")
+        _rent_row(conn, a, t1, reason="withdrawn", supersedes_id=corr, cold_rent="960.00")
 
 
 def test_document_file_is_immutable_and_deduplicated_per_workspace(connect, workspaces):

@@ -15,6 +15,8 @@ SHARES_MUST_SUM_TO_ONE = "ownership.shares_must_sum_to_one"
 NO_TENANT = "tenancy.no_tenant"
 EXACTLY_ONE_PRIMARY = "tenancy.exactly_one_primary"
 RENT_OUTSIDE_TENANCY = "rent_schedule.outside_tenancy"
+RENT_DUPLICATE_DATE = "rent_schedule.duplicate_date"
+RENT_CANNOT_WITHDRAW_LAST = "rent_schedule.cannot_withdraw_last"
 CORRECTION_MISMATCH = "event.correction_mismatch"
 
 

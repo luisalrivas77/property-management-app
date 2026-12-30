@@ -1,7 +1,8 @@
 "use client";
 
-// Mietstaffel (§4.5, D12): dated rent rows, never edited. A wrong row is superseded by a
-// correction row (struck through here); a rent change is a new row. "Gilt heute" is the
+// Mietstaffel (§4.5, D12): dated rent rows, never edited. Only active rows are shown here;
+// superseded and withdrawn rows stay in the append-only table and history. A wrong row is
+// superseded by a correction or withdrawn row; a rent change is a new row. "Gilt heute" is the
 // API's answer (GET …/rent?at=today), not computed here. On a flat_rate tenancy the amount is
 // the Nebenkostenpauschale (D155 (5)); a to-do's link (?mietaenderung=pauschale) opens
 // „Mietänderung“ pre-filled with the new Pauschale and its start from the backend (D155 (4)).
@@ -28,17 +29,21 @@ import { tenancies } from "@/i18n/tenancies";
 import "@/components/pageRows.css";
 
 const KEYS = ["effective_from", "cold_rent", "operating_costs_prepayment", "reason", "document_id"] as const;
-const CODE_FIELDS = { "rent_schedule.outside_tenancy": "effective_from" };
+const CODE_FIELDS = {
+  "rent_schedule.outside_tenancy": "effective_from",
+  "rent_schedule.duplicate_date": "effective_from",
+};
 
-/** Reasons for a new row: not the first row (that comes with the tenancy) and not a
- * correction (that supersedes a row, via "korrigieren"). */
+/** Reasons for a new row: not the first row (that comes with the tenancy), not a correction
+ * (that supersedes a row, via "korrigieren") and not a withdrawal (via "Zurücknehmen"). */
 const CHANGE_REASONS = (Object.keys(RENT_CHANGE_REASON) as RentChangeReason[]).filter(
-  (reason) => reason !== "initial" && reason !== "correction",
+  (reason) => reason !== "initial" && reason !== "correction" && reason !== "withdrawn",
 );
 
-/** The Mietstaffel as rows (from-date with „gilt heute“, the reason, the base rent) and, for the
- * row whose hash is open, its panel (the running costs, the receipt, when recorded, and
- * „korrigieren“). A hook, so the page puts the panel into its own DetailLayout. */
+/** The Mietstaffel as active rows only (from-date with „gilt heute“, the reason, the base rent)
+ * and, for the row whose hash is open, its panel (the running costs, the receipt, when recorded,
+ * „korrigieren“ and, while more than one active row remains, „Zurücknehmen“). A hook, so the page
+ * puts the panel into its own DetailLayout. */
 export function useRentSchedule({
   tenancy,
   onChanged,
@@ -83,8 +88,9 @@ export function useRentSchedule({
   const prefillReady = prefillOn && prefill.data !== undefined && schedule.data !== undefined;
   const [note, setNote] = useState<string | null>(null);
   const rows = schedule.data?.rows ?? [];
-  const latest = latestRow(rows);
   const superseded = new Set(rows.map((row) => row.supersedes_id).filter(Boolean));
+  const activeRows = rows.filter((row) => !superseded.has(row.id) && row.reason !== "withdrawn");
+  const latest = latestRow(activeRows);
   const costsLabel = flatRate ? t.flatRate : t.prepayment;
 
   function changed(message: string) {
@@ -93,7 +99,7 @@ export function useRentSchedule({
     onChanged();
   }
 
-  const open = detail.id ? rows.find((row) => row.id === detail.id) : undefined;
+  const open = detail.id ? activeRows.find((row) => row.id === detail.id) : undefined;
   const panel = open ? (
     <DetailPanel title={t.rowPanel(f.date(open.effective_from))} backLabel={t.schedule} onClose={detail.close}>
       <Facts
@@ -106,15 +112,25 @@ export function useRentSchedule({
           [t.recorded, f.dateTime(open.recorded_at)],
         ]}
       />
-      {superseded.has(open.id) ? (
-        <p className="muted">{t.replaced}</p>
-      ) : (
-        <div className="panel-actions">
-          <ActionDialog label={t.correct} title={t.correctTitle} buttonClass="secondary">
+      <div className="panel-actions">
+        <ActionDialog label={t.correct} title={t.correctTitle} buttonClass="secondary">
+          {(close) => (
+            <CorrectRowForm
+              row={open}
+              flatRate={flatRate}
+              onDone={(message) => {
+                close();
+                detail.close();
+                changed(message);
+              }}
+            />
+          )}
+        </ActionDialog>
+        {activeRows.length > 1 ? (
+          <ActionDialog label={t.withdraw} title={t.withdrawTitle} buttonClass="secondary">
             {(close) => (
-              <CorrectRowForm
+              <WithdrawRowConfirm
                 row={open}
-                flatRate={flatRate}
                 onDone={(message) => {
                   close();
                   detail.close();
@@ -123,36 +139,36 @@ export function useRentSchedule({
               />
             )}
           </ActionDialog>
-        </div>
-      )}
+        ) : null}
+      </div>
     </DetailPanel>
   ) : null;
 
-  // Mockup 35d frame 20 (§7.44 (c)): the Mietstaffel as a card of rows; a row opens its panel.
+  // Mockup 35d frame 20 (§7.44 (c)): the Mietstaffel as a card of active rows only; a row opens its panel.
   const body = (
     <Card variant="top" tone="cs" label={t.schedule}>
-      <CardHead icon="S" aside={schedule.data ? String(rows.length) : undefined}>
+      <CardHead icon="S" aside={schedule.data ? String(activeRows.length) : undefined}>
         {t.schedule}
       </CardHead>
       {note ? <Notice>{note}</Notice> : null}
       <Loading state={schedule}>
-        {({ rows: list, current }) =>
-          list.length === 0 ? (
+        {({ current }) =>
+          activeRows.length === 0 ? (
             <OneLine>{t.noRent}</OneLine>
           ) : (
             <RowList label={t.schedule}>
-              {list.map((row) => (
+              {activeRows.map((row) => (
                 <LinkRow
                   key={row.id}
                   link={detail.linkProps(row.id)}
                   label={
-                    <span className={superseded.has(row.id) ? "rs-struck" : undefined}>
+                    <span>
                       {t.rowTitle(f.date(row.effective_from))}
                       {current?.id === row.id ? <Chip neutral>{t.currentBadge.trim()}</Chip> : null}
                     </span>
                   }
-                  sub={superseded.has(row.id) ? t.replaced : RENT_CHANGE_REASON[row.reason]}
-                  figure={<span className={superseded.has(row.id) ? "rs-struck" : undefined}>{t.rowAmount(f.money(row.cold_rent), f.money(row.operating_costs_prepayment))}</span>}
+                  sub={RENT_CHANGE_REASON[row.reason]}
+                  figure={t.rowAmount(f.money(row.cold_rent), f.money(row.operating_costs_prepayment))}
                 />
               ))}
             </RowList>
@@ -185,11 +201,11 @@ export function useRentSchedule({
   return { body, panel, current: schedule.data?.current };
 }
 
-/** The row in force last: the latest effective_from among the rows no correction replaced. */
+/** The row in force last: the latest effective_from among the active rows. */
 function latestRow(rows: RentScheduleEntry[]): RentScheduleEntry | null {
   const superseded = new Set(rows.map((row) => row.supersedes_id).filter(Boolean));
   return rows
-    .filter((row) => !superseded.has(row.id))
+    .filter((row) => !superseded.has(row.id) && row.reason !== "withdrawn")
     .reduce<RentScheduleEntry | null>((best, row) => (best === null || row.effective_from >= best.effective_from ? row : best), null);
 }
 
@@ -307,6 +323,38 @@ function RentChangeForm({
       </Card>
       <Buttons>
         <Submit busy={busy}>{t.save}</Submit>
+      </Buttons>
+      <FormBanner errors={form.errors} />
+    </form>
+  );
+}
+
+/** Withdraw an active rent row (append-only reason='withdrawn' row). */
+function WithdrawRowConfirm({ row, onDone }: { row: RentScheduleEntry; onDone: (message: string) => void }) {
+  const t = useT(tenancies);
+  const f = useFormat();
+  const [busy, setBusy] = useState(false);
+  const form = useFormErrors([], {});
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    form.clear();
+    try {
+      await ok(api.POST("/api/rent-schedule/{row_id}/withdraw", { params: { path: { row_id: row.id } } }));
+      onDone(t.rowWithdrawn);
+    } catch (error) {
+      form.fail(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="stack" onSubmit={submit} noValidate>
+      <p>{t.withdrawConfirm(f.date(row.effective_from), f.money(row.cold_rent), f.money(row.operating_costs_prepayment))}</p>
+      <Buttons>
+        <Submit busy={busy}>{t.withdrawConfirmButton}</Submit>
       </Buttons>
       <FormBanner errors={form.errors} />
     </form>

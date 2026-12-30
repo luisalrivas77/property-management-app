@@ -52,6 +52,7 @@ from hausbuch.services.tenancies import (
     schedule_rent,
     set_parties,
     update_tenancy,
+    withdraw_rent_row,
 )
 from hausbuch.services.tenancy_rents import tenancy_recent_rents
 
@@ -188,7 +189,7 @@ def _schedule(conn: Connection, tenancy_id: UUID) -> list[RentScheduleEntry]:
 
 @router.get("/tenancies/{tenancy_id}/rent-schedule")
 def tenancy_rent_schedule(tenancy_id: UUID, cmd: Cmd) -> list[RentScheduleEntry]:
-    """Every row, superseded ones included (the UI greys them), in effective order."""
+    """Every row, superseded and withdrawn ones included (for history/audit), in effective order."""
     return cmd.read(_schedule, tenancy_id)
 
 
@@ -205,8 +206,8 @@ def tenancy_rent_at(tenancy_id: UUID, at: date, cmd: Cmd) -> RentScheduleEntry |
 
 @router.post("/rent-schedule", status_code=201)
 def rent_schedule_add(body: RentScheduleCreate, cmd: Cmd) -> RentScheduleEntry:
-    """A new dated row (Staffel step, increase, ...). reason "correction" is refused with 422:
-    a correction supersedes a row through /rent-schedule/{row_id}/corrections."""
+    """A new dated row (Staffel step, increase, ...). reason "correction" and "withdrawn" are
+    refused with 422: use /rent-schedule/{row_id}/corrections or /withdraw."""
     return cmd.run(
         schedule_rent,
         body.tenancy_id,
@@ -232,6 +233,13 @@ def rent_row_correct(
     if entry.id == row_id:
         response.status_code = 200
     return entry
+
+
+@router.post("/rent-schedule/{row_id}/withdraw", status_code=201)
+def rent_row_withdraw(row_id: UUID, cmd: Cmd) -> RentScheduleEntry:
+    """Append a reason='withdrawn' row superseding `row_id`. Refuses with 409 if already
+    superseded or withdrawn, and 422 if it is the tenancy's last active rent row."""
+    return cmd.run(withdraw_rent_row, row_id)
 
 
 @router.get("/tenancies/{tenancy_id}/recent-rents")

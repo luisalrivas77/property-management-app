@@ -15,8 +15,8 @@ in the same transaction (D4).
   terms, D67/D72) change through update_tenancy, which
   appends tenancy.updated with old and new values (the deposit account is the landlord's, D5,
   and appears masked only).
-- Rent rows are never edited: a wrong row is superseded by a correction row (D12), and its
-  tenancy.rent_scheduled event is corrected by the new row's event.
+- Rent rows are never edited: a wrong row is superseded by a correction or withdrawn row (D12),
+  and its tenancy.rent_scheduled event is corrected by the new row's event.
 - No two tenancies of a unit overlap: the database's exclusion constraint decides, and its
   error becomes TenancyOverlapError.
 - Tenancy events carry the unit's property_id and unit_id (History scope).
@@ -36,8 +36,14 @@ from hausbuch.db.tables import tenancy as tenancy_table
 from hausbuch.db.tables import tenancy_tenant as party_table
 from hausbuch.db.tables import unit as unit_table
 from hausbuch.jobs import enqueue
-from hausbuch.rules.rent import rent_at
-from hausbuch.rules.validation import RENT_OUTSIDE_TENANCY, check_rent_row, check_tenancy_parties
+from hausbuch.rules.rent import active_rent_rows, rent_at
+from hausbuch.rules.validation import (
+    RENT_CANNOT_WITHDRAW_LAST,
+    RENT_DUPLICATE_DATE,
+    RENT_OUTSIDE_TENANCY,
+    check_rent_row,
+    check_tenancy_parties,
+)
 from hausbuch.schemas.enums import (
     DepositForm,
     EntityType,
@@ -642,9 +648,12 @@ def schedule_rent(
     reason: RentChangeReason,
     document_id: UUID | None = None,
 ) -> RentScheduleEntry:
-    """Append a dated rent row (Staffel step, increase, ...). Use correct_rent_row to fix one."""
+    """Append a dated rent row (Staffel step, increase, ...). Use correct_rent_row to fix one,
+    or withdraw_rent_row to withdraw one."""
     if reason is RentChangeReason.CORRECTION:
         raise ValueError("a correction supersedes a row: use correct_rent_row")
+    if reason is RentChangeReason.WITHDRAWN:
+        raise ValueError("a withdrawal supersedes a row: use withdraw_rent_row")
     data = RentScheduleCreate(
         tenancy_id=tenancy_id,
         effective_from=effective_from,
@@ -655,6 +664,12 @@ def schedule_rent(
     )
     row, scope = _lock(ctx.conn, tenancy_id)
     require_valid(check_rent_row(row.start_date, row.end_date, effective_from), "rent row")
+    active = _rows_in_force(ctx.conn, tenancy_id)
+    if any(r.effective_from == effective_from for r in active):
+        raise RuleViolationError(
+            [RENT_DUPLICATE_DATE],
+            f"an active rent row already starts on {effective_from}; correct or withdraw it first",
+        )
     require_document(ctx.conn, document_id)
     return _insert_rent_row(ctx, data, scope)
 
@@ -675,12 +690,16 @@ def correct_rent_row(
         dict(require_row(ctx.conn, rent_table, "rent_schedule", row_id)._mapping)
     )
     tenancy, scope = _lock(ctx.conn, wrong.tenancy_id)
+    if wrong.reason is RentChangeReason.WITHDRAWN:
+        raise ConflictError(f"rent row {row_id} is withdrawn and cannot be corrected")
     newer = ctx.conn.execute(
-        select(rent_table.c.id).where(rent_table.c.supersedes_id == row_id)
-    ).scalar_one_or_none()
+        select(rent_table.c.id, rent_table.c.reason).where(rent_table.c.supersedes_id == row_id)
+    ).one_or_none()
     if newer is not None:
+        if newer.reason == RentChangeReason.WITHDRAWN.value:
+            raise ConflictError(f"rent row {row_id} is withdrawn and cannot be corrected")
         raise ConflictError(
-            f"rent row {row_id} is already superseded by {newer}; correct that row instead"
+            f"rent row {row_id} is already superseded by {newer.id}; correct that row instead"
         )
 
     requested = {
@@ -705,6 +724,14 @@ def correct_rent_row(
         check_rent_row(tenancy.start_date, tenancy.end_date, correction.effective_from),
         "rent row",
     )
+    if correction.effective_from != wrong.effective_from:
+        active = _rows_in_force(ctx.conn, wrong.tenancy_id)
+        if any(r.id != row_id and r.effective_from == correction.effective_from for r in active):
+            raise RuleViolationError(
+                [RENT_DUPLICATE_DATE],
+                f"an active rent row already starts on {correction.effective_from}; "
+                "correct or withdraw it first",
+            )
     require_document(ctx.conn, correction.document_id)
 
     wrong_event = find_event(
@@ -719,8 +746,55 @@ def correct_rent_row(
     return _insert_rent_row(ctx, correction, scope, corrects_event_id=latest.id)
 
 
+def withdraw_rent_row(ctx: CommandContext, row_id: UUID) -> RentScheduleEntry:
+    """Withdraw an active rent row by appending a reason='withdrawn' row that supersedes it.
+    A tenancy must keep at least one active rent row. Appends a tenancy.rent_scheduled event
+    that corrects the withdrawn row's event."""
+    target = RentScheduleEntry.model_validate(
+        dict(require_row(ctx.conn, rent_table, "rent_schedule", row_id)._mapping)
+    )
+    _, scope = _lock(ctx.conn, target.tenancy_id)
+    if target.reason is RentChangeReason.WITHDRAWN:
+        raise ConflictError(f"rent row {row_id} is already withdrawn")
+    newer = ctx.conn.execute(
+        select(rent_table.c.id, rent_table.c.reason).where(rent_table.c.supersedes_id == row_id)
+    ).one_or_none()
+    if newer is not None:
+        if newer.reason == RentChangeReason.WITHDRAWN.value:
+            raise ConflictError(f"rent row {row_id} is already withdrawn")
+        raise ConflictError(
+            f"rent row {row_id} is already superseded by {newer.id}; withdraw that row instead"
+        )
+    active = _rows_in_force(ctx.conn, target.tenancy_id)
+    if not any(r.id != row_id for r in active):
+        raise RuleViolationError(
+            [RENT_CANNOT_WITHDRAW_LAST],
+            "a tenancy must keep at least one active rent row",
+        )
+    withdrawal = RentScheduleCreate(
+        tenancy_id=target.tenancy_id,
+        effective_from=target.effective_from,
+        cold_rent=target.cold_rent,
+        operating_costs_prepayment=target.operating_costs_prepayment,
+        reason=RentChangeReason.WITHDRAWN,
+        supersedes_id=row_id,
+        document_id=None,
+    )
+    target_event = find_event(
+        ctx.conn,
+        EventType.TENANCY_RENT_SCHEDULED,
+        target.tenancy_id,
+        payload_contains={"rent_schedule_id": row_id},
+    )
+    if target_event is None:
+        raise NotFoundError("rent_schedule event", row_id)
+    latest = latest_in_chain(ctx.conn, target_event.id)
+    return _insert_rent_row(ctx, withdrawal, scope, corrects_event_id=latest.id)
+
+
 def list_rent_schedule(conn: Connection, tenancy_id: UUID) -> list[RentScheduleEntry]:
-    """Every rent row of the tenancy, superseded ones included, in effective order."""
+    """Every rent row of the tenancy, superseded and withdrawn ones included, in effective
+    order."""
     rows = conn.execute(
         select(rent_table)
         .where(rent_table.c.tenancy_id == tenancy_id)
@@ -810,10 +884,8 @@ def _rematch_waiting(ctx: CommandContext, tenancy_id: UUID) -> None:
 
 
 def _rows_in_force(conn: Connection, tenancy_id: UUID) -> list[RentScheduleEntry]:
-    """The tenancy's rent rows that no correction supersedes, in effective order."""
-    rows = list_rent_schedule(conn, tenancy_id)
-    superseded = {r.supersedes_id for r in rows if r.supersedes_id is not None}
-    return [r for r in rows if r.id not in superseded]
+    """The tenancy's active rent rows (neither superseded nor withdrawn), in effective order."""
+    return active_rent_rows(list_rent_schedule(conn, tenancy_id))
 
 
 def _require_rows_inside(

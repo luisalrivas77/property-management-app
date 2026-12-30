@@ -64,6 +64,8 @@ const RULE_CODE_TEXT_DE: Record<string, string> = {
   "tenancy.no_tenant": "Ein Mietverhältnis braucht mindestens einen Mieter.",
   "tenancy.overlap": "Für diese Einheit gibt es in diesem Zeitraum schon ein Mietverhältnis.",
   "rent_schedule.outside_tenancy": "Die Miete muss innerhalb der Laufzeit des Mietverhältnisses beginnen.",
+  "rent_schedule.duplicate_date": "Für dieses Datum gibt es schon eine gültige Mietzeile. Bitte diese korrigieren oder zurücknehmen.",
+  "rent_schedule.cannot_withdraw_last": "Ein Mietverhältnis muss mindestens eine gültige Mietzeile behalten.",
   "iban.malformed": "Das ist keine gültige IBAN.",
   "iban.bad_length": "Die IBAN hat für dieses Land nicht die richtige Länge.",
   "iban.bad_checksum": "Die Prüfziffern der IBAN stimmen nicht.",

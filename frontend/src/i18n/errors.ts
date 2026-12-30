@@ -34,6 +34,8 @@ export const RULE_CODE_TEXT_EN: Record<string, string> = {
   "tenancy.no_tenant": "A tenancy needs at least one tenant.",
   "tenancy.overlap": "This unit already has a tenancy in this period.",
   "rent_schedule.outside_tenancy": "The rent must start within the tenancy's term.",
+  "rent_schedule.duplicate_date": "There is already an active rent line for this date. Please correct or withdraw it first.",
+  "rent_schedule.cannot_withdraw_last": "A tenancy must keep at least one active rent line.",
   "iban.malformed": "This is not a valid IBAN.",
   "iban.bad_length": "The IBAN does not have the right length for this country.",
   "iban.bad_checksum": "The IBAN's check digits do not match.",
