@@ -167,10 +167,15 @@ test("a to-do whose link the server sends gets the bar; a tab or menu tap does n
   void signedIn;
   await page.setViewportSize(PHONE);
   await world(page);
+  const { active_year: activeYear } = await apiCall<{ years: number[]; active_year: number }>(
+    page,
+    "GET",
+    "/api/tax/anlage-n/years",
+  );
   await page.goto("/");
   // „Jetzt dran“: the wage to-do's button and its href are the server's.
   await page.getByRole("link", { name: "Bruttogehalt eintragen" }).click();
-  await expect(page).toHaveURL(/\/tax\/2026\?tab=angaben/);
+  await expect(page).toHaveURL(new RegExp(`/tax/${activeYear}\\?tab=angaben`));
   await expect(bar(page)).toHaveText(/Zurück zu Übersicht/);
   await shot(page, "todo-with-bar");
   await bar(page).click();

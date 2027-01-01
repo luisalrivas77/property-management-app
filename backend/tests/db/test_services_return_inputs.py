@@ -473,6 +473,95 @@ def test_the_review_card_shows_last_years_open_questions(world):
     )
 
 
+def test_the_review_card_skips_workspaces_without_activity_for_the_year(
+    app_engine, fresh_workspaces
+):
+    from datetime import UTC, datetime
+
+    from hausbuch.schemas.enums import PropertyKind
+    from hausbuch.schemas.property import Address, PropertyCreate
+    from hausbuch.services.context import Actor, ActorType, new_command
+    from hausbuch.services.properties import create_property
+
+    ws = fresh_workspaces[1]
+    now = datetime(2027, 1, 5, tzinfo=UTC)
+    actor = Actor(ActorType.USER, "user:test")
+
+    def inbox_cards():
+        with workspace_transaction(app_engine, ws) as conn:
+            return [
+                i
+                for i in review.inbox(conn, today=date(2027, 1, 5))
+                if i.kind is InboxItemKind.QUESTIONNAIRE_OPEN
+            ]
+
+    def add_property(label: str, purchase_date: date, notarized_on: date) -> None:
+        with workspace_transaction(app_engine, ws) as conn:
+            ctx = new_command(conn, ws, actor, now=now)
+            create_property(
+                ctx,
+                PropertyCreate(
+                    label=label,
+                    kind=PropertyKind.ETW,
+                    address=Address(
+                        street="Teststraße",
+                        house_number="1",
+                        postal_code="10115",
+                        city="Berlin",
+                        country_code="DE",
+                    ),
+                    build_year=2020,
+                    notarized_on=notarized_on,
+                    purchase_date=purchase_date,
+                    purchase_price=Decimal("200000.00"),
+                ),
+            )
+
+    # Empty workspace: no card.
+    assert inbox_cards() == []
+    # Property bought after the closed year: still no card for 2026.
+    add_property("Future", date(2027, 1, 3), date(2027, 1, 2))
+    assert inbox_cards() == []
+    # Property bought on or before 2026-12-31: card appears for 2026.
+    add_property("Flat 2026", date(2026, 12, 31), date(2026, 11, 1))
+    (card,) = inbox_cards()
+    assert card.tax_year == 2026
+
+
+def test_the_review_card_shows_for_owner_with_pay_in_the_year(app_engine, fresh_workspaces):
+    from datetime import UTC, datetime
+
+    from hausbuch.services.context import Actor, ActorType, new_command
+
+    ws = fresh_workspaces[1]
+    now = datetime(2027, 1, 5, tzinfo=UTC)
+    actor = Actor(ActorType.USER, "user:test")
+    with workspace_transaction(app_engine, ws) as conn:
+        ctx = new_command(conn, ws, actor, now=now)
+        owner = create_owner(
+            ctx, OwnerCreate(full_name="Person A", church_tax=False, tax_state=None)
+        )
+        create_income_input(
+            ctx,
+            IncomeInputCreate.model_validate(
+                {
+                    "owner_id": owner.id,
+                    "kind": "expected_gross_pay",
+                    "tax_year": 2026,
+                    "value": {"amount": "50000.00"},
+                }
+            ),
+        )
+    with workspace_transaction(app_engine, ws) as conn:
+        cards = [
+            i
+            for i in review.inbox(conn, today=date(2027, 1, 5))
+            if i.kind is InboxItemKind.QUESTIONNAIRE_OPEN
+        ]
+    assert len(cards) == 1
+    assert cards[0].tax_year == 2026
+
+
 # --- The D98 hook and the estimate -----------------------------------------------------
 
 

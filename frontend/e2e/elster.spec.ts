@@ -17,6 +17,7 @@ import path from "node:path";
 
 import type { Page, Request, Route } from "@playwright/test";
 
+import { berlinYear } from "./berlin";
 import { apiCall, expect, test } from "./support";
 
 const YEAR = 2026;
@@ -133,7 +134,12 @@ test("the card and its panel read the real return view; a gap is filled on top",
   await steps.getByRole("link", { name: /Was noch fehlt/ }).click();
   const missing = panel(page, "Was noch fehlt");
   await expect(missing.getByText("Es ist kein gültiges Zertifikat hochgeladen.")).toBeVisible();
-  await expect(missing.getByText(/ELSTER nimmt die Erklärung 2026 erst ab dem 1\. Januar 2027 an\./)).toBeVisible();
+  const preYearNotice = missing.getByText(/ELSTER nimmt die Erklärung 2026 erst ab dem 1\. Januar 2027 an\./);
+  if (berlinYear() <= YEAR) {
+    await expect(preYearNotice).toBeVisible();
+  } else {
+    await expect(preYearNotice).toHaveCount(0);
+  }
   const gap = missing.getByTestId("elster-gap").filter({ hasText: "Die Steuer-ID von Ada Muster fehlt" });
   await expect(gap).toBeVisible();
   await gap.getByRole("link", { name: "Angaben ergänzen" }).click();

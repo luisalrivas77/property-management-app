@@ -30,6 +30,7 @@ the year's Anlage V and Anlage N form mappings and fails (ValueError
 `elster.source_unresolved`) when one names nothing.
 """
 
+from datetime import date
 from decimal import Decimal
 from functools import cache
 from importlib.resources import files
@@ -65,6 +66,17 @@ def _years(directory) -> tuple[int, ...]:
 def available_years() -> tuple[int, ...]:
     """The tax years that have a rule set file, ascending."""
     return _years(_RULESETS)
+
+
+def active_tax_year(today: date) -> int:
+    """The latest tax year with both an Anlage V rule set and an Anlage N rule set on or before
+    `today.year`, falling back to the latest year in that intersection if `today.year` precedes
+    every file."""
+    years = sorted(set(available_years()) & set(anlage_n_years()))
+    if not years:
+        raise RuleError(TAX_NO_RULE_SET, "no common Anlage V and Anlage N rule set years")
+    earlier = [y for y in years if y <= today.year]
+    return earlier[-1] if earlier else years[-1]
 
 
 def tariff_years() -> tuple[int, ...]:
