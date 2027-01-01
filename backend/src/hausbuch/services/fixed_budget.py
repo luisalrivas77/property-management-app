@@ -389,6 +389,7 @@ def _view(r: BudgetReads, today: date, shown: str, inputs: PlanInputs) -> FixedB
                 spent[code] = spent.get(code, ZERO) + amount
         update["judgement"] = FB.judge(saved, spent, overrides, r.codes)
         update["judgement_groups"] = FB.judge_groups(update["judgement"])
+        update["judgement_totals"] = FB.judge_totals(update["judgement"])
         found = _triggers(r, saved)
         mark = FB.fingerprint(found)
         update |= {

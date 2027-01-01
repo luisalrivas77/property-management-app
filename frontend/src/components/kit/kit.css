@@ -612,6 +612,7 @@ a.k-todo-text:hover .k-todo-title { color: var(--kit-accent); }
 /* A rule between parts of one card and a small label under it (33a `.sep`, `.slab`). */
 .k-sep { margin: 6px 0 0; border-top: 1px solid var(--kit-border); }
 .k-slab { margin: 8px 0 0; font-size: 11.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--kit-muted); }
+.k-slab-split { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 
 /* Three figures side by side (33a `.three`): each its label above, its figure at the bottom, so
    three figures of different label lengths line up; fits a 320px phone. */
@@ -680,6 +681,84 @@ a.k-cbar:hover .k-n { color: var(--kit-accent); }
 .k-cbar.k-over .k-pbar > i { background: var(--kit-warn); }
 .k-cbar.k-over .k-pv, .k-cbar.k-over .k-pv b { color: var(--kit-warn); }
 .k-fold > .k-cbar:first-of-type { border-top: 1px solid var(--kit-border); }
+
+/* Closed-month spending vs. saved budget comparison bars and category rows */
+.k-cprows { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 2px; }
+.k-cprow {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid var(--kit-divider);
+  border-radius: 12px;
+  background: var(--kit-surf2);
+  color: var(--kit-text);
+  text-decoration: none;
+}
+.k-cprow-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.k-cprow-label { flex: none; font-size: 13.5px; font-weight: 700; color: var(--kit-text); }
+a.k-cprow:hover .k-cprow-label { color: var(--kit-accent); }
+.k-cprow-figs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 2px 6px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.k-cprow-spent { font-size: 14px; font-weight: 800; color: var(--kit-text); white-space: nowrap; }
+.k-cprow-of { font-size: 12px; font-weight: 600; color: var(--kit-muted); white-space: nowrap; }
+.k-cprow-delta { font-size: 12px; font-weight: 700; color: var(--kit-muted); white-space: nowrap; }
+.k-cprow.k-over .k-cprow-delta { color: var(--kit-warn); }
+.k-cprow.k-under .k-cprow-delta { color: var(--kit-up); }
+.k-cprow-track { display: block; height: 6px; border-radius: 999px; background: var(--kit-divider); overflow: hidden; }
+.k-cprow-track > i { display: block; height: 100%; border-radius: 999px; background: var(--k, var(--kit-muted)); }
+.k-cprow.k-over .k-cprow-track > i { background: var(--kit-warn); }
+
+.k-ccat {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 0;
+  border-top: 1px solid var(--kit-divider);
+  color: var(--kit-text);
+  text-decoration: none;
+}
+.k-ccat:first-child { border-top: 0; }
+.k-fold > .k-ccat:first-of-type { border-top: 1px solid var(--kit-divider); }
+a.k-ccat:hover .k-ccat-name { color: var(--kit-accent); }
+.k-ccat .k-ic {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--k, var(--kit-muted)) 14%, var(--kit-surf));
+  color: var(--k, var(--kit-muted));
+}
+.k-ccat-mid { display: flex; flex-direction: column; min-width: 0; }
+.k-ccat-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--kit-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.k-ccat-sub { margin-top: 2px; font-size: 11.5px; font-weight: 600; color: var(--kit-muted); font-variant-numeric: tabular-nums; }
+.k-ccat-track { display: block; margin-top: 5px; height: 4px; border-radius: 999px; background: var(--kit-divider); overflow: hidden; }
+.k-ccat-track > i { display: block; height: 100%; border-radius: 999px; background: var(--k, var(--kit-muted)); }
+.k-ccat.k-over .k-ccat-track > i { background: var(--kit-warn); }
+.k-ccat-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.k-ccat-spent { font-size: 14px; font-weight: 800; color: var(--kit-text); white-space: nowrap; }
+.k-ccat-delta { font-size: 11.5px; font-weight: 700; color: var(--kit-muted); white-space: nowrap; }
+.k-ccat.k-over .k-ccat-delta { color: var(--kit-warn); }
+.k-ccat.k-under .k-ccat-delta { color: var(--kit-up); }
 
 /* A category row (33a `.crow2`): its icon, name (and a grey line), a chip, the figure, „›“. */
 .k-crow {

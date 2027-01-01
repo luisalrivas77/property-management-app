@@ -28,6 +28,8 @@ import {
   Card,
   CategoryBar,
   CategoryRow,
+  ClosedCategoryRow,
+  ClosedComparisonBar,
   CompareTable,
   Fold,
   OneLine,
@@ -63,7 +65,7 @@ import { Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { usePlanFormat } from "@/components/planFormat";
 import { barFill } from "@/components/reserveView";
-import { useFormat, useT } from "@/i18n";
+import { useFormat, useT, type Formatter } from "@/i18n";
 import { household } from "@/i18n/household";
 import { monthText } from "@/i18n/householdMonth";
 import { monthBudget } from "@/i18n/monthBudget";
@@ -83,6 +85,8 @@ type OneOffPayment = components["schemas"]["OneOffPayment"];
 type GroupMonth = components["schemas"]["GroupMonth"];
 type BudgetRunning = components["schemas"]["BudgetRunning"];
 type BudgetJudgement = components["schemas"]["BudgetJudgement"];
+type BudgetJudgementGroup = components["schemas"]["BudgetJudgementGroup"];
+type BudgetJudgementTotals = components["schemas"]["BudgetJudgementTotals"];
 type CategoryLines = components["schemas"]["CategoryLines"];
 type CategoryPayment = components["schemas"]["CategoryPayment"];
 
@@ -93,6 +97,8 @@ export const ONE_OFF_DETAIL = "einmalig";
 
 /** How many of „Größte Ausgaben“ show before „Alle <N> Kategorien ▾“ (33a v12 frame 1). */
 const BIGGEST_SHOWN = 3;
+/** How many rows a closed month's saved-budget comparison shows before „Alle <N> Kategorien ▾“. */
+const CLOSED_SHOWN = 5;
 /** The months „Frei zum Anlegen“'s chart draws, the chosen one last. */
 const CHART_MONTHS = 6;
 
@@ -367,12 +373,41 @@ export function unsigned(value: string): string {
   return value.startsWith("-") ? value.slice(1) : value;
 }
 
+/** Signed euros and cents: de „+208,05 €“, „−62,48 €“, „±0,00 €“ (en „+€208.05“, „−€62.48“,
+ * „±€0.00“). Pure string formatting from the server's Decimal string (D269). */
+export function signedMoney(f: Formatter, value: string): string {
+  const cents = toCents(value);
+  if (cents === 0n) return `±${f.money("0.00")}`;
+  if (cents < 0n) return `−${f.money(unsigned(value))}`;
+  return `+${f.money(value)}`;
+}
+
+function deltaStatus(value: string): "over" | "under" | "flat" {
+  const cents = toCents(value);
+  return cents > 0n ? "over" : cents < 0n ? "under" : "flat";
+}
+
+function judgementDifference(j: BudgetJudgement): string {
+  if (j.difference != null) return j.difference;
+  const leftCents = toCents(j.left);
+  if (leftCents === 0n) return "0.00";
+  return leftCents < 0n ? unsigned(j.left) : `-${j.left}`;
+}
+
+export interface ClosedBudgetComparison {
+  totals: BudgetJudgementTotals;
+  rows: BudgetJudgement[];
+  label: (key: string) => string;
+  priorToSaved: boolean;
+}
+
 /**
- * The month's budget (33a v12 frames 1, 3–6): „B“, „Budget im Nov. · läuft“ (or „· abgeschlossen“).
- * With targets the money left (amber „83 € drüber“ when over) and a bar each for Notwendiges and
- * Wünsche; without targets the month's spending, its mean and the setup box (frame 5); below three
- * closed months the spending and why there is no budget yet (frame 6). Then the month's one-offs
- * (frame 4) and the largest groups, three shown and the rest under „Alle N Kategorien ▾“.
+ * The month's budget (33a v12 frames 1, 3–6) for a running month, or the closed-month spending
+ * and saved-budget comparison card for an ended month. For a running month: „B“, „Budget im Nov. ·
+ * läuft“, what is left, and Needs/Wants bars. For an ended month: „Ausgaben im <Monat>“, actual
+ * total spent, saved-budget comparison chips, Needs/Wants actual-vs-budget bars, and all
+ * judgement rows (top 5 visible, rest folded). Without a saved euro budget on an ended month,
+ * shows actual spending + usual average + spending per category (never the old % budget leftover).
  */
 export function MonthBudgetCard({
   state,
@@ -380,6 +415,7 @@ export function MonthBudgetCard({
   read,
   spendingRead,
   judgement,
+  closedComparison,
   offer,
   className,
 }: {
@@ -393,6 +429,8 @@ export function MonthBudgetCard({
   /** The running month against a saved fixed budget (phase 10 §7.15 (g), 33a v16 frame 1): each
    * category's judgement (GET /household-budget/fixed) and its name; null without one. */
   judgement?: { rows: BudgetJudgement[]; label: (key: string) => string } | null;
+  /** An ended month against a saved euro budget (GET /household-budget/fixed?month=). */
+  closedComparison?: ClosedBudgetComparison | null;
   /** Frame 30: no saved budget yet, the proposal with „Budget übernehmen“ (fixedBudget.tsx);
    * given only for the running month when no saved budget applies and there is a proposal. */
   offer?: ReactNode;
@@ -400,10 +438,11 @@ export function MonthBudgetCard({
 }) {
   const m = useT(monthText);
   const t = useT(household);
+  const f = useFormat();
   const { kf, short } = useMonthWords(state);
   const figures = state.differences?.figures;
   const b = state.budget;
-  const title = m.budgetCard(short);
+  const title = state.running ? m.budgetCard(short) : m.spendingCard(short);
   // §7.50 2 (D649): a month that has ended is „abgeschlossen“ only once D231 closes it (GET
   // /health/months' `closed`); until then „noch nicht abgeschlossen“ and its first to-do's action
   // as a link. While the month's health read is pending, no suffix rather than a guess.
@@ -431,6 +470,11 @@ export function MonthBudgetCard({
     if (whole == null || toCents(whole) <= 0n) return 0;
     return Number(spent) / Number(whole);
   };
+  const ratioFill = (spent: string, whole: string, over: boolean) => {
+    if (over) return 1;
+    if (toCents(whole) <= 0n || toCents(spent) <= 0n) return 0;
+    return Number(spent) / Number(whole);
+  };
   const barFigure = (left: string | null | undefined) =>
     left == null ? (
       "–"
@@ -444,13 +488,12 @@ export function MonthBudgetCard({
       </>
     );
   function bars(b: BudgetRunning): ReactNode {
-    // Frames 1, 24: the running month against its budget; frames 3, 9: a closed month's (GET
-    // /household-budget?month=, read against today's targets).
+    // Frames 1, 24: the running month against its budget.
     const over = negative(b.left);
     return (
       <>
         <BigFigure over={over}>
-          {over ? m.overBy(kf.euro(unsigned(b.left))) : state.running ? m.stillLeft(kf.euro(b.left)) : m.leftOver(kf.euro(b.left))}
+          {over ? m.overBy(kf.euro(unsigned(b.left))) : m.stillLeft(kf.euro(b.left))}
         </BigFigure>
         <BudgetBars label={title}>
           <BudgetBar
@@ -476,6 +519,8 @@ export function MonthBudgetCard({
     );
   }
 
+  const closedView = !state.running && state.enough && read === "done" ? (closedComparison ?? null) : null;
+
   let top: ReactNode;
   if (!state.enough) {
     // Frame 6: below three closed months there is no mean and no budget yet.
@@ -497,9 +542,55 @@ export function MonthBudgetCard({
         </p>
       </>
     );
-  } else if (b && (b.need_budget != null || b.want_budget != null)) {
-    // The month against its budget: the saved fixed budget, or before one is saved the percent
-    // targets' (as before §7.15, „every figure is as before“), then the proposal to adopt.
+  } else if (closedView) {
+    const totals = closedView.totals;
+    const totalStatus = deltaStatus(totals.difference);
+    const needStatus = deltaStatus(totals.need_difference);
+    const wantStatus = deltaStatus(totals.want_difference);
+    top = (
+      <>
+        <BigFigure>{f.money(totals.spent)}</BigFigure>
+        <div className="k-chips">
+          <Chip nb>
+            {closedView.priorToSaved
+              ? m.currentBudgetChip(f.money(totals.budget))
+              : m.budgetChip(f.money(totals.budget))}
+          </Chip>
+          {totalStatus === "over" ? (
+            <Chip tone="warn">{m.overBudgetDelta(signedMoney(f, totals.difference))}</Chip>
+          ) : totalStatus === "under" ? (
+            <Chip tone="up">{m.underBudgetDelta(signedMoney(f, totals.difference))}</Chip>
+          ) : (
+            <Chip nb>{m.onBudget}</Chip>
+          )}
+        </div>
+        <div className="k-cprows">
+          <ClosedComparisonBar
+            label={m.needs}
+            tone="cn"
+            spent={f.money(totals.need_spent)}
+            budgetLabel={m.ofAmount(f.money(totals.need_budget))}
+            delta={signedMoney(f, totals.need_difference)}
+            status={needStatus}
+            fill={ratioFill(totals.need_spent, totals.need_budget, needStatus === "over")}
+            link={links.need}
+          />
+          <ClosedComparisonBar
+            label={m.wants}
+            tone="cw"
+            spent={f.money(totals.want_spent)}
+            budgetLabel={m.ofAmount(f.money(totals.want_budget))}
+            delta={signedMoney(f, totals.want_difference)}
+            status={wantStatus}
+            fill={ratioFill(totals.want_spent, totals.want_budget, wantStatus === "over")}
+            link={links.want}
+          />
+        </div>
+      </>
+    );
+  } else if (state.running && b && (b.need_budget != null || b.want_budget != null)) {
+    // The running month against its budget: the saved fixed budget, or before one is saved the
+    // percent targets' (as before §7.15), then the proposal to adopt.
     top = (
       <>
         {bars(b)}
@@ -526,7 +617,7 @@ export function MonthBudgetCard({
       </>
     );
   } else {
-    // Read, and no budget for the month (no target for either class).
+    // Read, and no saved euro budget for an ended month (or no target for either class).
     top = (
       <>
         {spendingFigure}
@@ -553,7 +644,7 @@ export function MonthBudgetCard({
   );
   // 33a v16 frame 1: with a saved budget each category is a bar with what is left of its amount
   // or how much it is over (the server's `left`, `over`), the largest spending first.
-  const judged = judgement && judgement.rows.length > 0 ? [...judgement.rows] : null;
+  const judged = state.running && judgement && judgement.rows.length > 0 ? [...judgement.rows] : null;
   judged?.sort((a, z) => {
     const diff = toCents(z.spent) - toCents(a.spent);
     return diff > 0n ? 1 : diff < 0n ? -1 : 0;
@@ -570,8 +661,56 @@ export function MonthBudgetCard({
       link={links.group(j.group)}
     />
   );
+  const closedRows = closedView ? [...closedView.rows] : null;
+  closedRows?.sort((a, z) => {
+    const spentDiff = toCents(z.spent) - toCents(a.spent);
+    if (spentDiff !== 0n) return spentDiff > 0n ? 1 : -1;
+    const budgetDiff = toCents(z.budget) - toCents(a.budget);
+    if (budgetDiff !== 0n) return budgetDiff > 0n ? 1 : -1;
+    return (closedView?.label(a.key) ?? groupLabel(a.group)).localeCompare(
+      closedView?.label(z.key) ?? groupLabel(z.group),
+    );
+  });
+  const closedRow = (j: BudgetJudgement) => {
+    const name = closedView?.label(j.key) ?? groupLabel(j.group);
+    const diff = judgementDifference(j);
+    const status = deltaStatus(diff);
+    const emptySpend = toCents(j.spent) === 0n && toCents(j.budget) > 0n;
+    const sub = emptySpend
+      ? `${m.budgetChip(f.money(j.budget))} · ${m.nothingSpent}`
+      : m.budgetChip(f.money(j.budget));
+    return (
+      <ClosedCategoryRow
+        key={j.key}
+        icon={letter(name)}
+        tone={groupTone(j.group)}
+        label={name}
+        sub={sub}
+        fill={ratioFill(j.spent, j.budget, status === "over")}
+        spent={f.money(j.spent)}
+        delta={signedMoney(f, diff)}
+        status={status}
+        link={links.group(j.group)}
+      />
+    );
+  };
   let biggest: ReactNode;
-  if (judged) {
+  if (closedRows) {
+    if (closedRows.length === 0) {
+      biggest = <OneLine>{m.noSpending}</OneLine>;
+    } else {
+      const more = closedRows.slice(CLOSED_SHOWN);
+      biggest = (
+        <Fold
+          openLabel={m.allCategories(closedRows.length)}
+          closeLabel={m.fewer}
+          more={more.length > 0 ? more.map(closedRow) : undefined}
+        >
+          {closedRows.slice(0, CLOSED_SHOWN).map(closedRow)}
+        </Fold>
+      );
+    }
+  } else if (judged) {
     // Frame 1 shows four rows before „Alle N Kategorien ▾“.
     const more = judged.slice(BIGGEST_SHOWN + 1);
     biggest = (
@@ -616,7 +755,17 @@ export function MonthBudgetCard({
           (monthOneOffs.tsx) lists them payment by payment and opens the same one-offs' panel. */}
       {biggest ? (
         <>
-          <SectionLabel>{m.biggest}</SectionLabel>
+          {closedRows && closedRows.length > 0 ? (
+            <>
+              <hr className="k-sep" />
+              <div className="k-slab k-slab-split">
+                <span>{m.spentVsBudget}</span>
+                <span>{m.actualDiffHint}</span>
+              </div>
+            </>
+          ) : (
+            <SectionLabel>{m.biggest}</SectionLabel>
+          )}
           {biggest}
         </>
       ) : null}
@@ -635,6 +784,7 @@ export function GroupMonthPanel({
   planFor,
   plannedSince,
   waiting,
+  closedBudget,
 }: {
   state: MonthState;
   group: GroupMonth;
@@ -644,20 +794,53 @@ export function GroupMonthPanel({
   /** Beside a plan, while the month is not final: that its figures can still move, and the lines
    * still waiting in Zu prüfen. */
   waiting?: ReactNode;
+  /** Saved-budget judgement for an ended month when this group maps to a single budget class. */
+  closedBudget?: { judgement: BudgetJudgementGroup; priorToSaved: boolean } | null;
 }) {
   const m = useT(monthText);
   const t = useT(household);
+  const f = useFormat();
   const { kf, longShort } = useMonthWords(state);
   const codes = group.codes ?? [];
   const groupPlan = planFor(group.group, null);
   const chips: ReactNode[] = [];
+  if (closedBudget) {
+    const j = closedBudget.judgement;
+    const leftCents = toCents(j.left);
+    chips.push(
+      <Chip key="budget" nb>
+        {closedBudget.priorToSaved
+          ? m.currentBudgetChip(f.money(j.budget))
+          : m.budgetChip(f.money(j.budget))}
+      </Chip>,
+    );
+    if (leftCents < 0n) {
+      chips.push(
+        <Chip key="budget-delta" tone="warn">
+          {m.overShort(`+${f.money(unsigned(j.left))}`)}
+        </Chip>,
+      );
+    } else if (leftCents > 0n) {
+      chips.push(
+        <Chip key="budget-delta" tone="up">
+          {m.underShort(`−${f.money(j.left)}`)}
+        </Chip>,
+      );
+    } else {
+      chips.push(
+        <Chip key="budget-delta" nb>
+          {m.onBudget}
+        </Chip>,
+      );
+    }
+  }
   if (group.mean != null)
     chips.push(
       <Chip key="mean" nb>
         Ø {kf.euro(group.mean)}
       </Chip>,
     );
-  if (group.difference != null)
+  if (!closedBudget && group.difference != null)
     chips.push(
       <Chip key="difference" nb>
         {kf.signedEuro(group.difference)}
@@ -667,29 +850,33 @@ export function GroupMonthPanel({
     <>
       <PanelHead
         eyebrow={m.spendingEyebrow(longShort)}
-        number={kf.euro(group.amount)}
+        number={closedBudget ? f.money(group.amount) : kf.euro(group.amount)}
         tone="accent"
         chips={chips.length > 0 ? chips : undefined}
         sub={groupPlan ? t.plannedLine(kf.euro(groupPlan.planned), groupPlan.text) : undefined}
       />
       <PanelBody>
-        <PanelStep title={t.subcategories}>
-          {codes.map((code, i) => {
-            const plan = planFor(group.group, code.category);
-            return (
-              <SubCategory
-                key={code.category}
-                label={categoryLabel(code.category)}
-                figure={kf.euro(code.amount)}
-                count={code.mean != null ? `Ø ${kf.euro(code.mean)}` : undefined}
-                defaultOpen={i === 0}
-              >
-                {plan ? <p className="k-one">{t.plannedLine(kf.euro(plan.planned), plan.text)}</p> : null}
-                <CategoryPayments month={state.month} category={code.category} tone={groupTone(group.group)} />
-              </SubCategory>
-            );
-          })}
-        </PanelStep>
+        {codes.length === 0 ? (
+          <PanelNote>{m.noSpendingThisMonth}</PanelNote>
+        ) : (
+          <PanelStep title={t.subcategories}>
+            {codes.map((code, i) => {
+              const plan = planFor(group.group, code.category);
+              return (
+                <SubCategory
+                  key={code.category}
+                  label={categoryLabel(code.category)}
+                  figure={kf.euro(code.amount)}
+                  count={code.mean != null ? `Ø ${kf.euro(code.mean)}` : undefined}
+                  defaultOpen={i === 0}
+                >
+                  {plan ? <p className="k-one">{t.plannedLine(kf.euro(plan.planned), plan.text)}</p> : null}
+                  <CategoryPayments month={state.month} category={code.category} tone={groupTone(group.group)} />
+                </SubCategory>
+              );
+            })}
+          </PanelStep>
+        )}
         {plannedSince ? <PanelNote>{m.plannedSince(plannedSince)}</PanelNote> : null}
         {waiting ? <PanelNote>{waiting}</PanelNote> : null}
       </PanelBody>

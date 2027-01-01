@@ -135,9 +135,14 @@ def test_the_category_panels_month_over_http(app_engine, auth_a, person, client_
         ]
         assert sum(parts, Decimal("0.00")) == Decimal(group["amount"])
 
-    judged = {
-        (j["budget_class"], j["group"]): j for j in ok(client_a.get(FIXED))["judgement_groups"]
-    }
+    fixed_body = ok(client_a.get(FIXED))
+    judged = {(j["budget_class"], j["group"]): j for j in fixed_body["judgement_groups"]}
     dining = judged[("want", "dining")]
     assert dining["spent"] == "35.00"
     assert Decimal(dining["left"]) == Decimal(dining["budget"]) - Decimal("35.00")
+    rows = fixed_body["judgement"]
+    assert all(Decimal(r["difference"]) == Decimal(r["spent"]) - Decimal(r["budget"]) for r in rows)
+    totals = fixed_body["judgement_totals"]
+    assert Decimal(totals["spent"]) == sum((Decimal(r["spent"]) for r in rows), Decimal("0.00"))
+    assert Decimal(totals["budget"]) == sum((Decimal(r["budget"]) for r in rows), Decimal("0.00"))
+    assert Decimal(totals["difference"]) == Decimal(totals["spent"]) - Decimal(totals["budget"])

@@ -134,6 +134,95 @@ export function Bar({ tone, fill, over }: { tone?: Tone; fill: number; over?: bo
   );
 }
 
+/** A closed-month Needs/Wants comparison box: label left, actual spent + budget + signed delta
+ * right (wrapping cleanly on narrow phones), and a full-width bar underneath. */
+export function ClosedComparisonBar({
+  label,
+  tone,
+  spent,
+  budgetLabel,
+  delta,
+  status,
+  fill,
+  link,
+}: {
+  label: ReactNode;
+  tone?: Tone;
+  spent: ReactNode;
+  budgetLabel: ReactNode;
+  delta: ReactNode;
+  status: "over" | "under" | "flat";
+  fill: number;
+  link?: CardLink;
+}) {
+  const width = `${Math.round(Math.max(0, Math.min(1, fill)) * 100)}%`;
+  return (
+    <Linked
+      link={link}
+      className={cx("k-cprow", status === "over" && "k-over", status === "under" && "k-under", toneClass(tone))}
+    >
+      <span className="k-cprow-top">
+        <span className="k-cprow-label">{label}</span>
+        <span className="k-cprow-figs">
+          <span className="k-cprow-spent">{spent}</span>
+          <span className="k-cprow-of">{budgetLabel}</span>
+          <span className="k-cprow-delta">{delta}</span>
+        </span>
+      </span>
+      <span className="k-cprow-track" aria-hidden="true">
+        <i style={{ width }} />
+      </span>
+    </Linked>
+  );
+}
+
+/** A closed-month category comparison row: tinted letter icon, name + budget sub-line + thin bar
+ * in the middle, and a two-line right-aligned stack with bold actual spent and signed delta. */
+export function ClosedCategoryRow({
+  icon,
+  tone,
+  label,
+  sub,
+  fill,
+  spent,
+  delta,
+  status,
+  link,
+}: {
+  icon?: ReactNode;
+  tone?: Tone;
+  label: ReactNode;
+  sub?: ReactNode;
+  fill: number;
+  spent: ReactNode;
+  delta: ReactNode;
+  status: "over" | "under" | "flat";
+  link?: CardLink;
+}) {
+  const width = `${Math.round(Math.max(0, Math.min(1, fill)) * 100)}%`;
+  return (
+    <Linked
+      link={link}
+      className={cx("k-ccat", status === "over" && "k-over", status === "under" && "k-under", toneClass(tone))}
+    >
+      <span className="k-ic" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="k-ccat-mid">
+        <span className="k-ccat-name">{label}</span>
+        {sub ? <span className="k-ccat-sub">{sub}</span> : null}
+        <span className="k-ccat-track" aria-hidden="true">
+          <i style={{ width }} />
+        </span>
+      </span>
+      <span className="k-ccat-right">
+        <span className="k-ccat-spent">{spent}</span>
+        <span className="k-ccat-delta">{delta}</span>
+      </span>
+    </Linked>
+  );
+}
+
 /**
  * A category row (33a `.crow2`): its coloured icon, the name with an optional grey line, a chip,
  * the figure and „›“ when it opens something.

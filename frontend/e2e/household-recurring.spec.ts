@@ -1037,7 +1037,7 @@ test("§7.50 D649: a past month not closed yet says so and links its first to-do
       );
   });
   await page.goto(`/household?monat=${open}`);
-  const card = page.getByRole("region", { name: `Budget im ${shortOf(open)}` });
+  const card = page.getByRole("region", { name: `Ausgaben im ${shortOf(open)}` });
   await expect(card).toContainText("· noch nicht abgeschlossen");
   await expect(card).toContainText("Zählt noch nicht in den Schnitt.");
   await expect(card.getByRole("link", { name: "Kreditkartenabrechnung hochladen ›" })).toHaveAttribute("href", "/accounts");
@@ -1050,7 +1050,121 @@ test("§7.50 D649: a past month not closed yet says so and links its first to-do
 
   const closed = WINDOW[2] ?? "";
   await page.goto(`/household?monat=${closed}`);
-  const before = page.getByRole("region", { name: `Budget im ${shortOf(closed)}` });
+  const before = page.getByRole("region", { name: `Ausgaben im ${shortOf(closed)}` });
   await expect(before).toContainText("· abgeschlossen");
   await expect(before).not.toContainText("noch nicht abgeschlossen");
+});
+
+test("closed-month spending card compares actual vs. saved euro budget, handles prior months and zero-spent categories", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  const closed = WINDOW[2] ?? "";
+  const prior = WINDOW[1] ?? "";
+  await budgetApi(page, false);
+  await serve(page, "/api/health/months", (url) => {
+    const from = url.searchParams.get("from") ?? "";
+    const to = url.searchParams.get("to") ?? "";
+    return [...WINDOW, monthsBack(0)]
+      .filter((month) => month >= from && month <= to)
+      .map((month) => monthView(month, month !== monthsBack(0)));
+  });
+  await serve(page, "/api/household/differences", (url) => ({
+    month: url.searchParams.get("month") ?? closed,
+    final: true,
+    enough: true,
+    baseline: WINDOW,
+    categories: [],
+    figures: {
+      income: "5200.00",
+      income_mean: "5200.00",
+      income_difference: "0.00",
+      spending: "3729.29",
+      spending_mean: "3500.00",
+      spending_difference: "229.29",
+      one_off: "0.00",
+      one_off_year: "0.00",
+      one_off_months: "0.0",
+      one_offs: [],
+      groups: [
+        {
+          group: "housing",
+          amount: "2005.55",
+          mean: "1210.00",
+          difference: "795.55",
+          codes: [{ category: "hh_rent", amount: "2005.55" }],
+        },
+      ],
+    },
+  }));
+  let hasSaved = true;
+  await serve(page, "/api/household-budget/fixed", (url): FixedBudgetView => {
+    const reqMonth = url.searchParams.get("month") ?? closed;
+    if (!hasSaved) {
+      return { as_of: `${reqMonth}-05`, month: reqMonth, saved: null, judgement: null, judgement_totals: null };
+    }
+    return {
+      as_of: `${reqMonth}-05`,
+      month: reqMonth,
+      saved: { amounts: {}, fixed: [], from_month: closed, total: "3521.24" },
+      judgement: [
+        { key: "hh_housing", group: "housing", budget_class: "need", budget: "1267.36", spent: "2005.55", left: "-738.19", difference: "738.19", word: "over", over: "738.19" },
+        { key: "hh_groceries", group: "groceries", budget_class: "need", budget: "506.00", spent: "506.22", left: "-0.22", difference: "0.22", word: "over", over: "0.22" },
+        { key: "hh_online_shopping", group: "online_shopping", budget_class: "want", budget: "117.00", spent: "291.68", left: "-174.68", difference: "174.68", word: "over", over: "174.68" },
+        { key: "hh_clothing", group: "clothing", budget_class: "want", budget: "69.00", spent: "271.89", left: "-202.89", difference: "202.89", word: "over", over: "202.89" },
+        { key: "hh_dining", group: "dining", budget_class: "want", budget: "180.00", spent: "82.40", left: "97.60", difference: "-97.60", word: "on_or_under", over: null },
+        { key: "hh_travel", group: "travel", budget_class: "want", budget: "140.00", spent: "0.00", left: "140.00", difference: "-140.00", word: "on_or_under", over: null },
+      ],
+      judgement_groups: [
+        { budget_class: "need", group: "housing", budget: "1267.36", spent: "2005.55", left: "-738.19" },
+        { budget_class: "want", group: "travel", budget: "140.00", spent: "0.00", left: "140.00" },
+      ],
+      judgement_totals: {
+        spent: "3729.29",
+        budget: "3521.24",
+        difference: "208.05",
+        need_spent: "2930.53",
+        need_budget: "2660.00",
+        need_difference: "270.53",
+        want_spent: "798.76",
+        want_budget: "861.24",
+        want_difference: "-62.48",
+      },
+    };
+  });
+
+  // Closed month with saved budget active (from_month === closed)
+  await page.goto(`/household?monat=${closed}`);
+  const card = page.getByRole("region", { name: `Ausgaben im ${shortOf(closed)}` });
+  await expect(card).toContainText("3.729,29 €");
+  await expect(card).toContainText("Budget 3.521,24 €");
+  await expect(card).toContainText("+208,05 € über Budget");
+  await expect(card).toContainText("2.930,53 €");
+  await expect(card).toContainText("von 2.660,00 €");
+  await expect(card).toContainText("+270,53 €");
+  await expect(card).toContainText("−62,48 €");
+  await expect(card).toContainText("Ausgegeben vs. Budget");
+  await expect(card).toContainText("+0,22 €");
+  // Fold shows top 5, then expanding reveals zero-spent Travel category
+  await card.getByText("Alle 6 Kategorien ▾").click();
+  await expect(card).toContainText("nichts ausgegeben");
+  await card.getByRole("link", { name: /Reisen/ }).click();
+  const panel = detail(page, "Reisen");
+  await expect(panel).toContainText("0,00 €");
+  await expect(panel).toContainText("Budget 140,00 €");
+  await expect(panel).toContainText("−140,00 € drunter");
+  await expect(panel).toContainText("Keine Ausgaben in diesem Monat.");
+
+  // Earlier month before saved.from_month shows „Aktuelles Budget …“
+  await page.goto(`/household?monat=${prior}`);
+  const priorCard = page.getByRole("region", { name: `Ausgaben im ${shortOf(prior)}` });
+  await expect(priorCard).toContainText("Aktuelles Budget 3.521,24 €");
+
+  // Ended month without saved euro budget never shows the old percentage leftover („übrig“)
+  hasSaved = false;
+  await page.goto(`/household?monat=${closed}`);
+  const noSavedCard = page.getByRole("region", { name: `Ausgaben im ${shortOf(closed)}` });
+  await expect(noSavedCard).toContainText("sonst Ø 3.500 €");
+  await expect(noSavedCard).not.toContainText("übrig");
 });

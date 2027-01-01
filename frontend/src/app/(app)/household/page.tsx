@@ -549,6 +549,12 @@ function HouseholdMonth({
   // the proposal and „Budget prüfen“ (GET /household-budget/fixed).
   const loadFixed = useCallback(() => loadFixedBudget(todayIso().slice(0, 7)), []);
   const fixed = useLoad(loadFixed);
+  // For an ended month, also read its own saved-budget judgement (avoid double-fetching when running).
+  const loadFixedMonth = useCallback(
+    () => (chosenRunning ? Promise.resolve(null) : loadFixedBudget(chosen)),
+    [chosen, chosenRunning],
+  );
+  const fixedMonth = useLoad(loadFixedMonth);
   // §7.18 (c), D349: while a keep („Behalten“) or the reload after it runs, the proposal on screen
   // may be the one before it, so „Budget übernehmen“ waits (5 Dec 2026, a stale proposal saved)
   const [keeping, setKeeping] = useState(false);
@@ -557,6 +563,7 @@ function HouseholdMonth({
   const fixedChanged = () => {
     onChanged();
     fixed.reload();
+    if (!chosenRunning) fixedMonth.reload();
   };
   const fixedSaved = () => {
     fixedChanged();
@@ -564,6 +571,26 @@ function HouseholdMonth({
   };
   // The month running today reads „bisher“ (§7.13 (b) 1).
   const running = month.month === todayIso().slice(0, 7);
+  const fixedForMonth =
+    !running && fixedMonth.data?.month === month.month
+      ? fixedMonth.data
+      : undefined;
+  const closedFixedReady =
+    running ||
+    fixedForMonth !== undefined ||
+    (fixedMonth.error != null && !fixedMonth.loading);
+  const closedComparison =
+    !running &&
+    fixedForMonth?.saved != null &&
+    fixedForMonth.judgement_totals != null &&
+    fixedForMonth.judgement != null
+      ? {
+          totals: fixedForMonth.judgement_totals,
+          rows: fixedForMonth.judgement,
+          label: budgetLabelOf(fixedForMonth),
+          priorToSaved: month.month < fixedForMonth.saved.from_month,
+        }
+      : null;
   const view = health.find((h) => h.month === month.month);
   const closed = overall.window.months ?? [];
   const enough = overall.window.enough;
@@ -596,6 +623,26 @@ function HouseholdMonth({
   const shownGroup = (monthFigures?.groups ?? []).find(
     (g) => g.group === groupDetail.id,
   );
+  // Synthesize a 0-amount group entry when tapping a zero-spent budgeted category on an ended month.
+  const syntheticGroup: components["schemas"]["GroupMonth"] | undefined =
+    !shownGroup &&
+    closedComparison &&
+    groupDetail.id &&
+    closedComparison.rows.some((j) => j.group === groupDetail.id)
+      ? {
+          group: groupDetail.id as HouseholdGroup,
+          amount: "0.00",
+          codes: [],
+        }
+      : undefined;
+  const activeGroup = shownGroup ?? syntheticGroup;
+  const groupJudgements = groupDetail.id
+    ? (fixedForMonth?.judgement_groups ?? []).filter((g) => g.group === groupDetail.id)
+    : [];
+  const closedGroupBudget =
+    closedComparison && groupJudgements.length === 1 && groupJudgements[0]
+      ? { judgement: groupJudgements[0], priorToSaved: closedComparison.priorToSaved }
+      : null;
   const budgetRunning = budget.data?.running;
   // A closed month's own budget, once read for it (a month change reads again).
   const closedRead =
@@ -618,7 +665,9 @@ function HouseholdMonth({
         ? "failed"
         : "loading"
     : closedRead !== undefined
-      ? "done"
+      ? closedFixedReady
+        ? "done"
+        : "loading"
       : closedBudget.error != null && !closedBudget.loading
         ? "failed"
         : "loading";
@@ -650,8 +699,8 @@ function HouseholdMonth({
     goals: goalsDetail.id,
   });
   const planned = comparison.rows ?? [];
-  const anyPlan = shownGroup
-    ? planned.some((row) => row.group === shownGroup.group)
+  const anyPlan = activeGroup
+    ? planned.some((row) => row.group === activeGroup.group)
     : false;
 
   let panel = null;
@@ -766,7 +815,7 @@ function HouseholdMonth({
         <SavedPanel month={month} transfers={transfers} />
       </DetailPanel>
     );
-  } else if (groupDetail.id && shownGroup) {
+  } else if (groupDetail.id && activeGroup) {
     panel = (
       <DetailPanel
         title={groupLabel(groupDetail.id)}
@@ -776,7 +825,8 @@ function HouseholdMonth({
         <GroupMonthPanel
           key={`${chosen}-${groupDetail.id}`}
           state={state}
-          group={shownGroup}
+          group={activeGroup}
+          closedBudget={closedGroupBudget}
           planFor={(group, code) => plannedFor(planned, group, code)}
           plannedSince={
             anyPlan && comparison.scenario_created_at
@@ -903,6 +953,7 @@ function HouseholdMonth({
                     ? { rows: fixedRunning.judgement, label: budgetLabelOf(fixedRunning) }
                     : null
                 }
+                closedComparison={closedComparison}
                 offer={
                   fixedRunning && offersProposal(fixedRunning, month.month) ? (
                     <BudgetProposalBox

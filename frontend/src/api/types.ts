@@ -8524,6 +8524,7 @@ export interface components {
          * @description §7.15 (g), D326: one category's month against its saved amount: `budget` = its amount +
          *     the saved fixed payments booked on its codes; `spent` = the month's regular spending of its
          *     codes (one-offs left out); `left` = budget − spent („noch frei“, negative when over);
+         *     `difference` = spent − budget (positive when over, negative when under, i.e. −left);
          *     `over` = spent − budget when above it, else None.
          */
         BudgetJudgement: {
@@ -8536,6 +8537,8 @@ export interface components {
             spent: string;
             /** Left */
             left: string;
+            /** Difference */
+            difference?: string | null;
             word: components["schemas"]["BudgetJudgementWord"];
             /** Over */
             over?: string | null;
@@ -8556,6 +8559,32 @@ export interface components {
             spent: string;
             /** Left */
             left: string;
+        };
+        /**
+         * BudgetJudgementTotals
+         * @description Server-computed totals across a closed month's judgement rows (D269: no summing in the
+         *     browser): overall `spent`, `budget` and `difference` (spent − budget, positive = over,
+         *     negative = under), plus the same three figures for Needs and Wants separately.
+         */
+        BudgetJudgementTotals: {
+            /** Spent */
+            spent: string;
+            /** Budget */
+            budget: string;
+            /** Difference */
+            difference: string;
+            /** Need Spent */
+            need_spent: string;
+            /** Need Budget */
+            need_budget: string;
+            /** Need Difference */
+            need_difference: string;
+            /** Want Spent */
+            want_spent: string;
+            /** Want Budget */
+            want_budget: string;
+            /** Want Difference */
+            want_difference: string;
         };
         /**
          * BudgetJudgementWord
@@ -13640,6 +13669,7 @@ export interface components {
             judgement?: components["schemas"]["BudgetJudgement"][] | null;
             /** Judgement Groups */
             judgement_groups?: components["schemas"]["BudgetJudgementGroup"][] | null;
+            judgement_totals?: components["schemas"]["BudgetJudgementTotals"] | null;
             /** Triggers */
             triggers?: components["schemas"]["BudgetTrigger"][];
             /** Fingerprint */

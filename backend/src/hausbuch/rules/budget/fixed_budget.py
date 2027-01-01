@@ -60,6 +60,7 @@ from hausbuch.schemas.budget import (
     BudgetIdentity,
     BudgetJudgement,
     BudgetJudgementGroup,
+    BudgetJudgementTotals,
     BudgetJudgementWord,
     BudgetKeepCover,
     BudgetProposal,
@@ -947,11 +948,35 @@ def judge(
                 budget=have,
                 spent=used,
                 left=left,
+                difference=used - have,
                 word=BudgetJudgementWord.OVER if left < 0 else BudgetJudgementWord.ON_OR_UNDER,
                 over=-left if left < 0 else None,
             )
         )
     return out
+
+
+def judge_totals(rows: Sequence[BudgetJudgement]) -> BudgetJudgementTotals:
+    """Overall, Needs and Wants sums of the judgement's rows (D269: computed in Python, never
+    in the browser); every row counts toward overall `spent`/`budget`, including uncategorized
+    spending and zero-spent budgeted categories."""
+    spent = sum((r.spent for r in rows), ZERO)
+    budget = sum((r.budget for r in rows), ZERO)
+    need_spent = sum((r.spent for r in rows if r.budget_class is BudgetClass.NEED), ZERO)
+    need_budget = sum((r.budget for r in rows if r.budget_class is BudgetClass.NEED), ZERO)
+    want_spent = sum((r.spent for r in rows if r.budget_class is BudgetClass.WANT), ZERO)
+    want_budget = sum((r.budget for r in rows if r.budget_class is BudgetClass.WANT), ZERO)
+    return BudgetJudgementTotals(
+        spent=spent,
+        budget=budget,
+        difference=spent - budget,
+        need_spent=need_spent,
+        need_budget=need_budget,
+        need_difference=need_spent - need_budget,
+        want_spent=want_spent,
+        want_budget=want_budget,
+        want_difference=want_spent - want_budget,
+    )
 
 
 def judge_groups(rows: Sequence[BudgetJudgement]) -> list[BudgetJudgementGroup]:
