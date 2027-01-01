@@ -70,10 +70,19 @@ class InvestmentLine:
     category: AllocationCategory | None = None
 
 
+_BASIS_INCOME_CATEGORIES = frozenset(
+    {
+        AllocationCategory.HH_SALARY,
+        AllocationCategory.HH_WAGE_REPLACEMENT,
+    }
+)
+
+
 def basis_salaries(lines: Sequence[MonthLine]) -> Decimal:
-    """Sum confirmed `hh_salary` lines of `M-1` only (excluding Kindergeld, refunds, etc.)."""
+    """Sum confirmed `hh_salary` and `hh_wage_replacement` (Elterngeld, Mutterschaftsgeld,
+    Krankengeld, etc.) lines of `M-1`, excluding Kindergeld, refunds, and other income."""
     return sum(
-        (line.amount for line in lines if line.category is AllocationCategory.HH_SALARY),
+        (line.amount for line in lines if line.category in _BASIS_INCOME_CATEGORIES),
         ZERO,
     )
 

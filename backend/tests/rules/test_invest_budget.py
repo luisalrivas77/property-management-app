@@ -216,6 +216,77 @@ def test_salaries_only_excludes_kindergeld_refunds_and_rental_profit() -> None:
     assert len(got.invested_items) == 3
 
 
+def test_wage_replacement_counts_with_salaries_in_invest_budget() -> None:
+    """Salary-replacement benefits (Elterngeld, Mutterschaftsgeld, Krankengeld) replace pay and
+    count in `basis_salaries`, while Kindergeld and tax refunds remain excluded."""
+    lines = [
+        *_lines(salary="5343.73", kindergeld="259.00", tax_refund="100.00"),
+        MonthLine(
+            allocation_id=uuid4(),
+            category=C.HH_WAGE_REPLACEMENT,
+            amount=Decimal("1335.48"),
+        ),
+    ]
+    got = compute_invest_budget(
+        basis_month="2026-12",
+        current_month="2027-01",
+        basis_household=_household(
+            month="2026-12",
+            private_income="7038.21",
+            private_spending="3729.29",
+            rental_result="109.14",
+            principal="340.34",
+        ),
+        basis_private_lines=lines,
+        basis_closed=_closed_ok("2026-12"),
+        uncovered_card_ids=set(),
+        card_candidates=[],
+        card_spending_in_basis={},
+        open_transfers_are_settled_cards_only=True,
+        buffer_percent=Decimal("15"),
+        current_moves=[],
+        reserve_accounts=set(),
+    )
+
+    assert got.salaries == Decimal("6679.21")
+    assert got.rental_shortfall == Decimal("231.20")
+    assert got.surplus == Decimal("2718.72")
+    assert got.buffer_amount == Decimal("407.81")
+    assert got.investable == Decimal("2310.91")
+    assert got.remaining == Decimal("2310.91")
+
+
+def test_wage_replacement_repayment_reduces_basis_salaries() -> None:
+    lines = [
+        MonthLine(allocation_id=uuid4(), category=C.HH_SALARY, amount=Decimal("4000.00")),
+        MonthLine(
+            allocation_id=uuid4(),
+            category=C.HH_WAGE_REPLACEMENT,
+            amount=Decimal("1200.00"),
+        ),
+        MonthLine(
+            allocation_id=uuid4(),
+            category=C.HH_WAGE_REPLACEMENT,
+            amount=Decimal("-200.00"),
+        ),
+    ]
+    got = compute_invest_budget(
+        basis_month="2026-12",
+        current_month="2027-01",
+        basis_household=_household(month="2026-12", private_spending="3000.00"),
+        basis_private_lines=lines,
+        basis_closed=_closed_ok("2026-12"),
+        uncovered_card_ids=set(),
+        card_candidates=[],
+        card_spending_in_basis={},
+        open_transfers_are_settled_cards_only=True,
+        buffer_percent=Decimal("10"),
+        current_moves=[],
+        reserve_accounts=set(),
+    )
+    assert got.salaries == Decimal("5000.00")
+
+
 def test_rental_shortfall_reduces_surplus_and_buffer_is_zero_when_negative() -> None:
     got = compute_invest_budget(
         basis_month="2026-11",
