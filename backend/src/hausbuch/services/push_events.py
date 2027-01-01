@@ -56,7 +56,10 @@ logger = logging.getLogger("hausbuch.services.push_events")
 MAX_DELIVERY_ATTEMPTS = 3
 MORTGAGE_MOVE_THRESHOLD = Decimal("0.0010")  # 10 basis points (0.10 percentage points)
 SALARY_AND_RENT_LOOKBACK_DAYS = 2
-SALARY_CATEGORIES = (AllocationCategory.HH_SALARY.value,)
+SALARY_CATEGORIES = (
+    AllocationCategory.HH_SALARY.value,
+    AllocationCategory.HH_WAGE_REPLACEMENT.value,
+)
 RENT_CATEGORIES = (
     AllocationCategory.RENT_COLD.value,
     AllocationCategory.OPERATING_COSTS_PREPAYMENT.value,
@@ -165,22 +168,35 @@ def _detect_salary_and_rent(
     ).all()
 
     salary_by_tx: dict[UUID, Decimal] = {}
+    salary_cats_by_tx: dict[UUID, set[str]] = {}
     rent_by_tx: dict[UUID, Decimal] = {}
     for r in rows:
         if r.category in SALARY_CATEGORIES:
             salary_by_tx[r.id] = salary_by_tx.get(r.id, Decimal("0.00")) + Decimal(r.amount)
+            salary_cats_by_tx.setdefault(r.id, set()).add(r.category)
         elif r.category in RENT_CATEGORIES:
             rent_by_tx[r.id] = rent_by_tx.get(r.id, Decimal("0.00")) + Decimal(r.amount)
 
     for tx_id, amount in salary_by_tx.items():
+        only_replacement = salary_cats_by_tx.get(tx_id) == {
+            AllocationCategory.HH_WAGE_REPLACEMENT.value
+        }
         candidates.append(
             PushCandidate(
                 category=PushCategory.SALARY_AND_RENT,
                 dedup_key=f"salary:{tx_id}",
-                title_private="Gehalt eingegangen",
-                body_private="Ein neuer Gehaltseingang wurde verbucht.",
-                title_amounts="Gehalt eingegangen",
-                body_amounts=f"Gehalt über {_fmt_eur(amount)} verbucht.",
+                title_private="Lohnersatz eingegangen"
+                if only_replacement
+                else "Gehalt eingegangen",
+                body_private="Eine neue Lohnersatzleistung wurde verbucht."
+                if only_replacement
+                else "Ein neuer Gehaltseingang wurde verbucht.",
+                title_amounts="Lohnersatz eingegangen"
+                if only_replacement
+                else "Gehalt eingegangen",
+                body_amounts=f"Lohnersatz über {_fmt_eur(amount)} verbucht."
+                if only_replacement
+                else f"Gehalt über {_fmt_eur(amount)} verbucht.",
                 url="/household",
             )
         )

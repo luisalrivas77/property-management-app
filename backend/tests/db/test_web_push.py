@@ -707,3 +707,89 @@ def test_detectors_budget_want_visibility_dedup_and_url_check(
             )
     finally:
         engine.dispose()
+
+
+def test_salary_push_detects_wage_replacement_benefits(dbname, fresh_workspaces) -> None:
+    """Confirmed `hh_wage_replacement` (Elterngeld, Mutterschaftsgeld, Krankengeld) triggers a
+    SALARY_AND_RENT push with distinct Lohnersatz copy."""
+    from hausbuch.services import push_events as pe
+
+    ws_a, _ = fresh_workspaces
+    user_a = _insert_user(dbname, ws_a, "push-lohnersatz")
+    today = date(2026, 12, 30)
+    now = datetime(2026, 12, 30, 10, 0, tzinfo=UTC)
+    engine = make_engine(dbname, APP)
+    try:
+        owner_engine = make_engine(dbname, OWNER)
+        try:
+            with owner_engine.begin() as oconn:
+                oconn.execute(
+                    text("SELECT set_config('app.workspace_id', :w, true)"), {"w": str(ws_a)}
+                )
+                acc_id = oconn.execute(
+                    text(
+                        "INSERT INTO account ("
+                        "workspace_id, label, bank, iban_masked, iban_hmac, "
+                        "opening_balance, opening_balance_on, kind, purpose"
+                        ") VALUES ("
+                        ":w, 'Giro', 'DKB', 'DE89 **** 0131', :ih, "
+                        "0.00, '2026-01-01', 'bank_current', 'private'"
+                        ") RETURNING id"
+                    ),
+                    {"w": ws_a, "ih": b"\x98" * 32},
+                ).scalar_one()
+                doc_sha = b"\xab" * 32
+                oconn.execute(
+                    text(
+                        "INSERT INTO document_file "
+                        "(workspace_id, sha256, size_bytes, media_type, storage_key) "
+                        "VALUES (:w, :s, 10, 'application/xml', :k)"
+                    ),
+                    {"w": ws_a, "s": doc_sha, "k": f"{ws_a}/sha256/{doc_sha.hex()}"},
+                )
+                doc_id = oconn.execute(
+                    text(
+                        "INSERT INTO document (workspace_id, file_sha256, source) "
+                        "VALUES (:w, :s, 'upload') RETURNING id"
+                    ),
+                    {"w": ws_a, "s": doc_sha},
+                ).scalar_one()
+                imp_id = oconn.execute(
+                    text(
+                        "INSERT INTO statement_import "
+                        "(workspace_id, account_id, document_id, format, status) "
+                        "VALUES (:w, :a, :doc, 'camt', 'imported') RETURNING id"
+                    ),
+                    {"w": ws_a, "a": acc_id, "doc": doc_id},
+                ).scalar_one()
+                tx_id = oconn.execute(
+                    text(
+                        "INSERT INTO transaction "
+                        "(workspace_id, account_id, import_id, line_hash, booking_date, amount) "
+                        "VALUES (:w, :a, :i, :h, :d, 1335.48) RETURNING id"
+                    ),
+                    {"w": ws_a, "a": acc_id, "i": imp_id, "h": b"\x09" * 32, "d": today},
+                ).scalar_one()
+                oconn.execute(
+                    text(
+                        "INSERT INTO allocation "
+                        "(workspace_id, transaction_id, amount, category, "
+                        "method, confidence, status, confirmed_at, confirmed_by) "
+                        "VALUES (:w, :t, 1335.48, 'hh_wage_replacement', 'user', 1.000, "
+                        "'confirmed', :dt, :u)"
+                    ),
+                    {"w": ws_a, "t": tx_id, "dt": now, "u": user_a},
+                )
+        finally:
+            owner_engine.dispose()
+
+        with workspace_transaction(engine, ws_a) as conn:
+            found = pe._detect_salary_and_rent(conn, [], today)
+            assert len(found) == 1
+            c = found[0]
+            assert c.category is PushCategory.SALARY_AND_RENT
+            assert c.dedup_key == f"salary:{tx_id}"
+            assert c.title_private == "Lohnersatz eingegangen"
+            assert c.body_amounts == "Lohnersatz über 1.335,48 € verbucht."
+    finally:
+        engine.dispose()
