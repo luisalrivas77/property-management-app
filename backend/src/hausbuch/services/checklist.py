@@ -23,6 +23,7 @@ from hausbuch.db.tables import property_price_split as split_table
 from hausbuch.db.tables import tenancy as tenancy_table
 from hausbuch.db.tables import transaction as transaction_table
 from hausbuch.rules import document_checklist as rule
+from hausbuch.rules.tax import registry
 from hausbuch.schemas.allocation import AllocationCategory, AllocationStatus
 from hausbuch.schemas.checklist import (
     ChecklistAllocation,
@@ -64,13 +65,13 @@ def booking_year(row: dict) -> int:
 def document_checklist(
     conn: Connection, property_id: UUID, *, tax_year: int | None, today: date
 ) -> DocumentChecklist:
-    """The property's checklist for `tax_year` (default: today's year, clamped into the
+    """The property's checklist for `tax_year` (default: the active tax year, clamped into the
     available years). NotFoundError for an unknown property; ValueError (422) for a year
     outside available_years."""
     facts, documents = checklist_facts(conn, property_id)
     years = rule.available_years(facts, today)
     if tax_year is None:
-        tax_year = min(max(today.year, years[0]), years[-1])
+        tax_year = min(max(registry.active_tax_year(today), years[0]), years[-1])
     elif tax_year not in years:
         raise ValueError(
             f"tax_year {tax_year} is outside this property's years {years[0]}-{years[-1]}"

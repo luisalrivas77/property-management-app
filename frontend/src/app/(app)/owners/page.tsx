@@ -17,7 +17,6 @@ import Link from "next/link";
 
 import { blankToNull } from "@/components/input";
 import { options, STATE_CODE } from "@/components/labels";
-import { taxFormHref } from "@/components/taxYear";
 import { Loading, Notice } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useT } from "@/i18n";
@@ -103,7 +102,7 @@ export default function OwnersPage() {
               {t.incomeMoved}
             </p>
             <p id="haushalt">
-              <Link className="button-link" href={taxFormHref("angaben", { year: new Date().getFullYear(), propertyId: null, ownerId: null })}>
+              <Link className="button-link" href="/tax?tab=angaben">
                 {t.openYourDetails}
               </Link>
             </p>

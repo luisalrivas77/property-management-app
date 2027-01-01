@@ -110,14 +110,20 @@ class AnlageNYears(Schema):
     """GET /tax/anlage-n/years: the tax years with an Anlage N rule set file of their own."""
 
     years: list[TaxYear]
+    active_year: TaxYear
 
 
 @router.get("/tax/anlage-n/years")
 def anlage_n_years() -> AnlageNYears:
     """The years an Anlage N draft exists for, ascending (the tab's year picker): a draft is
     only made under the year's own rule set (GET /owners/{id}/anlage-n is 422 tax.no_rule_set
-    for any other year)."""
-    return AnlageNYears(years=list(registry.anlage_n_years()))
+    for any other year). `active_year` is the latest year present in both Anlage V and Anlage N
+    rule sets on or before today (Berlin)."""
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    return AnlageNYears(
+        years=list(registry.anlage_n_years()),
+        active_year=registry.active_tax_year(today),
+    )
 
 
 @router.get("/owners/{owner_id}/anlage-n")

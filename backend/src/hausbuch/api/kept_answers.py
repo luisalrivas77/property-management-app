@@ -107,6 +107,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from hausbuch import i18n
 from hausbuch.db.session import workspace_transaction
+from hausbuch.rules.tax import registry
 from hausbuch.services import plan_inputs
 
 from .auth_context import AuthContext, NotAuthenticatedError, current_auth
@@ -1484,7 +1485,6 @@ NOT_WARMED: dict[str, str] = {
     "/api/tax-rate": _DETAIL,
     "/api/return-inputs": _DETAIL,
     "/api/return-inputs/{return_input_id}/evidence": _PER_LINE,
-    "/api/tax/anlage-n/years": _DETAIL,
     "/api/tax/questionnaire": _DETAIL,
     "/api/tax/{tax_year}/guide": _DETAIL,
     "/api/tax/{tax_year}/deductions": _DETAIL,
@@ -1551,7 +1551,7 @@ async def warm_member(
     kept.mark_warmed(auth.workspace_id)  # §7.20 (b): watched by the refresh from now on
     month = last_full_month(today)  # Übersicht's Cashflow tile and Haushalt's „Ø“ window
     running = f"{today.year:04d}-{today.month:02d}"  # Haushalt › Monat, Konten › Umsätze's card
-    year = today.year
+    year = registry.active_tax_year(today)
     asked: dict[tuple[str, tuple[tuple[str, str], ...]], Any] = {}
 
     async def get(path: str, query: dict[str, Any] | None = None) -> Any:
@@ -1615,6 +1615,7 @@ async def warm_member(
     await get("/api/household-plan")
     await get("/api/household-goal/tracking")
     owners = await get("/api/owners") or []
+    await get("/api/tax/anlage-n/years")
     await get("/api/tax/return-estimate", {"tax_year": year})
     for prop in properties:
         base = f"/api/properties/{prop['id']}"

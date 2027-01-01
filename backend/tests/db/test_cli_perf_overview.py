@@ -24,6 +24,7 @@ from hausbuch.auth.sessions import open_session
 from hausbuch.db.session import workspace_transaction
 from hausbuch.db.tables import event as event_table
 from hausbuch.db.tables import owner as owner_table
+from hausbuch.rules.tax import registry
 from hausbuch.schemas.performance import IncomeInputCreate
 from hausbuch.schemas.property import OwnerCreate
 from hausbuch.services.documents import LOCAL_TIME_ZONE
@@ -59,7 +60,7 @@ def world(app_engine, dbname, tmp_path) -> World:
     body = {
         "owner_id": owner_id,
         "kind": "expected_gross_pay",
-        "tax_year": datetime.now(LOCAL_TIME_ZONE).year,
+        "tax_year": registry.active_tax_year(datetime.now(LOCAL_TIME_ZONE).date()),
         "value": {"amount": "52000.00"},
     }
     world.cmd(create_income_input, IncomeInputCreate.model_validate(body))

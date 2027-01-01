@@ -77,6 +77,7 @@ from hausbuch.api.auth_context import AuthContext, session_cookie_name
 from hausbuch.auth import lookup
 from hausbuch.db.session import create_app_engine, workspace_transaction
 from hausbuch.db.tables import app_user, auth_session
+from hausbuch.rules.tax import registry
 from hausbuch.settings import Settings
 
 READ_ONLY_SQLSTATE = "25006"  # read_only_sql_transaction
@@ -365,7 +366,7 @@ def section_query(template: str, today: date) -> dict[str, Any] | None:
     """The query a kept route outside the page needs, as its screen sends it (the frontend's
     api.GET calls as of 22 Nov 2026); None for a route the screens call without one."""
     month = last_full_month(today)
-    year = today.year
+    year = registry.active_tax_year(today)
     by_month = (
         "/api/accounts/auto-rate",
         "/api/accounts/{account_id}/month",
@@ -433,9 +434,10 @@ def section_requests(
     for template in templates:
         path, label, missing = template, template, None
         for name in _PLACEHOLDER.findall(template):
-            if name == "tax_year":  # a year, not an id: the year the screens open
-                path = path.replace("{tax_year}", str(today.year), 1)
-                label = label.replace("{tax_year}", str(today.year), 1)
+            if name == "tax_year":  # a year, not an id: the active tax year the screens open
+                active = str(registry.active_tax_year(today))
+                path = path.replace("{tax_year}", active, 1)
+                label = label.replace("{tax_year}", active, 1)
                 continue
             kind = _id_kind(template, name)
             value = ids.get(kind)
@@ -596,7 +598,7 @@ class PageRun:
             return None
 
     async def run(self) -> Pass:
-        year = self.today.year
+        year = registry.active_tax_year(self.today)
         month = last_full_month(self.today)
         # The shell: AuthGate, then the menu's count.
         await self.get("/api/auth/me", "/api/auth/me")

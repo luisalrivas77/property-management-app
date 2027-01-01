@@ -4,6 +4,7 @@
 // Grundsteuerbescheid as missing, with a link to where it is fixed.
 import path from "node:path";
 
+import { berlinToday, berlinYear } from "./berlin";
 import { apiCall, expect, test } from "./support";
 
 const SAMPLE = path.resolve(import.meta.dirname, "..", "..", "backend", "tests", "fixtures", "phase2", "bank_samples", "camt052.zip");
@@ -48,6 +49,14 @@ test("the Unterlagen tab shows a present and a missing item", async ({ page, sig
   await expect(contract.getByRole("link", { name: "Kaufvertrag · 15.03.2024" })).toHaveAttribute("href", `#d-dokument-${document.id}`);
 
   const grundsteuer = page.getByRole("listitem").filter({ hasText: "Grundsteuerbescheid" });
+  const yearSelect = page.getByLabel("Steuerjahr");
+  const selectedYear = await yearSelect.inputValue();
+  // On Jan 1-15 of the active year (once that year's rule set exists), Grundsteuerbescheid is
+  // due on Jan 15 so it is "noch nicht fällig"; checking the previous year verifies "fehlt".
+  if (Number(selectedYear) === berlinYear() && berlinToday().slice(5) <= "01-15") {
+    await expect(grundsteuer).toContainText("Grundsteuerbescheid: noch nicht fällig");
+    await yearSelect.selectOption(String(berlinYear() - 1));
+  }
   await expect(grundsteuer).toContainText("Grundsteuerbescheid: fehlt");
   await expect(grundsteuer.getByRole("link", { name: "Unter Dokumente verknüpfen" })).toHaveAttribute(
     "href",
@@ -55,7 +64,7 @@ test("the Unterlagen tab shows a present and a missing item", async ({ page, sig
   );
 
   // The purchase year is offered too, and the Kaufvertrag counts there as well.
-  await page.getByLabel("Steuerjahr").selectOption("2024");
+  await yearSelect.selectOption("2024");
   await expect(page.getByRole("heading", { name: "Unterlagen für die Steuererklärung" })).toBeVisible();
   await expect(contract).toContainText("Kaufvertrag: vorhanden");
   await expect(page.getByText("Planungshilfe, keine Steuerberatung.")).toBeVisible();

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
 
 import { LoadingLine } from "@/components/ui";
+import { loadActiveTaxYear } from "@/lib/taxYear";
 
 export default function TaxPage() {
   return (
@@ -26,8 +27,14 @@ function ToCurrentYear() {
   }
   const forwarded = query.toString();
   useEffect(() => {
-    const year = new Date().getFullYear();
-    router.replace(forwarded ? `/tax/${year}?${forwarded}` : `/tax/${year}`);
+    let active = true;
+    const hash = window.location.hash;
+    loadActiveTaxYear().then((year) => {
+      if (active) router.replace(`${forwarded ? `/tax/${year}?${forwarded}` : `/tax/${year}`}${hash}`);
+    });
+    return () => {
+      active = false;
+    };
   }, [router, forwarded]);
   return <LoadingLine />;
 }

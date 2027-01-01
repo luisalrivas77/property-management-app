@@ -40,6 +40,7 @@ import {
   type TodoEntry,
 } from "./todos";
 import { useLoad, type Loaded } from "./useLoad";
+import { loadActiveTaxYear } from "@/lib/taxYear";
 import { loadYearEnd, yearEndTodos, type YearEndChecklist } from "./yearEnd";
 
 type AnlageNDraft = components["schemas"]["AnlageNDraft"];
@@ -71,41 +72,43 @@ function orNull<T>(promise: Promise<T>): Promise<T | null> {
 }
 
 async function loadTodos(): Promise<OverviewTodosData> {
-  const year = Number(todayIso().slice(0, 4));
-  const [properties, owners, estimate, yearEnd] = await Promise.all([
+  const [year, properties, owners, yearEnd] = await Promise.all([
+    loadActiveTaxYear(),
     ok(api.GET("/api/properties")),
     orNull(ok(api.GET("/api/owners"))),
-    orNull(ok(api.GET("/api/tax/return-estimate", { params: { query: { tax_year: year } } }))),
     orNull(loadYearEnd(todayIso())),
   ]);
-  const perProperty = await Promise.all(
-    properties.map(async (property): Promise<PropertyTodos> => {
-      const path = { property_id: property.id };
-      const flatRatePromise = orNull(ok(api.GET("/api/properties/{property_id}/flat-rate-check", { params: { path } })));
-      const checklist = await orNull(ok(api.GET("/api/properties/{property_id}/checklist", { params: { path } })));
-      const draft = checklist
-        ? await orNull(
-            ok(api.GET("/api/properties/{property_id}/anlage-v", { params: { path, query: { tax_year: checklist.tax_year } } })),
-          )
-        : null;
-      const flatRate = await flatRatePromise;
-      return { property, year: checklist?.tax_year ?? null, items: checklist?.items ?? [], draft, flatRate };
-    }),
-  );
-  const perOwner = await Promise.all(
-    (owners ?? []).map(async (owner) => {
-      try {
-        const draft = await ok(
-          api.GET("/api/owners/{owner_id}/anlage-n", { params: { path: { owner_id: owner.id }, query: { tax_year: year } } }),
-        );
-        return { owner, draft, noPay: false };
-      } catch (error) {
-        // No pay at all is a to-do of its own (below); any other failure adds nothing.
-        const codes = error instanceof ApiError && error.body ? ruleCodes(error.body) : [];
-        return { owner, draft: null, noPay: codes.includes("anlage_n.no_pay") };
-      }
-    }),
-  );
+  const [estimate, perProperty, perOwner] = await Promise.all([
+    orNull(ok(api.GET("/api/tax/return-estimate", { params: { query: { tax_year: year } } }))),
+    Promise.all(
+      properties.map(async (property): Promise<PropertyTodos> => {
+        const path = { property_id: property.id };
+        const flatRatePromise = orNull(ok(api.GET("/api/properties/{property_id}/flat-rate-check", { params: { path } })));
+        const checklist = await orNull(ok(api.GET("/api/properties/{property_id}/checklist", { params: { path } })));
+        const draft = checklist
+          ? await orNull(
+              ok(api.GET("/api/properties/{property_id}/anlage-v", { params: { path, query: { tax_year: checklist.tax_year } } })),
+            )
+          : null;
+        const flatRate = await flatRatePromise;
+        return { property, year: checklist?.tax_year ?? null, items: checklist?.items ?? [], draft, flatRate };
+      }),
+    ),
+    Promise.all(
+      (owners ?? []).map(async (owner) => {
+        try {
+          const draft = await ok(
+            api.GET("/api/owners/{owner_id}/anlage-n", { params: { path: { owner_id: owner.id }, query: { tax_year: year } } }),
+          );
+          return { owner, draft, noPay: false };
+        } catch (error) {
+          // No pay at all is a to-do of its own (below); any other failure adds nothing.
+          const codes = error instanceof ApiError && error.body ? ruleCodes(error.body) : [];
+          return { owner, draft: null, noPay: codes.includes("anlage_n.no_pay") };
+        }
+      }),
+    ),
+  ]);
   return { year, properties: perProperty, owners: perOwner, estimate, yearEnd };
 }
 
