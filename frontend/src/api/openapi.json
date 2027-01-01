@@ -568,7 +568,7 @@
     "/api/tax/anlage-n/years": {
       "get": {
         "summary": "Anlage N Years",
-        "description": "The years an Anlage N draft exists for, ascending (the tab's year picker): a draft is\nonly made under the year's own rule set (GET /owners/{id}/anlage-n is 422 tax.no_rule_set\nfor any other year).",
+        "description": "The years an Anlage N draft exists for, ascending (the tab's year picker): a draft is\nonly made under the year's own rule set (GET /owners/{id}/anlage-n is 422 tax.no_rule_set\nfor any other year). `active_year` is the latest year present in both Anlage V and Anlage N\nrule sets on or before today (Berlin).",
         "operationId": "anlage_n_years_api_tax_anlage_n_years_get",
         "responses": {
           "200": {
@@ -17796,12 +17796,19 @@
             },
             "type": "array",
             "title": "Years"
+          },
+          "active_year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Active Year"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "years"
+          "years",
+          "active_year"
         ],
         "title": "AnlageNYears",
         "description": "GET /tax/anlage-n/years: the tax years with an Anlage N rule set file of their own."

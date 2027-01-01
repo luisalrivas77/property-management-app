@@ -190,7 +190,8 @@ export interface paths {
          * Anlage N Years
          * @description The years an Anlage N draft exists for, ascending (the tab's year picker): a draft is
          *     only made under the year's own rule set (GET /owners/{id}/anlage-n is 422 tax.no_rule_set
-         *     for any other year).
+         *     for any other year). `active_year` is the latest year present in both Anlage V and Anlage N
+         *     rule sets on or before today (Berlin).
          */
         get: operations["anlage_n_years_api_tax_anlage_n_years_get"];
         put?: never;
@@ -7028,6 +7029,8 @@ export interface components {
         AnlageNYears: {
             /** Years */
             years: number[];
+            /** Active Year */
+            active_year: number;
         };
         /** AnlageVDraft */
         AnlageVDraft: {

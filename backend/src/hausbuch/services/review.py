@@ -33,7 +33,9 @@ from hausbuch.db.tables import account as account_table
 from hausbuch.db.tables import ai_call as ai_call_table
 from hausbuch.db.tables import allocation as allocation_table
 from hausbuch.db.tables import asset_movement as movement_table
+from hausbuch.db.tables import owner as owner_table
 from hausbuch.db.tables import possible_duplicate as duplicate_table
+from hausbuch.db.tables import property_ as property_table
 from hausbuch.db.tables import proposal as proposal_table
 from hausbuch.db.tables import statement_import as import_table
 from hausbuch.db.tables import transaction as transaction_table
@@ -1148,11 +1150,20 @@ def _lines_on_return_cards(items: list[InboxItem]) -> list[InboxItem]:
 
 def _questionnaire_items(conn: Connection, today: date) -> list[InboxItem]:
     """One card for the previous year's questionnaire from 1 January until every slot is
-    answered. Never raises: a year without a questionnaire (before the first file) or a
-    failure to compute the progress gives no card, so the queue always loads."""
+    answered, when the workspace has a property bought by the end of that year or an owner.
+    Never raises: a year without a questionnaire (before the first file) or a failure to
+    compute the progress gives no card, so the queue always loads."""
     from .questionnaire import questionnaire_progress  # it imports the tax services
 
     year = today.year - 1
+    has_activity = conn.execute(
+        select(
+            exists().where(property_table.c.purchase_date <= date(year, 12, 31))
+            | exists().where(owner_table.c.id.is_not(None))
+        )
+    ).scalar_one()
+    if not has_activity:
+        return []
     try:
         progress = questionnaire_progress(conn, year)
     except (RuleError, ValueError):  # no file for the year; a file that does not validate

@@ -29,7 +29,6 @@ import { historySubject } from "@/components/propertyContext";
 import { FlatRatePanelBody } from "@/components/propertyFlatRatePanels";
 import { SheetDialog } from "@/components/SheetDialog";
 import { taxFreeFrom } from "@/components/tax";
-import { taxFormHref } from "@/components/taxYear";
 import { ActionDialog, CorrectedNote, Loading } from "@/components/ui";
 import { useLoad } from "@/components/useLoad";
 import { useFormat, useT } from "@/i18n";
@@ -562,7 +561,7 @@ export function OwnerPanel({ flat, owner, onClose }: { flat: Flat; owner: Owner;
           </RowList>
         </Card>
         <Buttons>
-          <Button link={{ href: taxFormHref("angaben", { year: new Date().getFullYear(), propertyId: null, ownerId: owner.id }) }}>
+          <Button link={{ href: `/tax?tab=angaben&eigentuemer=${encodeURIComponent(owner.id)}` }}>
             {l.ownerTaxLink.replace(" ›", "")}
           </Button>
           <Button secondary link={{ href: "/owners" }}>

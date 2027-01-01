@@ -298,7 +298,6 @@ function PaybackRows({ state, t, f }: { state: Loaded<PropertiesPayback>; t: T; 
   const back = state.data;
   if (back.properties.length === 0) return null;
   const several = back.properties.length > 1;
-  const thisYear = new Date().getFullYear();
   const block = (p: PropertyPayback) => {
     const kicker = several ? <p className="tile-panel-kicker">{p.label}</p> : null;
     if (p.reason != null || p.cash_back == null || p.paid_in == null || p.sale_today == null) {
@@ -341,7 +340,7 @@ function PaybackRows({ state, t, f }: { state: Loaded<PropertiesPayback>; t: T; 
         <YearRows p={p} t={t} f={f} />
         <p className="tile-panel-kicker">{t.profitToday}</p>
         <Rows rows={sale} />
-        {sold.tax_not_computed ? <Gap text={t.taxNotComputedWhy} href={payInputsHref(thisYear)} action={t.enterIncome} /> : null}
+        {sold.tax_not_computed ? <Gap text={t.taxNotComputedWhy} href="/tax?tab=angaben#arbeitslohn" action={t.enterIncome} /> : null}
         {sold.taxable && sold.tax_free_from ? <p className="muted">{t.saleTaxFree(f.date(sold.tax_free_from))}</p> : null}
       </div>
     );
@@ -363,7 +362,7 @@ function PaybackRows({ state, t, f }: { state: Loaded<PropertiesPayback>; t: T; 
         </>
       ) : null}
       {back.tax_estimated_years?.length ? <p className="muted">{t.taxEstimated(years(back.tax_estimated_years))}</p> : null}
-      {missing.length ? <Gap text={t.incomeMissing(years(missing))} href={payInputsHref(missing[0] ?? thisYear)} action={t.enterIncome} /> : null}
+      {missing.length ? <Gap text={t.incomeMissing(years(missing))} href={missing[0] != null ? payInputsHref(missing[0]) : "/tax?tab=angaben#arbeitslohn"} action={t.enterIncome} /> : null}
       <p className="muted">{t.backYears}</p>
       {hasExpected(back) || back.properties.some(hasExpected) ? <p className="muted">{t.backExpectedNote}</p> : null}
       <p className="muted">{t.backTilgung}</p>

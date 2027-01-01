@@ -28,8 +28,9 @@ import { common } from "@/i18n/common";
 import { anlageVCards } from "@/i18n/anlageVCards";
 import { taxDraft } from "@/i18n/taxDraft";
 import { ErrorNotice } from "@/lib/ErrorNotice";
+import { loadActiveTaxYear } from "@/lib/taxYear";
 
-import { formatShare, todayIso } from "./format";
+import { formatShare } from "./format";
 import { ReadUpload } from "./documents";
 import { TaxEffectLine } from "./income";
 import { ALLOCATION_CATEGORY, DOCUMENT_SUBTYPE, DOCUMENT_TYPE, TAX_SOURCE_KIND, WARNING_TEXT, taxNote } from "./labels";
@@ -941,7 +942,7 @@ export function LimitCard({ limit }: { limit: LimitStatus | null }) {
 // when neither draft can be computed or the property has no notarized date.
 
 export async function taxFreeFrom(propertyId: string): Promise<string | null> {
-  const year = Number(todayIso().slice(0, 4));
+  const year = await loadActiveTaxYear();
   for (const taxYear of [year, year - 1]) {
     try {
       const draft = await ok(

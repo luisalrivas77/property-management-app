@@ -2,11 +2,14 @@
 Anlage N exists for, and a return input's evidence (its Beleg and, for a pre-filled row, each
 value's page and quote; tests/db/test_services_proposals_return_inputs.py covers that part)."""
 
+from datetime import datetime
+
 import pytest
 from api_support import TOKEN_A, TOKEN_B, auth_for, create, ok
 from db.db_support import _admin
 
 from hausbuch.rules.tax import registry
+from hausbuch.services.documents import LOCAL_TIME_ZONE
 
 pytestmark = pytest.mark.db
 
@@ -28,7 +31,11 @@ def sessions(fresh_workspaces, dbname):
 
 def test_the_anlage_n_years_are_the_rule_set_files(client_a):
     got = ok(client_a.get("/api/tax/anlage-n/years"))
-    assert got == {"years": list(registry.anlage_n_years())}
+    today = datetime.now(LOCAL_TIME_ZONE).date()
+    assert got == {
+        "years": list(registry.anlage_n_years()),
+        "active_year": registry.active_tax_year(today),
+    }
     assert 2026 in got["years"]
 
 

@@ -8,6 +8,8 @@ from zoneinfo import ZoneInfo
 import pytest
 from api_support import create, flat, ok, upload
 
+from hausbuch.rules.tax import registry
+
 pytestmark = pytest.mark.db
 
 
@@ -108,10 +110,10 @@ def test_no_tenant_data_and_no_titles(client_a, let_flat):
 
 
 def test_the_year_defaults_to_the_current_year(client_a, let_flat):
-    this_year = datetime.now(ZoneInfo("Europe/Berlin")).year
+    today = datetime.now(ZoneInfo("Europe/Berlin")).date()
     body = ok(_checklist(client_a, let_flat["property"]["id"]))
-    assert body["tax_year"] == this_year
-    assert body["available_years"] == list(range(2024, this_year + 1))
+    assert body["tax_year"] == registry.active_tax_year(today)
+    assert body["available_years"] == list(range(2024, today.year + 1))
 
 
 def test_a_year_outside_the_available_years_is_422(client_a, let_flat):
