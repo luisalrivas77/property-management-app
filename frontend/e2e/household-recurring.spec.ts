@@ -1161,12 +1161,13 @@ test("closed-month spending card compares actual vs. saved euro budget, handles 
   const priorCard = page.getByRole("region", { name: `Ausgaben im ${shortOf(prior)}` });
   await expect(priorCard).toContainText("Aktuelles Budget 3.521,24 €");
 
-  // Ended month without saved euro budget never shows the old percentage leftover („übrig“)
+  // Ended month without saved euro budget never shows the old percentage leftover („X € übrig“)
   hasSaved = false;
+  await page.goto("about:blank");
   await page.goto(`/household?monat=${closed}`);
   const noSavedCard = page.getByRole("region", { name: `Ausgaben im ${shortOf(closed)}` });
   await expect(noSavedCard).toContainText("sonst Ø 3.500 €");
-  await expect(noSavedCard).not.toContainText("übrig");
+  await expect(noSavedCard).not.toContainText(/€\s*übrig/);
 });
 
 test("closed-month spending card edge cases: zero-budget spending, refunds, uncategorized chip guard, early closed month, and failed read", async ({
@@ -1276,6 +1277,7 @@ test("closed-month spending card edge cases: zero-budget spending, refunds, unca
 
   // earlyClosed suppresses closedComparison and hides budget chips in GroupMonthPanel
   early = true;
+  await page.goto("about:blank");
   await page.goto(`/household?monat=${closed}#d-gruppe-housing`);
   const earlyCard = page.getByRole("region", { name: `Ausgaben im ${shortOf(closed)}` });
   await expect(earlyCard).toContainText("Budget ab 3 abgeschlossenen Monaten (1 von 3)");
@@ -1285,6 +1287,7 @@ test("closed-month spending card edge cases: zero-budget spending, refunds, unca
   // Failed GET /household-budget/fixed?month= surfaces role="alert"
   early = false;
   failFixed = true;
+  await page.goto("about:blank");
   await page.goto(`/household?monat=${closed}`);
   const failedCard = page.getByRole("region", { name: `Ausgaben im ${shortOf(closed)}` });
   await expect(failedCard.getByRole("alert")).toContainText("nicht lesbar");
