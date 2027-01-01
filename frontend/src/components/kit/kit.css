@@ -612,7 +612,7 @@ a.k-todo-text:hover .k-todo-title { color: var(--kit-accent); }
 /* A rule between parts of one card and a small label under it (33a `.sep`, `.slab`). */
 .k-sep { margin: 6px 0 0; border-top: 1px solid var(--kit-border); }
 .k-slab { margin: 8px 0 0; font-size: 11.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--kit-muted); }
-.k-slab-split { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.k-slab-split { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 8px; }
 
 /* Three figures side by side (33a `.three`): each its label above, its figure at the bottom, so
    three figures of different label lengths line up; fits a 320px phone. */

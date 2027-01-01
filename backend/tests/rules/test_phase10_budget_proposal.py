@@ -302,6 +302,49 @@ def test_judge_totals_empty_and_zero_spent_category() -> None:
     assert totals.difference == Decimal("-2915.00")
 
 
+def test_judge_and_totals_with_negative_spending_and_refund() -> None:
+    """A refund exceeding spending in a budgeted category and an unbudgeted hh_refund both
+    reduce spent and difference cleanly in judge() and judge_totals()."""
+    budget = _saved()
+    spent = {
+        C.HH_GROCERIES: Decimal("-30.00"),  # refund > spending: budgeted 600.00 (need)
+        C.HH_REFUND: Decimal("-45.50"),  # unbudgeted hh_refund (want, budget 0.00)
+    }
+    rows = FB.judge(budget, spent, {})
+    by_key = {r.key: r for r in rows}
+    groceries = by_key[C.HH_GROCERIES]
+    assert (groceries.spent, groceries.budget, groceries.left, groceries.difference) == (
+        Decimal("-30.00"),
+        Decimal("600.00"),
+        Decimal("630.00"),
+        Decimal("-630.00"),
+    )
+    assert groceries.word is BudgetJudgementWord.ON_OR_UNDER
+    assert groceries.over is None
+
+    refund = by_key[C.HH_REFUND]
+    assert refund.budget_class is BudgetClass.WANT
+    assert (refund.spent, refund.budget, refund.left, refund.difference) == (
+        Decimal("-45.50"),
+        Decimal("0.00"),
+        Decimal("45.50"),
+        Decimal("-45.50"),
+    )
+    assert refund.word is BudgetJudgementWord.ON_OR_UNDER
+    assert refund.over is None
+
+    totals = FB.judge_totals(rows)
+    assert totals.need_spent == Decimal("-30.00")
+    assert totals.need_budget == Decimal("2100.00")
+    assert totals.need_difference == Decimal("-2130.00")
+    assert totals.want_spent == Decimal("-45.50")
+    assert totals.want_budget == Decimal("815.00")
+    assert totals.want_difference == Decimal("-860.50")
+    assert totals.spent == Decimal("-75.50")
+    assert totals.budget == Decimal("2915.00")
+    assert totals.difference == Decimal("-2990.50")
+
+
 def test_judgement_groups_sum_the_rows_per_class_and_group() -> None:
     """§7.50 1 (D648): the category panel's chips are the server's sums of the judgement rows
     of one class and group; a row without a class (Ohne Kategorie) is in no group."""

@@ -1168,3 +1168,124 @@ test("closed-month spending card compares actual vs. saved euro budget, handles 
   await expect(noSavedCard).toContainText("sonst Ø 3.500 €");
   await expect(noSavedCard).not.toContainText("übrig");
 });
+
+test("closed-month spending card edge cases: zero-budget spending, refunds, uncategorized chip guard, early closed month, and failed read", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  const closed = WINDOW[2] ?? "";
+  let early = false;
+  let failFixed = false;
+  await serve(page, "/api/health/months", (url) => {
+    const from = url.searchParams.get("from") ?? "";
+    const to = url.searchParams.get("to") ?? "";
+    return [...WINDOW, monthsBack(0)]
+      .filter((month) => month >= from && month <= to)
+      .map((month) => monthView(month, month !== monthsBack(0)));
+  });
+  await serve(page, "/api/household-budget", () => {
+    const base = budget(false);
+    return early ? { ...base, window: { months: [closed], enough: false }, running: null } : base;
+  });
+  await serve(page, "/api/household/differences", (url) => ({
+    month: url.searchParams.get("month") ?? closed,
+    final: true,
+    enough: true,
+    baseline: WINDOW,
+    categories: [],
+    figures: {
+      income: "5200.00",
+      income_mean: "5200.00",
+      income_difference: "0.00",
+      spending: "120.00",
+      spending_mean: "200.00",
+      spending_difference: "-80.00",
+      one_off: "0.00",
+      one_off_year: "0.00",
+      one_off_months: "0.0",
+      one_offs: [],
+      groups: [
+        {
+          group: "other",
+          amount: "125.00",
+          mean: "100.00",
+          difference: "25.00",
+          codes: [
+            { category: "hh_other", amount: "100.00" },
+            { category: "uncategorized", amount: "25.00" },
+          ],
+        },
+        {
+          group: "housing",
+          amount: "1000.00",
+          mean: "1000.00",
+          difference: "0.00",
+          codes: [{ category: "hh_rent", amount: "1000.00" }],
+        },
+      ],
+    },
+  }));
+  await page.route(
+    (url) => url.pathname === "/api/household-budget/fixed",
+    (route) => {
+      const reqMonth = new URL(route.request().url()).searchParams.get("month") ?? closed;
+      if (failFixed && reqMonth === closed) {
+        return route.fulfill({ status: 500, json: { detail: "kaputt" } });
+      }
+      const view: FixedBudgetView = {
+        as_of: `${reqMonth}-05`,
+        month: reqMonth,
+        saved: { amounts: {}, fixed: [], from_month: closed, total: "1080.00" },
+        judgement: [
+          { key: "hh_housing", group: "housing", budget_class: "need", budget: "1000.00", spent: "1000.00", left: "0.00", difference: "0.00", word: "on_or_under", over: null },
+          { key: "hh_other", group: "other", budget_class: "want", budget: "80.00", spent: "100.00", left: "-20.00", difference: "20.00", word: "over", over: "20.00" },
+          { key: "uncategorized", group: "other", budget_class: null, budget: "0.00", spent: "25.00", left: "-25.00", difference: "25.00", word: "over", over: "25.00" },
+          { key: "hh_fees", group: "fees", budget_class: "need", budget: "0.00", spent: "45.00", left: "-45.00", difference: "45.00", word: "over", over: "45.00" },
+          { key: "hh_refund", group: "refund", budget_class: "want", budget: "0.00", spent: "-50.00", left: "50.00", difference: "-50.00", word: "on_or_under", over: null },
+        ],
+        judgement_groups: [
+          { budget_class: "need", group: "housing", budget: "1000.00", spent: "1000.00", left: "0.00" },
+          { budget_class: "want", group: "other", budget: "80.00", spent: "100.00", left: "-20.00" },
+        ],
+        judgement_totals: {
+          spent: "1120.00",
+          budget: "1080.00",
+          difference: "40.00",
+          need_spent: "1045.00",
+          need_budget: "1000.00",
+          need_difference: "45.00",
+          want_spent: "50.00",
+          want_budget: "80.00",
+          want_difference: "-30.00",
+        },
+      };
+      return route.fulfill({ json: view });
+    },
+  );
+
+  // Zero-budget spending (+45,00 €), negative refund (−50,00 €), and `other` with uncategorized hides contradictory chip
+  await page.goto(`/household?monat=${closed}`);
+  const card = page.getByRole("region", { name: `Ausgaben im ${shortOf(closed)}` });
+  await expect(card).toContainText("+45,00 €");
+  await expect(card).toContainText("−50,00 €");
+  await card.getByRole("link", { name: /Sonstiges/ }).first().click();
+  const otherPanel = detail(page, "Sonstiges");
+  await expect(otherPanel).toContainText("125 €");
+  await expect(otherPanel).not.toContainText("Budget 80,00 €");
+
+  // earlyClosed suppresses closedComparison and hides budget chips in GroupMonthPanel
+  early = true;
+  await page.goto(`/household?monat=${closed}#d-gruppe-housing`);
+  const earlyCard = page.getByRole("region", { name: `Ausgaben im ${shortOf(closed)}` });
+  await expect(earlyCard).toContainText("Budget ab 3 abgeschlossenen Monaten (1 von 3)");
+  const housingPanel = detail(page, "Wohnen");
+  await expect(housingPanel).not.toContainText("Budget 1.000,00 €");
+
+  // Failed GET /household-budget/fixed?month= surfaces role="alert"
+  early = false;
+  failFixed = true;
+  await page.goto(`/household?monat=${closed}`);
+  const failedCard = page.getByRole("region", { name: `Ausgaben im ${shortOf(closed)}` });
+  await expect(failedCard.getByRole("alert")).toContainText("nicht lesbar");
+});

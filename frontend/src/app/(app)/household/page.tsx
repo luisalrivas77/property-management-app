@@ -551,7 +551,10 @@ function HouseholdMonth({
   const fixed = useLoad(loadFixed);
   // For an ended month, also read its own saved-budget judgement (avoid double-fetching when running).
   const loadFixedMonth = useCallback(
-    () => (chosenRunning ? Promise.resolve(null) : loadFixedBudget(chosen)),
+    () =>
+      chosenRunning || chosen === ""
+        ? Promise.resolve(null)
+        : loadFixedBudget(chosen),
     [chosen, chosenRunning],
   );
   const fixedMonth = useLoad(loadFixedMonth);
@@ -563,7 +566,7 @@ function HouseholdMonth({
   const fixedChanged = () => {
     onChanged();
     fixed.reload();
-    if (!chosenRunning) fixedMonth.reload();
+    if (!chosenRunning && chosen !== "") fixedMonth.reload();
   };
   const fixedSaved = () => {
     fixedChanged();
@@ -571,16 +574,31 @@ function HouseholdMonth({
   };
   // The month running today reads „bisher“ (§7.13 (b) 1).
   const running = month.month === todayIso().slice(0, 7);
+  // A closed month's own budget, once read for it (a month change reads again).
+  const closedRead =
+    !running &&
+    !closedBudget.loading &&
+    closedBudget.data?.month === month.month
+      ? closedBudget.data.view
+      : undefined;
+  // A closed month whose own window has fewer than three closed months has no lines and no
+  // budget (frame 6); „N von 3“ is that window's count.
+  const earlyClosed =
+    closedRead != null &&
+    closedRead.running == null &&
+    !closedRead.window.enough;
+  const earlyCount = closedRead?.window.months?.length ?? 0;
   const fixedForMonth =
     !running && fixedMonth.data?.month === month.month
       ? fixedMonth.data
       : undefined;
+  const fixedMonthFailed =
+    !running && !earlyClosed && fixedMonth.error != null && !fixedMonth.loading;
   const closedFixedReady =
-    running ||
-    fixedForMonth !== undefined ||
-    (fixedMonth.error != null && !fixedMonth.loading);
+    running || fixedForMonth !== undefined || fixedMonthFailed;
   const closedComparison =
     !running &&
+    !earlyClosed &&
     fixedForMonth?.saved != null &&
     fixedForMonth.judgement_totals != null &&
     fixedForMonth.judgement != null
@@ -639,25 +657,28 @@ function HouseholdMonth({
   const groupJudgements = groupDetail.id
     ? (fixedForMonth?.judgement_groups ?? []).filter((g) => g.group === groupDetail.id)
     : [];
+  const hasUnclassedInGroup =
+    groupDetail.id != null &&
+    (closedComparison?.rows.some(
+      (r) => r.group === groupDetail.id && r.budget_class == null,
+    ) ??
+      false);
+  const hasLegacySubscriptions =
+    closedComparison?.rows.some((r) => r.key === "hh_subscriptions") ?? false;
+  const foldsLegacySubscriptions =
+    hasLegacySubscriptions &&
+    (groupDetail.id === "digital" || groupDetail.id === "media");
   const closedGroupBudget =
-    closedComparison && groupJudgements.length === 1 && groupJudgements[0]
+    closedComparison &&
+    activeGroup != null &&
+    groupJudgements.length === 1 &&
+    groupJudgements[0] &&
+    toCents(groupJudgements[0].spent) === toCents(activeGroup.amount) &&
+    !hasUnclassedInGroup &&
+    !foldsLegacySubscriptions
       ? { judgement: groupJudgements[0], priorToSaved: closedComparison.priorToSaved }
       : null;
   const budgetRunning = budget.data?.running;
-  // A closed month's own budget, once read for it (a month change reads again).
-  const closedRead =
-    !running &&
-    !closedBudget.loading &&
-    closedBudget.data?.month === month.month
-      ? closedBudget.data.view
-      : undefined;
-  // A closed month whose own window has fewer than three closed months has no lines and no
-  // budget (frame 6); „N von 3“ is that window's count.
-  const earlyClosed =
-    closedRead != null &&
-    closedRead.running == null &&
-    !closedRead.window.enough;
-  const earlyCount = closedRead?.window.months?.length ?? 0;
   const monthRead: "loading" | "failed" | "done" = running
     ? budget.data !== undefined
       ? "done"
@@ -665,9 +686,13 @@ function HouseholdMonth({
         ? "failed"
         : "loading"
     : closedRead !== undefined
-      ? closedFixedReady
+      ? earlyClosed
         ? "done"
-        : "loading"
+        : fixedMonthFailed
+          ? "failed"
+          : closedFixedReady
+            ? "done"
+            : "loading"
       : closedBudget.error != null && !closedBudget.loading
         ? "failed"
         : "loading";
