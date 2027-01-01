@@ -793,6 +793,7 @@ class BudgetJudgement(Schema):
     """§7.15 (g), D326: one category's month against its saved amount: `budget` = its amount +
     the saved fixed payments booked on its codes; `spent` = the month's regular spending of its
     codes (one-offs left out); `left` = budget − spent („noch frei“, negative when over);
+    `difference` = spent − budget (positive when over, negative when under, i.e. −left);
     `over` = spent − budget when above it, else None."""
 
     key: AllocationCategory
@@ -801,8 +802,35 @@ class BudgetJudgement(Schema):
     budget: Money
     spent: Money
     left: Money
+    difference: Money | None = None
     word: BudgetJudgementWord
     over: NonNegativeMoney | None = None
+
+
+class BudgetJudgementTotals(Schema):
+    """Server-computed totals across a closed month's judgement rows (D269: no summing in the
+    browser): overall `spent`, `budget` and `difference` (spent − budget, positive = over,
+    negative = under), plus the same three figures for Needs and Wants separately."""
+
+    spent: Money
+    budget: Money
+    difference: Money
+    need_spent: Money
+    need_budget: Money
+    need_difference: Money
+    want_spent: Money
+    want_budget: Money
+    want_difference: Money
+
+    @model_validator(mode="after")
+    def _differences(self) -> Self:
+        if self.difference != self.spent - self.budget:
+            raise ValueError("difference = spent − budget")
+        if self.need_difference != self.need_spent - self.need_budget:
+            raise ValueError("need_difference = need_spent − need_budget")
+        if self.want_difference != self.want_spent - self.want_budget:
+            raise ValueError("want_difference = want_spent − want_budget")
+        return self
 
 
 class BudgetJudgementGroup(Schema):
@@ -983,6 +1011,8 @@ class FixedBudgetView(Schema):
     judgement: list[BudgetJudgement] | None = None
     # §7.50 1 (D648): the judgement's rows summed per class and group (None without a judgement)
     judgement_groups: list[BudgetJudgementGroup] | None = None
+    # Server-computed overall, Needs and Wants totals across `judgement` (None without a judgement)
+    judgement_totals: BudgetJudgementTotals | None = None
     triggers: list[BudgetTrigger] = Field(default_factory=list)
     fingerprint: str | None = None
     todos: list[HealthTodo] = Field(default_factory=list)

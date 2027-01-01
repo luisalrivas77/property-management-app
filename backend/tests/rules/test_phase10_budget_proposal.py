@@ -224,11 +224,125 @@ def test_judgement_on_under_or_over() -> None:
     got = {j.key: j for j in FB.judge(budget, spent, {})}
     assert got[C.HH_HOUSING].word is BudgetJudgementWord.ON_OR_UNDER  # the rent, fixed
     assert got[C.HH_HOUSING].left == Decimal("0.00")
+    assert got[C.HH_HOUSING].difference == Decimal("0.00")
     assert got[C.HH_GROCERIES].left == Decimal("140.00")  # 600 − 460
+    assert got[C.HH_GROCERIES].difference == Decimal("-140.00")
     assert got[C.HH_DINING].over == Decimal("180.00")  # 723 − 543
+    assert got[C.HH_DINING].difference == Decimal("180.00")
     assert got[C.HH_LEISURE_TRAVEL].spent == Decimal("0.00")
+    assert got[C.HH_LEISURE_TRAVEL].difference == -got[C.HH_LEISURE_TRAVEL].budget
     assert got[C.HH_TAXI].budget == Decimal("0.00")  # spent without an amount: over by all
     assert got[C.HH_TAXI].over == Decimal("12.00")
+    assert got[C.HH_TAXI].difference == Decimal("12.00")
+
+
+def test_judge_totals_sums_all_needs_and_wants() -> None:
+    """Overall totals include every row (including uncategorized spending and zero-spent
+    budgeted categories), while Needs and Wants sum only rows of their class."""
+    budget = _saved()
+    spent = {
+        C.HH_RENT: Decimal("1500.00"),  # exact: 1500 / 1500
+        C.HH_SUPERMARKET: Decimal("420.00"),  # under: 460 / 600 (-140)
+        C.HH_BAKERY: Decimal("40.00"),
+        C.HH_RESTAURANT: Decimal("723.00"),  # over: 723 / 543 (+180)
+        C.HH_TAXI: Decimal("12.00"),  # unbudgeted want: 12 / 0 (+12)
+        C.UNCATEGORIZED: Decimal("25.50"),  # no class: included in overall only
+    }
+    rows = FB.judge(budget, spent, {})
+    totals = FB.judge_totals(rows)
+    assert totals.need_spent == Decimal("1960.00")
+    assert totals.need_budget == Decimal("2100.00")
+    assert totals.need_difference == Decimal("-140.00")
+    assert totals.want_spent == Decimal("735.00")
+    assert totals.want_budget == Decimal("815.00")
+    assert totals.want_difference == Decimal("-80.00")
+    assert totals.spent == Decimal("2720.50")  # 1960 + 735 + 25.50 uncategorized
+    assert totals.budget == Decimal("2915.00")  # includes zero-spent leisure/travel (272.00)
+    assert totals.difference == Decimal("-194.50")
+
+    # Over-budget case: spending exceeds total budget
+    over_rows = FB.judge(
+        budget,
+        {
+            **spent,
+            C.HH_RESTAURANT: Decimal("1000.00"),
+        },
+        {},
+    )
+    over_totals = FB.judge_totals(over_rows)
+    assert over_totals.spent == Decimal("2997.50")
+    assert over_totals.budget == Decimal("2915.00")
+    assert over_totals.difference == Decimal("82.50")
+    assert over_totals.want_difference == Decimal("197.00")
+
+    # All judgement rows include difference == spent - budget == -left
+    for row in over_rows:
+        assert row.difference == row.spent - row.budget == -row.left
+
+
+def test_judge_totals_empty_and_zero_spent_category() -> None:
+    empty = FB.judge_totals([])
+    assert (
+        empty.spent,
+        empty.budget,
+        empty.difference,
+        empty.need_spent,
+        empty.need_budget,
+        empty.need_difference,
+        empty.want_spent,
+        empty.want_budget,
+        empty.want_difference,
+    ) == (Decimal("0.00"),) * 9
+
+    budget = _saved()
+    rows = FB.judge(budget, {}, {})
+    totals = FB.judge_totals(rows)
+    assert totals.spent == Decimal("0.00")
+    assert totals.budget == Decimal("2915.00")
+    assert totals.difference == Decimal("-2915.00")
+
+
+def test_judge_and_totals_with_negative_spending_and_refund() -> None:
+    """A refund exceeding spending in a budgeted category and an unbudgeted hh_refund both
+    reduce spent and difference cleanly in judge() and judge_totals()."""
+    budget = _saved()
+    spent = {
+        C.HH_GROCERIES: Decimal("-30.00"),  # refund > spending: budgeted 600.00 (need)
+        C.HH_REFUND: Decimal("-45.50"),  # unbudgeted hh_refund (want, budget 0.00)
+    }
+    rows = FB.judge(budget, spent, {})
+    by_key = {r.key: r for r in rows}
+    groceries = by_key[C.HH_GROCERIES]
+    assert (groceries.spent, groceries.budget, groceries.left, groceries.difference) == (
+        Decimal("-30.00"),
+        Decimal("600.00"),
+        Decimal("630.00"),
+        Decimal("-630.00"),
+    )
+    assert groceries.word is BudgetJudgementWord.ON_OR_UNDER
+    assert groceries.over is None
+
+    refund = by_key[C.HH_REFUND]
+    assert refund.budget_class is BudgetClass.WANT
+    assert (refund.spent, refund.budget, refund.left, refund.difference) == (
+        Decimal("-45.50"),
+        Decimal("0.00"),
+        Decimal("45.50"),
+        Decimal("-45.50"),
+    )
+    assert refund.word is BudgetJudgementWord.ON_OR_UNDER
+    assert refund.over is None
+
+    totals = FB.judge_totals(rows)
+    assert totals.need_spent == Decimal("-30.00")
+    assert totals.need_budget == Decimal("2100.00")
+    assert totals.need_difference == Decimal("-2130.00")
+    assert totals.want_spent == Decimal("-45.50")
+    assert totals.want_budget == Decimal("815.00")
+    assert totals.want_difference == Decimal("-860.50")
+    assert totals.spent == Decimal("-75.50")
+    assert totals.budget == Decimal("2915.00")
+    assert totals.difference == Decimal("-2990.50")
 
 
 def test_judgement_groups_sum_the_rows_per_class_and_group() -> None:

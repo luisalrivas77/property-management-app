@@ -31,6 +31,8 @@ export {
   CategoryBar,
   CardFoot,
   CategoryRow,
+  ClosedCategoryRow,
+  ClosedComparisonBar,
   CompareTable,
   Fold,
   OneLine,

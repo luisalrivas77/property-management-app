@@ -21425,6 +21425,18 @@
             "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
             "title": "Left"
           },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          },
           "word": {
             "$ref": "#/components/schemas/BudgetJudgementWord"
           },
@@ -21452,7 +21464,7 @@
           "word"
         ],
         "title": "BudgetJudgement",
-        "description": "§7.15 (g), D326: one category's month against its saved amount: `budget` = its amount +\nthe saved fixed payments booked on its codes; `spent` = the month's regular spending of its\ncodes (one-offs left out); `left` = budget − spent („noch frei“, negative when over);\n`over` = spent − budget when above it, else None."
+        "description": "§7.15 (g), D326: one category's month against its saved amount: `budget` = its amount +\nthe saved fixed payments booked on its codes; `spent` = the month's regular spending of its\ncodes (one-offs left out); `left` = budget − spent („noch frei“, negative when over);\n`difference` = spent − budget (positive when over, negative when under, i.e. −left);\n`over` = spent − budget when above it, else None."
       },
       "BudgetJudgementGroup": {
         "properties": {
@@ -21489,6 +21501,70 @@
         ],
         "title": "BudgetJudgementGroup",
         "description": "Phase 10 §7.50 1 (D648): a spending group's month against the saved budget on one class,\nthe category panel's chips „von X €“ and „Y € übrig“ / „Y € drüber“: the judgement rows\n(BudgetJudgement) of that class and group summed, so the browser adds no euros. `left` =\nbudget − spent, negative when over."
+      },
+      "BudgetJudgementTotals": {
+        "properties": {
+          "spent": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Spent"
+          },
+          "budget": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Budget"
+          },
+          "difference": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Difference"
+          },
+          "need_spent": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Need Spent"
+          },
+          "need_budget": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Need Budget"
+          },
+          "need_difference": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Need Difference"
+          },
+          "want_spent": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Want Spent"
+          },
+          "want_budget": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Want Budget"
+          },
+          "want_difference": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]{1,2})?$",
+            "title": "Want Difference"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "spent",
+          "budget",
+          "difference",
+          "need_spent",
+          "need_budget",
+          "need_difference",
+          "want_spent",
+          "want_budget",
+          "want_difference"
+        ],
+        "title": "BudgetJudgementTotals",
+        "description": "Server-computed totals across a closed month's judgement rows (D269: no summing in the\nbrowser): overall `spent`, `budget` and `difference` (spent − budget, positive = over,\nnegative = under), plus the same three figures for Needs and Wants separately."
       },
       "BudgetJudgementWord": {
         "type": "string",
@@ -34978,6 +35054,16 @@
               }
             ],
             "title": "Judgement Groups"
+          },
+          "judgement_totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetJudgementTotals"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "triggers": {
             "items": {
